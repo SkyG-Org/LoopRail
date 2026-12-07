@@ -2,6 +2,7 @@ package oprun
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -282,8 +283,10 @@ func TestATurnThatRespondsAfterTheTimeWrapUpKeepsItsTokens(t *testing.T) {
 }
 
 // TestAFailedWrapUpMarkerWriteIsRetried fails the time wrap-up's write of
-// the marker once, by moving the turn's folder away: the next context
-// report writes it, and the tools then close.
+// the marker three times, by moving the turn's folder away, in a turn
+// with no token budget, whose harness reports no context: the transcript
+// says the failure once, and the armed retry then marks the turn. Once the
+// turn finished, a late retry marks nothing.
 func TestAFailedWrapUpMarkerWriteIsRetried(t *testing.T) {
 	dir := t.TempDir()
 	f, err := operator.Open(dir)
@@ -294,31 +297,66 @@ func TestAFailedWrapUpMarkerWriteIsRetried(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr, err := newTranscript(filepath.Join(t.TempDir(), "transcript.md"), func(s string) string { return s }, 0)
+	path := filepath.Join(t.TempDir(), "transcript.md")
+	tr, err := newTranscript(path, func(s string) string { return s }, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tr.close()
-	st := &turnState{o: &Operator{folder: f}, j: &job{limit: 4 * time.Second}, tr: tr, tokens: 1000, session: "s1", turn: turn}
+	st := &turnState{o: &Operator{folder: f}, j: &job{limit: 4 * time.Second}, tr: tr, session: "s1", turn: turn}
 	away := f.TurnDir(turn.N) + ".away"
 	if err := os.Rename(f.TurnDir(turn.N), away); err != nil {
 		t.Fatal(err)
 	}
-	st.timeWindUp()
+	for range 3 {
+		st.timeWindUp()
+	}
 	if cur, err := f.Current("s1"); err == nil && cur.WrapUp {
 		t.Fatal("a failed write marked the turn")
 	}
 	if err := os.Rename(away, f.TurnDir(turn.N)); err != nil {
 		t.Fatal(err)
 	}
-	st.context(100, 0)
-	cur, err := f.Current("s1")
-	if err != nil || !cur.WrapUp {
-		t.Fatalf("the marker after the next report: %+v, %v", cur, err)
-	}
 	st.mu.Lock()
-	defer st.mu.Unlock()
-	if !st.wrapUp || st.due != "" {
-		t.Errorf("wrapUp %v, due %q", st.wrapUp, st.due)
+	retry := st.retry
+	st.mu.Unlock()
+	if retry == nil {
+		t.Fatal("no retry is armed after a failed write")
+	}
+	retry.Reset(0)
+	waitfor.WaitFor(t, "the retry to mark the turn", func() bool {
+		cur, err := f.Current("s1")
+		return err == nil && cur.WrapUp
+	})
+	st.finish()
+	tr.close()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(b), "marking the turn wrap_up:"); n != 1 {
+		t.Errorf("the transcript says the failure %d times:\n%s", n, b)
+	}
+	if !strings.Contains(string(b), timeWrapUpLine) {
+		t.Errorf("the transcript does not say the turn was marked:\n%s", b)
+	}
+
+	late := &turnState{o: &Operator{folder: f}, j: &job{limit: 4 * time.Second}, tr: tr, session: "s2", turn: turn}
+	if err := os.Rename(f.TurnDir(turn.N), away); err != nil {
+		t.Fatal(err)
+	}
+	late.timeWindUp()
+	if err := os.Rename(away, f.TurnDir(turn.N)); err != nil {
+		t.Fatal(err)
+	}
+	late.finish()
+	late.mu.Lock()
+	retry = late.retry
+	late.mu.Unlock()
+	if retry == nil || retry.Stop() {
+		t.Errorf("finish left the retry %v armed", retry)
+	}
+	late.retryWindUp("time limit")
+	if _, err := f.Current("s2"); !errors.Is(err, operator.ErrNoTurn) {
+		t.Errorf("a retry after the turn finished: %v", err)
 	}
 }

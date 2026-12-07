@@ -3,6 +3,7 @@ package oprun
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -328,6 +329,52 @@ func TestReplacingABlockKeepsTheOnesAfterIt(t *testing.T) {
 	want := "### message\n\nBefore.\n\n### looprail\n\ncompaction completed ([hidden]): 15 to 2903 tokens in 0.1s\n\n### message\n\nAfter.\n\n### tool\n\nread f.txt\n\n### thought\n\nThen.\n\n"
 	if string(b) != want {
 		t.Errorf("transcript %q, want %q", b, want)
+	}
+}
+
+// TestATranscriptWhoseWriteFailsStopsWritingIt replaces a block once the
+// transcript's file is read-only: the failure is told once, the file and
+// where its blocks are stay as they were, and live still hears every line,
+// the replaced one under its own number.
+func TestATranscriptWhoseWriteFailsStopsWritingIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.md")
+	tr, err := newTranscript(path, func(s string) string { return s }, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var heard []string
+	tr.live = func(n int, kind, text string) { heard = append(heard, fmt.Sprintf("%d %s", n, text)) }
+	var failures []error
+	tr.failed = func(err error) { failures = append(failures, err) }
+	tr.add("message", "Before.", false)
+	n := tr.add("looprail", "compaction completed", false)
+	tr.add("tool", "read f.txt", false)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks, size := slices.Clone(tr.blocks), tr.size
+	writable := tr.f
+	defer writable.Close()
+	if tr.f, err = os.Open(path); err != nil {
+		t.Fatal(err)
+	}
+	tr.replace(n, "looprail", "compaction failed")
+	tr.add("thought", "Then.", false)
+	tr.replace(0, "message", "Instead.")
+	tr.close()
+	if len(failures) != 1 {
+		t.Errorf("failures told %v, want one", failures)
+	}
+	if !slices.Equal(tr.blocks, blocks) || tr.size != size {
+		t.Errorf("blocks %v of %d bytes, want %v of %d", tr.blocks, tr.size, blocks, size)
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+		t.Errorf("transcript %q, %v; want %q", after, err, before)
+	}
+	want := []string{"0 Before.", "1 compaction completed", "2 read f.txt", "1 compaction failed", "3 Then.", "0 Instead."}
+	if !slices.Equal(heard, want) {
+		t.Errorf("live heard %q, want %q", heard, want)
 	}
 }
 

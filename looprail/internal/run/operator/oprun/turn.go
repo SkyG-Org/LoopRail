@@ -172,6 +172,9 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 			w.OperatorLine(rec.ID, n, kind, text)
 		}
 	}
+	tr.failed = func(err error) {
+		fmt.Fprintf(s.log, "looprail: turn %d's transcript.md is no longer written: %s\n", turn.N, o.hide(err.Error()))
+	}
 	if err := o.folder.SetCurrent(s.id, turn); err != nil {
 		return turnResult{err: err, turn: &rec}
 	}
@@ -537,13 +540,14 @@ type turnState struct {
 	entries []operator.Entry
 	// wrapUp says the turn passed 3/4 of its time or token budget and its
 	// marker says so. marking is set while one call writes the marker, so
-	// the context hook and the timer do not write it at once, and writing
-	// counts those writes. due is the reason of a write that failed, for the
-	// next context report to try again. done is set once the turn's prompt
-	// returned: the marker is no longer the turn's to write.
-	wrapUp, marking, done bool
-	due                   string
-	writing               sync.WaitGroup
+	// the context hook and the timers do not write it at once, and writing
+	// counts those writes. retry tries again after a write that failed, and
+	// failed says one did, which the transcript says only the first time.
+	// done is set once the turn's prompt returned: the marker is no longer
+	// the turn's to write.
+	wrapUp, marking, done, failed bool
+	retry                         *time.Timer
+	writing                       sync.WaitGroup
 }
 
 // context hears the size of the session's context, used, in a window of
@@ -553,12 +557,6 @@ type turnState struct {
 func (t *turnState) context(used, size int) {
 	if concluded(t.all()) {
 		return
-	}
-	t.mu.Lock()
-	due := t.due
-	t.mu.Unlock()
-	if due != "" {
-		t.windUp(due)
 	}
 	if t.tokens <= 0 {
 		return
@@ -605,7 +603,9 @@ func (t *turnState) over(used, size int) bool {
 // windUp marks the turn wrap_up in its session's marker, once, so its tools
 // that read close and ask it to respond, and says in its transcript which
 // budget, reason, it passed 3/4 of. A write that fails leaves the turn
-// unmarked, for the next context report or the timer to try again.
+// unmarked, and is tried again wrapUpRetry later, whether or not the
+// harness reports its context. The transcript says only the first failure,
+// and then the retry that marks the turn.
 func (t *turnState) windUp(reason string) {
 	t.mu.Lock()
 	if t.wrapUp || t.marking || t.done {
@@ -620,24 +620,47 @@ func (t *turnState) windUp(reason string) {
 	marked.WrapUp = true
 	err := t.o.folder.SetCurrent(t.session, marked)
 	t.mu.Lock()
-	t.marking, t.wrapUp, t.due = false, err == nil, ""
+	t.marking, t.wrapUp = false, err == nil
+	repeated := err != nil && t.failed
 	if err != nil {
-		t.due = reason
+		t.failed = true
+		if t.retry != nil {
+			t.retry.Stop()
+		}
+		t.retry = time.AfterFunc(wrapUpRetry, func() { t.retryWindUp(reason) })
 	}
 	t.mu.Unlock()
-	if err != nil {
+	switch {
+	case repeated:
+	case err != nil:
 		t.tr.add("looprail", "marking the turn wrap_up: "+err.Error(), false)
-		return
+	default:
+		t.tr.add("looprail", "the turn passed 3/4 of its "+reason+": its tools now ask it to respond", false)
 	}
-	t.tr.add("looprail", "the turn passed 3/4 of its "+reason+": its tools now ask it to respond", false)
 }
 
-// finish ends the turn's writes of its marker, once its prompt returned,
-// and waits for one still in progress, so a late timer never marks the
-// session's next turn.
+// wrapUpRetry is how long a turn waits to write its wrap_up marker again
+// after a write failed.
+const wrapUpRetry = 5 * time.Second
+
+// retryWindUp tries again to mark a turn that has not concluded wrap_up,
+// for reason.
+func (t *turnState) retryWindUp(reason string) {
+	if concluded(t.all()) {
+		return
+	}
+	t.windUp(reason)
+}
+
+// finish ends the turn's writes of its marker, once its prompt returned:
+// it stops a retry and waits for a write still in progress, so a late
+// timer never marks the session's next turn.
 func (t *turnState) finish() {
 	t.mu.Lock()
 	t.done = true
+	if t.retry != nil {
+		t.retry.Stop()
+	}
 	t.mu.Unlock()
 	t.writing.Wait()
 }
@@ -728,7 +751,9 @@ func (t *turnState) event(e operator.Entry) (engine.OperatorEvent, bool) {
 // those span bytes are dropped once hidden: a secret split across two
 // chunks never shows, and each chunk costs no more than the window.
 // blocks holds where each block flushed so far is in the file, by its
-// number, so replace can rewrite one, and size is the file's size.
+// number, so replace can rewrite one, and size is the file's size. err is
+// the write that broke the file, after which nothing more is written to
+// it, and failed, when set, hears it.
 type transcript struct {
 	mu     sync.Mutex
 	f      *os.File
@@ -740,6 +765,8 @@ type transcript struct {
 	blocks []blockAt
 	size   int64
 	live   func(n int, kind, text string)
+	err    error
+	failed func(error)
 }
 
 // blockAt is where a block is in the transcript's file.
@@ -783,36 +810,57 @@ func (t *transcript) add(kind, text string, chunk bool) int {
 	return t.n - 1
 }
 
-// replace makes text, of kind, block n, a line add wrote: live hears it
-// with the same number, and the block is rewritten in the file in place,
-// with the blocks after it moved. A block not yet written, or a closed
-// transcript, is left as it is.
+// replace makes text, of kind, block n, a line add wrote: the block is
+// rewritten in the file in place, with the blocks after it moved, and then
+// live hears it with the same number. A block not yet written, or a closed
+// transcript, is left as it is. A broken transcript's file is left as it
+// is, and live still hears the line.
 func (t *transcript) replace(n int, kind, text string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.f == nil || n < 0 || n >= len(t.blocks) {
 		return
 	}
+	if t.err == nil {
+		if err := t.rewrite(n, t.blockText(kind, text)); err != nil {
+			t.broke(err)
+		}
+	}
 	if t.live != nil {
 		t.live(n, kind, tailText(strings.TrimRight(t.hide(text), "\n"), liveText))
 	}
+}
+
+// rewrite writes block in the file in place of block n, moves the blocks
+// after it, and then records where they are. t.mu must be held.
+func (t *transcript) rewrite(n int, block string) error {
 	at := t.blocks[n]
 	rest := make([]byte, t.size-at.off-at.len)
 	if _, err := t.f.ReadAt(rest, at.off+at.len); err != nil && !errors.Is(err, io.EOF) {
-		return
+		return err
 	}
-	block := t.blockText(kind, text)
 	if _, err := t.f.WriteAt(append([]byte(block), rest...), at.off); err != nil {
-		return
+		return err
 	}
 	moved := int64(len(block)) - at.len
-	t.size += moved
-	if err := t.f.Truncate(t.size); err != nil {
-		return
+	if err := t.f.Truncate(t.size + moved); err != nil {
+		return err
 	}
+	t.size += moved
 	t.blocks[n].len = int64(len(block))
 	for i := n + 1; i < len(t.blocks); i++ {
 		t.blocks[i].off += moved
+	}
+	return nil
+}
+
+// broke marks the transcript broken by err, which failed is told of: its
+// file may no longer match blocks and size, so nothing more is written to
+// it. t.mu must be held.
+func (t *transcript) broke(err error) {
+	t.err = err
+	if t.failed != nil {
+		t.failed(err)
 	}
 }
 
@@ -850,14 +898,23 @@ func tailText(s string, most int) string {
 	return "…" + s
 }
 
-// flush writes the block so far. t.mu must be held.
+// flush writes the block so far, unless the transcript is broken. t.mu
+// must be held.
 func (t *transcript) flush() {
-	if t.block.Len() > 0 {
-		n, _ := t.f.WriteAt([]byte(t.blockText(t.kind, t.block.String())), t.size)
-		t.blocks = append(t.blocks, blockAt{off: t.size, len: int64(n)})
-		t.size += int64(n)
-		t.block.Reset()
+	if t.block.Len() == 0 {
+		return
 	}
+	block := t.blockText(t.kind, t.block.String())
+	t.block.Reset()
+	if t.err != nil {
+		return
+	}
+	if _, err := t.f.WriteAt([]byte(block), t.size); err != nil {
+		t.broke(err)
+		return
+	}
+	t.blocks = append(t.blocks, blockAt{off: t.size, len: int64(len(block))})
+	t.size += int64(len(block))
 }
 
 // blockText is a block of kind as the file holds it, hidden.
