@@ -557,7 +557,7 @@ looprail render --out my.html my.toml   # write the page to send to someone
 looprail render                         # every looprail in .agents/looprails
 
 looprail run --web my.toml              # run it and watch it live
-looprail status --web &lt;run-id&gt;          # open the live page for a run already going</code></pre>
+looprail runs status --web &lt;run-id&gt;     # open the live page for a run already going</code></pre>
 <figure class="linefig"><ol class="steps" id="see-steps" aria-label="The steps of fix-and-review, each drawn as its kind"></ol><figcaption>The shape is the kind: the robot is an agent, the shield a gate, the pill a script. The page draws them on a rail, with a dashed red path where a failed gate sends the run back.</figcaption></figure>
 <details class="know"><summary>Good to know <span class="cnt">3</span></summary><ul>
 <li>The page is one HTML file and needs no network.</li>
@@ -837,6 +837,7 @@ looprail run --kind-limit agent=4 my.toml   # every run on this machine</pre>
 <dt><button type="button" class="cmd" title="Copy">looprail runs answer &lt;id&gt; retry 'hint'</button></dt><dd>Also: <code>skip</code>, <code>stop</code>, <code>feedback</code>, <code>ask</code>, <code>fix</code>.</dd>
 <dt><button type="button" class="cmd" title="Copy">looprail runs answer --id 1-1 &lt;id&gt; skip</button></dt><dd>When more than one question is open.</dd>
 <dt><button type="button" class="cmd" title="Copy">looprail runs ask &lt;id&gt; 'Why did review fail?'</button></dt><dd>Ask the operator (needs <code>[operator]</code>).</dd>
+<dt><button type="button" class="cmd" title="Copy">looprail runs --project &lt;path&gt;</button></dt><dd>The runs of another project. <code>runs resume</code>, <code>list</code>, <code>install</code> and <code>mcp</code> take it too.</dd>
 </dl></section>
 
 <section class="cs run" data-g="run"><h2>Stop · resume</h2>
@@ -864,6 +865,15 @@ looprail run --kind-limit agent=4 my.toml   # every run on this machine</pre>
 <dt><button type="button" class="cmd" title="Copy">--no-notify · --notify &lt;events&gt; · --notify-command</button></dt><dd>Same, for one run.</dd>
 </dl>
 <p class="note">Desktop notifications: Linux only, on by default.</p></section>
+
+<section class="cs run" data-g="run"><h2>Tab completion</h2>
+<dl>
+<dt><button type="button" class="cmd" title="Copy">source &lt;(looprail completion bash)</button></dt><dd>In <code>~/.bashrc</code>.</dd>
+<dt><button type="button" class="cmd" title="Copy">source &lt;(looprail completion zsh)</button></dt><dd>In <code>~/.zshrc</code>, after <code>compinit</code>.</dd>
+<dt><button type="button" class="cmd" title="Copy">looprail completion fish | source</button></dt><dd>In <code>config.fish</code>.</dd>
+<dt><button type="button" class="cmd" title="Copy">looprail completion nushell | save -f ~/.config/nushell/looprail.nu</button></dt><dd>Then <code>source</code> it from <code>config.nu</code>.</dd>
+</dl>
+<p class="note">Completes commands, flags, looprails by name and run ids. The nix package installs all four.</p></section>
 
 <section class="cs cfg" data-g="cfg"><h2>Agents</h2>
 <pre>[agents.coder]
