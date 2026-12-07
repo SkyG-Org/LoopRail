@@ -34,7 +34,7 @@ func site(t *testing.T, landing string, extra map[string]string) Options {
 		"site/static/site.css":                 "/* shared */",
 		"site/static/site.js":                  "// shared",
 		"examples/tidy/tidy.toml":              "name = \"tidy\"\n",
-		"site/mds/intro.md":                    "# Intro\n\n```toml\nx = 1\n```\n",
+		"site/mds/intro.md":                    "# Intro\n\nSee [the spec](../guide/#steps).\n\n```toml\nx = 1\n```\n",
 		"site/static/landing/b.css":            "/* b */",
 		"site/static/landing/a.css":            "/* a */",
 		"site/static/landing/a.js":             "// a",
@@ -77,6 +77,7 @@ func TestTheHelpersRenderMarkdownAndExamplesHighlighted(t *testing.T) {
 	page := landing(t, site(t, `{{markdown "intro.md"}}{{example "tidy/tidy.toml"}}{{.Root}}|{{.Version}}`, nil))
 	for _, want := range []string{
 		`<h1 id="intro">Intro</h1>`,
+		`<a href="../guide/#steps">the spec</a>`,
 		`<code class="language-toml"><span class="tk-k">x</span> = <span class="tk-n">1</span></code>`,
 		`<code class="language-toml"><span class="tk-k">name</span> = <span class="tk-s">&#34;tidy&#34;</span></code>`,
 		"|dev",

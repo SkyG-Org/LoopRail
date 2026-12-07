@@ -25,7 +25,8 @@
 // after site.css and site.js, in name order. Neither may hold </style or
 // </script.
 //
-// {{markdown "name.md"}} renders site/mds/name.md with lrinfo.MD.
+// {{markdown "name.md"}} renders site/mds/name.md with lrinfo.MD, keeping
+// its relative links, such as ../guide/#steps.
 // {{example "tidy/tidy.toml"}} shows docs/examples/tidy/tidy.toml as a
 // highlighted block, its language from its extension.
 //
@@ -231,7 +232,7 @@ func markdown(site, name string) (template.HTML, error) {
 	if err != nil {
 		return "", err
 	}
-	out, _ := lrinfo.MD{}.HTML(src)
+	out, _ := lrinfo.MD{Relative: true}.HTML(src)
 	return template.HTML(out), nil
 }
 

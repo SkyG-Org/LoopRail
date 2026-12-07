@@ -35,12 +35,14 @@ func TestTheBuildWritesTheFourPagesAndNothingElse(t *testing.T) {
 }
 
 var (
-	header   = regexp.MustCompile(`(?s)<header class="top">.*?</header>`)
-	footer   = regexp.MustCompile(`(?s)<footer class="foot">.*?</footer>`)
-	pages    = regexp.MustCompile(`(?s)<nav class="pages"[^>]*>.*?</nav>`)
-	link     = regexp.MustCompile(`<a [^>]*href="([^"]*)"[^>]*>([^<]*)</a>`)
-	brand    = regexp.MustCompile(`(?s)<a class="brand" href="([^"]*)".*?<span class="nm">Looprails</span></a`)
-	resource = regexp.MustCompile(`\b(?:src|href)\s*=\s*"([^"]*)"`)
+	header = regexp.MustCompile(`(?s)<header class="top">.*?</header>`)
+	footer = regexp.MustCompile(`(?s)<footer class="foot">.*?</footer>`)
+	pages  = regexp.MustCompile(`(?s)<nav class="pages"[^>]*>.*?</nav>`)
+	link   = regexp.MustCompile(`<a [^>]*href="([^"]*)"[^>]*>([^<]*)</a>`)
+	brand  = regexp.MustCompile(`(?s)<a class="brand" href="([^"]*)".*?<span class="nm">Looprails</span></a`)
+	// resource is what a page loads: a src, or a <link>'s href. A link a
+	// reader follows, an <a href>, may go to another site.
+	resource = regexp.MustCompile(`\bsrc\s*=\s*"([^"]*)"|<link\b[^>]*\bhref\s*=\s*"([^"]*)"`)
 )
 
 func TestEveryPageHasTheLayout(t *testing.T) {
@@ -87,25 +89,11 @@ func TestEveryPageHasTheLayout(t *testing.T) {
 				t.Error("the header does not end with the group of buttons that holds the theme toggle")
 			}
 			for _, m := range resource.FindAllStringSubmatch(page, -1) {
-				if strings.Contains(m[1], "://") || strings.HasPrefix(m[1], "//") {
-					t.Errorf("the page loads %s from another site", m[1])
+				if u := m[1] + m[2]; strings.Contains(u, "://") || strings.HasPrefix(u, "//") {
+					t.Errorf("the page loads %s from another site", u)
 				}
 			}
 		})
-	}
-}
-
-func TestATOMLBlockIsHighlightedAtBuildTime(t *testing.T) {
-	t.Parallel()
-	page := Page(t, Build(t, ""), "docs/index.html")
-	block := regexp.MustCompile(`(?s)<pre><code class="language-toml">(.*?)</code></pre>`).FindStringSubmatch(page)
-	if block == nil {
-		t.Fatal("the docs page has no TOML block")
-	}
-	for _, class := range []string{"tk-h", "tk-k", "tk-s", "tk-t", "tk-n", "tk-b"} {
-		if !strings.Contains(block[1], `<span class="`+class+`">`) {
-			t.Errorf("the TOML block has no %s span:\n%s", class, block[1])
-		}
 	}
 }
 

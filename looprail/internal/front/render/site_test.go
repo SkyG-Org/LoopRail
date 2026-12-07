@@ -409,10 +409,10 @@ func TestSiteInstallScriptDownloadsFromTheRelease(t *testing.T) {
 	}
 }
 
-// Installing looprail, in the guide, links each file of the latest release
-// where the page does.
+// The docs page's Install, site/mds/install.md, links each file of the
+// latest release where the page does.
 func TestSiteInstallGuideDownloadsFromTheRelease(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join(siteRoot, "docs/guide/looprail-install.md"))
+	b, err := os.ReadFile(filepath.Join(siteRoot, "site/mds/install.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,11 +425,11 @@ func TestSiteInstallGuideDownloadsFromTheRelease(t *testing.T) {
 		}
 		got[file] = true
 		if m[1] != releaseDownloads+file {
-			t.Errorf("the guide links %s, the page %s", m[1], releaseDownloads+file)
+			t.Errorf("Install links %s, the page %s", m[1], releaseDownloads+file)
 		}
 	}
 	if !maps.Equal(got, files) {
-		t.Errorf("the guide links %v, the release has %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(files)))
+		t.Errorf("Install links %v, the release has %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(files)))
 	}
 }
 
