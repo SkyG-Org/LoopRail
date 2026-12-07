@@ -1,0 +1,24 @@
+# Command line
+
+This section lists every `looprail` command by group. Each has a section of its own with its usage, details, arguments, flags, exit codes and an example, all from what `looprail help --json` prints. What a run looks like is in [Running a looprail](../../guide/running.md).
+
+`run` starts a [runner](../../guide/glossary.md#runner) and attaches a front end to it. `runs status` attaches one to a run that exists: the terminal UI, or with `--watch` or `--web` a stream or a page. `runs answer`, `runs ask`, `runs reflect` and the controls of a front end write replies to the run, as [the runner](../../guide/run-folder.md#the-runner) takes them.
+{{.Groups}}
+## help
+
+`looprail help` lists the commands. `looprail help <command>`, or `<command> --help`, prints a command's details, one fact per paragraph, its usage, an example, its commands, its arguments, its flags and its exit codes.
+
+`looprail help --json` prints every command as one JSON object, for agents and programs. `looprail help --json <command>`, such as `run` or `runs resume`, prints only that command. The MCP server gives the same JSON as the resource `looprail://cli`, and as the tool [`get_looprail_cli`](../mcp/get_looprail_cli.md), whose `command` names one command.
+
+- The top level has `schema_version`, `version`, `spec_version` and `commands`. Each command has `name`, `group`, `summary`, `description`, `details`, `example`, `usage`, `arguments`, `flags`, `exit_codes`, `json_output`, `aliases` and `replaced_by`.
+- An old name still calls the command and hints at the new one on stderr at most once a day at a terminal; a removed name runs nothing and exits 2.
+- `details` lists what `looprail help <command>` prints, a fact each, `description` joins them into one paragraph, and `example` is a call of the command.
+- An argument has `name`, `required`, `variadic`, `choices` and `description`.
+- A flag has `name`, such as `--web`, `value` (`bool`, `string` or `int`), `value_name`, `repeatable`, `default`, `description`, `deprecated`, `conflicts_with` and `requires`. `requires` lists the flags it needs one of.
+- A flag's `value_count` is how many arguments follow it, and `value_names` names each: 0 for a `bool`, 2 for `--set`'s step and settings, as in `--set code idle_limit=10m`, and 1 for the rest. The flags come from the command's own flag set, as `--help`'s do.
+- A flag with `value_optional` true stands alone, with a `value_count` of 0, and takes its value, named by `value_name`, only after an `=` in the flag itself, as in `--stop-with-parent=30s`. Passed as the next argument, the value is taken as an argument of the command.
+- `exit_codes` lists each `code` the command exits with and its `meaning`. `json_output` is a JSON Schema of what the command prints with `--json`, and `null` for a command without it.
+- Fields may be added later. None is renamed or removed without a new `schema_version`. An empty array is `[]`, never `null`.
+- A name that is no command exits 2, and prints `error` and the `commands` there are.
+
+A command's `--json` output may gain fields later, and none is renamed or removed. A list with nothing in it is `[]`, or left out, and never `null`. The warnings of `validate --json` and `doctor --json` go to stderr.

@@ -105,11 +105,16 @@ func TestEveryPageHasTheLayout(t *testing.T) {
 			if !regexp.MustCompile(`(?s)<div class="tools" role="group"[^>]*>\s*<button\s+class="btn theme-toggle"`).MatchString(header.FindString(page)) {
 				t.Error("the header does not end with the group of buttons that holds the theme toggle")
 			}
+			// What a page loads is the src or href of any element but <a>.
+			// A link a person follows loads nothing, so it may go to
+			// another site, as linkcheck allows. mayLink limits those
+			// links, but on the spec, whose guides link the agents' and
+			// tools' own docs.
 			for _, m := range resource.FindAllStringSubmatch(page, -1) {
 				if !strings.Contains(m[2], "://") && !strings.HasPrefix(m[2], "//") {
 					continue
 				}
-				if m[1] != "a" || !mayLink(m[2]) {
+				if m[1] != "a" || (name != "guide/index.html" && !mayLink(m[2])) {
 					t.Errorf("the page loads %s from another site", m[2])
 				}
 			}
