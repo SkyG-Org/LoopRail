@@ -67,12 +67,13 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | `looprail/internal/redact` | Hiding secrets from what the operator reads: the run's own values, through the hider a caller gives, and text that looks like a secret, as `[redacted]`. `redacttest` holds the fixture its callers' tests read. |
 | `looprail/internal/scripting` | The Starlark engine the operator's scripts run in: validation, and in-process runs under limits, with only the language's built-ins. A copy of `safeg/scripting` from safety-harness that may diverge from it. |
 | `looprail/bgtask`, `looprail/lrinfo` | Outside `internal/`, because another repo imports them. |
-| `looprail/sitegen/` | The site generator and its packages: `linkcheck` checks a built site, that every internal link and anchor lands on a file or id of the site, and that no page or served file loads anything from another site. |
+| `looprail/sitegen/` | The site generator `looprail-dev gen site` runs: `build` builds `site/` into `site/out/`, `highlight` colours its code at build time, `guide` builds the spec page's body, and `sitetest` holds the built site's tests. [The website](site.md) covers it. |
+| `looprail/sitegen/linkcheck` | Checks a built site: every internal link and anchor lands on a file or id of the site, and no page or served file loads anything from another site. |
 | `nix/`, `flake.nix` | The Nix files. |
 | `nix/dev/looprail-dev/` | `looprail-dev`: one nushell module per use, and the helpers several uses share in `shared.nu`. |
 | `.githooks/` | The Git hooks, which call `looprail-dev hook`; [Git hooks](checks.md#git-hooks) covers them. |
 | `README.md`, `docs/` | The docs. |
-| `site/` | The landing page, the docs and the frozen guide, which [The website](site.md) covers. |
+| `site/` | The landing page, the docs and the frozen guide, which [The website](site.md) covers. Also the generator's sources: `templates/`, `static/` and `mds/`, which it builds into `out/`. |
 
 - Each package does one job. Put new code where its job is, and don't create a package for a single function.
 - Packages under `looprail/internal/` stay internal. A front end may import `internal/askhuman`.
@@ -115,7 +116,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 
 ### The packages looprail-dev runs
 
-`nix/dev/go-packages.toml` holds the Go packages and build targets `looprail-dev` runs: each Go check's packages and filters, the generator, the binary's build target, the demo folder, and the packages whose tests read repo files.
+`nix/dev/go-packages.toml` holds the Go packages and build targets `looprail-dev` runs: each Go check's packages and filters, the generator, the site generator, the binary's build target, the demo folder, and the packages whose tests read repo files.
 
 - `looprail-dev` reads it from the checkout on every command. A change that moves a package updates that file and needs no re-entry of the shell.
 - Never write a package path into the `.nu` sources.

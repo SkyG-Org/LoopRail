@@ -21,6 +21,16 @@ This page covers the website: the landing page, the docs and the frozen guide it
 - Moving the site changes the schema's `$id` and that text.
 - Open `site/index.html` in a browser to preview it. The links into the docs and the guide work only once the site is served.
 
+## The generator
+
+`looprail/sitegen` builds four self-contained pages (Home, Docs, Cheatsheet, Spec) from `site/templates/`, `site/static/` and `site/mds/` into `site/out/`, which Git ignores. `looprail-dev gen site` runs it: `--version <YYYY.M.D>` makes a release build, none a dev build.
+
+- A page is `templates/layout.html` around a body, `templates/<page>/body.html`, whose data links to another page and shows the version.
+- A body renders Markdown from `site/mds/` with `{{markdown "name.md"}}` and shows a file of `docs/examples/` with `{{example "tidy/tidy.toml"}}`.
+- The build highlights every code block into `tk-*` spans, which `site/static/site.css` colours.
+- Every body is a placeholder today; the spec body comes from `sitegen/guide.Body`, which `templates/guide/body.html` shows.
+- `nix build .#looprail-site` is unchanged: it publishes the static pages until the generator replaces them.
+
 ## The docs and the guide
 
 - `site/docs.html` is one self-contained page: the cookbook, one task per recipe, and the cheat sheet at `#sheet`. It carries render's CSS, icons and robot inline, and loads nothing from another site. Its source is the page at <https://gist.github.com/hermenix/77b448c0aabe25f7ad0bb78135e11ca1>, revision `7cd13e88`, with its header note removed and the version marker added in a footer. Edit it in place.
