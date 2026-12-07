@@ -131,6 +131,7 @@ The `internal/cli` tests hold every node of the command registry, as [Commands](
 - The registry tests: `TestEveryNodeIsComplete` fails on a node that lacks what every node declares, or on two top-level commands at one position of a group. `TestDispatchAcceptsOnlyNodes` checks that each node's path calls it, and that any other word exits 2 with `"<word>" is not a command`. `TestCompleteEveryNode` completes each command, flag and argument kind.
 - The behaviour test, `TestEveryNodeHelpBehaves`: `<command> --help` and `-h` print on stdout what `help <command>` prints and exit 0, with no escape code written to a buffer, and an unknown flag exits 2 with a line on stderr.
 - The `generated` check runs the `internal/docgen/guidedoc` tests, which hold each command's page to its node's flags and exit codes.
+- `TestBashCompletionShell`, `TestZshCompletionShell`, `TestFishCompletionShell` and `TestNushellCompletionShell` in `looprail/internal/cli/completion_shell_test.go` source the script `looprail completion` prints in each shell and compare its candidates with the engine's, and `TestOldBashCompletionShell` runs the pre-protocol bash script `testdata/completion/looprail-v1.bash` against this binary. A missing shell skips its test; `nix develop` provides bash, zsh, fish and nushell. The nushell test pins nushell 0.116.1, because its completion API changes between releases.
 
 ## Harness contract tests
 
@@ -205,8 +206,7 @@ They run the tools on your PATH, so the `acp` check leaves them out. Run them wi
 
 ## Page module tests
 
-`TestPageModulesInNode` in `looprail/internal/front/render` runs `node --test` on every `*.test.js` under `looprail/internal/front/ts/`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them. The test is part of the `web` check, and CI runs it with the tests.
-The TypeScript modules are namespaces under the one `looprail` global, and the tests run each from its compiled script through `ts/load.js`.
+`TestPageModulesInNode` in `looprail/internal/front/render` runs `node --test` on every `*.test.js` under `looprail/internal/front/ts/`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them. The test is part of the `web` check, and CI runs it with the tests. The TypeScript modules are namespaces under the one `looprail` global, and the tests run each from its compiled script through `ts/load.js`.
 `live-notes-model` (what a note says, where the notes go for a width, the stored toggle) is `ts/expert/notes/live-notes-model.ts`. `live-trail-names` (how the trail's jump index names an item) is `ts/expert/trail/live-trail-names.ts`, `line-fit` (when the Line draws its rows anew) is `ts/expert/page/line-fit.ts`, and `markdown` (how agent text and briefs render as Markdown) is `ts/common/markdown.ts`.
 `live-loopback` (how the Line names an item and words a loop back) and `live-model` (what the rows read of a step's runs and items, and the folding rules) are `ts/expert/model/live-loopback.ts` and `ts/expert/model/live-model.ts`, and `live` (how the run's messages make its run, step and request views) is `ts/expert/core/live.ts`. Each is tested beside it.
 

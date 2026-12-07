@@ -101,7 +101,7 @@ looprail: ~/.looprail/config.toml has mode 0644, so other users can read it; fix
 
 ## Shell completion
 
-`looprail completion bash`, `zsh`, `fish` or `nushell`, also named `nu`, prints a completion script. The nix package installs the bash, zsh and fish scripts, and otherwise you source one, as `source <(looprail completion bash)`. Nushell's script has no install path: save it and source it from your `config.nu`.
+`looprail completion bash`, `zsh`, `fish` or `nushell`, also named `nu`, prints a completion script. The nix package installs the bash, zsh, fish and nushell scripts, nushell's into `share/nushell/vendor/autoload`, which nushell sources at startup. Without the nix package you source one, as `source <(looprail completion bash)`, and nushell's script has no install path: save it and source it from your `config.nu`.
 
 - It completes looprail's commands, flags and values: looprails by name, run ids newest first, the setting keys, such as `looprail config get no<Tab>` to the four `notify.` keys, the values after `config set` (true and false for a boolean, the events for `notify.events`), spec pages and notify events.
 - The script asks looprail at each Tab, through a hidden command, so a new command, flag or setting needs no new script.
