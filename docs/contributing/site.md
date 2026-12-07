@@ -28,7 +28,7 @@ This page covers the website: the landing page, the docs and the frozen guide it
 - A page is `templates/layout.html` around a body, `templates/<page>/body.html`, whose data links to another page and shows the version.
 - A body renders Markdown from `site/mds/` with `{{markdown "name.md"}}` and shows a file of `docs/examples/` with `{{example "tidy/tidy.toml"}}`.
 - The build highlights every code block into `tk-*` spans, which `site/static/site.css` colours.
-- Every body is a placeholder today; the spec body comes from `sitegen/guide.Body`, which `templates/guide/body.html` shows.
+- The landing and docs bodies are placeholders today. The cheatsheet body is the docs page's sheet built out on its own, with its CSS and JS in `site/static/cheatsheet/`. The spec body comes from `sitegen/guide.Body`, which `templates/guide/body.html` shows.
 - `nix build .#looprail-site` is unchanged: it publishes the static pages until the generator replaces them.
 
 ## The docs and the guide
