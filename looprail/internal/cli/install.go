@@ -23,8 +23,8 @@ func init() {
 			"Registers looprail mcp for Claude Code, Codex, Grok and goose, in the project or, with --global, in your home.",
 			"For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json.",
 			"Each file carries a looprail-install marker with its checksum, or for JSON an entry in ~/.looprail/install/manifest.json. A marked file this build no longer writes is removed.",
-			"--check writes nothing: it lists the files that differ and exits 1 when the install is outdated. Every other command says so on stderr, once a day, at a terminal.",
-			"--check also names a config an older build wrote that this one no longer writes, whether the install is current or not.",
+			"--check writes nothing: it lists the files that differ, exits 1 when the install is outdated, and names a config an older build wrote that this one no longer writes, whether current or not.",
+			"Every other command says so on stderr at a terminal, at most once a day per build: a newer build, or the same version at another path, checks again at once.",
 			"--auto-update on has those commands update an outdated global or project install instead, and updates it now; off, the default, stops that. LOOPRAIL_UPDATE_CHECK=off or DO_NOT_TRACK=1 stops the check.",
 		},
 		values:     map[string]value{"project": {complete: completeFolder}, "dir": {complete: completeFolder}, "auto-update": {complete: completeChoices, choices: []string{"on", "off"}}},
@@ -263,7 +263,7 @@ func setAutoUpdate(home string, on bool, scopes []install.Options, out, errs *ui
 	if on {
 		out.Text(0, fmt.Sprintf("Auto-update is on: a looprail command that finds the global install, or the install of the project it runs in, outdated updates it. %s saves it.", install.SettingsPath(home)))
 	} else {
-		out.Text(0, fmt.Sprintf("Auto-update is off: a looprail command that finds an install outdated says so, once a day, and writes nothing. %s saves it.", install.SettingsPath(home)))
+		out.Text(0, fmt.Sprintf("Auto-update is off: a looprail command that finds an install outdated says so, at most once a day per build, and writes nothing. %s saves it.", install.SettingsPath(home)))
 	}
 	if failed {
 		return 1
