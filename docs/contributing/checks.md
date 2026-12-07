@@ -97,13 +97,9 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 - The page's own scripts are TypeScript, compiled in strict mode by the page's tsconfig when `go generate` runs.
 - `TestPageScriptsTypeCheck` type-checks the browser tests' scripts with `tsc --checkJs`. It checks them against the declarations `tsc` emits from the Expert page's TypeScript, and the tests' own globals in `testdata/test-globals.d.ts`. A script that calls what the root `looprail` does not have fails it, as `TestPageScriptsTypeCheckCatchesAnUnknownCall` shows. A missing `tsc` skips them, or fails them when `CI` is set.
 - `TestPagesDefineNoGlobalButTheRoot`: the pages `looprail render` writes and the live page define no global of their own but `looprail`, the root [ts/README.md](../../looprail/internal/front/ts/README.md#the-root) gives the reasons for.
-- `TestPageScriptsLint` and `TestPageScriptsLintCatchesEachRule` lint the pages' TypeScript under `looprail/internal/front/` with `biome` and
-  `front/biome.json`: no `any` without a stated reason, no unused code, no floating promise, no `@ts-ignore`, namespace not `module`, and the
-  `html-sinks.grit` plugin holds every HTML sink to a static string. The tests hold the same files to the rules biome has no rule for: no
-  `@ts-nocheck`, no source suppression but an `any` with its reason, and `///` references only by path. The rules live in
-  `looprail/internal/front/lint/README.md`. A missing `biome` skips the tests, or fails them when `CI` is set. Like every test of the `web` check, CI runs them with the tests.
-- The page draws no graph, its links land, and its markup is balanced and carries every hook the scripts reach for.
-- In headless Chromium the page shows the Line view with its on_fail paths, the Setup view, step details, the filter, the chooser and the theme.
+- `TestPageScriptsLint` and `TestPageScriptsLintCatchesEachRule` lint the pages' TypeScript under `looprail/internal/front/` with `biome` and `front/biome.json`: no `any` without a stated reason, no unused code, no floating promise, no `@ts-ignore`, namespace not `module`, and the `html-sinks.grit` plugin holds every HTML sink to a static string.
+  The tests hold the same files to the rules biome has no rule for: no `@ts-nocheck`, no source suppression but an `any` with its reason, and `///` references only by path. The rules live in `looprail/internal/front/lint/README.md`. A missing `biome` skips the tests, or fails them when `CI` is set. Like every test of the `web` check, CI runs them with the tests.
+- The page draws no graph, its links land, and its markup is balanced and carries every hook the scripts reach for. In headless Chromium the page shows the Line view with its on_fail paths, the Setup view, step details, the filter, the chooser and the theme.
 - The live page draws the looprail from a `design` event and follows a faked run. It finds each element of the web inventory by its `data-el`. It shows a shell step's whole output, a `for_each` step's rows, the Setup limits and the run bar's Pause, Resume and Kill.
 - It covers the operator's note lines, trail and live work on a failure, and the failure bar and modal with its decision bar, keys and operator column. It also covers the shared modal shell (`TestLiveModal`), In and out (`TestLiveIO`), an editable fix, and Ask Operator and Self-reflect with their Stop.
 - Setup hides key values. The default live page shows recorded questions and failures, and draws a run whose looprail file was deleted.
@@ -190,6 +186,10 @@ A contract test checks that an outside tool still behaves as looprail expects.
 - A handshake has 30 seconds. `TestACPContractFailsOnABrokenCommand` checks that a bad command fails at initialize, with no ACP version agreed, rather than hangs.
 
 They run the tools on your PATH, so the `acp` check leaves them out. Run them with `looprail-dev test`.
+
+## Completion shell tests
+
+`TestBashCompletionShell`, `TestZshCompletionShell`, `TestFishCompletionShell` and `TestNushellCompletionShell` in `looprail/internal/cli/completion_shell_test.go` source the script `looprail completion` prints in each shell and compare its candidates with the engine's, and `TestOldBashCompletionShell` runs the pre-protocol bash script `testdata/completion/looprail-v1.bash` against this binary. A missing shell skips its test; `nix develop` provides bash, zsh, fish and nushell. The nushell test pins nushell 0.116.1, because its completion API changes between releases.
 
 ## pi extension tests
 

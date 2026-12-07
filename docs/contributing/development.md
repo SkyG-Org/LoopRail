@@ -110,7 +110,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 - `looprail-dev` reads it from the checkout on every command. A change that moves a package updates that file and needs no re-entry of the shell.
 - Never write a package path into the `.nu` sources.
 - `looprail-dev`'s bash, zsh, fish and nu completions are generated at package build: `nix/dev/looprail-dev.nix` writes them with `cli.nu`'s `looprail-dev-completions`, read from the commands' signatures, and `cli.nu` builds the help from them too. A new command or flag completes with no other change.
-- `looprail`'s own completions come from `looprail completion bash|zsh|fish|nushell` in `internal/cli/completion.go`, whose scripts ask the binary and walk its registry to complete commands, flags and values; the flake's package installs the bash, zsh and fish scripts.
+- `looprail`'s own completions come from `looprail completion bash|zsh|fish|nushell` in `internal/cli/completion.go`, whose scripts ask the binary and walk its registry to complete commands, flags and values; the flake's package installs the bash, zsh, fish and nushell scripts.
 
 ## Code style
 
@@ -159,7 +159,7 @@ The run hands back the release's link and its tag. `publish` creates the release
 
 ## Tests
 
-Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `go` is not on the PATH, and the tests that need `claude-agent-acp`, `tsc`, `biome`, `node`, `chromium` or `dbus-daemon` skip themselves, so the run proves less. The tests that call outside tools are in [Repository checks](checks.md#harness-contract-tests).
+Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `go` is not on the PATH, and the tests that need `claude-agent-acp`, `tsc`, `biome`, `node`, `chromium`, `dbus-daemon`, `zsh`, `fish` or `nushell` (`nu`) skip themselves, so the run proves less. The tests that call outside tools are in [Repository checks](checks.md#harness-contract-tests).
 
 | Mode       | Runs                                                        | Use it                                      |
 | ---------- | ----------------------------------------------------------- | ------------------------------------------- |
