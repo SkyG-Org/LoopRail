@@ -130,12 +130,20 @@ var outputCases = map[string][]outputCase{
 	},
 	"config": {
 		{"list", func(t *testing.T) []string {
+			t.Setenv("HOME", t.TempDir())
+			return []string{"config", "--json"}
+		}, []string{"settings"}},
+	},
+	"config list": {
+		{"list", func(t *testing.T) []string {
 			home := t.TempDir()
 			writeUserConfig(t, home, "[notify]\nevents = \"error\"\n[global_limits]\nagent = 2\n")
 			t.Setenv("HOME", home)
 			t.Setenv("LOOPRAIL_NOTIFY", "done")
 			return []string{"config", "list", "--json"}
 		}, []string{"settings"}},
+	},
+	"config get": {
 		{"get", func(t *testing.T) []string {
 			t.Setenv("HOME", t.TempDir())
 			return []string{"config", "get", "--json", "update.check"}

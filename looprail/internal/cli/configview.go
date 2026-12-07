@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
@@ -25,7 +26,7 @@ type configView struct {
 	editing bool
 	input   string
 	note    string
-	color   bool
+	out     *ui.Out
 	width   int
 	// readOnly is a managed file, which is never written.
 	readOnly bool
@@ -40,7 +41,7 @@ type configView struct {
 }
 
 func newConfigView(c *configRun, at string, color bool) configView {
-	v := configView{color: color, readOnly: c.cfg.Managed, title: c.cfg.Shown}
+	v := configView{out: &ui.Out{Color: color}, readOnly: c.cfg.Managed, title: c.cfg.Shown}
 	if v.title == "" {
 		v.title = userconfig.ShownPath
 	}
@@ -72,11 +73,11 @@ func newConfigView(c *configRun, at string, color bool) configView {
 // browseConfig runs the view until a person quits, opening the file in
 // $EDITOR and coming back when they press e.
 func browseConfig(c *configRun, at string, in, out *os.File) int {
-	v := newConfigView(c, at, c.env.get("NO_COLOR") == "")
+	v := newConfigView(c, at, ui.New(out, c.env.get).Color)
 	for {
 		final, err := tea.NewProgram(v, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
 		if err != nil {
-			fmt.Fprintf(c.stderr, "looprail: %v\n", err)
+			c.errOut.Error(err.Error())
 			return 2
 		}
 		v = final.(configView)
@@ -314,20 +315,31 @@ func completeWord(prefix string, words []string) string {
 	return common
 }
 
-func (v configView) paint(code, s string) string {
-	if !v.color || code == "" {
-		return s
+// settingMark is a setting's mark and a space: ✓ set in the file, ○ the
+// default, and ↑ something that outranks the file. Plain, it is none: ↑'s
+// plain form, new, would misread, and the source column says the same.
+func settingMark(o *ui.Out, s userconfig.Setting) string {
+	if !o.Color {
+		return ""
 	}
-	return code + s + reset
+	switch s.Source.Kind {
+	case userconfig.SourceFile, userconfig.SourceLegacy:
+		return o.Paint(ui.Good, ui.Pass.Glyph) + " "
+	case userconfig.SourceDefault:
+		return o.Faint(ui.Skip.Glyph) + " "
+	}
+	return o.Paint(ui.News, ui.Newer.Glyph) + " "
 }
 
 func (v configView) View() string {
+	o := v.out
+	dot := " " + o.Sym(ui.Dot) + " "
 	var b strings.Builder
-	title := v.paint(bold, "looprail config") + v.paint(dim, " · "+v.title)
+	title := v.title
 	if v.readOnly {
-		title += v.paint(yellow, " · managed, read-only")
+		title += dot + "managed, read-only"
 	}
-	b.WriteString(title + "\n")
+	b.WriteString(o.Bold("looprail config") + o.Faint(dot+title) + "\n")
 	if v.typing || v.filter != "" {
 		b.WriteString("/" + v.filter)
 		if v.typing {
@@ -344,36 +356,35 @@ func (v configView) View() string {
 		s := v.settings[idx]
 		cursor := "  "
 		if i == v.sel {
-			cursor = v.paint(cyan, "> ")
+			cursor = o.Bold(">") + " "
 		}
 		value := s.Text()
 		if v.editing && i == v.sel {
 			value = v.input + "█"
 		} else if s.Value == nil {
-			value = v.paint(dim, value)
+			value = o.Faint(value)
 		}
-		mark := settingMark(s)
-		fmt.Fprintf(&b, "%s%s %-*s  %s  %s\n", cursor, v.paint(mark.color, mark.text), pad, s.Key.Name, value, v.paint(dim, s.Source.String()))
+		fmt.Fprintf(&b, "%s%s%-*s  %s  %s\n", cursor, settingMark(o, s), pad, s.Key.Name, value, o.Faint(s.Source.String()))
 	}
 	if s, ok := v.current(); ok {
 		b.WriteString("\n" + s.Key.Doc + "\n")
-		b.WriteString(v.paint(dim, "default "+s.Key.Default+" · "+s.Key.Order()) + "\n")
+		b.WriteString(o.Faint("default "+s.Key.Default+dot+s.Key.Order()) + "\n")
 		if s.FileSource != nil {
-			b.WriteString(v.paint(dim, "the file has "+userconfig.Format(s.File)+", which "+s.Source.String()+" outranks") + "\n")
+			b.WriteString(o.Faint("the file has "+userconfig.Format(s.File)+", which "+s.Source.String()+" outranks") + "\n")
 		}
 	}
 	if v.note != "" {
 		b.WriteString("\n" + v.note + "\n")
 	}
-	keys := "↑/↓ move · enter change · u unset · / filter · e $EDITOR · q quit"
+	keys := []string{"↑/↓ move", "enter change", "u unset", "/ filter", "e $EDITOR", "q quit"}
 	switch {
 	case v.editing:
-		keys = "enter save · tab complete · esc cancel"
+		keys = []string{"enter save", "tab complete", "esc cancel"}
 	case v.typing:
-		keys = "tab complete · enter keep · esc clear"
+		keys = []string{"tab complete", "enter keep", "esc clear"}
 	case v.readOnly:
-		keys = "↑/↓ move · / filter · q quit"
+		keys = []string{"↑/↓ move", "/ filter", "q quit"}
 	}
-	b.WriteString("\n" + v.paint(dim, keys))
+	b.WriteString("\n" + o.Faint(strings.Join(keys, dot)))
 	return b.String()
 }

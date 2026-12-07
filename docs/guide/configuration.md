@@ -87,8 +87,8 @@ looprail: ~/.looprail/config.toml has mode 0644, so other users can read it; fix
 
 | Command | Does |
 | ------- | ---- |
-| `looprail config`, `config list [--json]` | Prints every setting by table, with its value and its source: `file`, `default`, `env NAME`, `flag`, `legacy <path>` for an older file not yet moved, or `forced <switch>`. When something outranks the file, the file's own value shows below. On a pipe, it prints one plain line per setting. |
-| `looprail config get <key> [--verbose] [--json]` | Prints the value alone, for scripts. `--verbose` adds its source, the file's value, its default and the order of its sources. |
+| `looprail config`, `config list [--json]` | Prints every setting by section, with its value and its source: `file`, `default`, `env NAME`, `flag`, `legacy <path>`, or `forced <switch>`, plus the file's own value when something outranks it, as `(source; the file has <value>)`. A pipe gets the same layout, colored only at a terminal. |
+| `looprail config get <key> [--verbose] [--json]` | Prints the value alone, for scripts. `--verbose` adds its source, the file's value, its default, the order of its sources and what the setting does. |
 | `looprail config set <key> <value>` | Checks the value as its flag does, and refuses an empty `notify.events` or `notify.command`: unset it for the default events or to take the command away. Changes only that key's line so comments and order stay, and prints the old and new value. Says when an environment variable outranks the file. |
 | `looprail config unset <key>` | Removes the key, and prints the default now in force. |
 | `looprail config path [--resolved]` | Prints the file, with the file a link leads to, and whether it is managed and read-only. |
