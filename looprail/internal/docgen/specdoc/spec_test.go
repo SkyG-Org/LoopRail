@@ -20,8 +20,8 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/rules"
+	"github.com/SkyG-Org/Looprail/looprail/lrp"
 )
 
 func loadSchema(t *testing.T) checker {
@@ -384,7 +384,7 @@ func TestProposalsArePages(t *testing.T) {
 
 func TestABreakingProposalNeedsItsGuide(t *testing.T) {
 	files := fstest.MapFS{}
-	dir := filepath.Join("..", "..", "spec", "lrp")
+	dir := filepath.Join("..", "..", "..", "lrp")
 	for _, pattern := range []string{"proposals/*.md", "migrations/*.md"} {
 		matches, err := fs.Glob(os.DirFS(dir), pattern)
 		if err != nil {

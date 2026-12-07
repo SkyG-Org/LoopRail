@@ -13,8 +13,8 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
+	"github.com/SkyG-Org/Looprail/looprail/lrp"
 )
 
 // The values of Options.Migrate: whether a run of a looprail of an older

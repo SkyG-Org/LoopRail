@@ -12,7 +12,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
+	"github.com/SkyG-Org/Looprail/looprail/lrp"
 )
 
 // The variables looprail reads to limit a run: the only models its agent steps
