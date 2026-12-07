@@ -1,12 +1,13 @@
 # The open follow-up issues of the Looprails: Roadmap project merged into
 # fewer, grouped issues, for .agents/looprails/merge-followups.toml.
+use cli.nu [no-command]
 use looprail_state_handlers.nu *
 use shared.nu [root]
 use scope.nu [text-of is-list]
 use worktree.nu [add-detached-worktree]
 
 # Commands for merging the open follow-up issues into grouped ones.
-export def "main followup" [] { help main followup }
+export def --wrapped "main followup" [...words: string] { no-command followup $words }
 
 # The Looprails: Roadmap project (https://github.com/orgs/SkyG-Org/projects/15).
 export const project_owner = "SkyG-Org"

@@ -49,7 +49,7 @@ export def --wrapped "main run" [
 # home and parallel need claude-agent-acp. The run folder is a fresh temporary
 # directory.
 export def "main demo" [
-  name: string = "home" # home, parallel, foreach, wave or state
+  name: string@[home parallel foreach wave state] = "home" # home, parallel, foreach, wave or state
 ] {
   let demo = match $name {
     "home" => "demo.toml"

@@ -2,12 +2,13 @@
 # .agents/looprails/review.toml and docs-sync.toml act on, the size limit
 # above which a state is not sent to it, and the slice of the diff each of
 # review's findings is audited with.
+use cli.nu [no-command]
 use looprail_state_handlers.nu [lr-get-state]
 use scope.nu [generated-files]
 use shared.nu [root]
 
 # Commands that apply the cutoffs to the decision model's answers.
-export def "main decide" [] { help main decide }
+export def --wrapped "main decide" [...words: string] { no-command decide $words }
 
 # Provisional until calibrated against past runs: a person replays past runs
 # and sets these from what they show.

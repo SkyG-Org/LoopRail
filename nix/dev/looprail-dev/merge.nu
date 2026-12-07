@@ -1,9 +1,10 @@
 # Merging origin/main into the checkout's branch, for merge-main.toml.
+use cli.nu [no-command]
 use shared.nu [root git-files git-locked merging commit-message]
 use looprail_state_handlers.nu [lr-get-state]
 
 # Commands for merging origin/main into the branch.
-export def "main merge" [] { help main merge }
+export def --wrapped "main merge" [...words: string] { no-command merge $words }
 
 const keep_both = "Keep the intent of both sides: read the branch's change (`git diff REMOTE...HEAD`) and what REMOTE changed (`git log HEAD..REMOTE`, `git diff HEAD...REMOTE`) before choosing. Never drop REMOTE's changes to make the merge pass, and never drop the branch's change."
 
