@@ -155,10 +155,11 @@ func TestDoctorJSONGlobal(t *testing.T) {
 	// one line.
 	t.Setenv("TYPESAFE_API_KEY", "")
 	var out bytes.Buffer
+	t.Setenv("COLUMNS", "1000")
 	if code := Run(context.Background(), []string{"doctor"}, nil, &out, &bytes.Buffer{}); code != 0 ||
-		!strings.Contains(out.String(), "ok    claude-agent-acp: fake 1, models small, big, default small\n") ||
-		!strings.Contains(out.String(), "-     codex-acp: not installed\n") ||
-		!strings.Contains(out.String(), "-     keys not set: typesafe") ||
+		!hasCheck(out.String(), "ok", "claude-agent-acp", "fake 1, models small, big, default small\n") ||
+		!hasCheck(out.String(), "-", "codex-acp", "not installed\n") ||
+		!hasCheck(out.String(), "-", "keys not set", "typesafe") ||
 		strings.Count(out.String(), "keys not set") != 1 {
 		t.Errorf("doctor with no looprail: exit %d\n%s", code, out.String())
 	}
@@ -189,6 +190,7 @@ func TestDoctorReportsNixTools(t *testing.T) {
 			}
 
 			var out, errOut bytes.Buffer
+			t.Setenv("COLUMNS", "1000")
 			if code := Run(context.Background(), []string{"doctor"}, nil, &out, &errOut); code != 0 {
 				t.Errorf("exit %d\n%s\n%s", code, out.String(), errOut.String())
 			}
@@ -197,7 +199,7 @@ func TestDoctorReportsNixTools(t *testing.T) {
 				if n := byField(r["nix"], "tool", tool); n == nil || n["found"] != true || n["path"] != path {
 					t.Errorf("%s: %v", tool, n)
 				}
-				if want := "ok    " + tool + ": " + path + "\n"; !strings.Contains(out.String(), want) {
+				if want := path + "\n"; !hasCheck(out.String(), "ok", tool, want) {
 					t.Errorf("no %q in\n%s", want, out.String())
 				}
 			}
@@ -205,7 +207,7 @@ func TestDoctorReportsNixTools(t *testing.T) {
 				if n := byField(r["nix"], "tool", tool); n == nil || n["found"] != false || n["path"] != nil {
 					t.Errorf("%s: %v", tool, n)
 				}
-				if want := "-     " + tool + ": " + tool + " is not on PATH\n"; !strings.Contains(out.String(), want) {
+				if want := tool + " is not on PATH\n"; !hasCheck(out.String(), "-", tool, want) {
 					t.Errorf("no %q in\n%s", want, out.String())
 				}
 			}
@@ -570,12 +572,13 @@ agent = { name = "other" }
 		t.Errorf("the report names an endpoint or an auth_env: %s", b)
 	}
 
-	coderLine := "ok    agent coder: starts on llm[%d] (lifetime step, steps code, review, run/fix)\n"
+	t.Setenv("COLUMNS", "1000")
+	coderLine := "starts on llm[%d] (lifetime step, steps code, review, run/fix)\n"
 	var out bytes.Buffer
 	if code := Run(context.Background(), []string{"doctor", wf}, nil, &out, &bytes.Buffer{}); code != 0 ||
-		!strings.Contains(out.String(), "ok    step code: agent coder llm[0]: harness ") || !strings.Contains(out.String(), ", model claude-opus-5-5 (alias opus)") ||
-		!strings.Contains(out.String(), fmt.Sprintf(coderLine, 0)) ||
-		!strings.Contains(out.String(), "ok    agent coder llm[0] claude claude-opus-5-5: harness ") || !strings.Contains(out.String(), "ok    agent coder llm[1] codex: harness ") {
+		!hasCheck(out.String(), "ok", "step code", "agent coder llm[0]: harness ") || !strings.Contains(out.String(), ", model claude-opus-5-5 (alias opus)") ||
+		!hasCheck(out.String(), "ok", "agent coder", fmt.Sprintf(coderLine, 0)) ||
+		!hasCheck(out.String(), "ok", "llm[0] claude claude-opus-5-5", "harness ") || !hasCheck(out.String(), "ok", "llm[1] codex", "harness ") {
 		t.Errorf("exit %d\n%s", code, out.String())
 	}
 
@@ -592,9 +595,9 @@ agent = { name = "other" }
 	writeFile(t, wf, strings.Replace(text, `model = "claude-opus-5-5"`, `model = "sonnet"`, 1))
 	out.Reset()
 	if code := Run(context.Background(), []string{"doctor", wf}, nil, &out, &bytes.Buffer{}); code != 0 ||
-		!strings.Contains(out.String(), "ok    step code: agent coder llm[1]: harness ") ||
-		!strings.Contains(out.String(), fmt.Sprintf(coderLine, 1)) ||
-		!strings.Contains(out.String(), "FAIL  agent coder llm[0] claude sonnet: ") || !strings.Contains(out.String(), "ok    agent coder llm[1] codex: harness ") {
+		!hasCheck(out.String(), "ok", "step code", "agent coder llm[1]: harness ") ||
+		!hasCheck(out.String(), "ok", "agent coder", fmt.Sprintf(coderLine, 1)) ||
+		!hasCheck(out.String(), "FAIL", "llm[0] claude sonnet", "") || !hasCheck(out.String(), "ok", "llm[1] codex", "harness ") {
 		t.Errorf("a row that does not start goes on to the next: exit %d\n%s", code, out.String())
 	}
 

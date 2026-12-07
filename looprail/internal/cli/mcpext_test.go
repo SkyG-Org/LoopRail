@@ -73,7 +73,7 @@ func startRawMCPOn(t *testing.T, dir, caps, client, protocol string) (*rawMCP, m
 	c := &rawMCP{t: t, in: inW, stderr: &lockedBuffer{}, code: make(chan int, 1), answers: map[int]chan rawAnswer{}}
 	self := selfCommand(t)
 	go func() {
-		code := serveMCP(context.Background(), processEnviron(), []string{"--dir", dir}, inR, outW, c.stderr, self)
+		code := serveMCP(context.Background(), processEnviron(), []string{"--project", dir}, inR, outW, c.stderr, self)
 		outW.Close()
 		c.code <- code
 	}()

@@ -27,9 +27,10 @@ It takes no arguments.
 | --- | --- | --- | --- |
 | `--auto-update` | `on\|off` | Have any command that finds the global or the project install outdated update it, instead of saying so; not with `--check` or `--json`. |  |
 | `--check` | none | Write nothing: list the files that differ from what this looprail writes, name a config an older build wrote that this one no longer writes, and exit 1 when the install is outdated. |  |
-| `--dir` | `path`, default `.` | The project to install into. |  |
+| `--dir` | `path`, default `.` | Deprecated: the old name of `--project`. | Deprecated. |
 | `--global` | none | Install into your home instead. |  |
 | `--json` | none | Print what was written as JSON. |  |
+| `--project` | `path`, default `.` | The project to install into. |  |
 
 ## Exit codes
 

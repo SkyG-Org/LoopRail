@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/install"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/update"
@@ -86,8 +87,9 @@ func installSilent(args []string) bool {
 }
 
 // installNotice checks the global and the project install before a
-// command, at a terminal only, as checkScope does. It never changes the
-// command's exit code.
+// command, at a terminal only, as checkScope does, and warns of the
+// outdated ones at once, with the one command that updates them. It never
+// changes the command's exit code.
 func installNotice(env environ, args []string, stderr io.Writer) {
 	if !installCheckOn || len(args) == 0 || installSilent(args) || update.SwitchedOff(env.get) || !installTerminal(stderr) {
 		return
@@ -103,43 +105,63 @@ func installNotice(env environ, args []string, stderr io.Writer) {
 	}
 	auto := install.LoadSettings(home).AutoUpdate
 	now := time.Now()
-	for _, o := range scopes {
-		if line := checkScope(home, o, auto, now); line != "" {
-			fmt.Fprintln(stderr, "looprail: "+line)
+	o := ui.New(stderr, env.get)
+	var outdated []install.Report
+	for _, s := range scopes {
+		n := checkScope(home, s, auto, now)
+		switch {
+		case n.outdated != nil:
+			outdated = append(outdated, *n.outdated)
+		case n.failed:
+			o.Warning(n.text)
+		case n.text != "":
+			o.Line("looprail: " + n.text)
 		}
+	}
+	if len(outdated) > 0 {
+		o.Warning(installOutdated(outdated))
+		o.Hints(installHints(outdated)...)
 	}
 }
 
+// scopeNotice is what the check of one scope's install has to say: the
+// install, when it is outdated, or what auto-update did.
+type scopeNotice struct {
+	outdated *install.Report
+	text     string
+	failed   bool
+}
+
 // checkScope checks the install of one scope at most once a day, and is
-// the line to show of it, empty when there is none. An outdated install is
+// what to say of it, nothing when there is nothing. An outdated install is
 // named, or with auto it is updated. Every check is recorded, so a current
 // install, an updated one and one whose update failed are checked again a
-// day later. The outdated line and a failed update
-// show only when the check could be recorded, so a home it cannot write to
-// never shows them on every command.
-func checkScope(home string, o install.Options, auto bool, now time.Time) string {
+// day later. The outdated install and a failed update show only when the
+// check could be recorded, so a home it cannot write to never shows them
+// on every command.
+func checkScope(home string, o install.Options, auto bool, now time.Time) scopeNotice {
 	key := installKey(o)
 	if auto {
 		key = "auto " + key
 	}
 	if !install.NoticeDue(home, key, now) {
-		return ""
+		return scopeNotice{}
 	}
 	r := install.Check(o)
 	marked := install.MarkNotice(home, key, now)
 	switch {
 	case !*r.Outdated:
-		return ""
+		return scopeNotice{}
 	case auto:
-		line, failed := autoUpdate(o)
+		text, failed := autoUpdate(o)
 		if failed && !marked {
-			return ""
+			return scopeNotice{}
 		}
-		return line
+		return scopeNotice{text: text, failed: failed}
 	case marked:
-		return installOutdatedText(r)
+		return scopeNotice{outdated: &r}
 	}
-	return ""
+	return scopeNotice{}
 }
 
 // installKey names a scope's install in the notice's record.
@@ -158,29 +180,62 @@ func installWhere(r install.Report) string {
 	return "the looprail install in " + r.Dir
 }
 
-// installOutdatedText is the notice for an outdated install: where it is,
-// how many files differ, the command that updates it and the auto-update.
-func installOutdatedText(r install.Report) string {
-	return installOutdated(r) + " " + installRun(r)
-}
-
-// installOutdated says where an outdated install is and how many of its
-// files differ.
-func installOutdated(r install.Report) string {
-	return fmt.Sprintf("%s is outdated: %s from what this looprail writes.", installWhere(r), countFiles(len(r.Files), "differs", "differ"))
-}
-
-// installRun names the command that updates an outdated install, and the
-// auto-update.
-func installRun(r install.Report) string {
-	return fmt.Sprintf("Run %s to update it, or looprail install --auto-update on to have looprail keep it updated.", r.Update)
-}
-
-func countFiles(n int, one, many string) string {
-	if n == 1 {
-		return "1 file " + one
+// installOutdated says where the outdated installs are and how many of
+// their files differ, in one sentence.
+func installOutdated(rs []install.Report) string {
+	if len(rs) == 1 {
+		return fmt.Sprintf("%s is outdated: %s from what this looprail writes.", installWhere(rs[0]), countFiles(len(rs[0].Files), "differs", "differ"))
 	}
-	return fmt.Sprintf("%d files %s", n, many)
+	var where []string
+	for _, r := range rs {
+		where = append(where, fmt.Sprintf("%s (%s)", installWhere(r), countFiles(len(r.Files), "", "")))
+	}
+	return strings.Join(where, " and ") + " are outdated: they differ from what this looprail writes."
+}
+
+// installFix is the one command that updates the outdated installs.
+func installFix(rs []install.Report) string {
+	var commands []string
+	for _, r := range rs {
+		if !slices.Contains(commands, r.Update) {
+			commands = append(commands, r.Update)
+		}
+	}
+	return strings.Join(commands, " && ")
+}
+
+// installHints are the command that updates the outdated installs, and the
+// one that has looprail keep them updated.
+func installHints(rs []install.Report) []ui.Hint {
+	them := "it"
+	if len(rs) > 1 {
+		them = "them"
+	}
+	return []ui.Hint{
+		{Command: installFix(rs), Reason: "updates " + them},
+		{Command: "looprail install --auto-update on", Reason: "has looprail keep " + them + " updated"},
+	}
+}
+
+// installOutdatedText is the notice for outdated installs on one line:
+// where they are, how many files differ, the command that updates them and
+// the auto-update.
+func installOutdatedText(rs []install.Report) string {
+	them := "it"
+	if len(rs) > 1 {
+		them = "them"
+	}
+	return fmt.Sprintf("%s Run %s to update %s, or looprail install --auto-update on to have looprail keep %s updated.", capitalize(installOutdated(rs)), installFix(rs), them, them)
+}
+
+// countFiles is n files and the verb that goes with them, or with no verb
+// n files alone.
+func countFiles(n int, one, many string) string {
+	what := fmt.Sprintf("%d files %s", n, many)
+	if n == 1 {
+		what = "1 file " + one
+	}
+	return strings.TrimSpace(what)
 }
 
 // autoUpdate updates an outdated install, and says what it did, or which
@@ -204,12 +259,12 @@ func autoUpdate(o install.Options) (string, bool) {
 }
 
 // mcpInstallNotice is what the MCP server says of the global install and
-// the one of the project it serves: that one is outdated, or with
-// auto-update on that it was updated or could not be. With auto-update on
-// each scope is checked as checkScope does, so a failed update is reported
-// and tried again once a day. With it off an outdated install is named
-// every session, as each starts a new conversation, and a current one is
-// checked at most once a day, as mcpCheckScope does.
+// the one of the project it serves, on one line: that they are outdated, or
+// with auto-update on that one was updated or could not be. With
+// auto-update on each scope is checked as checkScope does, so a failed
+// update is reported and tried again once a day. With it off an outdated
+// install is named every session, as each starts a new conversation, and a
+// current one is checked at most once a day, as mcpCheckScope does.
 func mcpInstallNotice(env environ, project string) string {
 	if !installCheckOn || update.SwitchedOff(env.get) {
 		return ""
@@ -221,36 +276,40 @@ func mcpInstallNotice(env environ, project string) string {
 	}
 	auto := install.LoadSettings(home).AutoUpdate
 	now := time.Now()
-	var lines []string
+	var said []string
+	var outdated []install.Report
 	for _, o := range scopes {
 		if auto {
-			if line := checkScope(home, o, true, now); line != "" {
-				lines = append(lines, line)
+			if n := checkScope(home, o, true, now); n.text != "" {
+				said = append(said, n.text)
 			}
 			continue
 		}
-		if line := mcpCheckScope(home, o, now); line != "" {
-			lines = append(lines, line)
+		if r := mcpCheckScope(home, o, now); r != nil {
+			outdated = append(outdated, *r)
 		}
 	}
-	return strings.Join(lines, "\n")
+	if len(outdated) > 0 {
+		said = append(said, installOutdatedText(outdated))
+	}
+	return strings.Join(said, " ")
 }
 
-// mcpCheckScope is the line an MCP session shows of the install of one
-// scope with auto-update off. Only a clean check is recorded, under its
-// own key, so a current install is checked at most once a day, and an
-// outdated one is checked and named every session.
-func mcpCheckScope(home string, o install.Options, now time.Time) string {
+// mcpCheckScope is the install of one scope an MCP session names as
+// outdated with auto-update off, or nil. Only a clean check is recorded,
+// under its own key, so a current install is checked at most once a day,
+// and an outdated one is checked and named every session.
+func mcpCheckScope(home string, o install.Options, now time.Time) *install.Report {
 	key := "mcp " + installKey(o)
 	if !install.NoticeDue(home, key, now) {
-		return ""
+		return nil
 	}
 	r := install.Check(o)
 	if *r.Outdated {
-		return installOutdatedText(r)
+		return &r
 	}
 	install.MarkNotice(home, key, now)
-	return ""
+	return nil
 }
 
 // mcpNotice is the line of the update field of an MCP session: that a
@@ -308,8 +367,9 @@ func installReports(env environ) []install.Report {
 // installLine is doctor's line for the installs. It never fails doctor: an
 // outdated install is news, and none at all is skipped.
 func installLine(reports []install.Report) *doctorLine {
-	var parts, fixes []string
-	outdated, installed := false, false
+	var parts []string
+	var outdated []install.Report
+	installed := false
 	for _, r := range reports {
 		where := "project"
 		if r.Scope == "global" {
@@ -318,19 +378,26 @@ func installLine(reports []install.Report) *doctorLine {
 		switch {
 		case !*r.Installed:
 		case *r.Outdated:
-			outdated, installed = true, true
+			installed = true
+			outdated = append(outdated, r)
 			parts = append(parts, fmt.Sprintf("%s outdated, %s", where, countFiles(len(r.Files), "differs", "differ")))
-			fixes = append(fixes, r.Update)
 		default:
 			installed = true
 			parts = append(parts, where+" current")
 		}
 	}
 	switch {
-	case outdated:
-		return staticLine("install", doctorResult{state: doctorNews, detail: strings.Join(parts, " · "), fix: "run " + strings.Join(slices.Compact(fixes), " and ") + ", or looprail install --auto-update on"})
+	case len(outdated) > 0:
+		them := "it"
+		if len(outdated) > 1 {
+			them = "them"
+		}
+		return staticLine(sectionSetup, "install", doctorResult{
+			state: doctorNews, detail: strings.Join(parts, "; "), fix: installFix(outdated),
+			why: "updates " + them + ", or `looprail install --auto-update on` has looprail keep " + them + " updated",
+		})
 	case installed:
-		return staticLine("install", doctorResult{state: doctorOK, detail: strings.Join(parts, " · ")})
+		return staticLine(sectionSetup, "install", doctorResult{state: doctorOK, detail: strings.Join(parts, "; ")})
 	}
-	return staticLine("install", doctorResult{state: doctorSkipped, detail: "not installed", fix: "looprail install --global"})
+	return staticLine(sectionSetup, "install", doctorResult{state: doctorSkipped, detail: "not installed", fix: "looprail install --global", why: "adds the skill and the MCP server to your agents"})
 }

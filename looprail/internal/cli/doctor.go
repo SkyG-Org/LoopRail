@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,10 +20,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/systemone"
@@ -157,7 +156,7 @@ func init() {
 		},
 		output: outputOf[doctorReport],
 		flags:  func(fs *flag.FlagSet) { doctorFlags(fs, spec.Sets{}, io.Discard) },
-		run:    func(c *call) int { return doctorAt(c.ctx, c.args, c.stdin, c.stdout, c.stderr) },
+		run:    func(c *call) int { return doctorIn(c.ctx, c.env, c.args, c.stdin, c.stdout, c.stderr) },
 	})
 }
 
@@ -173,12 +172,29 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	return doctorAt(ctx, args, nil, stdout, stderr)
 }
 
-// doctorAt checks the harnesses a looprail names, or with no looprail the
+// usageOn writes the usage line of the command path names on o, and is the
+// exit code of a wrong invocation.
+func usageOn(o *ui.Out, path string) int {
+	var b strings.Builder
+	usageError(&b, path)
+	if line, ok := strings.CutPrefix(strings.TrimSpace(b.String()), "looprail: usage: "); ok {
+		o.Usage(line)
+	}
+	return 2
+}
+
+// doctorAt is doctor in this process's environment.
+func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return doctorIn(ctx, processEnviron(), args, stdin, stdout, stderr)
+}
+
+// doctorIn checks the harnesses a looprail names, or with no looprail the
 // known ones on PATH: it starts each, sends initialize, opens a session
 // and applies the model as a step would. It needs no inputs and runs no
 // step. A looprail of an older spec major gets the offer to update it when
 // stdin and stdout are terminals.
-func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func doctorIn(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	errs := ui.New(stderr, env.get)
 	fs := newFlags("doctor", stderr)
 	sets := spec.Sets{}
 	asJSON, verbose, parseSets := doctorFlags(fs, sets, stderr)
@@ -194,13 +210,13 @@ func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	}
 	if err != nil {
 		if !errors.Is(err, errFlagsShown) {
-			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			errs.Error(err.Error())
 		}
 		return 2
 	}
 	if fs.NArg() > 1 || fs.NArg() == 0 && len(sets) > 0 {
-		fmt.Fprintln(stderr, "looprail: doctor takes one looprail file, or none to check the harnesses on PATH")
-		return usageError(stderr, "doctor")
+		errs.Error("doctor takes one looprail file, or none to check the harnesses on PATH")
+		return usageOn(errs, "doctor")
 	}
 	if !*asJSON {
 		telemetry.Notice(stderr)
@@ -222,11 +238,11 @@ func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 			}
 		}
 		if err != nil {
-			fmt.Fprintf(stderr, "looprail: %s is not valid:\n%v\n%s", path, err, hint)
+			errs.Error(fmt.Sprintf("%s is not valid:\n%v\n%s", path, err, hint))
 			return 2
 		}
 		if err := f.ApplySets(sets); err != nil {
-			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			errs.Error(err.Error())
 			return 2
 		}
 	}
@@ -268,11 +284,11 @@ func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 			lines = append(harnessLines(checks, again, *verbose), providerLines(r.Providers, *verbose)...)
 		}
 		lines = append(lines, configLine(r.Config))
-		if reports := installReports(processEnviron()); len(reports) > 0 {
+		if reports := installReports(env); len(reports) > 0 {
 			lines = append(lines, installLine(reports))
 		}
 		lines = append(lines, nixLines(r.Nix)...)
-		view = newDoctorView(stdout, *verbose, again, cmp.Or(r.Looprail, "harnesses on PATH"), lines)
+		view = newDoctorView(ui.New(stdout, env.get), *verbose, again, cmp.Or(r.Looprail, "harnesses on PATH"), lines)
 	}
 	run := startProbes(ctx, probes)
 	if view != nil {
@@ -313,8 +329,8 @@ func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		return r.Exit
 	}
 	view.finish(updateLines(r))
-	printWarnings(stdout, warnings)
 	update.Notice(stderr)
+	printWarnings(stdout, warnings)
 	return r.Exit
 }
 
@@ -696,7 +712,7 @@ func probeDetail(p *doctorProbe, path, raw, shown string) [][2]string {
 func harnessLines(checks []*harnessCheck, again string, verbose bool) []*doctorLine {
 	var out []*doctorLine
 	for _, c := range checks {
-		l := &doctorLine{name: strings.Join(c.report.Command, " ")}
+		l := &doctorLine{section: sectionHarnesses, name: strings.Join(c.report.Command, " ")}
 		if c.probe != nil {
 			l.probes = []*doctorProbe{c.probe}
 		}
@@ -748,7 +764,7 @@ func providerLines(providers []providerReport, verbose bool) []*doctorLine {
 			if !p.KeySet {
 				r = doctorResult{state: doctorSkipped, detail: p.Env + " is not set"}
 			}
-			out = append(out, staticLine("key "+p.Name, r))
+			out = append(out, staticLine(sectionKeys, "key "+p.Name, r))
 		}
 		return out
 	}
@@ -761,10 +777,10 @@ func providerLines(providers []providerReport, verbose bool) []*doctorLine {
 		}
 	}
 	if len(set) > 0 {
-		out = append(out, staticLine("keys set", doctorResult{state: doctorOK, detail: strings.Join(set, ", ")}))
+		out = append(out, staticLine(sectionKeys, "keys set", doctorResult{state: doctorOK, detail: strings.Join(set, ", ")}))
 	}
 	if len(unset) > 0 {
-		out = append(out, staticLine("keys not set", doctorResult{state: doctorSkipped, detail: strings.Join(unset, ", ") + " (decision-model providers)"}))
+		out = append(out, staticLine(sectionKeys, "keys not set", doctorResult{state: doctorSkipped, detail: strings.Join(unset, ", ") + " (decision-model providers)"}))
 	}
 	return out
 }
@@ -776,7 +792,7 @@ func nixLines(tools []nixToolReport) []*doctorLine {
 		if !t.Found {
 			r = doctorResult{state: doctorSkipped, detail: t.Tool + " is not on PATH"}
 		}
-		out = append(out, staticLine(t.Tool, r))
+		out = append(out, staticLine(sectionSetup, t.Tool, r))
 	}
 	return out
 }
@@ -792,7 +808,7 @@ func decisionLines(f *spec.File) []*doctorLine {
 			// Its error names the keys not set, so it needs no fix.
 			r = failure("", s.Error, "")
 		}
-		out = append(out, staticLine("step "+s.Step, r))
+		out = append(out, staticLine(sectionSteps, "step "+s.Step, r))
 	}
 	return out
 }
@@ -803,8 +819,11 @@ func updateLines(r doctorReport) []*doctorLine {
 	if r.Outdated == nil || !*r.Outdated {
 		return nil
 	}
-	text := update.Status{Version: r.Version, Latest: r.Latest, Outdated: true}.Text()
-	return []*doctorLine{staticLine("looprail", doctorResult{state: doctorNews, detail: text})}
+	s := update.Status{Version: r.Version, Latest: r.Latest, Outdated: true}
+	return []*doctorLine{staticLine(sectionSetup, "looprail", doctorResult{
+		state: doctorNews, detail: fmt.Sprintf("%s is out, and this is %s", s.Latest, s.Version),
+		fix: update.InstallCommand, why: "installs it, or update it however you installed it: " + s.URL(),
+	})}
 }
 
 type doctorState int
@@ -819,13 +838,20 @@ const (
 	doctorNews
 )
 
+// uiState is the check state the output package draws s with.
+func (s doctorState) uiState() ui.State {
+	return [...]ui.State{ui.OK, ui.Failed, ui.Skipped, ui.Outdated}[s]
+}
+
 // doctorResult is a line's result.
 type doctorResult struct {
 	state  doctorState
 	detail string
-	// brief, when set, is a shorter detail the live view shows instead.
+	// brief, when set, is a shorter detail the live frame shows instead.
 	brief string
-	fix   string
+	// fix is the command a hint under the checklist gives, and why its
+	// reason; "for" and the line's name when empty.
+	fix, why string
 	// more is what --verbose shows under the line, label and text.
 	more [][2]string
 }
@@ -833,10 +859,12 @@ type doctorResult struct {
 // doctorLine is one line of doctor's checklist. It waits for its probes,
 // then resolve gives its result.
 type doctorLine struct {
-	// indent nests it under the line before, on a live terminal only.
+	// section is the heading the line is under.
+	section string
+	// indent nests it under the line before.
 	indent int
 	name   string
-	// flat is its name where lines are not nested, as when piped; name when
+	// flat is its name out of its nest, as a hint names it; name when
 	// empty.
 	flat   string
 	probes []*doctorProbe
@@ -849,12 +877,11 @@ type doctorLine struct {
 	sums    bool
 	resolve func() doctorResult
 
-	result  *doctorResult
-	printed bool
+	result *doctorResult
 }
 
-func staticLine(name string, r doctorResult) *doctorLine {
-	return &doctorLine{name: name, resolve: func() doctorResult { return r }}
+func staticLine(section, name string, r doctorResult) *doctorLine {
+	return &doctorLine{section: section, name: name, resolve: func() doctorResult { return r }}
 }
 
 // ready resolves the line once its probes are done, and says whether it is.
@@ -874,98 +901,53 @@ func (l *doctorLine) ready() bool {
 
 func (l *doctorLine) flatName() string { return cmp.Or(l.flat, l.name) }
 
-// took is how long the line's probes ran, or 0 for a line with none.
-func (l *doctorLine) took() time.Duration {
-	var d time.Duration
-	for _, p := range l.probes {
-		d = max(d, p.took())
-	}
-	return d
-}
+// The sections of doctor's checklist.
+const (
+	sectionAgents    = "Agents"
+	sectionSteps     = "Steps"
+	sectionHarnesses = "Harnesses"
+	sectionKeys      = "Decision-model keys"
+	sectionSetup     = "Setup"
+)
 
-// doctorView prints doctor's checklist. On a terminal, unless NO_COLOR is
-// set, every line shows from the start and resolves in place. Otherwise
-// each line prints once, in ASCII, when its probes end, with the ok, FAIL
-// and - prefixes grep reads.
+// doctorView draws doctor's checklist through the output package. On a
+// live terminal every line shows from the start and resolves in place in a
+// live region. Elsewhere the checklist prints once every probe has ended,
+// in the same layout, with the plain symbols when it does not colour.
 type doctorView struct {
 	w       io.Writer
-	live    bool
+	out     *ui.Out
 	verbose bool
-	width   int
 	again   string
 	subject string
 	lines   []*doctorLine
 	run     *probeRun
-	// drawn is how many lines of the live frame are on the screen.
-	drawn int
+	region  *ui.Region
 }
 
 const (
 	doctorTick = 80 * time.Millisecond
-	// doctorModels is how many of its models a harness's line names on a
-	// live terminal.
+	// doctorModels is how many of its models a harness's line names in the
+	// live frame.
 	doctorModels  = 8
 	doctorSpinner = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+	// doctorNameWidth is the widest the name column grows.
+	doctorNameWidth = 32
 )
 
-func newDoctorView(w io.Writer, verbose bool, again, subject string, lines []*doctorLine) *doctorView {
-	v := &doctorView{w: w, verbose: verbose, again: again, subject: subject, lines: lines}
-	v.fitScreen(screenSize(w))
-	return v
+func newDoctorView(out *ui.Out, verbose bool, again, subject string, lines []*doctorLine) *doctorView {
+	return &doctorView{w: out.W, out: out, verbose: verbose, again: again, subject: subject, lines: lines}
 }
 
-// screenSize is the size of the terminal w writes to, or 0 by 0 when it
-// writes to none.
-func screenSize(w io.Writer) (cols, rows int) {
-	f, ok := w.(*os.File)
-	if !ok || !term.IsTerminal(f) {
-		return 0, 0
-	}
-	ws, err := unix.IoctlGetWinsize(int(f.Fd()), unix.TIOCGWINSZ)
-	if err != nil {
-		return 0, 0
-	}
-	return int(ws.Col), int(ws.Row)
-}
-
-// fitScreen makes the view live on a screen of cols by rows, unless NO_COLOR
-// is set. The frame is redrawn by moving up over it, so it must fit the
-// screen, each line on one row; otherwise the view stays plain.
-func (v *doctorView) fitScreen(cols, rows int) {
-	if os.Getenv("NO_COLOR") == "" && cols > 20 && len(v.lines)+3 < rows {
-		v.live, v.width = true, cols
-	}
-}
-
-// follow shows the lines until every probe has ended.
+// follow shows the lines until every probe has ended: redrawn in a live
+// region on a live terminal, and elsewhere nothing until finish.
 func (v *doctorView) follow(run *probeRun) {
 	v.run = run
-	if !v.live {
-		fmt.Fprintf(v.w, "looprail %s, %s\n\n", version, v.subject)
-		for {
-			last := false
-			select {
-			case <-run.all:
-				last = true
-			default:
-			}
-			for _, l := range v.lines {
-				if !l.printed && l.ready() {
-					l.printed = true
-					v.printPlain(l)
-				}
-			}
-			if last {
-				return
-			}
-			select {
-			case <-run.changed:
-			case <-run.all:
-			}
-		}
+	v.region = v.out.Region()
+	if !v.out.Live {
+		<-run.all
+		return
 	}
-	fmt.Fprint(v.w, "\x1b[?25l")
-	defer fmt.Fprint(v.w, "\x1b[?25h")
 	tick := time.NewTicker(doctorTick)
 	defer tick.Stop()
 	for {
@@ -974,7 +956,7 @@ func (v *doctorView) follow(run *probeRun) {
 			return
 		default:
 		}
-		v.frame()
+		v.region.Draw(v.frame())
 		select {
 		case <-tick.C:
 		case <-run.all:
@@ -982,12 +964,27 @@ func (v *doctorView) follow(run *probeRun) {
 	}
 }
 
-// frame draws the live lines over the last frame, each cut to the width.
-func (v *doctorView) frame() {
+// drawn is what draw writes on the view's Out, as lines for a region.
+func (v *doctorView) drawn(draw func(o *ui.Out)) []string {
 	var b strings.Builder
-	if v.drawn > 0 {
-		fmt.Fprintf(&b, "\x1b[%dF", v.drawn)
+	o := *v.out
+	o.W = &b
+	draw(&o)
+	if b.Len() == 0 {
+		return nil
 	}
+	return strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
+}
+
+// title is the checklist's title: doctor, what it checks and the version.
+func (v *doctorView) title(o *ui.Out) {
+	o.Title("doctor", v.subject+" "+o.Sym(ui.Dot)+" "+version)
+}
+
+// frame is the live frame: every line on one row, resolved or with its
+// spinner and phase.
+func (v *doctorView) frame() []string {
+	o := v.out
 	elapsed := time.Since(v.run.start)
 	done := 0
 	for _, p := range v.run.probes {
@@ -995,14 +992,24 @@ func (v *doctorView) frame() {
 			done++
 		}
 	}
-	rows := []string{
-		v.fit([]seg{{bold, "looprail " + version}, {dim, " · " + v.subject}}, fmt.Sprintf("%d/%d probes · %s", done, len(v.run.probes), seconds(elapsed)), v.width, true),
-		"",
-	}
-	frame := int(elapsed / doctorTick)
+	rows := v.drawn(func(o *ui.Out) {
+		v.title(o)
+		o.Line(o.Faint(fmt.Sprintf("%d/%d probes %s %s", done, len(v.run.probes), o.Sym(ui.Dot), seconds(elapsed))))
+	})
+	// A check is drawn on one row, which the region cuts to the width.
+	wide := *o
+	wide.Width = math.MaxInt32
+	width := v.nameWidth()
+	spinner := []rune(doctorSpinner)
+	spin := string(spinner[int(elapsed/doctorTick)%len(spinner)])
+	section := ""
 	for _, l := range v.lines {
+		if l.section != section {
+			section = l.section
+			rows = append(rows, "", o.Bold(section))
+		}
 		if l.ready() {
-			rows = append(rows, v.liveLine(l, true))
+			rows = append(rows, wide.CheckLines(v.check(l, true), width)...)
 			continue
 		}
 		status := l.waiting
@@ -1014,65 +1021,114 @@ func (v *doctorView) frame() {
 				}
 			}
 		}
-		spin := []rune(doctorSpinner)[frame%utf8.RuneCountInString(doctorSpinner)]
-		segs := []seg{{"", strings.Repeat(" ", 2+l.indent)}, {cyan, string(spin)}, {"", " " + v.pad(l)}, {dim, status + "…"}}
-		rows = append(rows, v.fit(segs, seconds(elapsed), v.width, true))
+		// A plain check's marker is four columns wide, as this one is.
+		mark, ellipsis := "wait", "..."
+		if o.Color {
+			mark, ellipsis = o.Command(spin), "…"
+		}
+		name := strings.Repeat(" ", l.indent) + l.name
+		rows = append(rows, "  "+mark+" "+name+strings.Repeat(" ", max(width-ui.Width(name), 0))+"  "+o.Faint(status+ellipsis))
 	}
-	for _, row := range rows {
-		b.WriteString("\x1b[2K" + row + "\n")
-	}
-	v.drawn = len(rows)
-	io.WriteString(v.w, b.String())
+	return rows
 }
 
-// finish prints what is left once every probe has ended: on a terminal the
-// whole checklist in its final state, then the tail lines and the summary.
+// check is l's resolved line, with its brief detail when brief is set.
+func (v *doctorView) check(l *doctorLine, brief bool) ui.Check {
+	r := l.result
+	detail := r.detail
+	if brief {
+		detail = cmp.Or(r.brief, r.detail)
+	}
+	return ui.Check{State: r.state.uiState(), Name: strings.Repeat(" ", l.indent) + l.name, Detail: detail}
+}
+
+// nameWidth is the width of the name column: the widest name, at most
+// doctorNameWidth.
+func (v *doctorView) nameWidth() int {
+	w := 0
+	for _, l := range v.lines {
+		w = max(w, l.indent+ui.Width(l.name))
+	}
+	return min(w, doctorNameWidth)
+}
+
+// finish draws the whole checklist once every probe has ended, with the
+// tail lines, the summary and the hints, in place of the live frame.
 func (v *doctorView) finish(tail []*doctorLine) {
-	parallel, sequential := v.run.times()
-	if !v.live {
-		for _, l := range tail {
-			l.ready()
-			v.printPlain(l)
-		}
-		counts := v.counts()
-		text := strings.Join(counts, ", ")
-		if len(v.run.probes) > 0 {
-			text += fmt.Sprintf("; the probes took %s at once, %s one after another", seconds(parallel), seconds(sequential))
-		}
-		fmt.Fprintf(v.w, "\n%s\n", text)
-		v.printHint()
-		return
-	}
-	var b strings.Builder
-	if v.drawn > 0 {
-		fmt.Fprintf(&b, "\x1b[%dF\x1b[J", v.drawn)
-	}
-	b.WriteString(v.fit([]seg{{bold, "looprail " + version}, {dim, " · " + v.subject}}, fmt.Sprintf("%d probes · %s", len(v.run.probes), seconds(parallel)), v.width, false) + "\n\n")
-	for _, l := range append(slices.Clone(v.lines), tail...) {
+	v.lines = append(v.lines, tail...)
+	for _, l := range v.lines {
 		l.ready()
-		b.WriteString(v.liveLine(l, false) + "\n")
-		for _, m := range l.result.more {
-			fmt.Fprintf(&b, "%s%s%-6s%s%s\n", strings.Repeat(" ", 4+l.indent), dim, m[0], reset, m[1])
+	}
+	parallel, sequential := v.run.times()
+	width := v.nameWidth()
+	lines := v.drawn(func(o *ui.Out) {
+		v.title(o)
+		section := ""
+		for _, l := range v.lines {
+			if l.section != section {
+				section = l.section
+				o.Line("")
+				o.Heading(section)
+			}
+			for _, line := range o.CheckLines(v.check(l, false), width) {
+				o.Line(line)
+			}
+			for _, m := range l.result.more {
+				o.Line(strings.Repeat(" ", 6+l.indent) + o.Faint(fmt.Sprintf("%-6s", m[0])) + m[1])
+			}
 		}
+		o.Line("")
+		summary := v.summary(o)
+		if len(v.run.probes) > 0 {
+			summary += o.Faint(fmt.Sprintf(" %s the probes took %s at once, not %s one after another", o.Sym(ui.Dot), seconds(parallel), seconds(sequential)))
+		}
+		o.Line(summary)
+		if hints := v.hints(); len(hints) > 0 {
+			o.Line("")
+			o.Hints(hints...)
+		}
+	})
+	if v.region == nil {
+		v.region = v.out.Region()
 	}
-	mark, color := "✓", green
-	if v.failed() {
-		mark, color = "✗", red
-	}
-	right := ""
-	if len(v.run.probes) > 0 {
-		right = fmt.Sprintf("%s at once, not %s one after another", seconds(parallel), seconds(sequential))
-	}
-	b.WriteString("\n" + v.fit([]seg{{color, mark}, {"", " " + strings.Join(v.counts(), " · ")}}, right, v.width, false) + "\n")
-	io.WriteString(v.w, b.String())
-	v.printHint()
+	v.region.Done(lines)
 }
 
-// printHint points at --verbose when a line failed without it.
-func (v *doctorView) printHint() {
-	if v.failed() && !v.verbose {
-		fmt.Fprintf(v.w, "Raw errors and harness logs: %s\n", v.again)
+// summary counts the checks that failed, passed and were skipped.
+func (v *doctorView) summary(o *ui.Out) string {
+	counts := v.counts()
+	if v.failed() {
+		counts[0] = o.Paint(ui.Bad, counts[0])
 	}
+	return strings.Join(counts, ", ")
+}
+
+// hints are the fixes of the lines, each command once, and with a failed
+// line and no --verbose the doctor command that shows the raw errors.
+func (v *doctorView) hints() []ui.Hint {
+	var order []string
+	why := map[string][]string{}
+	for _, l := range v.lines {
+		r := l.result
+		if r == nil || r.fix == "" || r.fix == v.again {
+			continue
+		}
+		reason := cmp.Or(r.why, "for "+l.flatName())
+		if _, ok := why[r.fix]; !ok {
+			order = append(order, r.fix)
+		}
+		if !slices.Contains(why[r.fix], reason) {
+			why[r.fix] = append(why[r.fix], reason)
+		}
+	}
+	var out []ui.Hint
+	for _, fix := range order {
+		out = append(out, ui.Hint{Command: fix, Reason: strings.Join(why[fix], "; ")})
+	}
+	if v.failed() && !v.verbose {
+		out = append(out, ui.Hint{Command: v.again, Reason: "shows the raw errors and the harnesses' logs"})
+	}
+	return out
 }
 
 func (v *doctorView) failed() bool {
@@ -1099,6 +1155,8 @@ func (v *doctorView) counts() []string {
 	return out
 }
 
+// printPlain prints a line as doctor printed it piped before it took the
+// output package's layout. Only the test of config's line still reads it.
 func (v *doctorView) printPlain(l *doctorLine) {
 	prefix := map[doctorState]string{doctorOK: "ok    ", doctorFailed: "FAIL  ", doctorSkipped: "-     ", doctorNews: "-     "}[l.result.state]
 	text := l.result.detail
@@ -1111,46 +1169,11 @@ func (v *doctorView) printPlain(l *doctorLine) {
 	}
 }
 
-// liveLine is a resolved line on a terminal, cut to the width when cut is
-// set, as a frame redrawn in place needs.
-func (v *doctorView) liveLine(l *doctorLine, cut bool) string {
-	r := l.result
-	marks := map[doctorState]seg{doctorOK: {green, "✓"}, doctorFailed: {red, "✗"}, doctorSkipped: {dim, "○"}, doctorNews: {cyan, "↑"}}
-	segs := []seg{{"", strings.Repeat(" ", 2+l.indent)}, marks[r.state], {"", " " + v.pad(l)}}
-	detail := cmp.Or(r.brief, r.detail)
-	switch r.state {
-	case doctorFailed:
-		segs = append(segs, seg{red, detail})
-		if r.fix != "" && (!v.verbose || r.fix != v.again) {
-			segs = append(segs, seg{dim, " → "}, seg{cyan, r.fix})
-		}
-	case doctorSkipped:
-		segs = append(segs, seg{dim, detail})
-	default:
-		segs = append(segs, seg{"", detail})
-	}
-	right := ""
-	if len(l.probes) > 0 {
-		right = seconds(l.took())
-	}
-	return v.fit(segs, right, v.width, cut)
-}
-
-// pad pads a line's name so the details of all lines start in one column.
-func (v *doctorView) pad(l *doctorLine) string {
-	w := 0
-	for _, o := range v.lines {
-		w = max(w, o.indent+utf8.RuneCountInString(o.name))
-	}
-	w = min(w, 32) - l.indent
-	return fmt.Sprintf("%-*s  ", w, l.name)
-}
-
-// seg is a run of text in one color.
+// seg is a run of text in one color, as config list draws it with fit.
 type seg struct{ color, text string }
 
 // fit paints segs, cut to width when cut is set, with right at the right
-// edge when it fits.
+// edge when it fits. config list draws with it.
 func (v *doctorView) fit(segs []seg, right string, width int, cut bool) string {
 	var b strings.Builder
 	n := 0
@@ -1254,11 +1277,11 @@ func checkConfig() configCheck {
 // configLine is doctor's line for the config file.
 func configLine(c configCheck) *doctorLine {
 	if !c.OK {
-		return staticLine("config", doctorResult{state: doctorFailed, detail: c.Error, fix: c.Fix})
+		return staticLine(sectionSetup, "config", doctorResult{state: doctorFailed, detail: c.Error, fix: c.Fix})
 	}
 	detail := userconfig.ShownPath
 	if c.Managed {
-		detail += " · managed, read-only"
+		detail += ", managed and read-only"
 	}
-	return staticLine("config", doctorResult{state: doctorOK, detail: detail})
+	return staticLine(sectionSetup, "config", doctorResult{state: doctorOK, detail: detail})
 }

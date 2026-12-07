@@ -98,7 +98,7 @@ func startMCPIn(t *testing.T, env environ, dir string, args ...string) *mcpHarne
 	h := &mcpHarness{t: t, dir: dir, code: make(chan int, 1), stderr: &lockedBuffer{}, stdout: &lockedBuffer{}}
 	self := selfCommand(t)
 	go func() {
-		code := serveMCP(context.Background(), env, append([]string{"--dir", dir}, args...), inR, io.MultiWriter(outW, h.stdout), h.stderr, self)
+		code := serveMCP(context.Background(), env, append([]string{"--project", dir}, args...), inR, io.MultiWriter(outW, h.stdout), h.stderr, self)
 		outW.Close()
 		h.code <- code
 	}()
@@ -409,7 +409,7 @@ func TestMCPOverStdio(t *testing.T) {
 	env := homeEnviron(t)
 	project := t.TempDir()
 	wf := writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
-	args := append(selfCommand(t), "mcp", "--dir", project)
+	args := append(selfCommand(t), "mcp", "--project", project)
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = env.vars
 	stderr := &lockedBuffer{}
@@ -947,7 +947,7 @@ func TestMCPRunStopsWhenItsServerIsKilled(t *testing.T) {
 	env := homeEnviron(t)
 	project, work := t.TempDir(), t.TempDir()
 	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
-	args := append(selfCommand(t), "mcp", "--dir", project)
+	args := append(selfCommand(t), "mcp", "--project", project)
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = env.vars
 	cmd.Stderr = &lockedBuffer{}
@@ -983,7 +983,7 @@ func TestMCPNextServerFindsTheRunOfAKilledServerInterrupted(t *testing.T) {
 	env := homeEnviron(t)
 	project, work := t.TempDir(), t.TempDir()
 	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
-	args := append(selfCommand(t), "mcp", "--dir", project)
+	args := append(selfCommand(t), "mcp", "--project", project)
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = env.vars
 	cmd.Stderr = &lockedBuffer{}
