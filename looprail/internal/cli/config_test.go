@@ -82,24 +82,36 @@ func TestConfigListShowsTheFile(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
+	// A pipe gets the terminal's layout, uncolored and with ASCII symbols.
+	if !strings.HasPrefix(out, "looprail config - ") {
+		t.Errorf("list has no title:\n%s", out)
+	}
 	for _, want := range []string{
-		`notify.events = needs-input,error,done,-done.passed (file)`,
-		`notify.detail = true (file)`,
-		`notify.command = ~/bin/looprail-notify.sh (file)`,
-		`update.check = false (forced not a release build; file: false)`,
-		`run.dir = ~/looprail-runs (file)`,
-		`global_limits.agent = 2 (file)`,
-		`global_limits.shell = 20 (file)`,
-		`global_limits.api = 50 (file)`,
+		"notify",
+		"events needs-input,error,done,-done.passed (file)",
+		"detail true (file)",
+		"command ~/bin/looprail-notify.sh (file)",
+		"check false (forced not a release build; the file has false)",
+		"run",
+		"dir ~/looprail-runs (file)",
+		"agent 2 (file)",
+		"shell 20 (file)",
+		"api 50 (file)",
 	} {
-		if !strings.Contains(out, want+"\n") {
+		if !slices.Contains(squeezedLines(out), want) {
 			t.Errorf("list lacks %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "\x1b[") {
+	if strings.Contains(out, "\x1b") {
 		t.Error("list is colored on a pipe")
 	}
+	if code, bare, _ := runConfig(t, home, nil, "config"); code != 0 || bare != out {
+		t.Errorf("config: exit %d, and it is not config list:\n%s", code, bare)
+	}
 	code, out, _ = runConfig(t, home, []string{"LOOPRAIL_NOTIFY=error"}, "config", "list", "--json")
+	if _, bare, _ := runConfig(t, home, []string{"LOOPRAIL_NOTIFY=error"}, "config", "--json"); bare != out {
+		t.Errorf("config --json is not config list --json:\n%s", bare)
+	}
 	var r configReport
 	if err := json.Unmarshal([]byte(out), &r); code != 0 || err != nil {
 		t.Fatalf("list --json: exit %d, %v", code, err)
@@ -121,8 +133,8 @@ func TestConfigGet(t *testing.T) {
 		t.Errorf("get: exit %d, %q", code, out)
 	}
 	code, out, _ := runConfig(t, home, []string{"LOOPRAIL_RUN_DIR=/elsewhere"}, "config", "get", "--verbose", "run.dir")
-	for _, want := range []string{"run.dir = /elsewhere\n", "source:  env LOOPRAIL_RUN_DIR\n", "file:    ~/looprail-runs\n", "order:   env LOOPRAIL_RUN_DIR > file > default\n"} {
-		if code != 0 || !strings.Contains(out, want) {
+	for _, want := range []string{"setting run.dir", "value /elsewhere", "source env LOOPRAIL_RUN_DIR", "file ~/looprail-runs", "order env LOOPRAIL_RUN_DIR > file > default"} {
+		if code != 0 || !slices.Contains(squeezedLines(out), want) {
 			t.Errorf("get --verbose lacks %q: exit %d\n%s", want, code, out)
 		}
 	}
@@ -141,10 +153,10 @@ func TestConfigSetAndUnset(t *testing.T) {
 	home := t.TempDir()
 	path := writeUserConfig(t, home, exampleConfig)
 	code, out, errOut := runConfig(t, home, nil, "config", "set", "global_limits.agent", "4")
-	if code != 0 || out != "global_limits.agent: 2 → 4\n" {
+	if code != 0 || out != "global_limits.agent: 2 -> 4\n" {
 		t.Errorf("set: exit %d, %q, %q", code, out, errOut)
 	}
-	if code, out, _ := runConfig(t, home, nil, "config", "set", "notify.events", "-done.passed"); code != 0 || out != "notify.events: needs-input,error,done,-done.passed → -done.passed\n" {
+	if code, out, _ := runConfig(t, home, nil, "config", "set", "notify.events", "-done.passed"); code != 0 || out != "notify.events: needs-input,error,done,-done.passed -> -done.passed\n" {
 		t.Errorf("set an event list that starts with -: exit %d, %q", code, out)
 	}
 	if code, out, _ := runConfig(t, home, []string{"LOOPRAIL_RUN_DIR=/elsewhere"}, "config", "set", "run.dir", "~/r"); code != 0 || !strings.Contains(out, "LOOPRAIL_RUN_DIR is set in your shell, and outranks the file: /elsewhere is in force") {
@@ -172,11 +184,54 @@ func TestConfigSetAndUnset(t *testing.T) {
 		{[]string{"config", "set", "telemetry.url", "x"}, "LOOPRAIL_TELEMETRY_URL"},
 		{[]string{"config", "unset", "nope"}, "is not a setting"},
 		{[]string{"config", "set", "update.check"}, "usage"},
-		{[]string{"config", "nope"}, "usage"},
-		{[]string{"config", "list", "--verbose"}, "usage"},
+		{[]string{"config", "nope"}, `"nope" is no action of config`},
+		{[]string{"config", "list", "--verbose"}, "flag provided but not defined: -verbose"},
+		{[]string{"config", "path", "x"}, "looprail: usage: looprail config path [flags]\n"},
 	} {
 		if code, _, errOut := runConfig(t, home, nil, c.args...); code != 2 || !strings.Contains(errOut, c.want) {
 			t.Errorf("%v: exit %d, %q; want 2 and %q", c.args, code, errOut, c.want)
+		}
+	}
+}
+
+// squeezedLines are out's lines, each with its runs of spaces made one and
+// no indent.
+func squeezedLines(out string) []string {
+	var lines []string
+	for l := range strings.SplitSeq(out, "\n") {
+		lines = append(lines, strings.Join(strings.Fields(l), " "))
+	}
+	return lines
+}
+
+// An unknown key is a wrong invocation: the error, then the action's usage.
+func TestConfigSetOfAnUnknownKeyPrintsTheUsage(t *testing.T) {
+	t.Parallel()
+	code, out, errOut := runConfig(t, t.TempDir(), nil, "config", "set", "nope", "1")
+	want := "looprail: " + userconfig.UnknownKey("nope").Error() + "\nlooprail: usage: looprail config set <key> <value>\n"
+	if code != 2 || out != "" || errOut != want {
+		t.Errorf("exit %d, stdout %q, stderr %q, want %q", code, out, errOut, want)
+	}
+}
+
+// Each action is a command of its own, with its own help.
+func TestConfigActionsAreCommands(t *testing.T) {
+	doc := helpJSONDoc(t, "--json")
+	for _, action := range configSubcommands {
+		code, help, errOut := runCLI(t, "help", "config", action)
+		if code != 0 || errOut != "" || !strings.HasPrefix(help, "looprail config "+action+"  ") {
+			t.Errorf("help config %s: exit %d, %q, %q", action, code, help, errOut)
+		}
+		if code, out, _ := runCLI(t, "config", action, "--help"); code != 0 || out != help {
+			t.Errorf("config %s --help: exit %d\n%s\nwant\n%s", action, code, out, help)
+		}
+		i := slices.IndexFunc(doc.Commands, func(c CommandDoc) bool { return c.Name == "config "+action })
+		if i < 0 {
+			t.Errorf("help --json has no config %s", action)
+			continue
+		}
+		if hasJSON := action == "list" || action == "get"; (doc.Commands[i].JSONOutput != nil) != hasJSON {
+			t.Errorf("config %s: a json_output is %v", action, !hasJSON)
 		}
 	}
 }
@@ -533,8 +588,11 @@ func TestConfigViewChangesAndUnsets(t *testing.T) {
 	if v = pressKeys(v, "q"); !v.done {
 		t.Error("q did not quit")
 	}
-	if out := v.View(); !strings.Contains(out, "update.check") {
-		t.Errorf("the view:\n%s", out)
+	if out := v.View(); !strings.Contains(out, "update.check") || strings.Contains(out, "\x1b") || !strings.Contains(out, "> update.check") {
+		t.Errorf("the plain view:\n%s", out)
+	}
+	if out := newConfigView(c, "", true).View(); !strings.Contains(out, "\x1b[") || !strings.Contains(out, "○") {
+		t.Errorf("the colored view:\n%s", out)
 	}
 }
 

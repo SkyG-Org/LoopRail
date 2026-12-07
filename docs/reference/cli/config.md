@@ -5,46 +5,37 @@
 Show and change your own settings in ~/.looprail/config.toml.
 
 ```
-looprail config [flags] [list | get <key> | set <key> <value> | unset <key> | path | edit [key]]
+looprail config [flags]
 ```
 
 ## Details
 
-- list, the default, prints every setting with its value and its source: file, default, env NAME, flag, legacy \<path> or forced \<switch>. `--json` prints them as JSON, and so does get.
-- get prints a value; `--verbose` adds source, file value, default and order. set checks it as its flag does, refuses an empty notify.events or notify.command, changing one key's line; unset removes it.
-- path [--resolved] prints the file, and the file a link leads to. edit [key] opens the settings at a terminal: enter changes a value, u unsets it, / filters, e opens $EDITOR, q quits.
+- With no action, it lists every setting as config list does. Its actions are commands of their own: list, get, set, unset, path and edit.
 - The order of every setting is flag, then environment variable, then the file, then the default. Telemetry is off when any source says off, and `--kind-limit` merges over [global_limits] kind by kind.
 - The file must be yours alone (mode 0600), or owned by root and writable by nobody else, which is read and never written. Any other file, or one that does not parse, stops the command with exit 2.
 - The first command that loads settings moves ~/.looprail/telemetry/config.json's off and ~/.looprail/notify/config.json into it, once, and says so on stderr.
 
 ## Arguments
 
-| Argument | Required | What |
-| --- | --- | --- |
-| `action` | no | list, the default, prints every setting; get one value; set and unset change the file; path prints where it is; edit opens the settings at a terminal. One of `list`, `get`, `set`, `unset`, `path` or `edit`. |
-| `key` | no | With get, set, unset and edit, a setting such as notify.events or global_limits.agent, as config list names it. |
-| `value` | no | With set, the value, checked as the setting's flag checks it: true or false, a whole number of at least 1 for a global limit, or text; set refuses an empty notify.events or notify.command. |
+It takes no arguments.
 
 ## Flags
 
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
-| `--json` | none | With list or get, print JSON: each setting's value, its source, the file's own value and its default. |  |
-| `--resolved` | none | With path, print only the file a link leads to. |  |
-| `--verbose` | none | With get, add the source, the file's own value, the default and the order of the sources. |  |
+| `--json` | none | Print every setting as JSON: the value, its source, the file's own value and the default, with the file's path. |  |
 
 ## Exit codes
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | Done. |
-| 1 | It could not write the file. |
-| 2 | The invocation, the key or the value was wrong, or the config file cannot be used: other users can read or write it, it does not parse, or it is managed and the action writes. |
+| 2 | The invocation was wrong, or the config file cannot be used: other users can read or write it, or it does not parse. |
 
 ## Example
 
 ```
-looprail config set global_limits.agent 2
+looprail config
 ```
 
 ## See also
