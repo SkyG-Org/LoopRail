@@ -58,17 +58,20 @@ func TestInstallNoticeOncePerDayPerScope(t *testing.T) {
 	if code != 0 {
 		t.Errorf("version exit %d", code)
 	}
-	// Both installs are outdated: one warning names both, with one command
-	// that updates them.
+	// Both installs are outdated: one warning names both, with the command
+	// that updates each, one per line, the project's first.
 	project := "the looprail install in " + f.project
 	global := "the global looprail install in " + f.home
-	for _, want := range []string{"looprail: warning: " + global + " (", " and " + project + " (", ") are outdated", "\n-> looprail install --global && looprail install ", "\n-> looprail install --auto-update on "} {
+	for _, want := range []string{"looprail: warning: " + global + " (", " and " + project + " (", ") are outdated", "\n-> looprail install  ", "\n-> looprail install --global ", "\n-> looprail install --auto-update on "} {
 		if !strings.Contains(got, want) {
 			t.Errorf("notice lacks %q:\n%s", want, got)
 		}
 	}
 	if n := strings.Count(got, "warning:"); n != 1 {
 		t.Errorf("%d warnings, want 1:\n%s", n, got)
+	}
+	if strings.Contains(got, "&&") || strings.Index(got, "\n-> looprail install  ") > strings.Index(got, "\n-> looprail install --global ") {
+		t.Errorf("want the project's command, then the global one's, each on its own line:\n%s", got)
 	}
 	if _, again := f.run(t, "version"); again != "" {
 		t.Errorf("the notice showed twice in a day:\n%s", again)
@@ -301,9 +304,10 @@ func TestInstallDoctorLine(t *testing.T) {
 	t.Chdir(f.project)
 	t.Setenv("COLUMNS", "1000")
 	code, out, _ := runCLI(t, "doctor")
-	// An outdated install is news, never a failure, and its hint is the one
-	// command that updates both.
-	if !hasCheck(out, "old", "install", "global outdated, ") || !strings.Contains(out, "; project outdated, ") || !strings.Contains(out, "\n-> looprail install --global && looprail install ") {
+	// An outdated install is news, never a failure, and its hints are the
+	// command that updates each.
+	if !hasCheck(out, "old", "install", "global outdated, ") || !strings.Contains(out, "; project outdated, ") ||
+		!strings.Contains(out, "\n-> looprail install  ") || !strings.Contains(out, "\n-> looprail install --global ") || strings.Contains(out, "&&") {
 		t.Errorf("doctor exit %d:\n%s", code, out)
 	}
 	if hasCheck(out, "FAIL", "install", "") {
@@ -316,7 +320,7 @@ func TestInstallMCPNotice(t *testing.T) {
 	env := environ{vars: os.Environ(), wd: f.project}
 	got := mcpInstallNotice(env, f.project)
 	if !strings.HasPrefix(got, "The global looprail install in "+f.home+" (") || !strings.Contains(got, " and the looprail install in "+f.project+" (") ||
-		!strings.Contains(got, "Run looprail install --global && looprail install to update them") || strings.Contains(got, "\n") {
+		!strings.Contains(got, "Run looprail install and looprail install --global to update them") || strings.Contains(got, "\n") {
 		t.Errorf("MCP notice: %q", got)
 	}
 	if got := mcpInstallNotice(environ{vars: append(os.Environ(), update.EnvCheck+"=off"), wd: f.project}, f.project); got != "" {

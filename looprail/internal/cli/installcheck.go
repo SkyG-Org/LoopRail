@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -193,39 +192,47 @@ func installOutdated(rs []install.Report) string {
 	return strings.Join(where, " and ") + " are outdated: they differ from what this looprail writes."
 }
 
-// installFix is the one command that updates the outdated installs.
-func installFix(rs []install.Report) string {
-	var commands []string
+// installFixes are the commands that update the outdated installs, one
+// per install, the project's before the global one's: no one command
+// updates both.
+func installFixes(rs []install.Report) []ui.Hint {
+	if len(rs) == 1 {
+		return []ui.Hint{{Command: rs[0].Update, Reason: "updates it"}}
+	}
+	var project, global []ui.Hint
 	for _, r := range rs {
-		if !slices.Contains(commands, r.Update) {
-			commands = append(commands, r.Update)
+		if r.Scope == "global" {
+			global = append(global, ui.Hint{Command: r.Update, Reason: "updates the global install"})
+		} else {
+			project = append(project, ui.Hint{Command: r.Update, Reason: "updates the project install"})
 		}
 	}
-	return strings.Join(commands, " && ")
+	return append(project, global...)
 }
 
-// installHints are the command that updates the outdated installs, and the
-// one that has looprail keep them updated.
+// installHints are the commands that update the outdated installs, and
+// the one that has looprail keep them updated.
 func installHints(rs []install.Report) []ui.Hint {
 	them := "it"
 	if len(rs) > 1 {
 		them = "them"
 	}
-	return []ui.Hint{
-		{Command: installFix(rs), Reason: "updates " + them},
-		{Command: "looprail install --auto-update on", Reason: "has looprail keep " + them + " updated"},
-	}
+	return append(installFixes(rs), ui.Hint{Command: "looprail install --auto-update on", Reason: "has looprail keep " + them + " updated"})
 }
 
 // installOutdatedText is the notice for outdated installs on one line:
-// where they are, how many files differ, the command that updates them and
+// where they are, how many files differ, the commands that update them and
 // the auto-update.
 func installOutdatedText(rs []install.Report) string {
 	them := "it"
 	if len(rs) > 1 {
 		them = "them"
 	}
-	return fmt.Sprintf("%s Run %s to update %s, or looprail install --auto-update on to have looprail keep %s updated.", capitalize(installOutdated(rs)), installFix(rs), them, them)
+	var commands []string
+	for _, h := range installFixes(rs) {
+		commands = append(commands, h.Command)
+	}
+	return fmt.Sprintf("%s Run %s to update %s, or looprail install --auto-update on to have looprail keep %s updated.", capitalize(installOutdated(rs)), strings.Join(commands, " and "), them, them)
 }
 
 // countFiles is n files and the verb that goes with them, or with no verb
@@ -388,13 +395,10 @@ func installLine(reports []install.Report) *doctorLine {
 	}
 	switch {
 	case len(outdated) > 0:
-		them := "it"
-		if len(outdated) > 1 {
-			them = "them"
-		}
+		hints := installHints(outdated)
 		return staticLine(sectionSetup, "install", doctorResult{
-			state: doctorNews, detail: strings.Join(parts, "; "), fix: installFix(outdated),
-			why: "updates " + them + ", or `looprail install --auto-update on` has looprail keep " + them + " updated",
+			state: doctorNews, detail: strings.Join(parts, "; "),
+			fix: hints[0].Command, why: hints[0].Reason, also: hints[1:],
 		})
 	case installed:
 		return staticLine(sectionSetup, "install", doctorResult{state: doctorOK, detail: strings.Join(parts, "; ")})

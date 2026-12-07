@@ -851,6 +851,9 @@ type doctorResult struct {
 	// fix is the command a hint under the checklist gives, and why its
 	// reason; "for" and the line's name when empty.
 	fix, why string
+	// also are the hints the line gives after fix, each a command of its
+	// own.
+	also []ui.Hint
 	// more is what --verbose shows under the line, label and text.
 	more [][2]string
 }
@@ -1109,15 +1112,19 @@ func (v *doctorView) hints() []ui.Hint {
 	why := map[string][]string{}
 	for _, l := range v.lines {
 		r := l.result
-		if r == nil || r.fix == "" || r.fix == v.again {
+		if r == nil || r.fix == "" {
 			continue
 		}
-		reason := cmp.Or(r.why, "for "+l.flatName())
-		if _, ok := why[r.fix]; !ok {
-			order = append(order, r.fix)
-		}
-		if !slices.Contains(why[r.fix], reason) {
-			why[r.fix] = append(why[r.fix], reason)
+		for _, h := range append([]ui.Hint{{Command: r.fix, Reason: cmp.Or(r.why, "for "+l.flatName())}}, r.also...) {
+			if h.Command == v.again {
+				continue
+			}
+			if _, ok := why[h.Command]; !ok {
+				order = append(order, h.Command)
+			}
+			if !slices.Contains(why[h.Command], h.Reason) {
+				why[h.Command] = append(why[h.Command], h.Reason)
+			}
 		}
 	}
 	var out []ui.Hint
