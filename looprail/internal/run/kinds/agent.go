@@ -139,7 +139,7 @@ func (a Agent) switchRow(ctx context.Context, u unit, s *live, own bool) (*live,
 	if err != nil {
 		return nil, own, err
 	}
-	why := switchWhy(t, named, from, next.row, "hit a usage limit")
+	why := switchWhy(t, named, from, next.row, "hit a usage limit or an API error")
 	u.log.Write([]byte("looprail: " + why + "\n"))
 	if own {
 		fmt.Fprintf(t.Output, "looprail: step %s: %s\n", t.Step.Name, why)
@@ -159,7 +159,7 @@ func switchWhy(t *engine.Task, named *spec.NamedAgent, from, to int, what string
 
 // limitPrompt tells the row a step switched to why it takes over.
 func limitPrompt(limit error) string {
-	return fmt.Sprintf("\nThis step ran on another model first, which stopped at a usage limit (%v), so you take it over. It may have left some of the work done: check, then carry on from the brief above.\n", limit)
+	return fmt.Sprintf("\nThis step ran on another model first, which stopped at a usage limit or an API error of its provider (%v), so you take it over. It may have left some of the work done: check, then carry on from the brief above.\n", limit)
 }
 
 // keepTurn keeps the prompt and reply of turn n, which hit a usage limit,
@@ -346,7 +346,7 @@ func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool,
 	}
 	lease.Keep(sessSpec, s)
 	if ok {
-		why := switchWhy(t, named, held.row, s.row, "hit a usage limit earlier in this run")
+		why := switchWhy(t, named, held.row, s.row, "hit a usage limit or an API error earlier in this run")
 		u.log.Write([]byte("looprail: " + why + "\n"))
 		lease.Renewed(why)
 	}
@@ -386,7 +386,7 @@ func (a Agent) startNamed(ctx context.Context, u unit, named *spec.NamedAgent, a
 		}
 		row := named.Row(i)
 		if i != again && u.exhausted.Has(row) {
-			errs = append(errs, fmt.Sprintf("llm[%d]: hit a usage limit earlier in this run", i))
+			errs = append(errs, fmt.Sprintf("llm[%d]: hit a usage limit or an API error earlier in this run", i))
 			continue
 		}
 		tried = true

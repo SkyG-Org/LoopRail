@@ -11,7 +11,7 @@ major, or loading only once moved to the current spec, is offered migrate
 --write's update, and checked again once updated.
 
 Its errors go to stderr, and stdout stays empty. A deprecated field gets a
-looprail: warning: line on stderr and still exits 0; none is in spec 1.1.2. run
+looprail: warning: line on stderr and still exits 0; none is in spec 1.2.0. run
 prints the same warnings as it starts.
 
 A warning for a file a looprail step runs starts with that file's path. With
