@@ -9,12 +9,11 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 )
-
-const magenta = "\x1b[35m"
 
 // listEntry is one looprail of the list: what catalog found, and how many
 // runs of its file go on now.
@@ -117,7 +116,7 @@ type listView struct {
 	project string
 	home    string
 	global  bool
-	color   bool
+	out     *ui.Out
 	load    func() ([]listEntry, []catalog.Clash, error)
 
 	all     []listEntry
@@ -141,8 +140,8 @@ type listView struct {
 	launch launch
 }
 
-func newListView(project, home string, global, color bool, load func() ([]listEntry, []catalog.Clash, error)) listView {
-	v := listView{project: project, home: home, global: global, color: color, load: load, open: map[string]bool{}}
+func newListView(project, home string, global bool, out *ui.Out, load func() ([]listEntry, []catalog.Clash, error)) listView {
+	v := listView{project: project, home: home, global: global, out: out, load: load, open: map[string]bool{}}
 	v.reload()
 	return v
 }
@@ -355,12 +354,8 @@ func (v *listView) formKey(k tea.KeyMsg) {
 	}
 }
 
-func (v listView) paint(code, s string) string {
-	if !v.color || code == "" {
-		return s
-	}
-	return code + s + reset
-}
+// strong draws s bold in c.
+func (v listView) strong(c ui.Color, s string) string { return v.out.Bold(v.out.Paint(c, s)) }
 
 func (v listView) screenWidth() int {
 	if v.width <= 0 {
@@ -382,15 +377,15 @@ func (v listView) View() string {
 	}
 	w := v.screenWidth()
 	var b strings.Builder
-	title := v.paint(bold, "Looprails")
+	title := v.out.Bold("Looprails")
 	scope := listScopes[v.scope]
 	if v.global {
 		scope = catalog.ScopeGlobal
 	}
-	title += v.paint(dim, fmt.Sprintf(" · %d of %d · scope %s · sort %s", len(v.shown), len(v.all), scope, listSorts[v.sortBy].name))
+	title += v.out.Faint(fmt.Sprintf(" · %d of %d · scope %s · sort %s", len(v.shown), len(v.all), scope, listSorts[v.sortBy].name))
 	b.WriteString(title + "\n")
 	widths := v.columns()
-	b.WriteString(v.paint(dim, "  "+v.cells(widths, "NAME", "SCOPE", "INPUTS", "STEPS", "STATUS")) + "\n")
+	b.WriteString(v.out.Bold("  "+v.cells(widths, "NAME", "SCOPE", "INPUTS", "STEPS", "STATUS")) + "\n")
 	lines, focus := v.body(widths, w)
 	room := len(lines)
 	if v.height > 0 {
@@ -407,11 +402,11 @@ func (v listView) View() string {
 		b.WriteString(l + "\n")
 	}
 	if len(v.shown) == 0 {
-		b.WriteString(v.paint(dim, "  no looprail matches") + "\n")
+		b.WriteString(v.out.Faint("  no looprail matches") + "\n")
 	}
 	b.WriteString(v.legend() + "\n")
 	b.WriteString(v.status() + "\n")
-	b.WriteString(v.paint(dim, v.keys()))
+	b.WriteString(v.out.Faint(v.keys()))
 	return b.String()
 }
 
@@ -428,13 +423,13 @@ func (v listView) keys() string {
 func (v listView) status() string {
 	switch {
 	case v.typing:
-		return v.paint(yellow+bold, "/") + v.filter + v.paint(dim, "█")
+		return v.strong(ui.Yellow, "/") + v.filter + v.out.Faint("█")
 	case v.form != nil && v.form.note != "":
-		return v.paint(red+bold, v.form.note)
+		return v.strong(ui.Bad, v.form.note)
 	case v.note != "":
 		return v.note
 	case v.filter != "":
-		return v.paint(dim, "filter: ") + v.paint(yellow+bold, v.filter) + v.paint(dim, fmt.Sprintf("  %d of %d · esc clears", len(v.shown), len(v.all)))
+		return v.out.Faint("filter: ") + v.strong(ui.Yellow, v.filter) + v.out.Faint(fmt.Sprintf("  %d of %d · esc clears", len(v.shown), len(v.all)))
 	}
 	return ""
 }
@@ -515,42 +510,58 @@ func (v listView) row(e listEntry, c listColumns, on bool) string {
 	}
 	plain := v.cells(c, e.Name, e.Scope, inputs, strings.Repeat(" ", c.steps), "")
 	cut := len(plain) - c.steps - 2
-	line := plain[:cut] + v.pipeline(e, c.steps) + "  " + v.paint(statusColor(e.status()), status)
+	line := plain[:cut] + v.pipeline(e, c.steps) + "  " + v.out.Paint(statusColor(e.status()), status)
 	mark := "  "
 	if on {
-		mark = v.paint(cyan+bold, "▌ ")
-		if !v.color {
+		mark = v.strong(ui.Cyan, "▌ ")
+		if !v.out.Color {
 			mark = "> "
 		}
-		line = v.paint(bold, plain[:cut]) + line[cut:]
+		line = v.out.Bold(plain[:cut]) + line[cut:]
 	}
 	return mark + line
 }
 
-func statusColor(status string) string {
+func statusColor(status string) ui.Color {
 	switch status {
 	case statusReady:
-		return green
+		return ui.Good
 	case statusBroken:
-		return red
+		return ui.Bad
 	case statusClash:
-		return yellow
+		return ui.Warn
 	}
-	return cyan
+	return ui.Cyan
 }
 
-// kindGlyphs are the letter and the color each step kind shows as in the
-// pipeline.
-var kindGlyphs = map[string][2]string{
-	spec.KindShell:         {"S", blue},
-	spec.KindShellGate:     {"G", blue},
-	spec.KindAgent:         {"A", magenta},
-	spec.KindAgentGate:     {"G", magenta},
-	spec.KindDecisionModel: {"D", cyan},
-	spec.KindHuman:         {"H", yellow},
-	spec.KindAPI:           {"P", green},
-	spec.KindMCP:           {"M", green},
-	spec.KindLooprail:      {"L", bold},
+// kindGlyph is the letter a step kind shows as in the pipeline, and its
+// colour, none for the terminal's own.
+type kindGlyph struct {
+	letter string
+	color  ui.Color
+}
+
+var kindGlyphs = map[string]kindGlyph{
+	spec.KindShell:         {"S", ui.Blue},
+	spec.KindShellGate:     {"G", ui.Blue},
+	spec.KindAgent:         {"A", 0},
+	spec.KindAgentGate:     {"G", 0},
+	spec.KindDecisionModel: {"D", ui.Cyan},
+	spec.KindHuman:         {"H", ui.Yellow},
+	spec.KindAPI:           {"P", ui.Green},
+	spec.KindMCP:           {"M", ui.Green},
+	spec.KindLooprail:      {"L", 0},
+}
+
+// kind draws s in the colour of g, bold when strong.
+func (v listView) kind(g kindGlyph, s string, strong bool) string {
+	if g.color != 0 {
+		s = v.out.Paint(g.color, s)
+	}
+	if strong {
+		s = v.out.Bold(s)
+	}
+	return s
 }
 
 // pipeline is the steps as one colored letter each, joined by lines, cut to
@@ -560,19 +571,19 @@ func (v listView) pipeline(e listEntry, width int) string {
 	used := 0
 	for i, s := range e.Steps {
 		if used+2 > width && i < len(e.Steps)-1 || used+1 > width {
-			b.WriteString(v.paint(dim, "…"))
+			b.WriteString(v.out.Faint("…"))
 			used++
 			break
 		}
 		if i > 0 {
-			b.WriteString(v.paint(dim, "─"))
+			b.WriteString(v.out.Faint("─"))
 			used++
 		}
-		g, ok := kindGlyphs[s.Kind]
-		if !ok {
-			g = [2]string{"?", dim}
+		if g, ok := kindGlyphs[s.Kind]; ok {
+			b.WriteString(v.kind(g, g.letter, true))
+		} else {
+			b.WriteString(v.out.Faint("?"))
 		}
-		b.WriteString(v.paint(g[1]+bold, g[0]))
 		used++
 	}
 	if e.Errors != nil {
@@ -589,9 +600,9 @@ func (v listView) legend() string {
 		{spec.KindHuman, "human"}, {spec.KindAPI, "api"}, {spec.KindMCP, "mcp"}, {spec.KindLooprail, "looprail"},
 	} {
 		g := kindGlyphs[k.kind]
-		parts = append(parts, v.paint(g[1]+bold, g[0])+v.paint(dim, " "+k.label))
+		parts = append(parts, v.kind(g, g.letter, true)+v.out.Faint(" "+k.label))
 	}
-	return "  " + strings.Join(parts, v.paint(dim, " · "))
+	return "  " + strings.Join(parts, v.out.Faint(" · "))
 }
 
 // detail is what an open row shows: the description, the file, a clash,
@@ -600,44 +611,44 @@ func (v listView) legend() string {
 func (v listView) detail(e listEntry, width int) []string {
 	var out []string
 	if e.Errors != nil {
-		out = append(out, v.paint(red+bold, "✗ not valid ")+v.paint(dim, e.File))
+		out = append(out, v.strong(ui.Bad, "✗ not valid ")+v.out.Faint(e.File))
 		for _, l := range listErrorLines(e.Errors) {
 			for _, w := range wordWrap(l, width-2) {
-				out = append(out, "  "+v.paint(red, w))
+				out = append(out, "  "+v.out.Paint(ui.Bad, w))
 			}
 		}
-		return append(out, v.paint(dim, "It cannot start until the file is fixed: e edits it, r reads it again."))
+		return append(out, v.out.Faint("It cannot start until the file is fixed: e edits it, r reads it again."))
 	}
 	out = append(out, wordWrap(e.Description, width)...)
-	out = append(out, v.paint(dim, e.File+" · "+e.Scope))
+	out = append(out, v.out.Faint(e.File+" · "+e.Scope))
 	out = append(out, v.clashLines(e, width)...)
-	out = append(out, v.paint(bold, "Inputs")+v.paint(dim, fmt.Sprintf(" · %d", len(e.Inputs))))
+	out = append(out, v.out.Bold("Inputs")+v.out.Faint(fmt.Sprintf(" · %d", len(e.Inputs))))
 	decls := e.Decls()
 	if len(decls) == 0 {
-		out = append(out, v.paint(dim, "  none: it starts right away"))
+		out = append(out, v.out.Faint("  none: it starts right away"))
 	}
 	nw := 0
 	for _, in := range decls {
 		nw = max(nw, utf8.RuneCountInString(in.Name))
 	}
 	for _, in := range decls {
-		out = append(out, "  "+v.paint(cyan, padCut(in.Name, nw))+"  "+catalog.DescribeInput(in))
+		out = append(out, "  "+v.out.Paint(ui.Cyan, padCut(in.Name, nw))+"  "+catalog.DescribeInput(in))
 		if in.Description != "" {
 			for _, l := range wordWrap(in.Description, width-nw-4) {
-				out = append(out, strings.Repeat(" ", nw+4)+v.paint(dim, l))
+				out = append(out, strings.Repeat(" ", nw+4)+v.out.Faint(l))
 			}
 		}
 	}
-	out = append(out, v.paint(bold, "Steps")+v.paint(dim, fmt.Sprintf(" · %d", len(e.Steps))))
+	out = append(out, v.out.Bold("Steps")+v.out.Faint(fmt.Sprintf(" · %d", len(e.Steps))))
 	sw := 0
 	for _, s := range e.Steps {
 		sw = max(sw, utf8.RuneCountInString(s.Name))
 	}
 	for i, s := range e.Steps {
 		g := kindGlyphs[s.Kind]
-		line := v.paint(dim, fmt.Sprintf("  %2d ", i+1)) + padCut(s.Name, sw) + "  " + v.paint(g[1], padCut(s.Kind, 14))
+		line := v.out.Faint(fmt.Sprintf("  %2d ", i+1)) + padCut(s.Name, sw) + "  " + v.kind(g, padCut(s.Kind, 14), false)
 		if s.Description != "" {
-			line += v.paint(dim, s.Description)
+			line += v.out.Faint(s.Description)
 		}
 		out = append(out, line)
 	}
@@ -655,12 +666,12 @@ func (v listView) clashLines(e listEntry, width int) []string {
 		}
 		for _, f := range c.Files {
 			if f != e.File {
-				out = append(out, v.paint(yellow+bold, "! clash ")+v.paint(yellow, e.Name+" is also the name of "+f))
+				out = append(out, v.strong(ui.Yellow, "! clash ")+v.out.Paint(ui.Yellow, e.Name+" is also the name of "+f))
 			}
 		}
 	}
 	for _, l := range wordWrap("looprail run "+e.Name+" cannot tell them apart, so a run started here names this file.", width) {
-		out = append(out, v.paint(dim, l))
+		out = append(out, v.out.Faint(l))
 	}
 	return out
 }
