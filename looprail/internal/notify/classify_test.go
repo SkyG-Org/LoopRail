@@ -216,7 +216,7 @@ func TestBody(t *testing.T) {
 			if n.Summary() != "Looprail: fix-login needs an answer" {
 				t.Errorf("summary %q", n.Summary())
 			}
-			want := "step approve\n" + c.want + ", run change-ab12cd34\n/work/.looprail/runs/change-ab12cd34\nlooprail status change-ab12cd34"
+			want := "step approve\n" + c.want + ", run change-ab12cd34\n/work/.looprail/runs/change-ab12cd34\nlooprail runs status change-ab12cd34"
 			if detail {
 				want += "\nShip the secret build?"
 			}
