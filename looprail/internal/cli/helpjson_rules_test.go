@@ -18,7 +18,7 @@ import (
 )
 
 // flagRuleBase is how the test runs one command with the flags a rule of
-// its commandDetails names, on a valid base invocation.
+// its node names, on a valid base invocation.
 type flagRuleBase struct {
 	// values is the value of each non-bool flag the rules name.
 	values map[string]string
@@ -43,7 +43,7 @@ func (b flagRuleBase) message(rule string) string {
 }
 
 // flagRuleBases holds the base invocation of every command whose
-// commandDetails has a conflicts or requires entry.
+// node has a conflicts or requires entry.
 func flagRuleBases(t *testing.T) map[string]flagRuleBase {
 	wf := writeRenderLooprail(t)
 	runDir := filepath.Join(t.TempDir(), "state-run")
@@ -166,7 +166,7 @@ func flagRuleArgs(t *testing.T, fs *flag.FlagSet, base flagRuleBase, names ...st
 	for _, name := range names {
 		f := fs.Lookup(name)
 		if f == nil {
-			t.Fatalf("commandDetails names --%s, which the command has no flag for", name)
+			t.Fatalf("the node names --%s, which the command has no flag for", name)
 		}
 		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
 			args = append(args, "--"+name)
@@ -183,7 +183,7 @@ func flagRuleArgs(t *testing.T, fs *flag.FlagSet, base flagRuleBase, names ...st
 
 // flagRuleWithNeeds is name with the first flag it requires, if any, so
 // that it may be given without breaking a requires entry.
-func flagRuleWithNeeds(d commandDetail, name string) []string {
+func flagRuleWithNeeds(d *node, name string) []string {
 	if needs := d.requires[name]; len(needs) > 0 {
 		return []string{name, needs[0]}
 	}
@@ -214,25 +214,24 @@ func flagRuleAllowed(t *testing.T, base flagRuleBase, args []string) {
 }
 
 // TestHelpJSONFlagRulesMatchTheCommands runs every conflicts pair and every
-// requires entry of commandDetails, which help --json prints as
+// requires entry of each node, which help --json prints as
 // conflicts_with and requires, against the command, which must refuse it
 // and take each side of it alone.
 func TestHelpJSONFlagRulesMatchTheCommands(t *testing.T) {
-	ctx := context.Background()
 	bases := flagRuleBases(t)
-	for _, name := range slices.Sorted(maps.Keys(commandDetails)) {
-		d := commandDetails[name]
+	for _, d := range allNodes() {
+		name := d.path
 		if len(d.conflicts) == 0 && len(d.requires) == 0 {
 			continue
 		}
 		base, ok := bases[name]
 		if !ok {
-			t.Errorf("%s has conflicts or requires in commandDetails and no base invocation in flagRuleBases", name)
+			t.Errorf("%s has conflicts or requires in its node and no base invocation in flagRuleBases", name)
 			continue
 		}
-		fs := commandFlags(ctx, name)
+		fs := commandNode(name).flagSet()
 		if fs == nil {
-			t.Errorf("%s has conflicts or requires in commandDetails and no flags", name)
+			t.Errorf("%s has conflicts or requires in its node and no flags", name)
 			continue
 		}
 		t.Run(name, func(t *testing.T) {
@@ -264,7 +263,6 @@ func TestHelpJSONFlagRulesMatchTheCommands(t *testing.T) {
 // registered with fs.Func, whose value is not a flag.Getter: those, and
 // only those, say (repeatable) in their usage and repeatable in help --json.
 func TestHelpJSONRepeatableFlagsAreTheFuncFlags(t *testing.T) {
-	ctx := context.Background()
 	doc := helpJSONDoc(t, "--json")
 	printed := map[string]map[string]bool{}
 	for _, c := range doc.Commands {
@@ -275,7 +273,7 @@ func TestHelpJSONRepeatableFlagsAreTheFuncFlags(t *testing.T) {
 	}
 	funcFlags := map[string][]string{}
 	for _, name := range commandNames() {
-		fs := commandFlags(ctx, name)
+		fs := commandNode(name).flagSet()
 		if fs == nil {
 			continue
 		}

@@ -42,6 +42,7 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 | [`telemetry`](telemetry.md) | Turn anonymous usage data off or on, or see what it sends. |
 | [`notify`](notify.md) | Turn notifications off or on, set the notify command, or see where they go. |
 | [`version`](version.md) | Print the version. |
+| [`help`](help.md) | Print the overview, or a command's help. |
 
 ## help
 

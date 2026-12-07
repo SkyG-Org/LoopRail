@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -148,9 +149,65 @@ func (*graceFlag) IsBoolFlag() bool { return true }
 // describes by its value rather than as a bool.
 func (*graceFlag) optionalValue() {}
 
-func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
-	opts := runOptions{limits: map[string]int{}, kinds: map[string]int{}, sets: spec.Sets{}}
-	fs := newFlags("run", stderr)
+func init() {
+	register(&node{
+		name: "run", group: "Run", position: 10, usage: "[looprail] [inputs-json]",
+		summary: "Run a looprail", example: `looprail run --tui checks '{"dir": "."}'`,
+		details: []string{
+			"The looprail is a file path, or a bare name such as checks found in the project's or your home's .agents/looprails. When both have it, run asks which, and --std fails.",
+			"--web, --web2, --tui, --std and --detach pick how to follow the run, at most one. With none, run asks which at a terminal, opens the terminal UI with CI set, and exits 2 at no terminal, as /dev/null.",
+			"Every mode runs the looprail in a background process. With --std, events go to stdout and replies come from stdin as JSON lines, and the looprail comes from stdin when no file is given.",
+			"A new run in --web, --web2 or the terminal UI first shows its inputs, models and limits, and starts once a person confirms them. --yes skips that; a continued run, --std and --detach never ask.",
+			"With --unattended, inputs it was not given and a checkpoint with neither --continue nor --fresh exit 2. It holds for this call only, and looprail status shows where the run stopped.",
+			"A looprail, or one it runs, of an older spec major, or that loads only once updated, gets the offer to update it before any step. --migrate updates unasked; --std offers only with --offer-migrate.",
+		},
+		arguments: []argument{
+			{name: "looprail", complete: completeLooprail, about: "A looprail file, or a name: an argument with no folder, no .toml or .json ending and no such file here, found by file name or name in the project's and your home's .agents/looprails. - or none reads stdin, which the looprail then uses up, so with --std nothing can answer."},
+			{name: "inputs-json", complete: completeNone, about: "The looprail's inputs as a JSON object. A lone argument that starts with { is the inputs, and the looprail comes from stdin. Flags and the two arguments come in any order."},
+		},
+		values: joinValues(setValues, map[string]value{
+			"addr": {complete: completeNone}, "stop-with-parent": {complete: completeNone},
+			"notify": {complete: completeNotifyEvent}, "notify-command": {complete: completeNone},
+			"dir": {complete: completeFolder}, "redo": {complete: completeNone},
+			"limit": {complete: completeNone}, "kind-limit": {complete: completeNone},
+		}),
+		conflicts: [][]string{{"web", "web2", "tui", "std", "detach"}, {"continue", "fresh"}, {"continue", "migrate"}, {"offer-migrate", "migrate"}, {"offer-migrate", "yes"}, {"offer-migrate", "unattended"}, {"offer-migrate", "continue"}},
+		requires:  map[string][]string{"addr": {"web", "web2"}, "force": {"continue"}, "redo": {"continue"}, "offer-migrate": {"std"}, "stop-with-parent": {"std"}},
+		exits:     exitsRun,
+		flags: func(fs *flag.FlagSet) {
+			opts := newRunOptions()
+			runFlags(fs, &opts, io.Discard)
+		},
+		run: func(c *call) int { return runCmd(c.ctx, c.args, c.stdin, c.stdout, c.stderr) },
+	})
+}
+
+var exitsRun = []exitCode{
+	{0, "Every step passed or was skipped."},
+	{1, "A step failed and the file sent it nowhere else."},
+	{2, "The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start."},
+	{130, "A person cancelled the run before any step: at the offer to update a looprail of an older spec major, at the confirmation of --web, --web2 or --tui, or at its inputs, on the page, in the terminal UI or with a --std inputs reply that has \"cancel\": true."},
+}
+
+// setValues are how the values of --set and --set-file complete.
+var setValues = map[string]value{setName: {complete: completeNone}, "set-file": {complete: completeFile}}
+
+// joinValues is every map of ms in one.
+func joinValues(ms ...map[string]value) map[string]value {
+	out := map[string]value{}
+	for _, m := range ms {
+		maps.Copy(out, m)
+	}
+	return out
+}
+
+func newRunOptions() runOptions {
+	return runOptions{limits: map[string]int{}, kinds: map[string]int{}, sets: spec.Sets{}}
+}
+
+// runFlags registers run's flags on fs, into opts, and returns what parses
+// the --sets and the --continue and --fresh flags.
+func runFlags(fs *flag.FlagSet, opts *runOptions, stderr io.Writer) (parseSets func() error, cont, fresh *bool) {
 	fs.BoolVar(&opts.std, "std", false, "write events to stdout and read answers from stdin, as JSON lines")
 	fs.BoolVar(&opts.web, "web", false, "follow and answer the run in the browser, on a page served on 127.0.0.1")
 	fs.BoolVar(&opts.web2, "web2", false, "follow and answer the run in the browser on the new, simpler page (a preview), served as --web serves its page, which it links to as Expert")
@@ -167,14 +224,14 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs.Var((*notifyList)(notifyFlags), "notify", "`events` the notifications this run sends, to the desktop and the notify command: event keys and the groups needs-input, error and done, comma-separated, with default, all and -key")
 	fs.Var((*notifyCommand)(notifyFlags), "notify-command", "`command` the command to run with sh -c for each notification, with the event as one JSON object on stdin; wins over LOOPRAIL_NOTIFY_COMMAND and the config file's notify.command, and an empty one runs none")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
-	var cont, fresh bool
-	fs.BoolVar(&cont, "continue", false, "continue from the run folder's checkpoint")
+	cont, fresh = new(bool), new(bool)
+	fs.BoolVar(cont, "continue", false, "continue from the run folder's checkpoint")
 	fs.BoolVar(&opts.force, "force", false, "with --continue, go on even if the looprail, a brief or the inputs changed")
 	fs.Func("redo", "with --continue, run `step` and everything downstream of it again (repeatable)", func(s string) error {
 		opts.redo = append(opts.redo, s)
 		return nil
 	})
-	fs.BoolVar(&fresh, "fresh", false, "start over, moving the old checkpoint to previous/")
+	fs.BoolVar(fresh, "fresh", false, "start over, moving the old checkpoint to previous/")
 	fs.Func("limit", "`key=N` override a limit (repeatable)", func(s string) error {
 		key, n, err := spec.ParseLimit(s)
 		opts.limits[key] = n
@@ -185,7 +242,13 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 		opts.kinds[kind] = n
 		return err
 	})
-	parseSets := setFlag(fs, opts.sets, &opts.setFiles, stderr)
+	return setFlag(fs, opts.sets, &opts.setFiles, stderr), cont, fresh
+}
+
+func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
+	opts := newRunOptions()
+	fs := newFlags("run", stderr)
+	parseSets, contFlag, freshFlag := runFlags(fs, &opts, stderr)
 	args, err := pairSets(args)
 	if err != nil {
 		return opts, err
@@ -194,6 +257,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	if err != nil {
 		return opts, err
 	}
+	cont, fresh := *contFlag, *freshFlag
 	if err := parseSets(); err != nil {
 		return opts, err
 	}

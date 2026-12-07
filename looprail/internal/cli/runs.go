@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -74,20 +75,61 @@ func listRuns(project string) ([]runInfo, error) {
 	return out, nil
 }
 
+func init() {
+	register(&node{
+		name: "runs", group: "Run", position: 20,
+		summary: "List the project's runs, and at a terminal act on one", example: "looprail runs --json",
+		details: []string{
+			"At a terminal, opens the runs, newest first: ↑/↓ or k/j move, Enter opens a run, and q, Esc or Ctrl-C quits. Otherwise, or with --json, prints the runs as a table or as JSON.",
+			"/ and ? search the runs, n and N repeat the search, f cycles the state filter, s the sort and S its direction, and u rereads the runs.",
+			"A run's page shows its file, project, state, steps, inputs, checkpoint and whether a process runs it, with the actions (r)esume, (d)elete, (w)atch, (s)top and (c)ancel.",
+			"Resume continues a run that is not live, as looprail runs resume does. Delete asks y/n and removes the run's folder, never a live run's.",
+			"Watch follows a live run as status --watch does, or prints a finished run's status. Stop asks a live run to stop as Ctrl-C would, keeping its checkpoint.",
+			"Cancel goes back to the list. An action the run does not allow is dimmed, with a line saying why.",
+		},
+		values: map[string]value{"dir": {complete: completeFolder}},
+		exits:  exitsDone,
+		output: outputOf[[]runInfo],
+		flags:  func(fs *flag.FlagSet) { runsFlags(fs) },
+		run:    func(c *call) int { return runsCmd(c.ctx, c.args, c.stdin, c.stdout, c.stderr) },
+	})
+	register(&node{
+		name: "resume", parent: "runs", position: 10, usage: "[--web | --web2 | --tui | --std | --detach] [run]",
+		summary: "Continue a run from its checkpoint", example: "looprail runs resume --tui a-028aac4ddb2f",
+		details: []string{
+			"Picks the run by name or prefix or, at a terminal, from the runs table, which / and ? search as the runs list does.",
+			"With no mode flag, asks how to follow it as run does. --web, --web2, --tui, --std and --detach go to run as they are, and so do --stop-with-parent and --unattended, for this resume only.",
+		},
+		arguments: []argument{{name: "run", complete: completeRunID, about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out. Needed with --std."}},
+		values:    map[string]value{"dir": {complete: completeFolder}, "addr": {complete: completeNone}, "stop-with-parent": {complete: completeNone}, "redo": {complete: completeNone}},
+		conflicts: [][]string{{"web", "web2", "tui", "std", "detach"}},
+		requires:  map[string][]string{"addr": {"web", "web2"}, "stop-with-parent": {"std"}},
+		exits: []exitCode{
+			exitsRun[0], exitsRun[1],
+			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force, or the looprail, or one it runs, declares an older spec major, which run --fresh starts over."},
+			{130, "A person declined the run's inputs, before any step."},
+		},
+		flags: func(fs *flag.FlagSet) { resumeFlags(fs) },
+		run:   func(c *call) int { return resumeCmd(c.ctx, c.args, c.stdin, c.stdout, c.stderr) },
+	})
+}
+
+// runsFlags registers the flags of runs on fs: --dir and --json.
+func runsFlags(fs *flag.FlagSet) (dir *string, asJSON *bool) {
+	dir = fs.String("dir", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
+	asJSON = fs.Bool("json", false, "print the runs as JSON")
+	return dir, asJSON
+}
+
 func runsCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) > 0 && args[0] == "resume" {
-		return resumeCmd(ctx, args[1:], stdin, stdout, stderr)
-	}
 	fs := newFlags("runs", stderr)
-	dir := fs.String("dir", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
-	asJSON := fs.Bool("json", false, "print the runs as JSON")
+	dir, asJSON := runsFlags(fs)
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
 	}
 	if len(pos) > 0 {
-		fmt.Fprintln(stderr, "looprail: usage: looprail runs [--json] [--dir d] | "+resumeUsage)
-		return 2
+		return usageError(stderr, "runs")
 	}
 	runs, err := listRuns(*dir)
 	if err != nil {
@@ -218,9 +260,33 @@ func runsTable(runs []runInfo, project string, color bool) (string, [][]string) 
 	return line(header, false), blocks
 }
 
-// resumeUsage is the runs resume usage line, which the runs usage line ends
-// with too.
-const resumeUsage = "looprail runs resume [--web | --web2 [--addr a] | --tui | --std [--stop-with-parent[=grace]] | --detach] [--force] [--unattended] [--redo step] [--dir d] [run]"
+// resumeOptions are the flags of runs resume.
+type resumeOptions struct {
+	dir, addr                                      string
+	web, web2, tui, std, detach, force, unattended bool
+	stopWithParent                                 time.Duration
+	redo                                           []string
+}
+
+// resumeFlags registers the flags of runs resume on fs.
+func resumeFlags(fs *flag.FlagSet) *resumeOptions {
+	o := &resumeOptions{}
+	fs.StringVar(&o.dir, "dir", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
+	fs.BoolVar(&o.web, "web", false, "follow and answer the run in the browser, as run --web does")
+	fs.BoolVar(&o.web2, "web2", false, "follow and answer the run in the browser on the new, simpler page (a preview), as run --web2 does")
+	fs.StringVar(&o.addr, "addr", "", "with --web or --web2, the loopback `address` or port to serve on, as run --addr says")
+	fs.BoolVar(&o.tui, "tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
+	fs.BoolVar(&o.std, "std", false, "use --std events instead of the terminal UI; needs the run named")
+	fs.BoolVar(&o.detach, "detach", false, "continue the run in the background, print its run id and return, as run --detach does")
+	fs.BoolVar(&o.force, "force", false, "go on even if the looprail, a brief or the inputs changed")
+	fs.BoolVar(&o.unattended, "unattended", false, "nobody watches the run, as run --unattended says; it holds for this resume only")
+	fs.Var((*graceFlag)(&o.stopWithParent), "stop-with-parent", "with --std, stop the run when the process that started looprail goes away or stdin ends, and kill it if it has not stopped `grace` after, as run --stop-with-parent does: "+defaultGrace.String()+" for the flag alone, or a grace above 0 after =, such as =30s")
+	fs.Func("redo", "run `step` and everything downstream of it again (repeatable)", func(s string) error {
+		o.redo = append(o.redo, s)
+		return nil
+	})
+	return o
+}
 
 // resumeCmd continues a run from its checkpoint: looprail run --continue with
 // the run's folder, looprail file and static inputs.
@@ -231,38 +297,23 @@ func resumeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 // resumeWith is resumeCmd, which hands the run command it builds to start.
 func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, start func(context.Context, []string, io.Reader, io.Writer, io.Writer) int) int {
 	fs := newFlags("runs resume", stderr)
-	dir := fs.String("dir", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
-	web := fs.Bool("web", false, "follow and answer the run in the browser, as run --web does")
-	web2 := fs.Bool("web2", false, "follow and answer the run in the browser on the new, simpler page (a preview), as run --web2 does")
-	addr := fs.String("addr", "", "with --web or --web2, the loopback `address` or port to serve on, as run --addr says")
-	tui := fs.Bool("tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
-	std := fs.Bool("std", false, "use --std events instead of the terminal UI; needs the run named")
-	detach := fs.Bool("detach", false, "continue the run in the background, print its run id and return, as run --detach does")
-	force := fs.Bool("force", false, "go on even if the looprail, a brief or the inputs changed")
-	unattended := fs.Bool("unattended", false, "nobody watches the run, as run --unattended says; it holds for this resume only")
-	var stopWithParent time.Duration
-	fs.Var((*graceFlag)(&stopWithParent), "stop-with-parent", "with --std, stop the run when the process that started looprail goes away or stdin ends, and kill it if it has not stopped `grace` after, as run --stop-with-parent does: "+defaultGrace.String()+" for the flag alone, or a grace above 0 after =, such as =30s")
-	var redo []string
-	fs.Func("redo", "run `step` and everything downstream of it again (repeatable)", func(s string) error {
-		redo = append(redo, s)
-		return nil
-	})
+	o := resumeFlags(fs)
 	pos, err := parseFlags(fs, args)
-	if err != nil || len(pos) > 1 {
-		if err == nil {
-			fmt.Fprintln(stderr, "looprail: usage: "+resumeUsage)
-		}
+	if err != nil {
 		return 2
 	}
-	if err := modeConflict(*web, *web2, *tui, *std, *detach); err != nil {
+	if len(pos) > 1 {
+		return usageError(stderr, "runs resume")
+	}
+	if err := modeConflict(o.web, o.web2, o.tui, o.std, o.detach); err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	if *addr != "" && !*web && !*web2 {
+	if o.addr != "" && !o.web && !o.web2 {
 		fmt.Fprintln(stderr, "looprail: --addr goes with --web or --web2")
 		return 2
 	}
-	if stopWithParent > 0 && !*std {
+	if o.stopWithParent > 0 && !o.std {
 		fmt.Fprintln(stderr, "looprail: --stop-with-parent goes with --std")
 		return 2
 	}
@@ -273,7 +324,7 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		printSettingsError(stderr, err)
 		return 2
 	}
-	project, err := filepath.Abs(*dir)
+	project, err := filepath.Abs(o.dir)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
@@ -293,7 +344,7 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	if len(pos) == 1 {
 		name = pos[0]
 	}
-	run, err := pickRun(resumable, project, name, *std, stdin, stdout)
+	run, err := pickRun(resumable, project, name, o.std, stdin, stdout)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
@@ -327,18 +378,18 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	for _, f := range []struct {
 		name string
 		set  bool
-	}{{"--web", *web}, {"--web2", *web2}, {"--tui", *tui}, {"--std", *std}, {"--detach", *detach}, {"--force", *force}, {"--unattended", *unattended}} {
+	}{{"--web", o.web}, {"--web2", o.web2}, {"--tui", o.tui}, {"--std", o.std}, {"--detach", o.detach}, {"--force", o.force}, {"--unattended", o.unattended}} {
 		if f.set {
 			runArgs = append(runArgs, f.name)
 		}
 	}
-	if *addr != "" {
-		runArgs = append(runArgs, "--addr", *addr)
+	if o.addr != "" {
+		runArgs = append(runArgs, "--addr", o.addr)
 	}
-	if stopWithParent > 0 {
-		runArgs = append(runArgs, "--stop-with-parent="+stopWithParent.String())
+	if o.stopWithParent > 0 {
+		runArgs = append(runArgs, "--stop-with-parent="+o.stopWithParent.String())
 	}
-	for _, s := range redo {
+	for _, s := range o.redo {
 		runArgs = append(runArgs, "--redo", s)
 	}
 	return start(ctx, append(runArgs, file, string(inputs)), stdin, stdout, stderr)

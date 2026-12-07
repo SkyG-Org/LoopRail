@@ -153,7 +153,7 @@ func TestHelpExamplesParse(t *testing.T) {
 			continue
 		}
 		var pos []string
-		if fs := commandFlags(context.Background(), c.Name); fs != nil {
+		if fs := commandNode(c.Name).flagSet(); fs != nil {
 			if pos, err = parseFlags(fs, args); err != nil {
 				t.Errorf("%s: %q does not parse", c.Name, c.Example)
 				continue

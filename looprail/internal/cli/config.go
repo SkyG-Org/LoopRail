@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -12,7 +13,41 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
-const configUsage = "looprail config [list [--json] | get <key> [--verbose] [--json] | set <key> <value> | unset <key> | path [--resolved] | edit [key]]"
+func init() {
+	register(&node{
+		name: "config", group: "Setup", position: 50, usage: "[list | get <key> | set <key> <value> | unset <key> | path | edit [key]]",
+		summary: "Show and change your own settings in ~/.looprail/config.toml", example: "looprail config set global_limits.agent 2",
+		details: []string{
+			"list, the default, prints every setting with its value and its source: file, default, env NAME, flag, legacy <path> or forced <switch>. --json prints them as JSON, and so does get.",
+			"get prints a value alone; --verbose adds its source, the file's value, its default and the order. set checks the value as its flag does and changes only that key's line; unset removes it.",
+			"path [--resolved] prints the file, and the file a link leads to. edit [key] opens the settings at a terminal: enter changes a value, u unsets it, / filters, e opens $EDITOR, q quits.",
+			"The order of every setting is flag, then environment variable, then the file, then the default. Telemetry is off when any source says off, and --kind-limit merges over [global_limits] kind by kind.",
+			"The file must be yours alone (mode 0600), or owned by root and writable by nobody else, which is read and never written. Any other file, or one that does not parse, stops the command with exit 2.",
+			"The first command that loads settings moves ~/.looprail/telemetry/config.json's off and ~/.looprail/notify/config.json into it, once, and says so on stderr.",
+		},
+		arguments: []argument{
+			{name: "action", choices: configSubcommands, complete: completeChoices, about: "list, the default, prints every setting; get one value; set and unset change the file; path prints where it is; edit opens the settings at a terminal."},
+			{name: "key", complete: completeSettingKey, about: "With get, set, unset and edit, a setting such as notify.events or global_limits.agent, as config list names it."},
+			{name: "value", complete: completeSettingValue, about: "With set, the value, checked as the setting's flag checks it: true or false, a whole number of at least 1 for a global limit, or text."},
+		},
+		exits: []exitCode{
+			{0, "Done."},
+			{1, "It could not write the file."},
+			{2, "The invocation, the key or the value was wrong, or the config file cannot be used: other users can read or write it, it does not parse, or it is managed and the action writes."},
+		},
+		output: outputOf[configReport],
+		flags:  func(fs *flag.FlagSet) { configFlags(fs) },
+		run:    func(c *call) int { return configCmd(c.env, c.args, c.stdin, c.stdout, c.stderr) },
+	})
+}
+
+// configFlags registers the flags of config on fs.
+func configFlags(fs *flag.FlagSet) (asJSON, verbose, resolved *bool) {
+	asJSON = fs.Bool("json", false, "with list or get, print JSON: each setting's value, its source, the file's own value and its default")
+	verbose = fs.Bool("verbose", false, "with get, add the source, the file's own value, the default and the order of the sources")
+	resolved = fs.Bool("resolved", false, "with path, print only the file a link leads to")
+	return asJSON, verbose, resolved
+}
 
 // configSubcommands are config's actions, which completion offers.
 var configSubcommands = []string{"list", "get", "set", "unset", "path", "edit"}
@@ -58,9 +93,7 @@ func settingJSON(s userconfig.Setting) configSetting {
 // configCmd shows and changes the person's config file.
 func configCmd(env environ, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlags("config", stderr)
-	asJSON := fs.Bool("json", false, "with list or get, print JSON: each setting's value, its source, the file's own value and its default")
-	verbose := fs.Bool("verbose", false, "with get, add the source, the file's own value, the default and the order of the sources")
-	resolved := fs.Bool("resolved", false, "with path, print only the file a link leads to")
+	asJSON, verbose, resolved := configFlags(fs)
 	pos := args
 	// set takes its value as it is, so a value such as -done.passed is no
 	// flag.
@@ -75,8 +108,7 @@ func configCmd(env environ, args []string, stdin io.Reader, stdout, stderr io.Wr
 		sub, rest = pos[0], pos[1:]
 	}
 	usage := func() int {
-		fmt.Fprintf(stderr, "looprail: usage: %s\n", configUsage)
-		return 2
+		return usageError(stderr, "config")
 	}
 	switch {
 	case !slices.Contains(configSubcommands, sub):

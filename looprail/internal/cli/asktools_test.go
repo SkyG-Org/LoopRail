@@ -125,7 +125,7 @@ func TestAskToolsPassesEachQuestionToTheRun(t *testing.T) {
 }
 
 func TestAskToolsNeedsASocketAndIsHidden(t *testing.T) {
-	for _, args := range [][]string{nil, {"a", "b"}, {"--help"}, {filepath.Join(t.TempDir(), "missing")}} {
+	for _, args := range [][]string{nil, {"a", "b"}, {"-x"}, {filepath.Join(t.TempDir(), "missing")}} {
 		code, out, errOut := runCLI(t, append([]string{kinds.AskToolsCommand}, args...)...)
 		if code != 2 || out != "" || errOut == "" {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, out, errOut)

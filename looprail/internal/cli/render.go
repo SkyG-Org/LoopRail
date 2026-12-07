@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -27,17 +28,50 @@ type renderHooks struct {
 	stdin io.Reader
 }
 
+func init() {
+	register(&node{
+		name: "render", group: "Looprails", position: 30, usage: "[looprail|folder]",
+		summary: "Draw a looprail, or a folder's looprails, as one HTML page", example: "looprail render --out checks.html .agents/looprails/checks.toml",
+		details: []string{
+			"Draws a looprail, and every looprail it runs, as one HTML page that needs no network, to read it without running it: a Line view of each looprail top to bottom, each step's details, and Setup.",
+			"A folder's page draws its .toml and .json looprails, not its subfolders', with an index and a chooser, and lists the files that do not load with their errors, which also go to stderr.",
+			"With no argument, renders the project's .agents/looprails folder in the current directory, and fails when there is none.",
+			"Writes looprail-<name>-*.html to the temp dir, prints its path and opens it with $BROWSER, or xdg-open or open. When none opens it, serves it on 127.0.0.1 until Ctrl-C.",
+			"A looprail that does not load prints validate's errors on stderr and exits 2, before anything is written.",
+			"At a terminal, without --raw or --out, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate --write's update, and drawn once updated.",
+		},
+		arguments: []argument{{name: "looprail", complete: completeLooprail, about: "A looprail file, or a folder of looprails. The project's .agents/looprails when left out."}},
+		values:    map[string]value{"out": {complete: completeFile}},
+		conflicts: [][]string{{"raw", "out"}},
+		exits: []exitCode{
+			{0, "The page was written, printed or served. For a folder, at least one looprail rendered."},
+			{1, "The page could not be written, printed or served."},
+			{2, "The invocation was wrong, the looprail did not load, or no looprail of the folder rendered."},
+		},
+		flags: func(fs *flag.FlagSet) { renderFlags(fs) },
+		run: func(c *call) int {
+			return renderCmd(c.ctx, c.args, c.stdout, c.stderr, renderHooks{stdin: c.stdin})
+		},
+	})
+}
+
+// renderFlags registers the flags of render on fs.
+func renderFlags(fs *flag.FlagSet) (out *string, raw *bool) {
+	out = fs.String("out", "", "`file` write the page here and open nothing")
+	raw = fs.Bool("raw", false, "print the page to stdout, and write and open nothing")
+	return out, raw
+}
+
 func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h renderHooks) int {
 	fs := newFlags("render", stderr)
-	out := fs.String("out", "", "`file` write the page here and open nothing")
-	raw := fs.Bool("raw", false, "print the page to stdout, and write and open nothing")
+	out, raw := renderFlags(fs)
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
 	}
 	if len(pos) > 1 {
-		fmt.Fprintln(stderr, "looprail: render takes one looprail file or folder: looprail render [--raw | --out file] [looprail|folder]")
-		return 2
+		fmt.Fprintln(stderr, "looprail: render takes one looprail file or folder")
+		return usageError(stderr, "render")
 	}
 	if *raw && *out != "" {
 		fmt.Fprintln(stderr, "looprail: render takes --raw or --out, not both")
@@ -47,8 +81,8 @@ func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h r
 	if len(pos) == 1 {
 		target = pos[0]
 	} else if st, err := os.Stat(target); err != nil || !st.IsDir() {
-		fmt.Fprintf(stderr, "looprail: %s is not a folder here: name a looprail file or folder: looprail render [--raw | --out file] [looprail|folder]\n", target)
-		return 2
+		fmt.Fprintf(stderr, "looprail: %s is not a folder here: name a looprail file or folder\n", target)
+		return usageError(stderr, "render")
 	}
 	ask := newMigrateAsk(ctx, h.stdin, stdout, !*raw && *out == "", true)
 	page, name, code := buildPage(target, stderr, ask)

@@ -335,7 +335,7 @@ func TestTelemetryCommandUsage(t *testing.T) {
 	if code, _, _ := runCLI(t, "telemetry", "--no-such-flag"); code != 2 {
 		t.Errorf("--no-such-flag: exit %d", code)
 	}
-	if _, ok := findCommand("telemetry"); !ok {
+	if commandNode("telemetry") == nil {
 		t.Error("telemetry has no help")
 	}
 }

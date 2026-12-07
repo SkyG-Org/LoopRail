@@ -32,8 +32,53 @@ const answerTimeout = 30 * time.Second
 // waits.
 const answerPoll = 50 * time.Millisecond
 
-const answerUsage = "looprail: usage: looprail answer [--project path] [--id question] <run folder | run id> <action> [text] | --text text | --value json [--text note] [--file path]...\n" +
-	"  A step's agent's question also takes decline: answer a text one with --text, a confirm one with yes or no, a choice one with an option id, and a multi_choice or form one with --value."
+func init() {
+	register(&node{
+		name: "answer", group: "Run", position: 40, usage: "<run folder | run id> <action> [text]",
+		summary: "Answer a question a running run waits on", example: "looprail answer --id 1-1 a-028aac4ddb2f retry 'Run the tests first.'",
+		details: []string{
+			"Answers from another terminal a question a run waits on, with no MCP server, through the run folder, which the process running the run reads. Any front end may have started it, run --std included.",
+			"The action is one of the question's choices, such as retry, skip, stop, feedback or fix. Text goes with it: a retry's or feedback's text, or the edited command or brief of a fix the operator proposed.",
+			"--text alone gives a text answer. A step's agent's question also takes decline, which leaves the answer to the agent, and an answer of its kind, as looprail status shows it.",
+			"An agent's text question takes --text, a confirm yes or no, a choice an option id, and a multi_choice or form --value with a JSON list of option ids or a JSON object of its fields.",
+			"--value takes any kind's JSON value, with --text beside it as a note, and each --file copies a file into the run folder for the agent.",
+			"With one open question --id may be left out. It waits until the run records the answer, and exits 1, changing nothing, when the run takes none, saying why; the question then still waits.",
+		},
+		arguments: []argument{
+			{name: "run", required: true, complete: completeRunID, about: "A run folder, or the id of a run under --project."},
+			{name: "action", complete: completeNone, about: "One of the question's choices, such as retry, skip, stop, feedback or fix; for a step's agent's question, yes or no for a confirm, an option id for a choice, or decline, which leaves the answer to the agent. Needed unless --text or --value gives the answer. Not with --value."},
+			{name: "text", complete: completeNone, about: "The text that goes with the action: a retry's or feedback's text, or the edited command or brief of a fix. Not with --text."},
+		},
+		values: joinValues(projectValues, map[string]value{"id": {complete: completeNone}, "text": {complete: completeNone}, "value": {complete: completeNone}, "file": {complete: completeFile}}),
+		exits: []exitCode{
+			{0, "The run took the answer and recorded it."},
+			{1, "Nothing was answered: no process runs the run, nothing waits, the id is not open, or more than one question waits and --id was left out. Or the question does not offer the action, --value is null or not JSON, or the run refused the answer, such as a value of the wrong kind; it still waits."},
+			{2, "The invocation was wrong, or the run folder could not be found or read."},
+		},
+		flags: func(fs *flag.FlagSet) { answerFlags(fs) },
+		run:   func(c *call) int { return answerCmd(c.ctx, c.args, c.stdout, c.stderr) },
+	})
+}
+
+// answerOptions are the flags of answer.
+type answerOptions struct {
+	project, id, text, value string
+	files                    []string
+}
+
+// answerFlags registers the flags of answer on fs.
+func answerFlags(fs *flag.FlagSet) *answerOptions {
+	o := &answerOptions{}
+	fs.StringVar(&o.project, "project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
+	fs.StringVar(&o.id, "id", "", "`question` the id of the open question to answer, as looprail status prints it; needed only when more than one waits")
+	fs.StringVar(&o.text, "text", "", "`text` the answer's text: alone, a text answer; with an action, the note, feedback or edited fix that goes with it; with --value, a note beside it")
+	fs.StringVar(&o.value, "value", "", "`json` the answer to a step's agent's question as a JSON value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the fields for form")
+	fs.Func("file", "`path` a file to give a step's agent's question with the answer, copied into the run folder (repeatable)", func(s string) error {
+		o.files = append(o.files, s)
+		return nil
+	})
+	return o
+}
 
 // answerRequest answers the open question ID with an action, text or both,
 // or, for an agent's question, with a value, as Value holds it once HasValue
@@ -51,15 +96,7 @@ var errNotAnswered = errors.New("not answered")
 
 func answerCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("answer", stderr)
-	project := fs.String("project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
-	id := fs.String("id", "", "`question` the id of the open question to answer, as looprail status prints it; needed only when more than one waits")
-	text := fs.String("text", "", "`text` the answer's text: alone, a text answer; with an action, the note, feedback or edited fix that goes with it; with --value, a note beside it")
-	value := fs.String("value", "", "`json` the answer to a step's agent's question as a JSON value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the fields for form")
-	var files []string
-	fs.Func("file", "`path` a file to give a step's agent's question with the answer, copied into the run folder (repeatable)", func(s string) error {
-		files = append(files, s)
-		return nil
-	})
+	o := answerFlags(fs)
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
@@ -78,22 +115,21 @@ func answerCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	case len(pos) == 2:
 		action = pos[1]
 	case len(pos) == 3 && !textSet:
-		action, *text = pos[1], pos[2]
+		action, o.text = pos[1], pos[2]
 		textSet = true
 	}
 	if len(pos) < 1 || len(pos) > 3 || len(pos) == 3 && action == "" || action == "" && !textSet && !valueSet || valueSet && action != "" {
 		recordError(telemetry.ClassInvalidInvocation, whereAnswer)
-		fmt.Fprintln(stderr, answerUsage)
-		return 2
+		return usageError(stderr, "answer")
 	}
-	a := answerRequest{ID: *id, Action: action, Text: *text, HasValue: valueSet, Files: files}
+	a := answerRequest{ID: o.id, Action: action, Text: o.text, HasValue: valueSet, Files: o.files}
 	if valueSet {
-		if err := json.Unmarshal([]byte(*value), &a.Value); err != nil {
+		if err := json.Unmarshal([]byte(o.value), &a.Value); err != nil {
 			fmt.Fprintf(stderr, "looprail: --value is not JSON: %v\n", err)
 			return 1
 		}
 	}
-	dir, err := rundir.Find(*project, pos[0])
+	dir, err := rundir.Find(o.project, pos[0])
 	if err != nil {
 		recordError(telemetry.ClassRunDirUnreadable, whereAnswer)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)

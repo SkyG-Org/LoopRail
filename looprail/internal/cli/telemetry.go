@@ -9,7 +9,25 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
-const telemetryUsage = "looprail telemetry <off|on|status|show>"
+func init() {
+	register(&node{
+		name: "telemetry", group: "Setup", position: 70, quiet: true, usage: "<off|on|status|show>",
+		summary: "Turn anonymous usage data off or on, or see what it sends", example: "looprail telemetry status",
+		details: []string{
+			"off writes telemetry.enabled = false to ~/.looprail/config.toml until on turns it back on, and each prints the resulting state.",
+			"on says when another switch, such as a dev build, LOOPRAIL_TELEMETRY=off or DO_NOT_TRACK=1, still keeps it off.",
+			"status prints whether it is on, which switch decided that, the install's ID and the config file.",
+			"show prints the queued events exactly as they would be sent.",
+		},
+		arguments: []argument{{name: "action", required: true, choices: []string{"off", "on", "status", "show"}, complete: completeChoices, about: "off or on turns telemetry off or on, status says whether it is on and why, and show prints the queued events."}},
+		exits: []exitCode{
+			{0, "Done."},
+			{1, "It could not write its switch."},
+			{2, "The action or a flag was missing or wrong, or the config file cannot be used."},
+		},
+		run: func(c *call) int { return telemetryCmd(c.args, c.stdout, c.stderr) },
+	})
+}
 
 // telemetryCmd turns telemetry off or on, or shows its state or its queue.
 // Its switch is telemetry.enabled of the config file, which it writes as
@@ -28,8 +46,7 @@ func telemetryCmd(args []string, stdout, stderr io.Writer) int {
 	switch sub {
 	case "off", "on", "status", "show":
 	default:
-		fmt.Fprintf(stderr, "looprail: usage: %s\n", telemetryUsage)
-		return 2
+		return usageError(stderr, "telemetry")
 	}
 	if _, ok := processSettings(stderr); !ok {
 		return 2
