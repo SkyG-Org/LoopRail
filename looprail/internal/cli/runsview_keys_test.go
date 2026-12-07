@@ -140,12 +140,12 @@ func TestFollowRunQuitsOrShowsTheEndedRun(t *testing.T) {
 	p, _ := keysProject(t)
 	var out, errb bytes.Buffer
 	m, _ := send(t, keysView(t, p), keyMsg("q"))
-	if code := followRun(t.Context(), m, p, strings.NewReader(""), &out, &errb); code != 0 || out.Len() != 0 || errb.Len() != 0 {
+	if code := followRun(t.Context(), environ{}, m, p, strings.NewReader(""), &out, &errb); code != 0 || out.Len() != 0 || errb.Len() != 0 {
 		t.Errorf("quit: exit %d, stdout %q, stderr %q", code, out.String(), errb.String())
 	}
 
 	m = typeKeys(keysView(t, p), "enter", "w")
-	if code := followRun(t.Context(), m, p, strings.NewReader(""), &out, &errb); code != 0 {
+	if code := followRun(t.Context(), environ{}, m, p, strings.NewReader(""), &out, &errb); code != 0 {
 		t.Fatalf("watch: exit %d, stderr %s", code, errb.String())
 	}
 	if !strings.Contains(out.String(), "keys: finished, exit 1") {
@@ -175,7 +175,7 @@ func TestBrowseRunsQuitsOnQ(t *testing.T) {
 	}()
 	var errb lockedBuffer
 	code := make(chan int, 1)
-	go func() { code <- browseRuns(t.Context(), p, runs, term.in, out, &errb) }()
+	go func() { code <- browseRuns(t.Context(), environ{}, p, runs, term.in, out, &errb) }()
 	term.press("x-1", "q")
 	select {
 	case c := <-code:

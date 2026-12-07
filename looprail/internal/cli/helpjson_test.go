@@ -161,6 +161,9 @@ var outputCases = map[string][]outputCase{
 			return []string{"runs", "--json", "--dir", p}
 		}, []string{""}},
 	},
+	"runs resume": {
+		{"a detached run", detachedResumeArgs, []string{""}},
+	},
 	"status": {
 		{"a recorded run with a checkpoint", func(t *testing.T) []string {
 			dir := filepath.Join(t.TempDir(), "state-run")
