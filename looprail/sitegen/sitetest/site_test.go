@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/sitegen/build"
 )
 
 func TestTheBuildWritesTheFourPagesAndNothingElse(t *testing.T) {
@@ -35,20 +37,30 @@ func TestTheBuildWritesTheFourPagesAndNothingElse(t *testing.T) {
 }
 
 var (
-	header   = regexp.MustCompile(`(?s)<header class="top">.*?</header>`)
-	footer   = regexp.MustCompile(`(?s)<footer class="foot">.*?</footer>`)
-	pages    = regexp.MustCompile(`(?s)<nav class="pages"[^>]*>.*?</nav>`)
-	link     = regexp.MustCompile(`<a [^>]*href="([^"]*)"[^>]*>([^<]*)</a>`)
-	brand    = regexp.MustCompile(`(?s)<a class="brand" href="([^"]*)".*?<span class="nm">Looprails</span></a`)
-	resource = regexp.MustCompile(`\b(?:src|href)\s*=\s*"([^"]*)"`)
+	header = regexp.MustCompile(`(?s)<header class="top">.*?</header>`)
+	footer = regexp.MustCompile(`(?s)<footer class="foot">.*?</footer>`)
+	pages  = regexp.MustCompile(`(?s)<nav class="pages"[^>]*>.*?</nav>`)
+	link   = regexp.MustCompile(`<a [^>]*href="([^"]*)"[^>]*>([^<]*)</a>`)
+	brand  = regexp.MustCompile(`(?s)<a class="brand" href="([^"]*)".*?<span class="nm">Looprails</span></a`)
+	// resource is what an element other than a link loads: its tag, then
+	// its URL.
+	resource = regexp.MustCompile(`<([a-z]+)\b[^>]*?\s(?:src|href)\s*=\s*"([^"]*)"`)
 )
 
 // The GitHub release Home downloads from, and the page that lists every
-// release: the only other site a page may link, and never load from.
+// release: with the repository and the built release's page, which the
+// header links, the only other site a page may link, and never load from.
 const (
-	releaseDownloads = "https://github.com/SkyG-Org/LoopRail/releases/latest/download/"
-	releasesPage     = "https://github.com/SkyG-Org/LoopRail/releases"
+	releaseDownloads = build.Repo + "/releases/latest/download/"
+	releasesPage     = build.Repo + "/releases"
+	releaseTag       = build.Repo + "/releases/tag/looprail-"
 )
+
+// mayLink reports whether a page may link url on another site.
+func mayLink(url string) bool {
+	return url == build.Repo || url == releasesPage ||
+		strings.HasPrefix(url, releaseDownloads) || strings.HasPrefix(url, releaseTag)
+}
 
 func TestEveryPageHasTheLayout(t *testing.T) {
 	t.Parallel()
@@ -94,12 +106,11 @@ func TestEveryPageHasTheLayout(t *testing.T) {
 				t.Error("the header does not end with the group of buttons that holds the theme toggle")
 			}
 			for _, m := range resource.FindAllStringSubmatch(page, -1) {
-				if !strings.Contains(m[1], "://") && !strings.HasPrefix(m[1], "//") {
+				if !strings.Contains(m[2], "://") && !strings.HasPrefix(m[2], "//") {
 					continue
 				}
-				release := m[1] == releasesPage || strings.HasPrefix(m[1], releaseDownloads)
-				if !release || !strings.HasPrefix(m[0], "href") {
-					t.Errorf("the page loads %s from another site", m[1])
+				if m[1] != "a" || !mayLink(m[2]) {
+					t.Errorf("the page loads %s from another site", m[2])
 				}
 			}
 		})
