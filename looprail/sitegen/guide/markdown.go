@@ -24,7 +24,8 @@ import (
 // file says where a Markdown file sits, so a link to it becomes an anchor:
 // home when the link names no heading, prefix before one it names. A file
 // with a page is on another page of the site, which page names relative to
-// this one, as ../docs/.
+// this one, as ../docs/: a link to it goes to that page, with no anchor, as
+// the anchors of the docs page are not settled yet.
 type file struct {
 	home, prefix, page string
 }
@@ -421,12 +422,12 @@ func (m md) href(href string, record bool) (string, bool) {
 		}
 		return "", false
 	}
+	if f.page != "" {
+		return f.page, true
+	}
 	anchor := f.home
 	if frag != "" && slug(frag) != f.home {
 		anchor = f.prefix + frag
-	}
-	if f.page != "" {
-		return f.page + "#" + anchor, true
 	}
 	if record && m.links != nil {
 		m.links.inPage = append(m.links.inPage, inPage{m.source, href, anchor})

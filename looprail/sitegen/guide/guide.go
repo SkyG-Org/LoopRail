@@ -164,11 +164,12 @@ var wholeGuides = []struct{ file, id, title string }{
 	{"state-view.md", "state-view", "The State view"},
 }
 
-// onDocs are the guides the docs page shows, not this one, by file name, with
-// their anchors there. A link to one goes to the docs page.
+// onDocs are the guides the docs page shows, not this one, by file name. A
+// link to one goes to the docs page, with no anchor until that page's are
+// settled.
 var onDocs = map[string]file{
-	"quickstart.md":       {home: "quickstart", prefix: "quickstart-", page: "../docs/"},
-	"looprail-install.md": {home: "install", prefix: "install-", page: "../docs/"},
+	"quickstart.md":       {page: "../docs/"},
+	"looprail-install.md": {page: "../docs/"},
 }
 
 // groups place the sections of the guides in the page's contents. A section

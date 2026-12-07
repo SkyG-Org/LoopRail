@@ -205,8 +205,8 @@ func TestLinksBecomeAnchors(t *testing.T) {
 		`<a href="#checkpoints">a</a>`,
 		`<a href="#tool-start_looprail">b</a>`,
 		`<a href="#format">c</a>`,
-		`<a href="../docs/#quickstart-before-you-start">d</a>`,
-		`<a href="../docs/#install">e</a>`,
+		`<a href="../docs/">d</a>`,
+		`<a href="../docs/">e</a>`,
 		`<a href="#command-runs-resume-flags">f</a>`,
 		` g`,
 	} {
