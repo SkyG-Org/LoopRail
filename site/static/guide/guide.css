@@ -1,0 +1,527 @@
+/* The spec page: the contents and the search beside the sections, in the
+   shared palette of site.css. The header is sticky above 640px, so the
+   contents stick under it; below 900px they are a drawer. */
+.page-guide {
+    --head: 3.6rem;
+}
+.guide {
+    display: grid;
+    grid-template-columns: 18rem minmax(0, 1fr);
+    width: 100%;
+    max-width: 82rem;
+    margin: 0 auto;
+}
+
+/* The contents and the search. */
+.side {
+    position: sticky;
+    top: var(--head);
+    align-self: start;
+    height: calc(100vh - var(--head));
+    overflow: auto;
+    padding: 1rem 0.8rem 3rem 1.25rem;
+    border-right: 1px solid var(--line);
+    font-size: 0.9rem;
+}
+.search {
+    position: relative;
+    margin-bottom: 0.6rem;
+}
+#q {
+    width: 100%;
+    font: inherit;
+    font-size: 0.93rem;
+    padding: 0.42rem 2.2rem 0.42rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--card);
+    color: inherit;
+}
+#q:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+}
+.search kbd {
+    position: absolute;
+    right: 0.55rem;
+    top: 1.05rem;
+    transform: translateY(-50%);
+    font: 0.72rem var(--mono);
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 0 0.35rem;
+    pointer-events: none;
+}
+#q:focus + kbd {
+    display: none;
+}
+#results {
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 0.3rem);
+    left: 0;
+    width: min(34rem, calc(100vw - 2rem));
+    max-height: min(70vh, 34rem);
+    overflow: auto;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+    padding: 0.3rem;
+}
+#results a {
+    display: grid;
+    grid-template-columns: 6.2rem minmax(0, 1fr);
+    gap: 0.1rem 0.6rem;
+    align-items: baseline;
+    padding: 0.42rem 0.55rem;
+    border-radius: 3px;
+    color: var(--fg);
+    text-decoration: none;
+}
+#results a:hover,
+#results a[aria-selected="true"] {
+    background: var(--hover);
+}
+#results .t {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+#results .w {
+    grid-column: 2;
+    color: var(--muted);
+    font-size: 0.84rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#results .none {
+    padding: 0.7rem;
+    color: var(--muted);
+    margin: 0;
+}
+#toc ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+#toc .part {
+    margin: 1.4rem 0 0.2rem 0.6rem;
+    padding-bottom: 0.3rem;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+#toc .part:first-child {
+    margin-top: 0.4rem;
+}
+#toc .group > summary {
+    display: flex;
+    align-items: center;
+    margin: 0.8rem 0 0.3rem;
+    padding: 0.15rem 0.6rem;
+    border-radius: 3px;
+    list-style: none;
+    cursor: pointer;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+#toc .group > summary::-webkit-details-marker {
+    display: none;
+}
+#toc .group > summary::before {
+    content: "";
+    width: 0.4rem;
+    height: 0.4rem;
+    margin-right: 0.45rem;
+    border-radius: 50%;
+    background: var(--f-shell);
+}
+#toc .group > summary::after {
+    content: "\25B8";
+    margin-left: auto;
+    transition: transform 0.15s ease;
+}
+#toc .group[open] > summary::after {
+    transform: rotate(90deg);
+}
+#toc .group > summary:hover {
+    color: var(--fg);
+}
+#toc a {
+    display: block;
+    padding: 0.24rem 0.6rem;
+    border-radius: 3px;
+    color: var(--fg);
+    line-height: 1.35;
+    text-decoration: none;
+}
+#toc a:hover {
+    background: var(--hover);
+}
+#toc a.here {
+    background: var(--hover);
+    color: var(--accent);
+    font-weight: 600;
+}
+#toc .sub {
+    display: none;
+    margin: 0.15rem 0 0.35rem 0.75rem;
+    border-left: 1px solid var(--line);
+    padding-left: 0.35rem;
+}
+#toc li.open > .sub {
+    display: block;
+}
+#toc .sub a {
+    font-size: 0.85rem;
+    padding: 0.16rem 0.55rem;
+    color: var(--muted);
+}
+#toc .sub a.here {
+    background: none;
+    color: var(--accent);
+}
+
+/* The sections. */
+.content {
+    min-width: 0;
+    padding: 1.5rem 2.5rem 2rem;
+}
+.content .menu {
+    display: none;
+}
+.intro h1 {
+    margin: 0.4rem 0 0.4rem;
+    font-size: 2rem;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+}
+.intro .lead {
+    margin: 0 0 1.5rem;
+    max-width: 46rem;
+    color: var(--muted);
+    font-size: 1.05rem;
+}
+.content section {
+    max-width: 52rem;
+    padding-top: 0.5rem;
+}
+.content section > h2 {
+    margin: 2rem 0 0.8rem;
+    padding-bottom: 0.35rem;
+    border-bottom: 2px solid var(--line);
+    font-size: 1.5rem;
+    line-height: 1.25;
+}
+.content h3 {
+    margin: 1.6rem 0 0.5rem;
+    font-size: 1.15rem;
+}
+.content h4 {
+    margin: 1.3rem 0 0.4rem;
+    font-size: 1rem;
+}
+.content h5,
+.content h6 {
+    margin: 1.1rem 0 0.35rem;
+    font-size: 0.95rem;
+}
+.content .hash {
+    margin-left: 0.4rem;
+    color: var(--muted);
+    text-decoration: none;
+    opacity: 0;
+    transition: opacity 0.12s;
+}
+.content h2:hover .hash,
+.content h3:hover .hash,
+.content h4:hover .hash,
+.content .hash:focus {
+    opacity: 1;
+}
+.content li {
+    margin: 0.2rem 0;
+}
+.content li > p {
+    margin: 0.2rem 0;
+}
+.content blockquote {
+    margin: 0.8rem 0;
+    padding: 0.2rem 1rem;
+    border-left: 3px solid var(--line);
+    color: var(--muted);
+}
+.content hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 1.5rem 0;
+}
+.content pre {
+    position: relative;
+}
+.copy {
+    position: absolute;
+    top: 0.35rem;
+    right: 0.35rem;
+    font: 500 0.75rem var(--sans);
+    padding: 0.15rem 0.5rem;
+    color: var(--muted);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.12s;
+}
+.content pre:hover .copy,
+.copy:focus {
+    opacity: 1;
+}
+
+/* Tables scroll on their own when they are wide. */
+.tablewrap {
+    margin: 0.8rem 0;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+}
+.content table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+.content th,
+.content td {
+    padding: 0.4rem 0.6rem;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--line);
+}
+.content th {
+    background: var(--panel);
+    font-weight: 650;
+}
+.content tr:last-child td {
+    border-bottom: 0;
+}
+.content tbody tr:hover {
+    background: var(--hover);
+}
+.content td:first-child {
+    white-space: nowrap;
+}
+
+/* The index of tools, events and replies, and their cards. */
+.index {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    gap: 0.4rem;
+    margin: 0.8rem 0 1.2rem;
+}
+.index a {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.5rem 0.65rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    color: var(--fg);
+    text-decoration: none;
+}
+.index a:hover {
+    border-color: var(--accent);
+    background: var(--hover);
+}
+.index a code {
+    align-self: flex-start;
+    color: var(--accent);
+}
+.index a span {
+    color: var(--muted);
+    font-size: 0.84rem;
+}
+.card {
+    margin: 1rem 0;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+}
+.card > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 0.8rem;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+}
+.card > header h3 {
+    margin: 0;
+    font: 650 1rem var(--mono);
+}
+.card > header .also {
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+.card > header .badge {
+    margin-left: auto;
+}
+.card > .body {
+    padding: 0.2rem 0.8rem 0.6rem;
+}
+.note {
+    color: var(--muted);
+}
+.badge {
+    display: inline-block;
+    padding: 0.05rem 0.45rem;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    font-size: 0.72rem;
+    font-weight: 650;
+    white-space: nowrap;
+    color: var(--muted);
+}
+.badge.mcp {
+    color: var(--k-mcp);
+}
+.badge.event {
+    color: var(--k-agent);
+}
+.badge.reply {
+    color: var(--k-looprail);
+}
+.badge.state,
+.badge.required {
+    color: var(--k-human);
+}
+.badge.section {
+    color: var(--k-decision-model);
+}
+.badge.row {
+    color: var(--k-api);
+}
+details.fields > summary {
+    cursor: pointer;
+    color: var(--accent);
+    font-size: 0.9rem;
+    margin: 0.5rem 0;
+}
+mark {
+    background: var(--hover);
+    color: inherit;
+    font-weight: 650;
+}
+.flash {
+    animation: flash 1.4s ease-out;
+}
+@keyframes flash {
+    from {
+        background: var(--hover);
+    }
+    to {
+        background: transparent;
+    }
+}
+
+/* The diagrams the guides draw read these colours. */
+.diagram {
+    --ink: var(--fg);
+    --soft: var(--muted);
+    --raised: var(--card);
+    --code-ink: var(--accent);
+    margin: 1.1rem 0;
+}
+.diagram svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+.diagram figcaption {
+    margin-top: 0.35rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+
+/* The pager. */
+.pager {
+    display: flex;
+    gap: 0.6rem;
+    margin: 2rem 0 1rem;
+}
+.pager a {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 0.55rem 0.8rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    color: var(--fg);
+    font-weight: 600;
+    text-decoration: none;
+}
+.pager a:hover {
+    border-color: var(--accent);
+    background: var(--hover);
+}
+.pager span {
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+.pager .next {
+    text-align: right;
+}
+
+@media (max-width: 900px) {
+    .guide {
+        display: block;
+    }
+    .side {
+        position: fixed;
+        z-index: 7;
+        top: 0;
+        left: 0;
+        width: min(20rem, 88vw);
+        height: 100vh;
+        background: var(--bg);
+        box-shadow: 0 0 32px rgba(0, 0, 0, 0.25);
+        transform: translateX(-105%);
+        transition: transform 0.18s ease;
+    }
+    .menu-open .side {
+        transform: none;
+    }
+    .content {
+        padding: 1rem 1.1rem 2rem;
+    }
+    .content .menu {
+        display: inline-flex;
+        position: sticky;
+        top: calc(var(--head) + 0.4rem);
+        z-index: 4;
+    }
+}
+@media (max-width: 640px) {
+    .content .menu {
+        top: 0.4rem;
+    }
+}
+@media print {
+    .side,
+    .content .menu,
+    .pager,
+    .copy {
+        display: none;
+    }
+    .guide {
+        display: block;
+    }
+}

@@ -40,7 +40,7 @@ var (
 	pages    = regexp.MustCompile(`(?s)<nav class="pages"[^>]*>.*?</nav>`)
 	link     = regexp.MustCompile(`<a [^>]*href="([^"]*)"[^>]*>([^<]*)</a>`)
 	brand    = regexp.MustCompile(`(?s)<a class="brand" href="([^"]*)".*?<span class="nm">Looprails</span></a`)
-	resource = regexp.MustCompile(`\b(?:src|href)\s*=\s*"([^"]*)"`)
+	resource = regexp.MustCompile(`(?:\bsrc|<link\b[^>]*\bhref)\s*=\s*"([^"]*)"`)
 )
 
 func TestEveryPageHasTheLayout(t *testing.T) {
@@ -86,6 +86,9 @@ func TestEveryPageHasTheLayout(t *testing.T) {
 			if !regexp.MustCompile(`(?s)<div class="tools" role="group"[^>]*>\s*<button\s+class="btn theme-toggle"`).MatchString(header.FindString(page)) {
 				t.Error("the header does not end with the group of buttons that holds the theme toggle")
 			}
+			// What a page loads is a src or a <link>'s href. A link a person
+			// follows loads nothing, so it may go to another site, as
+			// linkcheck allows.
 			for _, m := range resource.FindAllStringSubmatch(page, -1) {
 				if strings.Contains(m[1], "://") || strings.HasPrefix(m[1], "//") {
 					t.Errorf("the page loads %s from another site", m[1])
