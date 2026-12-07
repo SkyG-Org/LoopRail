@@ -30,8 +30,8 @@ This page covers the website: the landing page, the docs and the guide page the 
 - The header shows the built version as a label under the wordmark, on a release build linking the release's GitHub page, and a GitHub link after the theme toggle. `site/static/site.js` asks GitHub's API (`api.github.com`) for the latest release once a visit, keeps the answer in `sessionStorage` under `looprail-release`, and swaps it into the label; when GitHub does not answer or refuses, the built version stays. So the pages are no longer wholly self-contained: a visit makes that one request to another site.
 - A body renders Markdown from `site/mds/` with `{{markdown "name.md"}}` and shows a file of `docs/examples/` with `{{example "tidy/tidy.toml"}}`.
 - The build highlights every code block into `tk-*` spans, which `site/static/site.css` colours.
-- The landing body is the landing page itself, cut from `site/index.html`: `templates/landing/body.html` holds its markup, with its own CSS and JS in `site/static/landing/`.
-- The docs body is the cookbook, a partial cut from `site/docs.html`: `templates/docs/body.html` holds its markup, with its CSS and JS in `site/static/docs/`, and `{{markdown}}` renders its Quick start and Install sections from `site/mds/quickstart.md` and `site/mds/install.md`. `{{markdown}}` keeps the Markdown's relative links, such as `../guide/`, which the docs page's links into the guide rely on.
+- The landing body is the landing page itself, hand-written in `site/templates/` and `site/static/`: `templates/landing/body.html` holds its markup, with its own CSS and JS in `site/static/landing/`.
+- The docs body is the cookbook, hand-written in `site/templates/` and `site/static/`: `templates/docs/body.html` holds its markup, with its CSS and JS in `site/static/docs/`, and `{{markdown}}` renders its Quick start and Install sections from `site/mds/quickstart.md` and `site/mds/install.md`. `{{markdown}}` keeps the Markdown's relative links, such as `../guide/`, which the docs page's links into the guide rely on.
 - The cheatsheet body is the docs page's sheet built out on its own, with its CSS and JS in `site/static/cheatsheet/`.
 - The spec body comes from `sitegen/guide.Body(root)`, which `build.Options.Guide` passes and `templates/guide/body.html` shows; `root` is the checkout the site folder is in. `guide.Body` renders the whole page from the code and from that checkout.
 - Its parts come from the code, each through its template in `sitegen/guide/pages/`: the file format from `specdoc.All`, the commands from `cli.HelpDocument`, the MCP server from `mcpserver.Catalog`, the stdio protocol from `events.Protocol` and telemetry from `internal/telemetry`. The guides of `site/mds/` and the diagrams of `assets/diagrams/` of that checkout come beside them.
@@ -41,8 +41,8 @@ This page covers the website: the landing page, the docs and the guide page the 
 
 ## The docs and the guide
 
-- `site/docs.html` is one self-contained page: the cookbook, one task per recipe, and the cheat sheet at `#sheet`. It carries render's CSS, icons and robot inline, and loads nothing from another site. Its source is the page at <https://gist.github.com/hermenix/77b448c0aabe25f7ad0bb78135e11ca1>, revision `7cd13e88`, with its header note removed and the version marker added in a footer. Edit it in place.
-- The guide page the site serves is generated from the code by sitegen (`guide.Body`): [The generator](#the-generator) covers it. `site/guide.html` stays as the static source the guide templates were cut from.
+- The cookbook is hand-written: `site/templates/docs/body.html` holds its markup, with its CSS and JS in `site/static/docs/`, which [The generator](#the-generator) names. Its first text came from the page at <https://gist.github.com/hermenix/77b448c0aabe25f7ad0bb78135e11ca1>, revision `7cd13e88`.
+- The guide page the site serves is generated from the code by sitegen: [The generator](#the-generator) covers it.
 - The hand-written guide sources are `site/mds/`. A change to them reaches the spec page `looprail-dev gen site` builds.
 - The guide embeds the LRP proposals, migrations and changelog, which keep pi as history, so name `goose` in place of pi there too: `git grep -n -w -E 'pi|pi-acp' -- site/` must find nothing.
 

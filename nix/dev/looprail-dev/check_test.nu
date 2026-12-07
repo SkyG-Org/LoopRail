@@ -180,14 +180,14 @@ def "test each docs rule fails the docs check in any file, and a page at every l
     (chars 600)
     ...(5..300 | each {|n| $"line ($n)" })
   ] | str join "\n"
-  mkdir ($top | path join docs guide)
-  $at_limits | save ($top | path join docs guide page.md)
+  mkdir ($top | path join site mds)
+  $at_limits | save ($top | path join site mds page.md)
   assert equal (doc-rule-problems $top false) [] "a page at every limit breaks no rule"
   assert equal (run-checks $top [docs]) []
   let breaks = [
     { file: "README.md", text: (1..301 | each {|n| $"line ($n)" } | str join "\n"), line: 301, rule: lines, size: 301 }
-    { file: "docs/LRPS/rules/steps.md", text: $"| a | (chars 301) |\n", line: 1, rule: cell, size: 301 }
-    { file: "docs/reference/cli/run.md", text: $"# Run\n\n(words 51).\n", line: 3, rule: sentence, size: 51 }
+    { file: "looprail/lrp/proposals/steps.md", text: $"| a | (chars 301) |\n", line: 1, rule: cell, size: 301 }
+    { file: "docs/contributing/run.md", text: $"# Run\n\n(words 51).\n", line: 3, rule: sentence, size: 51 }
     { file: ".agents/skills/x/SKILL.md", text: $"(chars 601)\n", line: 1, rule: line, size: 601 }
   ]
   for b in $breaks {
@@ -204,7 +204,7 @@ def "test each docs rule fails the docs check in any file, and a page at every l
 
 def "test the docs check names each file, line, rule and size, outside fences" [] {
   let top = repo
-  mkdir ($top | path join docs guide) ($top | path join docs LRPS rules)
+  mkdir ($top | path join site mds) ($top | path join looprail lrp proposals)
   # 301 characters, or 299 if the escaped pipe split the cell.
   let cell = $"(1..99 | each { 'abc' } | str join '')a\\|b"
   let page = [
@@ -223,15 +223,15 @@ def "test the docs check names each file, line, rule and size, outside fences" [
     "````"
     $"Last: (words 52)"
   ] | str join "\n"
-  $page | save ($top | path join docs guide page.md)
-  $"(words 51)\n" | save ($top | path join docs LRPS rules steps.md)
+  $page | save ($top | path join site mds page.md)
+  $"(words 51)\n" | save ($top | path join looprail lrp proposals steps.md)
   let expected = [
-    { file: "docs/guide/page.md", line: 3, rule: sentence, size: 51 }
-    { file: "docs/guide/page.md", line: 6, rule: cell, size: 301 }
-    { file: "docs/guide/page.md", line: 6, rule: sentence, size: 51 }
-    { file: "docs/guide/page.md", line: 7, rule: line, size: 750 }
-    { file: "docs/guide/page.md", line: 14, rule: sentence, size: 53 }
-    { file: "docs/LRPS/rules/steps.md", line: 1, rule: sentence, size: 51 }
+    { file: "site/mds/page.md", line: 3, rule: sentence, size: 51 }
+    { file: "site/mds/page.md", line: 6, rule: cell, size: 301 }
+    { file: "site/mds/page.md", line: 6, rule: sentence, size: 51 }
+    { file: "site/mds/page.md", line: 7, rule: line, size: 750 }
+    { file: "site/mds/page.md", line: 14, rule: sentence, size: 53 }
+    { file: "looprail/lrp/proposals/steps.md", line: 1, rule: sentence, size: 51 }
   ]
   assert equal (doc-rule-problems $top false) ($expected | sort-by file) "a trimmed cell keeps its escaped pipe, fences are skipped and no file is let off"
   assert equal (doc-rule-problems $top true) ($expected | sort-by file)
@@ -239,10 +239,10 @@ def "test the docs check names each file, line, rule and size, outside fences" [
   let run = do { cd $top; ^nu --no-config-file $cli check docs --json | complete }
   assert equal $run.exit_code 1
   let report = $run.stdout | from json | get report
-  assert str contains $report "docs/guide/page.md:6: cell of 301 characters, over 300\n"
-  assert str contains $report "docs/guide/page.md:7: line of 750 characters, over 600\n"
-  assert str contains $report "docs/guide/page.md:14: sentence of 53 words, over 50\n"
-  assert str contains $report "docs/LRPS/rules/steps.md:1: sentence of 51 words, over 50\n"
+  assert str contains $report "site/mds/page.md:6: cell of 301 characters, over 300\n"
+  assert str contains $report "site/mds/page.md:7: line of 750 characters, over 600\n"
+  assert str contains $report "site/mds/page.md:14: sentence of 53 words, over 50\n"
+  assert str contains $report "looprail/lrp/proposals/steps.md:1: sentence of 51 words, over 50\n"
   rm --recursive --force $top
 }
 
@@ -499,7 +499,7 @@ def "test nix-build skips a change that reaches no source and refuses an untrack
   do $check (do $context [file.txt])
   "new\n" | save ($top | path join site/new.html)
   "notes\n" | save ($top | path join notes.txt)
-  let error = error-of { do $check (do $context [site/index.html]) }
+  let error = error-of { do $check (do $context [site/templates/layout.html]) }
   assert str contains $error "omit untracked build inputs"
   assert str contains $error "site/new.html"
   assert not ($error | str contains "notes.txt")
@@ -547,7 +547,7 @@ def affected-pkgs [] {
   ]
 }
 
-def affected-reads [] { { "docs/guide/usage.md": ["looprail/internal/b"], "docs/LRPS/": ["looprail/internal/d"] } }
+def affected-reads [] { { "site/mds/usage.md": ["looprail/internal/b"], "site/static/": ["looprail/internal/d"] } }
 
 def affected [files: any, reads: record = {}] { affected-selection $files (affected-pkgs) $reads $affected_module }
 
@@ -563,13 +563,13 @@ def "test affected selects the package a change is in and its importers, and no 
 def "test affected selects what a read_by_tests file or folder names, and less without the entry" [] {
   let m = $affected_module
   let reads = affected-reads
-  assert equal (affected [docs/guide/usage.md] $reads) [$"($m)/internal/b" $"($m)/internal/c"]
-  assert equal (affected [docs/guide/usage.md] ($reads | reject "docs/guide/usage.md")) []
-  assert equal (affected [docs/LRPS/rules/file.md] $reads) [$m $"($m)/internal/d"]
-  assert equal (affected [docs/LRPS/rules/file.md] ($reads | reject "docs/LRPS/")) []
-  assert equal (affected [docs/LRPS.md docs/guide/usage.md.orig] $reads) [] "a key matches only its own file or what is below its folder"
-  assert equal (affected [docs/guide/usage.md looprail/internal/a/sub/s.go] $reads) [$"($m)/internal/a/sub" $"($m)/internal/b" $"($m)/internal/c"]
-  assert equal (affected [docs/guide/usage.md looprail/internal/a/sub/s.go] ($reads | reject "docs/guide/usage.md")) [$"($m)/internal/a/sub"]
+  assert equal (affected [site/mds/usage.md] $reads) [$"($m)/internal/b" $"($m)/internal/c"]
+  assert equal (affected [site/mds/usage.md] ($reads | reject "site/mds/usage.md")) []
+  assert equal (affected [site/static/rules/file.md] $reads) [$m $"($m)/internal/d"]
+  assert equal (affected [site/static/rules/file.md] ($reads | reject "site/static/")) []
+  assert equal (affected [site/static.md site/mds/usage.md.orig] $reads) [] "a key matches only its own file or what is below its folder"
+  assert equal (affected [site/mds/usage.md looprail/internal/a/sub/s.go] $reads) [$"($m)/internal/a/sub" $"($m)/internal/b" $"($m)/internal/c"]
+  assert equal (affected [site/mds/usage.md looprail/internal/a/sub/s.go] ($reads | reject "site/mds/usage.md")) [$"($m)/internal/a/sub"]
 }
 
 def "test affected selects everything for the module and flake files and with no merge base" [] {
@@ -592,8 +592,8 @@ def "test test affected and race run go test on what the changes of the branch r
   ^git -C $top remote add origin $origin
   ^git -C $top fetch -q origin
   ^git -C $top switch -q -c feature/x
-  mkdir ($top | path join nix dev) ($top | path join looprail internal a) ($top | path join docs guide)
-  "[read_by_tests]\n\"docs/guide/usage.md\" = [\"looprail/internal/b\"]\n" | save ($top | path join $packages_file)
+  mkdir ($top | path join nix dev) ($top | path join looprail internal a) ($top | path join site mds) ($top | path join docs)
+  "[read_by_tests]\n\"site/mds/usage.md\" = [\"looprail/internal/b\"]\n" | save ($top | path join $packages_file)
   let go = ^mktemp -d -t looprail-go.XXXXXX | str trim
   let calls = $go | path join calls
   let fake = [
@@ -619,9 +619,9 @@ def "test test affected and race run go test on what the changes of the branch r
   assert equal (do $run affected) ["generate ./..." "test example.com/lr/internal/a example.com/lr/internal/b"]
   assert equal (do $run race) ["generate ./..." "test -race example.com/lr/internal/a example.com/lr/internal/b"]
   rm ($top | path join looprail internal a a.go)
-  "# CLI\n" | save ($top | path join docs guide usage.md)
+  "# CLI\n" | save ($top | path join site mds usage.md)
   assert equal (do $run affected) ["generate ./..." "test example.com/lr/internal/b"]
-  rm ($top | path join docs guide usage.md)
+  rm ($top | path join site mds usage.md)
   "# Other\n" | save ($top | path join docs other.md)
   assert equal (do $run affected) [] "a change that reaches nothing runs no go test"
   "go 1.25\n" | save ($top | path join looprail go.mod)
