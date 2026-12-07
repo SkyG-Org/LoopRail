@@ -290,7 +290,7 @@ Update the matching doc in the same change.
 | Install or upgrade | [Installing looprail](../guide/looprail-install.md) |
 | A setting of `~/.looprail/config.toml`: its key, default, source order or who may write the file | [Configuration](../guide/configuration.md), and the key in `internal/userconfig/schema.go` |
 | A harness or provider looprail knows | [Setting up agents](../guide/agent-setup.md) |
-| A telemetry event, field, switch, file or env var | [Telemetry](https://looprails.skyg.ca/guide/#command-telemetry-show), from the sources under [Generated files](#generated-files): an event or field is its struct's `desc` tag, and the rest is the page's template. |
+| A telemetry event, field, switch, file or env var | [Telemetry](https://looprails.skyg.ca/guide/#telemetry), from the sources under [Generated files](#generated-files): an event or field is its struct's `desc` tag, and the rest is the page's template. |
 | A check or a contract test | [Repository checks](checks.md) |
 | The landing page, or what the site publishes | [The website](site.md) |
 | A term the docs use | [Glossary](../guide/glossary.md) |

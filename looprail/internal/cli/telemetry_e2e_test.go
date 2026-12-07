@@ -27,7 +27,7 @@ import (
 )
 
 // The telemetry end-to-end tests run whole commands against every kind of
-// collector, and check the hard rules of docs/reference/telemetry.md:
+// collector, and check the hard rules of the telemetry page (internal/docgen/guidedoc/pages/telemetry.md.tmpl):
 // telemetry never blocks, never writes to stdout, never changes an exit code
 // or a stderr, never queues content, and off means off.
 

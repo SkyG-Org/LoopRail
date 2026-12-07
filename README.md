@@ -114,7 +114,7 @@ accept = "clean"
 | [File format](https://looprails.skyg.ca/guide/#format)            | The looprail file, with a page per subject, step kind and rule group     |
 | [MCP server](https://looprails.skyg.ca/guide/#mcp)    | The MCP server's tools, states and resources, with a page per tool       |
 | [Protocol](https://looprails.skyg.ca/guide/#protocol) | The `--std` line protocol, with a page per event and reply               |
-| [Telemetry](https://looprails.skyg.ca/guide/#command-telemetry-show)      | The anonymous usage events, how to turn them off, and what is never sent |
+| [Telemetry](https://looprails.skyg.ca/guide/#telemetry)                   | The anonymous usage events, how to turn them off, and what is never sent |
 | [Command line](https://looprails.skyg.ca/guide/#cli)  | Every command by group, with a page per command: its arguments, flags and exit codes |
 
 These pages are generated from the code. `looprail-dev gen pages` also lays them and the pages above out as one page you can send, `docs/looprail.html`, which is not committed. The site serves it as its guide.

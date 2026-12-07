@@ -84,6 +84,33 @@ func TestAMadeUpItemGrowsNoPagePastALimit(t *testing.T) {
 	}
 }
 
+// Every reference page has a place on the guide page, so a link to it
+// resolves to an anchor, and one with none fails the build, as the
+// telemetry page once did, which the first-run notice links to.
+func TestEveryReferencePageHasAPlaceOnThePage(t *testing.T) {
+	proto, err := events.Protocol()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools, err := mcpserver.Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmds := helpCommands(t)
+	pages, err := referencePages(tools, mcpserver.States(), proto, cmds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := pageFiles(tools, proto, cmds)
+	if err := checkPlaced(pages, files); err != nil {
+		t.Fatal(err)
+	}
+	delete(files, telemetryPage)
+	if err := checkPlaced(pages, files); err == nil || !strings.Contains(err.Error(), "telemetry.md") {
+		t.Errorf("with no place for the telemetry page, want an error naming it, got %v", err)
+	}
+}
+
 func TestPageProblems(t *testing.T) {
 	long := strings.Repeat("word ", 51)
 	for _, tt := range []struct {

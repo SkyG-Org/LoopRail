@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/cli"
@@ -151,6 +152,7 @@ func pageFiles(tools []mcpserver.Tool, proto []events.Message, cmds []cli.Comman
 		"list.md":             {Home: "run-from-list", Prefix: "run-from-list-"},
 		"mcp/README.md":       {Home: "mcp", Prefix: "mcp-"},
 		"protocol/README.md":  {Home: "protocol", Prefix: "protocol-"},
+		telemetryPage:         {Home: "telemetry", Prefix: "telemetry-"},
 	}
 	// A tool's page is keyed under mcp/, and a line's under events/ or
 	// replies/, which both a link from docs/guide/ and one from the
@@ -178,6 +180,36 @@ func pageFiles(tools []mcpserver.Tool, proto []events.Message, cmds []cli.Comman
 	return out
 }
 
+// telemetryPage is the telemetry reference page, under ReferenceDir. The
+// guide page shows it whole as its Telemetry section, which the first-run
+// notice links to, telemetry.DocsURL.
+const telemetryPage = "telemetry.md"
+
+// checkPlaced fails on a reference page the guide page has no place for in
+// files, the pageFiles: a link to it would resolve to no anchor, and nothing
+// would publish it.
+func checkPlaced(reference map[string][]byte, files map[string]lrinfo.File) error {
+	var missing []string
+	for path := range reference {
+		path = filepath.ToSlash(path)
+		placed := false
+		for k := range files {
+			if strings.HasSuffix(path, "/"+k) {
+				placed = true
+				break
+			}
+		}
+		if !placed {
+			missing = append(missing, path)
+		}
+	}
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		return fmt.Errorf("the guide page has no place for the reference pages %s: key each in pageFiles and show it on the page", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
 // usageFiles are the hand-written guides whose sections the page shows.
 var usageFiles = []string{"../README.md", "../docs/guide/running.md", "../docs/guide/run-control.md", "../docs/guide/web-server.md", "../docs/guide/operator.md", "../docs/guide/run-folder.md"}
 
@@ -202,7 +234,7 @@ var wholeFiles = []struct{ path, id, title string }{
 // usageLeftOut fails the build of the page. The command line's group,
 // built from its reference pages, follows them.
 var usageGroups = []lrinfo.Nav{
-	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}, {ID: "agent-setup"}}},
+	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}, {ID: "agent-setup"}, {ID: "telemetry"}}},
 	{Label: "Running a looprail", Sub: []lrinfo.Nav{
 		{ID: "ways-to-run-one"}, {ID: "updating-an-older-file"}, {ID: "confirming-a-new-run"}, {ID: "run-from-list"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "looprail-page"}, {ID: "state-view"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"}, {ID: "desktop-notifications"},
 		{ID: "nix-shell"}, {ID: "running-unattended"}, {ID: "answering-from-another-terminal"}, {ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"}, {ID: "agent-questions"}, {ID: "notifications"},
@@ -297,6 +329,12 @@ func pageBytes(proto []events.Message, tools []mcpserver.Tool, g generated) ([]b
 		body, sub := lrinfo.MD{Files: files, Prefix: w.id + "-", Demote: 1, Pictures: pictures}.HTML(stripTitle(string(text)))
 		byID[w.id] = lrinfo.Block{ID: w.id, Title: w.title, HTML: body, Sub: sub}
 	}
+	if err := checkPlaced(g.reference, files); err != nil {
+		return nil, err
+	}
+	telemetryMD := lrinfo.MD{Files: files, Prefix: "telemetry-", Demote: 1, Pictures: pictures}
+	telemetryBody, telemetrySub := telemetryMD.HTML(stripTitle(string(g.reference[filepath.Join(ReferenceDir, telemetryPage)])))
+	byID["telemetry"] = lrinfo.Block{ID: "telemetry", Title: "Telemetry", HTML: telemetryBody, Sub: telemetrySub}
 
 	nav := []lrinfo.Nav{{Part: "User guide"}}
 	var blocks []lrinfo.Block
