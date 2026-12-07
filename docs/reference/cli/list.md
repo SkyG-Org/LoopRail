@@ -10,7 +10,7 @@ looprail list [flags]
 
 ## Details
 
-- Looks in the project's .agents/looprails, under `--dir`, and in your home's ~/.agents/looprails. `--global` lists only your home's.
+- Looks in the project's .agents/looprails, under `--project`, and in your home's ~/.agents/looprails. `--global` lists only your home's.
 - At a terminal, opens a table: space opens a row, / filters, f cycles the scope, s the sort, e edits the file and r reads them again. Piped, or with `--json`, it prints the list.
 - Enter opens the run form in the row: the inputs, checked against their schemas, the run mode and `--unattended`. It shows the looprail run command it starts, and a run started detached comes back.
 - Ctrl-O opens the overrides of one run: pin an agent's or a decision model's model, limits, an agent step's idle_limit and env, notify, `--migrate` and `--dir`. A secret env goes through a pipe.
@@ -25,9 +25,10 @@ It takes no arguments.
 
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
-| `--dir` | `path`, default `.` | The project. |  |
+| `--dir` | `path`, default `.` | Deprecated: the old name of `--project`. | Deprecated. |
 | `--global` | none | List only your home's looprails. |  |
 | `--json` | none | Print the list as JSON. |  |
+| `--project` | `path`, default `.` | The project. |  |
 
 ## Exit codes
 

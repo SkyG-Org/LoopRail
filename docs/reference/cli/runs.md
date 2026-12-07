@@ -25,8 +25,9 @@ It takes no arguments.
 
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
-| `--dir` | `path`, default `.` | The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs. |  |
+| `--dir` | `path`, default `.` | Deprecated: the same as `--project`. | Deprecated. |
 | `--json` | none | Print the runs as JSON. |  |
+| `--project` | `path`, default `.` | The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs. |  |
 
 ## Exit codes
 
