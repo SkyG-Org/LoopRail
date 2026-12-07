@@ -175,11 +175,18 @@ figure.code {
     background: var(--bg);
     border-bottom: 1px solid var(--line);
 }
+/* The logo spans the wordmark and the release label under it, which both
+   fit in its 30px, so the label makes the header no taller. */
+.top .mark {
+    position: relative;
+    flex: none;
+}
 .top .brand {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.55rem;
     font-size: 1.3rem;
+    line-height: 1;
     font-weight: 750;
     color: var(--k-agent);
     letter-spacing: -0.01em;
@@ -188,6 +195,19 @@ figure.code {
 .top .brand svg {
     width: 30px;
     height: 30px;
+}
+.top .ver {
+    position: absolute;
+    left: calc(30px + 0.55rem);
+    bottom: 0;
+    font: 500 0.69rem/1 var(--mono);
+    color: var(--muted);
+    text-decoration: none;
+    white-space: nowrap;
+}
+.top .ver[href]:hover {
+    color: var(--accent);
+    text-decoration: underline;
 }
 .top .sp {
     flex: 1;
@@ -239,12 +259,19 @@ input:focus-visible,
     filter: brightness(1.08);
 }
 
-/* The sun shows in the dark theme, to switch to light, and the moon in the light. */
-.theme-toggle {
+/* The theme toggle and the GitHub link are icons. The sun shows in the dark
+   theme, to switch to light, and the moon in the light. */
+.theme-toggle,
+.github {
     flex: none;
     justify-content: center;
     min-width: 44px;
     padding: 0.5rem 0.65rem;
+}
+.github svg {
+    width: 1.15rem;
+    height: 1.15rem;
+    fill: currentColor;
 }
 .theme-toggle svg {
     width: 1.15rem;
