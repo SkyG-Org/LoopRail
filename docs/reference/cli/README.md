@@ -4,7 +4,7 @@
 
 This page lists every `looprail` command by group. Each has a page of its own with its usage, details, arguments, flags, exit codes and an example, all from what `looprail help --json` prints. What a run looks like is in [Running a looprail](../../guide/running.md).
 
-`run` starts a [runner](../../guide/glossary.md#runner) and attaches a front end to it. `status` attaches one to a run that exists: the terminal UI, or with `--watch` or `--web` a stream or a page. `answer`, `ask`, `reflect` and the controls of a front end write replies to the run, as [the runner](../../guide/run-folder.md#the-runner) takes them.
+`run` starts a [runner](../../guide/glossary.md#runner) and attaches a front end to it. `runs status` attaches one to a run that exists: the terminal UI, or with `--watch` or `--web` a stream or a page. `runs answer`, `runs ask`, `runs reflect` and the controls of a front end write replies to the run, as [the runner](../../guide/run-folder.md#the-runner) takes them.
 
 ## Run
 

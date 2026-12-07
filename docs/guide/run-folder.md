@@ -1,6 +1,6 @@
 # The run folder
 
-This page covers what a run leaves on disk and the commands that read it: the runs folder, the two files a runner and its front ends share, the runner, the operator folder, [checkpoints](glossary.md#checkpoint), `runs`, `runs resume` and `status`. Starting and answering a run is in [Running a looprail](running.md).
+This page covers what a run leaves on disk and the commands that read it: the runs folder, the two files a runner and its front ends share, the runner, the operator folder, [checkpoints](glossary.md#checkpoint), `runs`, `runs resume` and `runs status`. Starting and answering a run is in [Running a looprail](running.md).
 
 ## The runs folder
 
@@ -10,12 +10,12 @@ This page covers what a run leaves on disk and the commands that read it: the ru
 - A relative value is relative to the working directory.
 - Each run gets `<LOOPRAIL_RUN_DIR>/<looprail file name>-<hash>`. The hash also covers the working directory, with its symlinks resolved, so a project opened through a symlink and through its real path finds the same run folder.
 - A `looprail` [step](glossary.md#step)'s [looprail](glossary.md#looprail) gets its own run folder.
-- `run`, `runs`, `runs resume`, `status` by run id, `statusline`, `hook post-tool-use` and `mcp` all look for runs there.
+- `run`, `runs`, `runs resume`, `runs status` by run id, `statusline`, `hook post-tool-use` and `mcp` all look for runs there.
 
 Set it to an absolute path and every project shares the folder.
 
 - `runs` and `statusline` then show all their runs.
-- `runs resume` finds a run's project from its `state.json`. `status --web` needs none: it draws the run from its events.
+- `runs resume` finds a run's project from its `state.json`. `runs status --web` needs none: it draws the run from its events.
 - An `mcp` server lists only its own project's runs that left a checkpoint or that a process still runs, [as they ended or run](../reference/mcp/README.md), and reports a run another process runs without controlling it. A global one, with `--global`, lists them all.
 
 ## What a run folder holds
@@ -27,7 +27,7 @@ Set it to an absolute path and every project shares the folder.
 | `steps/<step>/<loop>/` | That run of the step: its outputs, its `start-state.json` for a looprail with `[state]`, and the run folder of a looprail step. |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
 | `events.jsonl`         | The run's [`--std` events](../reference/protocol/README.md), one per line, every session's in order. The [runner](#the-runner) appends them and every front end reads them. At 100,000 lines or 10 MiB a file closes and the events go on in `events-0002.jsonl`, and on. |
-| `replies.jsonl`        | The replies to the run, one JSON object per line, each with `from`: the `pid` and `mode` of the process that appended it. Any front end, `answer`, `ask` and `reflect` append to it, and the runner reads it. It is never rotated. |
+| `replies.jsonl`        | The replies to the run, one JSON object per line, each with `from`: the `pid` and `mode` of the process that appended it. Any front end, `runs answer`, `runs ask` and `runs reflect` append to it, and the runner reads it. It is never rotated. |
 | `run.lock`             | Held, with its PID in it, by the runner, from its start to its last event. A reader that finds it free has every line of `events.jsonl`, and a reply appended while it is free has no process to take it. [The runner](#the-runner) says more. |
 | `keep`                 | Keeps the run going once the process that started its runner is gone. [Leaving a run](running.md#leaving-a-run) says who writes it. |
 | `title.txt`            | The run's [title](operator.md#the-runs-title) a person set, one line, which wins over the operator's `operator/title.txt`. Gone once they clear it. A resume keeps it, and a new run in the folder moves it into `previous/`. |
@@ -37,7 +37,7 @@ Set it to an absolute path and every project shares the folder.
 
 `state.json` holds:
 
-- the looprail, the folder it started in, its hash, the inputs, and `sets`: the run's [`--set @<agent>`](run-control.md) sets as given, which `ask` and `reflect` apply again once the run ended. A continue keeps them, its own `--set @<agent>` sets winning setting by setting. No step's `env.*` set is kept, but a secret put in a `command=` or `config.*` value is;
+- the looprail, the folder it started in, its hash, the inputs, and `sets`: the run's [`--set @<agent>`](run-control.md) sets as given, which `runs ask` and `runs reflect` apply again once the run ended. A continue keeps them, its own `--set @<agent>` sets winning setting by setting. No step's `env.*` set is kept, but a secret put in a `command=` or `config.*` value is;
 - every step's status, and the lists [`for_each`](glossary.md#for_each) steps run over;
 - the [limits](glossary.md#limits) in use;
 - `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause);
@@ -136,14 +136,14 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 
 ## The runner
 
-Every run is run by a second looprail process, the [runner](glossary.md#runner). `run --tui`, `run --std`, `run --web` and `run --detach` start one and attach to it, as `status` attaches to a run that exists, and `looprail mcp` starts one for each of its runs and attaches the same way. The runner speaks only `--std`, through `events.jsonl` and `replies.jsonl`. No front end runs a step, and no `looprail` process runs a looprail in its own process any more.
+Every run is run by a second looprail process, the [runner](glossary.md#runner). `run --tui`, `run --std`, `run --web` and `run --detach` start one and attach to it, as `runs status` attaches to a run that exists, and `looprail mcp` starts one for each of its runs and attaches the same way. The runner speaks only `--std`, through `events.jsonl` and `replies.jsonl`. No front end runs a step, and no `looprail` process runs a looprail in its own process any more.
 
 - The runner holds `run.lock` with its PID from its start to its last event, past the end of the record, so a reader of `events.jsonl` that sees the lock free has every line.
 - Until the inputs name the run folder, it writes its events in a starting folder, `.start-<n>` under the runs folder, which holds no `state.json`, so no listing shows it.
 - Once the run's record is open, it appends those events to the run folder's `events.jsonl`, writes `moved.json` into the starting folder, naming the run folder and how many of its lines a reader already read, and goes on there. A reader goes on there too.
 - `--continue` appends to the run folder's `events.jsonl` and `replies.jsonl`, so the events of every session are in one stream, and the runner takes only the replies appended after it started. `--fresh`, or `start over` at the checkpoint question, moves the earlier sessions' events, rotated files included, and replies into `previous/`, and starts both anew.
 - `run --std` prints every line the session appends to `events.jsonl`, byte for byte, the `run`, `operator_work` and `operator_turn` events by which a front end follows the run's state, its controls and its operator included, and appends each line of its stdin to `replies.jsonl`. It hands the runner a line that is no JSON object, so the runner refuses it as before. `events.jsonl` is the one source of the stream: a front end shows what the events say, and reads what they point to.
-- The runner takes the replies appended by any process: a front end, [`looprail answer`](../reference/cli/answer.md), `ask`, `reflect` or the controls of a page or of the terminal UI, `run --std` and `looprail mcp`. An answer closes its question on every front end that is attached. A reply appended while no runner holds `run.lock` is refused, since none would take it.
+- The runner takes the replies appended by any process: a front end, [`looprail runs answer`](../reference/cli/runs-answer.md), `runs ask`, `runs reflect` or the controls of a page or of the terminal UI, `run --std` and `looprail mcp`. An answer closes its question on every front end that is attached. A reply appended while no runner holds `run.lock` is refused, since none would take it.
 - `looprail mcp` reads the events of each run it started from `events.jsonl`, as every front end does, and appends the inputs, answers and continue its tools are given to `replies.jsonl`, each with an id. `cancel_looprail` appends a `kill` control. A run that takes no control yet, as while it waits for its inputs, refuses it, and gets SIGINT instead. Either way, SIGKILL follows 10 seconds later if the run has not stopped.
 - A runner `looprail mcp` starts is the server's child, in a process group of its own. It stops its run when the server goes away, killed too, and the next server lists the run as `interrupted`. The server never starts it again on its own. For a looprail that sets `enable_nix`, the server starts the runner inside the Nix shell, as `run` enters it. The runner then takes the end of its stdin as the server gone.
 - An event points to what it does not hold, such as a step's log folder, a shell step's `output.log` or an operator turn's folder, by a path relative to the run folder. A front end that attaches reads them there and writes nothing. It refuses a path that leaves the run folder, and reads a step's brief and the files it read or edited only by the names its step event gives. A path whose file is gone, after `--fresh` or a cleanup, reads as no longer kept.
@@ -235,19 +235,19 @@ A brief is hashed by its absolute path with its symlinks resolved, so a project 
 
 ## Watching a run
 
-`status` attaches a front end to a run that exists, whether a runner still runs it or it ended: it reads `events.jsonl` and what the events point to, and answers and controls the run through `replies.jsonl`. It needs no process of its own to run. Name the run by its folder, with `--dir`, or by its id, as `looprail runs` lists it.
+`runs status` attaches a front end to a run that exists, whether a runner still runs it or it ended: it reads `events.jsonl` and what the events point to, and answers and controls the run through `replies.jsonl`. It needs no process of its own to run. Name the run by its folder or by its id, as `looprail runs` lists it.
 
 | Call | Does |
 | ---- | ---- |
-| `status` | At a terminal, attaches the terminal UI. Away from one, prints the step list from `state.json` once, then its operator's latest status update when it posted one, then the question an unattended run stopped at with the command that continues it, then the run's outputs. A set title heads it. |
-| `status --json` | Prints the record, `state.json`, and the checkpoint. The record's `pause` counts only while a process owns the folder: a run whose process died paused keeps it, and never resumes. |
-| `status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too. |
-| `status --web` | Attaches [the browser page](running.md#in-a-browser), for a run started by any front end, such as `looprail mcp`. |
-| `status --web2` | Attaches [the simple page](simple-page.md), a preview, with the browser page beside it, as `status --web` does. |
+| `runs status` | At a terminal, attaches the terminal UI. Away from one, prints the step list from `state.json` once, then its operator's latest status update when it posted one, then the question an unattended run stopped at with the command that continues it, then the run's outputs. A set title heads it. |
+| `runs status --json` | Prints the record, `state.json`, and the checkpoint. The record's `pause` counts only while a process owns the folder: a run whose process died paused keeps it, and never resumes. |
+| `runs status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too. |
+| `runs status --web` | Attaches [the browser page](running.md#in-a-browser), for a run started by any front end, such as `looprail mcp`. |
+| `runs status --web2` | Attaches [the simple page](simple-page.md), a preview, with the browser page beside it, as `runs status --web` does. |
 
-Any number of these attach to one run, and a question one answers closes on the others. Leaving one never ends the run, except the prompt of [`run`](running.md#leaving-a-run). The commands that still read `state.json` are those that find or list runs, and `status` and `answer` for what the record alone holds: `runs`, `runs resume`, `status --json` and its plain print, `answer`, `statusline`, `hook post-tool-use` and `looprail mcp`'s list. A front end reads `state.json` only to replay a run folder with no `events.jsonl`.
+Any number of these attach to one run, and a question one answers closes on the others. Leaving one never ends the run, except the prompt of [`run`](running.md#leaving-a-run). The commands that still read `state.json` are those that find or list runs, and `runs status` and `runs answer` for what the record alone holds: `runs`, `runs resume`, `runs status --json` and its plain print, `runs answer`, `statusline`, `hook post-tool-use` and `looprail mcp`'s list. A front end reads `state.json` only to replay a run folder with no `events.jsonl`.
 
-- `status` with no flag opens the terminal UI when stdin and stdout are both a terminal. It reads the run's `events.jsonl` from the start and follows it while a runner holds `run.lock`. A folder with no `events.jsonl` is shown from its record.
+- `runs status` with no flag opens the terminal UI when stdin and stdout are both a terminal. It reads the run's `events.jsonl` from the start and follows it while a runner holds `run.lock`. A folder with no `events.jsonl` is shown from its record.
 - Its top lines are the run's title, run folder, checkpoint and version, then the run bar of [the browser page](running.md#in-a-browser). The bar holds the state, step counts, tokens, changes, limits, clock and the answers the run waits for, and once it is over how it ended and the command that continues it. Under the bar it draws one more line: the headline and estimate of the operator's latest status update, when it posted one.
 - Under them are the steps as a tree, each with a mark of its state: `ok` passed, `!!` failed, `..` running, `--` skipped and `??` waiting on an answer. A running step or item on screen shows the newest record of its log.
 - A `for_each` step has a row for each item under it, with its label, state and time. A list of more than 8 items shows first what asks, failed, was stopped or runs, and folds the rest by group, as `+ 17 passed`. A step that settled with nothing amiss folds all its items.
@@ -269,12 +269,12 @@ Any number of these attach to one run, and a question one answers closes on the 
 - At a terminal `--watch` redraws the steps on each change, with the operator's latest status update on a line under them. Under that it shows the run's last 10 log records, as they are written, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change, a new status update's headline, estimate and confidence included, and no log records.
 - `--watch` exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. `--web` exits the same way.
 - Ctrl-C stops watching, with exit 130, and never stops the run.
-- `--watch`, `status` and `runs` show a paused run as `pausing` or `paused` while a process owns its folder. A run whose process died paused shows as any other unfinished run nobody owns: `status` says it is not finished, and `--watch` says it was interrupted.
+- `--watch`, `runs status` and `runs` show a paused run as `pausing` or `paused` while a process owns its folder. A run whose process died paused shows as any other unfinished run nobody owns: `runs status` says it is not finished, and `--watch` says it was interrupted.
 - `--web` attaches to the run as `run --web` does, through the same code: it reads `events.jsonl` from the start and follows it while the runner holds `run.lock`, and reads the records, a shell step's `output.log` and the operator's turns from the run folder. So it shows what `run --web` shows, for a run that goes on or one that finished, and any number of pages may follow one run.
 - While a [runner](#the-runner) runs the run, the `--web` page answers its questions and offers [the controls](running.md#in-a-browser) of `run --web`, for a run of `run --std`, `run --web` or `looprail mcp` alike, each as a reply. A question one page answers closes on every other. Ctrl-C stops following, and the run goes on.
 - A run that ended is shown read-only, with the Self-reflect of a run with an operator. So is a run folder an older looprail wrote, with no `events.jsonl`, and a run an older looprail ran in its own process.
 - `--web` takes `--addr` as `run --web` does. Combining it with `--json` or `--watch` is exit 2.
-- [`looprail answer`](../reference/cli/answer.md) answers a question too, while a [runner](#the-runner) holds `run.lock`.
+- [`looprail runs answer`](../reference/cli/runs-answer.md) answers a question too, while a [runner](#the-runner) holds `run.lock`.
 - A control, an answer or a question from another process is a reply appended to `replies.jsonl`, the only way to ask anything of a run. Each reply is appended under a lock, so the lines of two processes never mix. The runner takes it, does it, and says so in `events.jsonl`. A kill the run has not taken 10 seconds later becomes a SIGKILL of the runner, and its step processes die with it, except a descendant that left the process group, as [the process group's limit](running.md#in-a-browser) says.
 - A runner ignores SIGUSR1, which an older looprail sent to ask a run for a control. That signal does not end the run.
 
@@ -283,7 +283,7 @@ Any number of these attach to one run, and a question one answers closes on the 
 - The runner holds `run.lock`, with its PID in it, until its last event. A reply from another process is appended only while it is held, and refused while it is free, so a PID left behind never gets one.
 - `looprail mcp` holds `mcp.lock` while the runner of a run it started lives.
 - A record with no exit code and no lock held belongs to a process that died.
-- `status --watch` then says so, prints the command that continues the run, and exits 1.
+- `runs status --watch` then says so, prints the command that continues the run, and exits 1.
 - `looprail mcp` lists the run as `interrupted`, and never while a process still holds `run.lock` or `mcp.lock`: such a run belonging to another process is reported as running.
 
 ## Where the temp folders go

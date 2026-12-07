@@ -145,7 +145,7 @@ What each event names:
 - **`mcp`.** A session records one as it ends, and one every 10 minutes while it runs, each with the counts since the last, and none when there are no counts. `client` is the client's name lower-cased, cut to 40 characters, with every character outside `a`-`z`, `0`-`9`, `.`, `_` and `-` made `_`.
 - **`mcp` counts.** `calls` and `errors` count by built-in tool name, one key `looprail_<file>` for every looprail's own tool, and `unknown` for a tool the server does not have. `pages` counts the spec pages read through `get_looprail_file_spec` and the `looprail://spec` resources, and `guide`, `migration` and `cli` (`get_looprail_cli` and `looprail://cli`), with `unknown` for a page the server does not have.
 - **`install`.** `harnesses` names each harness install wrote for by a fixed name, such as `claude`, `codex`, `grok` or `goose`.
-- **`error`.** `where` is the command, `run`, `status` and `validate` among them, or the MCP tool. Run and `validate` send at most 10 `invalid_file` events for one file, one per rule.
+- **`error`.** `where` is the command, `run`, `runs_status` and `validate` among them, or the MCP tool. Run and `validate` send at most 10 `invalid_file` events for one file, one per rule.
 
 ### Error classes
 
@@ -155,7 +155,7 @@ What each event names:
 | `invalid_file` | run or validate found a looprail file not valid, with each spec rule it breaks in rule. |
 | `step_failed` | A step failed the run, with its kind in kind. |
 | `mcp_tool_error` | An MCP tool call failed, once per tool and session, with the tool in where. |
-| `run_dir_unreadable` | status could not find or read a run folder. |
+| `run_dir_unreadable` | runs status could not find or read a run folder. |
 | `panic` | A command panicked. |
 | `other` | Any other error, such as run's front end failing to start. |
 

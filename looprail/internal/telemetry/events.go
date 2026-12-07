@@ -89,7 +89,7 @@ func ErrorClasses() []ErrorClassInfo {
 		{Class: ClassInvalidFile, When: "run or validate found a looprail file not valid, with each spec rule it breaks in rule."},
 		{Class: ClassStepFailed, When: "A step failed the run, with its kind in kind."},
 		{Class: ClassMCPToolError, When: "An MCP tool call failed, once per tool and session, with the tool in where."},
-		{Class: ClassRunDirUnreadable, When: "status could not find or read a run folder."},
+		{Class: ClassRunDirUnreadable, When: "runs status could not find or read a run folder."},
 		{Class: ClassPanic, When: "A command panicked."},
 		{Class: ClassOther, When: "Any other error, such as run's front end failing to start."},
 	}
