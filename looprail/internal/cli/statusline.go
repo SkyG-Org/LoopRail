@@ -56,6 +56,42 @@ func readClaudeInput(stdin io.Reader) (claudeInput, bool) {
 	return in, in.project() != ""
 }
 
+func init() {
+	register(&node{
+		name: "statusline", group: "Setup", position: 30, quiet: true,
+		summary: "Print the active runs for Claude Code's status line", example: "looprail statusline",
+		details: []string{
+			"Reads the JSON Claude Code passes a status line on stdin and prints one line for the project's active runs.",
+			"With one, the line shows its looprail, steps done, the step running with its model and elapsed time, and its tokens; with several, each one's steps done; with none, nothing.",
+			"It reads only the run folders, and on any error prints nothing and exits 0.",
+			"looprail install sets it as the status line when none is set.",
+		},
+		exits: exitsQuiet,
+		run:   func(c *call) int { return statuslineCmd(c.args, c.stdin, c.stdout, c.stderr) },
+	})
+	register(&node{
+		name: "hook", group: "Setup", position: 40, quiet: true,
+		summary: "Run a Claude Code hook", example: "looprail hook post-tool-use",
+		details: []string{
+			"Holds the hooks looprail install adds to Claude Code's settings, each a command of its own that reads the hook's JSON on stdin.",
+		},
+		exits: []exitCode{{2, "No hook, or one that is not one of them, was named."}},
+	})
+	register(&node{
+		name: "post-tool-use", parent: "hook", position: 10,
+		summary: "Show a run's progress after a looprail tool call in Claude Code", example: "looprail hook post-tool-use",
+		details: []string{
+			"A Claude Code PostToolUse hook for start_looprail, get_looprail_status and provide_looprail_input.",
+			"Reads the hook's JSON on stdin and prints a systemMessage with the run's state and a short line per step (status, name, elapsed time, model), or a line per active run when the call named none.",
+			"For a run the call named, the message also carries the operator's latest status update, marked as its own, with its estimate in words and its confidence.",
+			"On any error it prints nothing and exits 0.",
+			"looprail install adds it to Claude Code's settings.",
+		},
+		exits: exitsQuiet,
+		run:   func(c *call) int { return postToolUseCmd(c.args, c.stdin, c.stdout, c.stderr) },
+	})
+}
+
 func statuslineCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlags("statusline", stderr)
 	if _, err := parseFlags(fs, args); err != nil {
@@ -188,13 +224,9 @@ func stepsDone(steps []engine.StepState) string {
 	return fmt.Sprintf("%d/%d", done, len(steps))
 }
 
-func hookCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] != "post-tool-use" {
-		fmt.Fprintln(stderr, "looprail: usage: looprail hook post-tool-use, with the hook's JSON on stdin")
-		return 2
-	}
+func postToolUseCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlags("hook post-tool-use", stderr)
-	if _, err := parseFlags(fs, args[1:]); err != nil {
+	if _, err := parseFlags(fs, args); err != nil {
 		return 2
 	}
 	home, _ := os.UserHomeDir()

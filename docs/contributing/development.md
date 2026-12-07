@@ -29,7 +29,8 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 `looprail-dev` runs the main checkout's `nix/dev/looprail-dev/*.nu` on every call, so a running looprail, the MCP server and an open shell all pick up a change to them on the next call. The main checkout is the one the worktrees hang off, found through `git rev-parse --git-common-dir`.
 
 - The launcher, `nix/dev/looprail-dev-launcher.sh`, picks the scripts, and `looprail-dev check tooling` tests its choice.
-- The launcher quotes each argument that is not a plain word, and the value of a `--name=VALUE` by the same rule, so `--issue=7` stays a number. It hands nu `source <dir>/main.nu; main <args>` to run. That way a flag value or a positional that starts with `-`, such as an issue titled `--web2: …`, reaches the command whole. `nu main.nu <args>` would leave such an argument unquoted, and split it or run it. Only an argument that is one flag-shaped word, such as `--web2` or `-x`, is still read as a flag where a positional is expected.
+- The launcher quotes each argument that is not a plain word, and the value of a `--name=VALUE` by the same rule, so `--issue=7` stays a number. That way a flag value or a positional that starts with `-`, such as an issue titled `--web2: …`, reaches the command whole. `nu main.nu <args>` would leave such an argument unquoted, and split it or run it. Only an argument that is one flag-shaped word, such as `--web2` or `-x`, is still read as a flag where a positional is expected.
+- It hands nu `source <dir>/main.nu; main <args>` to run. When an argument is `-h` or `--help`, the launcher instead hands nu `looprail-dev-help` (`nix/dev/looprail-dev/cli.nu`) the line it would have run and the arguments, which prints looprail-dev's own help for the command they name. `looprail-dev-help` runs the line when each `-h` or `--help` is the value of a flag, as in `--comment -h`.
 - A change to the scripts in the main checkout, pulled or edited, committed or not, takes effect on the next call.
 - A worktree runs main's scripts too, which match main's looprail files, and its own edits do not change the checks that judge it. To try a branch's scripts, set `LOOPRAIL_DEV_SRC=<worktree>/nix/dev/looprail-dev`. A folder with no `main.nu` fails the call.
 - `LOOPRAIL_DEV_SRC=store` runs the build from when the shell was entered. So does a call in a checkout whose main checkout has no `nix/dev/looprail-dev/main.nu`, such as another repo, or outside any checkout.
@@ -56,12 +57,13 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | `looprail/internal/systemone` | The client for the decision-model providers: their presets and the three wire formats. |
 | `looprail/internal/telemetry` | The anonymous usage telemetry: its switches, events, queue and background sender. |
 | `looprail/internal/update` | The update check: whether a newer release is out, its switches, its cache and the notice. [Installing looprail](../guide/looprail-install.md#knowing-a-newer-release-is-out) says what a person sees. |
-| `looprail/internal/feature` | What telemetry, the update check, the notifier and the config file share: the switch variables' values, the rule for a release build, whether a writer is a person's terminal, and replacing a state file whole. It imports nothing of looprail. |
+| `looprail/internal/feature` | What telemetry, the update check, the notifier, the config file and front/ui share: the switch variables' values, the rule for a release build, whether a writer is a person's terminal, and replacing a state file whole. It imports nothing of looprail. |
 | `looprail/internal/notify` | The notifier of a run: its settings, the classifier of `--std` events, the rate-limited dispatcher and its sinks: D-Bus on Linux, and the notify command. It imports `front/events` and nothing under `internal/run/`. [Notifications](../guide/notifications.md) says what a person sees. |
 | `looprail/internal/userconfig` | A person's own settings in `~/.looprail/config.toml`: the schema, loading each value with its source, the owner and mode check, the move of the older files, and locked atomic writes. Every feature reads its settings through it. [Configuration](../guide/configuration.md) says what a person sees. |
 | `looprail/internal/browser` | Opening a page in the person's browser, for `render`, `run --web` and the notifier's click. |
 | `looprail/internal/front/icons` | The run's status icons, which the live page's tab and the notifier show. |
 | `looprail/internal/front/progress` | A run's progress, timings and estimate as numbers, with no words: the tree of steps and items, the place that runs now and the waits for a person. It imports nothing under `internal/run/`. The simple page draws it, and `optools.RunProgress` reads it from a run folder. |
+| `looprail/internal/front/ui` | How the CLI draws what a person reads: the colour decision (`NO_COLOR`, `FORCE_COLOR`, a terminal, `TERM=dumb`, `CLICOLOR`), the ANSI-16 palette, the symbols, the output helpers (`Title`, `Heading`, `Text`, `KeyValues`, `Table`, `Checks`, `Hints`, `Error`, `Warning`, `Usage`) and the live `Region`. |
 | `looprail/internal/redact` | Hiding secrets from what the operator reads: the run's own values, through the hider a caller gives, and text that looks like a secret, as `[redacted]`. `redacttest` holds the fixture its callers' tests read. |
 | `looprail/internal/scripting` | The Starlark engine the operator's scripts run in: validation, and in-process runs under limits, with only the language's built-ins. A copy of `safeg/scripting` from safety-harness that may diverge from it. |
 | `looprail/bgtask`, `looprail/lrinfo` | Outside `internal/`, because another repo imports them. |
@@ -81,6 +83,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 - The model keeps pointers to logs, never their content, and imports `front/events` and nothing under `internal/run/`.
 - `internal/front/live` is what every front end makes of a log record: the kind of live line it stands for, its text as lines or as one line, and the bounds of what a view keeps. It imports `run/logs` and nothing else under `internal/run/`, and each front end draws the lines its own way.
 - `internal/front/term`, the text of `looprail watch` and the TUI's shared helpers, draws `front/model` steps and imports nothing under `internal/run/` but `run/logs`.
+- `internal/front/ui` imports nothing of `internal/cli`, `internal/run/` or `internal/front/tui`, which its `TestImportsNoCaller` holds.
 - A front end that follows a runner wraps itself in `attach.Adapter`. That applies each event to a model and hands the model, the change and the content reader on. It lives in `front/attach`, so the model never reaches `internal/run/` through `front/content`.
 - A new field of an event is consumed or ignored, with a reason, in the model's declaration in `internal/front/parity/coverage_test.go`, or `looprail-dev check parity` fails.
 - A new element of the live page, named by its `data-el`, or a new pane of the TUI needs its entry in `internal/front/parity.toml`, or `looprail-dev check parity` fails. A command that follows a run reaches its front end through `attachFront` in `internal/cli/follow.go`. [Front-end parity](checks.md#front-end-parity) says what the tests compare.
@@ -106,8 +109,8 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 
 - `looprail-dev` reads it from the checkout on every command. A change that moves a package updates that file and needs no re-entry of the shell.
 - Never write a package path into the `.nu` sources.
-- After adding or renaming a mode or flag, update the completions in `nix/dev/completions/` and the `looprail-dev` skill.
-- Those completions are `looprail-dev`'s. `looprail`'s own come from `looprail completion bash|zsh|fish` in `internal/cli/completion.go`, which ask the binary for the setting keys, and the flake's package installs them.
+- `looprail-dev`'s bash, zsh, fish and nu completions are generated at package build: `nix/dev/looprail-dev.nix` writes them with `cli.nu`'s `looprail-dev-completions`, read from the commands' signatures, and `cli.nu` builds the help from them too. A new command or flag completes with no other change.
+- `looprail`'s own completions come from `looprail completion bash|zsh|fish` in `internal/cli/completion.go`, which ask the binary for the setting keys, and the flake's package installs them.
 
 ## Code style
 

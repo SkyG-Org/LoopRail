@@ -62,6 +62,13 @@ export def run-fixers [top: path, names: list<string>, --registry: record] {
   } | compact
 }
 
+# What `auto-fix` takes as its target: list, all, a group or a fixer's name.
+# Its completions list them.
+export def fix-words [] {
+  let registry = fixers
+  [list all ...(fixer-groups $registry) ...($registry | columns)]
+}
+
 # Run the auto-fixes: list, a group, one fixer, or all.
 #
 # list prints {"groups": [{"name": ...}]}, for a looprail's for_each. A group
@@ -70,7 +77,7 @@ export def run-fixers [top: path, names: list<string>, --registry: record] {
 # that does not parse, prints its error without stopping the others or
 # failing the command: the check that verifies it fails next.
 export def "main auto-fix" [
-  target: string = "all" # list, all, a group (go, nix) or a fixer's name
+  target: string@fix-words = "all" # list, all, a group (go, nix) or a fixer's name
 ] {
   let registry = fixers
   if $target == "list" {

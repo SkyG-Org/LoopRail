@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"maps"
@@ -135,6 +136,39 @@ type providerReport struct {
 }
 
 // doctorCmd is doctor with no terminal to ask at.
+func init() {
+	register(&node{
+		name: "doctor", group: "Looprails", position: 40, usage: "[looprail]",
+		summary: "Check the harnesses a looprail uses", example: "looprail doctor --json .agents/looprails/checks.toml",
+		details: []string{
+			"Validates the looprail, applies any --set, then starts every harness and model it names at once and checks the model is offered. It runs no step, and exits 1 when a line fails.",
+			"With no looprail, checks the built-in providers, such as claude-agent-acp, codex-acp, grok agent stdio and goose acp. A harness not installed is no failure; one that does not start is.",
+			"A line per check with its fix; --verbose adds raw errors and logs. Says if nix and nix-shell are on PATH, never failing. Fails on a ~/.looprail/config.toml that does not parse or is not private.",
+			"Lists each decision-model preset with env, key_set and a note, calls no provider, and fails a decision-model step none of whose llm rows has its key set.",
+			"At a terminal, without --json, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate --write's update, and checked once updated.",
+			"Says if a newer release is out, daily on stderr at a terminal; --json adds latest and outdated. Shows the global and project installs: current, N files outdated or missing, with the fix. Never fails.",
+		},
+		arguments: []argument{{name: "looprail", complete: completeLooprail, about: "The looprail whose harnesses and models to check. The harnesses on PATH when left out, which --set needs."}},
+		values:    setValues,
+		exits: []exitCode{
+			{0, "Every harness and model checked out."},
+			{1, "A harness or model failed, or the config file cannot be used."},
+			{2, "The invocation or the file was wrong."},
+		},
+		output: outputOf[doctorReport],
+		flags:  func(fs *flag.FlagSet) { doctorFlags(fs, spec.Sets{}, io.Discard) },
+		run:    func(c *call) int { return doctorAt(c.ctx, c.args, c.stdin, c.stdout, c.stderr) },
+	})
+}
+
+// doctorFlags registers the flags of doctor on fs, its --sets going to
+// sets, and returns --json, --verbose and what parses the --sets.
+func doctorFlags(fs *flag.FlagSet, sets spec.Sets, stderr io.Writer) (asJSON, verbose *bool, parseSets func() error) {
+	asJSON = fs.Bool("json", false, "print the report as JSON: the same checks as one object, with the harnesses, each named agent with its llm rows, the models a step could switch to, and nix")
+	verbose = fs.Bool("verbose", false, "show under each check the harness's path, how long it took, its raw error and its own log lines; with --json the log lines go to stderr")
+	return asJSON, verbose, setFlag(fs, sets, nil, stderr)
+}
+
 func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return doctorAt(ctx, args, nil, stdout, stderr)
 }
@@ -146,10 +180,8 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 // stdin and stdout are terminals.
 func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlags("doctor", stderr)
-	asJSON := fs.Bool("json", false, "print the report as JSON: the same checks as one object, with the harnesses, each named agent with its llm rows, the models a step could switch to, and nix")
-	verbose := fs.Bool("verbose", false, "show under each check the harness's path, how long it took, its raw error and its own log lines; with --json the log lines go to stderr")
 	sets := spec.Sets{}
-	parseSets := setFlag(fs, sets, nil, stderr)
+	asJSON, verbose, parseSets := doctorFlags(fs, sets, stderr)
 	args, err := pairSets(args)
 	if err == nil {
 		err = fs.Parse(args)
@@ -167,8 +199,8 @@ func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		return 2
 	}
 	if fs.NArg() > 1 || fs.NArg() == 0 && len(sets) > 0 {
-		fmt.Fprintln(stderr, "looprail: doctor takes one looprail file, or none to check the harnesses on PATH: looprail doctor [--json] [--verbose] [--set @agent model=M]... [looprail.toml]")
-		return 2
+		fmt.Fprintln(stderr, "looprail: doctor takes one looprail file, or none to check the harnesses on PATH")
+		return usageError(stderr, "doctor")
 	}
 	if !*asJSON {
 		telemetry.Notice(stderr)

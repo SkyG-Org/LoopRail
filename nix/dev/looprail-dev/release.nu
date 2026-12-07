@@ -1,10 +1,11 @@
 # Releasing looprail from main for .agents/looprails/release.toml: whether
 # main changed since the last release, the release package's binaries, and the
 # GitHub release.
+use cli.nu [no-command]
 use shared.nu [root git-locked commit-message]
 
 # Commands for releasing looprail from main.
-export def "main release" [] { help main release }
+export def --wrapped "main release" [...words: string] { no-command release $words }
 
 # What looprail is built or documented from. A change anywhere else needs no release.
 export const release_paths = [looprail README.md docs assets site flake.nix flake.lock nix/packages]

@@ -56,6 +56,34 @@ end
 complete -c looprail -a '(__looprail_complete)'
 `
 
+func init() {
+	register(&node{
+		name: "completion", group: "Setup", position: 60, quiet: true, usage: "<bash|zsh|fish>",
+		summary: "Print a shell completion script for looprail", example: "looprail completion bash",
+		details: []string{
+			"Prints the script that completes looprail's commands, the config actions, the setting keys after config get, set, unset and edit, and true or false after config set of a boolean.",
+			"The script asks looprail for the keys each time, so a new setting completes with no new script. Source it, as source <(looprail completion bash), or install it where your shell reads completions.",
+		},
+		arguments: []argument{{name: "shell", required: true, choices: completionShells, complete: completeChoices, about: "The shell whose completion script to print."}},
+		exits: []exitCode{
+			{0, "Printed the script."},
+			{2, "The shell was missing or is not one of bash, zsh and fish."},
+		},
+		run: func(c *call) int { return completionCmd(c.args, c.stdout, c.stderr) },
+	})
+	register(&node{
+		name: completeCommand, hidden: true, quiet: true, rawArgs: true, usage: "[word]...",
+		summary: "Print the completions of the last word, for a shell's completion script", example: "looprail " + completeCommand + " config get",
+		details: []string{
+			"The completion scripts call it with the words after looprail, the last the word being completed, and it prints one candidate a line. None leaves the shell to complete file names.",
+			"Every word is completed as it is, --help included, so it prints no help of its own: looprail help " + completeCommand + " does.",
+		},
+		arguments: []argument{{name: "word", variadic: true, complete: completeNone, about: "The words after looprail, the last the one being completed."}},
+		exits:     []exitCode{{0, "Printed the candidates, or none."}},
+		run:       func(c *call) int { return completeCmd(c.args, c.stdout) },
+	})
+}
+
 // completionCmd prints the completion script for a shell.
 func completionCmd(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("completion", stderr)
@@ -64,8 +92,7 @@ func completionCmd(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if len(pos) != 1 || !slices.Contains(completionShells, pos[0]) {
-		fmt.Fprintln(stderr, "looprail: usage: looprail completion bash|zsh|fish")
-		return 2
+		return usageError(stderr, "completion")
 	}
 	io.WriteString(stdout, map[string]string{"bash": bashCompletion, "zsh": zshCompletion, "fish": fishCompletion}[pos[0]])
 	return 0

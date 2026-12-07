@@ -42,6 +42,7 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 | [`telemetry`](telemetry.md) | Turn anonymous usage data off or on, or see what it sends. |
 | [`notify`](notify.md) | Turn notifications off or on, set the notify command, or see where they go. |
 | [`version`](version.md) | Print the version. |
+| [`help`](help.md) | Print the overview, or a command's help. |
 
 ## help
 
@@ -49,7 +50,7 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 
 `looprail help --json` prints every command as one JSON object, for agents and programs. `looprail help --json <command>`, such as `run` or `runs resume`, prints only that command. The MCP server gives the same JSON as the resource `looprail://cli`, and as the tool [`get_looprail_cli`](../mcp/get_looprail_cli.md), whose `command` names one command.
 
-- The top level has `schema_version`, `version`, `spec_version` and `commands`. Each command has `name`, `group`, `summary`, `description`, `details`, `example`, `usage`, `arguments`, `flags`, `exit_codes` and `json_output`.
+- The top level has `schema_version`, `version`, `spec_version` and `commands`. Each command has `name`, `group`, `summary`, `description`, `details`, `example`, `usage`, `arguments`, `flags`, `exit_codes`, `json_output`, `aliases` and `replaced_by`.
 - `details` lists what `looprail help <command>` prints, a fact each, `description` joins them into one paragraph, and `example` is a call of the command.
 - An argument has `name`, `required`, `variadic`, `choices` and `description`.
 - A flag has `name`, such as `--web`, `value` (`bool`, `string` or `int`), `value_name`, `repeatable`, `default`, `description`, `deprecated`, `conflicts_with` and `requires`. `requires` lists the flags it needs one of.

@@ -106,7 +106,7 @@ def json-tests [args: list, filtered: bool, verbose: bool, json: bool, state: bo
 #   race      go test -race of the affected packages
 #   all       go test ./... with -count=1, so nothing comes from the cache
 export def "main test" [
-  mode: string = "unit"
+  mode: string@[unit affected race all] = "unit"
   --run (-r): string # go test -run pattern
   --count (-n): int # go test -count
   --verbose (-v)

@@ -1,0 +1,28 @@
+== plain 60 ==
+looprail: open checks.toml: no such file or directory
+looprail: warning: the global install is older than this
+                   looprail
+looprail: usage:
+    looprail run [flags] [looprail] [inputs-json]
+== plain 80 ==
+looprail: open checks.toml: no such file or directory
+looprail: warning: the global install is older than this looprail
+looprail: usage: looprail run [flags] [looprail] [inputs-json]
+== plain 120 ==
+looprail: open checks.toml: no such file or directory
+looprail: warning: the global install is older than this looprail
+looprail: usage: looprail run [flags] [looprail] [inputs-json]
+== color 60 ==
+\e[31mlooprail:\e[0m open checks.toml: no such file or directory
+looprail: \e[33mwarning:\e[0m the global install is older than this
+                   looprail
+looprail: usage:
+    \e[36mlooprail run [flags] [looprail] [inputs-json]\e[0m
+== color 80 ==
+\e[31mlooprail:\e[0m open checks.toml: no such file or directory
+looprail: \e[33mwarning:\e[0m the global install is older than this looprail
+looprail: usage: \e[36mlooprail run [flags] [looprail] [inputs-json]\e[0m
+== color 120 ==
+\e[31mlooprail:\e[0m open checks.toml: no such file or directory
+looprail: \e[33mwarning:\e[0m the global install is older than this looprail
+looprail: usage: \e[36mlooprail run [flags] [looprail] [inputs-json]\e[0m
