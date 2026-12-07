@@ -3,6 +3,7 @@ package sitetest
 import (
 	"encoding/base64"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -132,6 +133,28 @@ func TestEveryPageSharesRendersLook(t *testing.T) {
 				t.Error("the page's favicon is not render's assets/favicon.svg")
 			}
 		})
+	}
+}
+
+// Home draws the step kinds with its own copy of render's kit, esc and mini
+// in site/static/landing/landing.js, so a kind looks the same on Home as on
+// a page looprail render wrote. testdata/kit.js, run by node, checks that the
+// copy draws every kind either names, at each size, and escapes each text as
+// render's compiled escape.js and kit.js do.
+func TestHomeDrawsKindsAsRendersKit(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("node not found; nix develop provides it")
+		}
+		t.Skip("node not found; run the test in nix develop")
+	}
+	gen := filepath.Join(Root(t), "looprail", "internal", "front", "render", "assets", "gen", "common")
+	landing := filepath.Join(Root(t), "site", "static", "landing", "landing.js")
+	out, err := exec.Command(node, filepath.Join("testdata", "kit.js"), filepath.Join(gen, "escape.js"), filepath.Join(gen, "kit.js"), landing).CombinedOutput()
+	if err != nil {
+		t.Fatalf("Home's kit is not render's: %v\n%s", err, out)
 	}
 }
 

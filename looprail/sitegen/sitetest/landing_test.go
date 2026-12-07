@@ -172,7 +172,8 @@ func TestHomeInTheBrowser(t *testing.T) {
 		{"1200-dark", "1200,900", "?dark", false, []browsertest.Option{browsertest.Dark}},
 		{"375-light", "500,800", "?phone", true, nil},
 		{"375-dark", "500,800", "?phone&dark", true, []browsertest.Option{browsertest.Dark}},
-		{"reduced-motion", "1200,900", "?reduced", false, []browsertest.Option{browsertest.ReducedMotion}},
+		{"1200-reduced-motion", "1200,900", "?reduced", false, []browsertest.Option{browsertest.ReducedMotion}},
+		{"375-reduced-motion", "500,800", "?phone&reduced", true, []browsertest.Option{browsertest.ReducedMotion}},
 		{"1200-tall", "1200,2057", "", false, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {

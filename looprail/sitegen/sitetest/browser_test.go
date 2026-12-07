@@ -108,6 +108,7 @@ var widths = []struct {
 	{"1280-reduced-motion", "1280,900", "?reduced", false, []browsertest.Option{browsertest.ReducedMotion}},
 	{"375-light", "500,800", "?phone", true, nil},
 	{"375-dark", "500,800", "?phone&dark", true, []browsertest.Option{browsertest.Dark}},
+	{"375-reduced-motion", "500,800", "?phone&reduced", true, []browsertest.Option{browsertest.ReducedMotion}},
 }
 
 // at is the URL of the page at name on the site at base, as widths' w
