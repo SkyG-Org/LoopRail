@@ -137,7 +137,10 @@ web = [
 ]
 "docs/guide/" = [
   "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
+  "looprail/internal/front/render",
+  "looprail/sitegen",
+  "looprail/sitegen/guide",
+  "looprail/sitegen/sitetest"
 ]
 "docs/guide/agent-setup.md" = ["looprail/internal/cli"]
 "docs/guide/nix-shell.md" = ["looprail/internal/cli"]
@@ -159,7 +162,10 @@ web = [
 ]
 "assets/diagrams/" = [
   "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
+  "looprail/internal/front/render",
+  "looprail/sitegen",
+  "looprail/sitegen/guide",
+  "looprail/sitegen/sitetest"
 ]
 "site/" = [
   "looprail/internal/front/render",
