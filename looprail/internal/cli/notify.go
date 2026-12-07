@@ -274,15 +274,6 @@ type notifyCommandShow struct {
 	Source string `json:"source"`
 }
 
-// usageOf prints the usage line of the command path names on errs, and is
-// the exit code of a wrong invocation.
-func usageOf(errs *ui.Out, path string) int {
-	if n := commandNode(path); n != nil {
-		errs.Usage(usageLine(n, stylesFor(io.Discard).faint))
-	}
-	return 2
-}
-
 // parseAction parses c's arguments with fs, the flags of the command path
 // names, and wants from lo to hi positional arguments. On a wrong
 // invocation it says what is wrong, and is false.
