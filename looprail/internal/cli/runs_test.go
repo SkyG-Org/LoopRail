@@ -108,7 +108,7 @@ run = ["test -f ok"]
 		t.Errorf("recorded project %q, want %q", st.Project, project)
 	}
 	errb.Reset()
-	if code := runsCmd(t.Context(), []string{"resume", "--std", id}, strings.NewReader(""), io.Discard, &errb); code != 0 {
+	if code := resumeCmd(t.Context(), []string{"--std", id}, strings.NewReader(""), io.Discard, &errb); code != 0 {
 		t.Errorf("runs resume from another folder: exit %d: %s", code, errb.String())
 	}
 }
@@ -255,27 +255,6 @@ func TestRunsResumeStdNeedsTheRun(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "--std needs the run named") {
 		t.Errorf("stderr %q", stderr.String())
-	}
-}
-
-// The usage line runs prints on bad arguments shows the same runs resume
-// flags as the runs resume usage line.
-func TestRunsUsageShowsTheResumeUsage(t *testing.T) {
-	var runs, resume bytes.Buffer
-	if code := runsCmd(t.Context(), []string{"extra"}, strings.NewReader(""), io.Discard, &runs); code != 2 {
-		t.Fatalf("runs extra: exit %d", code)
-	}
-	if code := runsCmd(t.Context(), []string{"resume", "a", "b"}, strings.NewReader(""), io.Discard, &resume); code != 2 {
-		t.Fatalf("runs resume a b: exit %d", code)
-	}
-	_, want, _ := strings.Cut(strings.TrimSpace(resume.String()), "usage: ")
-	if want == "" || !strings.HasSuffix(strings.TrimSpace(runs.String()), "| "+want) {
-		t.Errorf("runs usage %q does not end with the resume usage %q", runs.String(), want)
-	}
-	for _, flag := range []string{"--web", "--web2", "--tui", "--std", "--detach", "--unattended", "--addr"} {
-		if !strings.Contains(runs.String(), flag) {
-			t.Errorf("runs usage lacks %s: %q", flag, runs.String())
-		}
 	}
 }
 

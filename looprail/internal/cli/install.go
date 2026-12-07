@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +13,47 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 	"github.com/SkyG-Org/Looprail/looprail/internal/update"
 )
+
+func init() {
+	register(&node{
+		name: "install", group: "Setup", position: 10,
+		summary: "Add the skill and MCP server to your agents", example: "looprail install --global",
+		details: []string{
+			"Registers looprail mcp for Claude Code, Codex, Grok and goose, in the project or, with --global, in your home.",
+			"For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json.",
+			"Each file carries a looprail-install marker with its checksum, or for JSON an entry in ~/.looprail/install/manifest.json. A marked file this build no longer writes is removed.",
+			"--check writes nothing: it lists the files that differ and exits 1 when the install is outdated. Every other command says so on stderr, once a day, at a terminal.",
+			"--check also names a config an older build wrote that this one no longer writes, whether the install is current or not.",
+			"--auto-update on has those commands update an outdated global or project install instead, and updates it now; off, the default, stops that. LOOPRAIL_UPDATE_CHECK=off or DO_NOT_TRACK=1 stops the check.",
+		},
+		values: map[string]value{"dir": {complete: completeFolder}, "auto-update": {complete: completeChoices, choices: []string{"on", "off"}}},
+		exits: []exitCode{
+			{0, "Every file was written or already right; with --check, the install is current or there is none."},
+			{1, "A file could not be merged or removed; with --check, the install is outdated."},
+			{2, "The invocation was wrong."},
+		},
+		output: outputOf[install.Report],
+		flags:  func(fs *flag.FlagSet) { installFlags(fs) },
+		run:    func(c *call) int { return installCmd(c.args, c.stdout, c.stderr) },
+	})
+}
+
+// installOptions are the flags of install.
+type installOptions struct {
+	asJSON, global, check bool
+	dir, auto             string
+}
+
+// installFlags registers the flags of install on fs.
+func installFlags(fs *flag.FlagSet) *installOptions {
+	o := &installOptions{}
+	fs.BoolVar(&o.asJSON, "json", false, "print what was written as JSON")
+	fs.StringVar(&o.dir, "dir", ".", "`path` the project to install into")
+	fs.BoolVar(&o.global, "global", false, "install into your home instead")
+	fs.BoolVar(&o.check, "check", false, "write nothing: list the files that differ from what this looprail writes, name a config an older build wrote that this one no longer writes, and exit 1 when the install is outdated")
+	fs.StringVar(&o.auto, "auto-update", "", "`on|off` have any command that finds the global or the project install outdated update it, instead of saying so; not with --check or --json")
+	return o
+}
 
 func installCmd(args []string, stdout, stderr io.Writer) int {
 	self, err := os.Executable()
@@ -29,28 +71,24 @@ func installCmd(args []string, stdout, stderr io.Writer) int {
 // name found on PATH rather than this machine's path to the binary.
 func runInstall(args []string, stdout, stderr io.Writer, global, project []string) int {
 	fs := newFlags("install", stderr)
-	asJSON := fs.Bool("json", false, "print what was written as JSON")
-	dir := fs.String("dir", ".", "`path` the project to install into")
-	asGlobal := fs.Bool("global", false, "install into your home instead")
-	check := fs.Bool("check", false, "write nothing: list the files that differ from what this looprail writes, name a config an older build wrote that this one no longer writes, and exit 1 when the install is outdated")
-	auto := fs.String("auto-update", "", "`on|off` have any command that finds the global or the project install outdated update it, instead of saying so; not with --check or --json")
+	o := installFlags(fs)
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
 	}
 	if len(pos) > 0 {
-		fmt.Fprintln(stderr, "looprail: install takes no arguments: looprail install [--json] [--dir path] [--global] [--check] [--auto-update on|off]")
-		return 2
+		fmt.Fprintln(stderr, "looprail: install takes no arguments")
+		return usageError(stderr, "install")
 	}
-	if *auto != "" && (*check || *asJSON) {
+	if o.auto != "" && (o.check || o.asJSON) {
 		fmt.Fprintln(stderr, "looprail: install --auto-update takes neither --check nor --json")
 		return 2
 	}
-	if *auto != "" && *auto != "on" && *auto != "off" {
-		fmt.Fprintf(stderr, "looprail: --auto-update takes on or off, not %q\n", *auto)
+	if o.auto != "" && o.auto != "on" && o.auto != "off" {
+		fmt.Fprintf(stderr, "looprail: --auto-update takes on or off, not %q\n", o.auto)
 		return 2
 	}
-	abs, err := filepath.Abs(*dir)
+	abs, err := filepath.Abs(o.dir)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
@@ -67,20 +105,20 @@ func runInstall(args []string, stdout, stderr io.Writer, global, project []strin
 		}
 		return install.Options{Dir: abs, Home: home, Global: asGlobal, Path: os.Getenv("PATH"), Getenv: os.Getenv, Command: command}
 	}
-	if *check {
-		return installCheck(options(*asGlobal), *asJSON, stdout)
+	if o.check {
+		return installCheck(options(o.global), o.asJSON, stdout)
 	}
-	if *auto != "" {
+	if o.auto != "" {
 		scopes := []install.Options{options(true)}
 		if !install.SamePath(abs, home) {
 			scopes = append(scopes, options(false))
 		}
-		return setAutoUpdate(home, *auto == "on", scopes, stdout, stderr)
+		return setAutoUpdate(home, o.auto == "on", scopes, stdout, stderr)
 	}
 	update.Start()
-	r := install.Install(options(*asGlobal))
+	r := install.Install(options(o.global))
 	telemetry.Record(installEvent(r))
-	if *asJSON {
+	if o.asJSON {
 		stdout.Write(r.JSON())
 	} else {
 		r.WriteText(stdout)

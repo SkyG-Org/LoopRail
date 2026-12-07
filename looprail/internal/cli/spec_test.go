@@ -110,11 +110,11 @@ func TestSpecPages(t *testing.T) {
 func TestSpecUsage(t *testing.T) {
 	for args, want := range map[string]string{
 		"--yaml":        "looprail help spec",
-		"--json x":      "looprail spec [<page> | --all | --json | --std]",
-		"--all --json":  "looprail spec [<page> | --all | --json | --std]",
-		"--std --json":  "looprail spec [<page> | --all | --json | --std]",
-		"--std index":   "looprail spec [<page> | --all | --json | --std]",
-		"file inputs":   "looprail spec [<page> | --all | --json | --std]",
+		"--json x":      "looprail: spec takes one page, --all, --json or --std\nlooprail: usage: looprail spec [flags] [page]\n",
+		"--all --json":  "looprail: spec takes one page, --all, --json or --std\nlooprail: usage: looprail spec [flags] [page]\n",
+		"--std --json":  "looprail: spec takes one page, --all, --json or --std\nlooprail: usage: looprail spec [flags] [page]\n",
+		"--std index":   "looprail: spec takes one page, --all, --json or --std\nlooprail: usage: looprail spec [flags] [page]\n",
+		"file inputs":   "looprail: spec takes one page, --all, --json or --std\nlooprail: usage: looprail spec [flags] [page]\n",
 		"nope":          `the spec has no page "nope"; its pages are index, file, inputs,`,
 		"kinds/bash.md": `the spec has no page "kinds/bash"`,
 	} {

@@ -13,7 +13,37 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
-const notifyUsage = "looprail notify <on [events] | off | detail on|off | command set <command> | command clear | command show [--json] | status [--json] | test>"
+func init() {
+	register(&node{
+		name: "notify", group: "Setup", position: 80, usage: "<on [events] | off | detail on|off | command set <command> | command clear | command show | status | test>",
+		summary: "Turn notifications off or on, set the notify command, or see where they go", example: "looprail notify on needs-input,error",
+		details: []string{
+			"A run notifies when it needs a person, fails or ends: the desktop, on Linux over the freedesktop notification server, and the notify command when one is set. It is on by default.",
+			"on writes notify.enabled to ~/.looprail/config.toml, with notify.events when a list names them, and off turns them off. detail on or off sets notify.detail, a question's or an error's first line.",
+			"command set writes notify.command, which every run runs with sh -c per notification, the event as JSON on stdin; command clear removes it, and command show [--json] prints it and its source.",
+			"They write the config file as looprail config set does, and stop with exit 2 on a file others can read or write, or a managed one.",
+			"status [--json] prints whether they are on and which switch decided, the events, detail, the notification server and the command's source; test sends a sample, and runs the command once.",
+			"run --notify, --no-notify and --notify-command, LOOPRAIL_NOTIFY and LOOPRAIL_NOTIFY_COMMAND win over the file.",
+		},
+		arguments: []argument{
+			{name: "action", required: true, choices: []string{"on", "off", "detail", "command", "status", "test"}, complete: completeChoices, about: "on or off turns notifications on or off, detail on or off adds or takes away the first line of a question or an error, command sets, clears or shows the notify command, status says how they stand, and test sends a sample."},
+			{name: "value", complete: completeNotifyEvent, about: "With on, the events: comma-separated event keys and the groups needs-input, error and done, with default, all and -key; the default events when left out. With detail, on or off. With command, set and the command, clear, or show."},
+		},
+		exits: []exitCode{
+			{0, "Done."},
+			{1, "It could not write its switch, or test sent nothing or the notify command failed."},
+			{2, "The action, an event or a flag was missing or wrong, or the config file cannot be used."},
+		},
+		output: outputOf[notifyStatus],
+		flags:  func(fs *flag.FlagSet) { notifyFlags(fs) },
+		run:    func(c *call) int { return notifyCmd(c.env, c.args, c.stdout, c.stderr) },
+	})
+}
+
+// notifyFlags registers the flags of notify on fs.
+func notifyFlags(fs *flag.FlagSet) (asJSON *bool) {
+	return fs.Bool("json", false, "with status, print the status as JSON")
+}
 
 // started is how the run was started, as its notifications say: detached
 // for --detach, else the front end, and std for an MCP server's run, which
@@ -91,7 +121,7 @@ type notifyCommandShow struct {
 // notify keys of the config file, which it writes as config set does.
 func notifyCmd(env environ, args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("notify", stderr)
-	asJSON := fs.Bool("json", false, "with status, print the status as JSON")
+	asJSON := notifyFlags(fs)
 	pos := args
 	if !isEventList(fs, args) {
 		var err error
@@ -100,8 +130,7 @@ func notifyCmd(env environ, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	usage := func() int {
-		fmt.Fprintf(stderr, "looprail: usage: %s\n", notifyUsage)
-		return 2
+		return usageError(stderr, "notify")
 	}
 	if len(pos) == 0 || *asJSON && pos[0] != "status" && !slices.Equal(pos, []string{"command", "show"}) {
 		return usage()

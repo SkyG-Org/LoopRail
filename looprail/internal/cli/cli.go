@@ -5,13 +5,9 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 	"github.com/SkyG-Org/Looprail/looprail/internal/update"
@@ -33,23 +29,6 @@ const (
 	commandNone    = "none"
 	commandUnknown = "unknown"
 )
-
-// quietCommands start no sender and record nothing. Claude Code runs hook
-// and statusline every few seconds, telemetry show must not change the
-// queue it prints, and the operator's tool server and an agent step's state
-// and ask tool servers write nothing but MCP, a shell's startup file
-// sources completion in every new shell, and a shell calls __complete on
-// every Tab. None of them starts the update
-// check either: only run at a terminal or with --web, doctor, install and
-// mcp do.
-var quietCommands = []string{"hook", "statusline", "telemetry", "completion", completeCommand, operator.ToolsCommand, kinds.StateToolsCommand, kinds.AskToolsCommand}
-
-// quiet says whether the command a flag set or argument names is one of
-// quietCommands.
-func quiet(name string) bool {
-	first, _, _ := strings.Cut(name, " ")
-	return slices.Contains(quietCommands, first)
-}
 
 // Run runs the command args name. Around it, telemetry starts its sender
 // and records the command when it returns. That never changes the exit
@@ -77,7 +56,7 @@ func run(ctx context.Context, env environ, args []string, stdin io.Reader, stdou
 // A panic is recorded as it unwinds, without recovering it, so the process
 // dies exactly as it does without telemetry.
 func recorded(args []string, cmd func(ev *telemetry.CommandEvent) int) int {
-	if len(args) > 0 && quiet(args[0]) {
+	if n, _, _ := lookup(args); n != nil && n.isQuiet() {
 		return cmd(&telemetry.CommandEvent{})
 	}
 	telemetry.Start()
@@ -97,76 +76,50 @@ func recorded(args []string, cmd func(ev *telemetry.CommandEvent) int) int {
 	return code
 }
 
-// dispatch runs the command args name, and names it in ev.
+// dispatch runs the command the first words of args call, walking the
+// tree, and names it in ev by its first word.
 func dispatch(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer, ev *telemetry.CommandEvent) int {
 	if len(args) == 0 {
 		ev.Command = commandNone
 		printUsage(stderr)
 		return 2
 	}
-	ev.Command = args[0]
-	installNotice(env, args, stderr)
-	switch args[0] {
-	case "run":
-		return runCmd(ctx, args[1:], stdin, stdout, stderr)
-	case "doctor":
-		return doctorAt(ctx, args[1:], stdin, stdout, stderr)
-	case "validate":
-		return validateCmd(ctx, args[1:], stdin, stdout, stderr)
-	case "render":
-		return renderCmd(ctx, args[1:], stdout, stderr, renderHooks{stdin: stdin})
-	case "migrate":
-		return migrateCmd(args[1:], stdout, stderr)
-	case "list":
-		return listCmd(ctx, env, args[1:], stdin, stdout, stderr)
-	case "status":
-		return statusCmd(ctx, args[1:], stdin, stdout, stderr)
-	case "answer":
-		return answerCmd(ctx, args[1:], stdout, stderr)
-	case "ask":
-		return askCmd(ctx, args[1:], stdout, stderr)
-	case "reflect":
-		return reflectCmd(ctx, args[1:], stdout, stderr)
-	case "runs":
-		return runsCmd(ctx, args[1:], stdin, stdout, stderr)
-	case "mcp":
-		return mcpCmd(ctx, env, args[1:], stdin, stdout, stderr)
-	case "install":
-		return installCmd(args[1:], stdout, stderr)
-	case "statusline":
-		return statuslineCmd(args[1:], stdin, stdout, stderr)
-	case "hook":
-		return hookCmd(args[1:], stdin, stdout, stderr)
-	case "spec":
-		return specCmd(args[1:], stdout, stderr, &ev.Page)
-	case "telemetry":
-		return telemetryCmd(args[1:], stdout, stderr)
-	case "notify":
-		return notifyCmd(env, args[1:], stdout, stderr)
-	case "config":
-		return configCmd(env, args[1:], stdin, stdout, stderr)
-	case "completion":
-		return completionCmd(args[1:], stdout, stderr)
-	case completeCommand:
-		return completeCmd(args[1:], stdout)
-	case operator.ToolsCommand:
-		return operatorToolsCmd(ctx, args[1:], stdin, stdout, stderr)
-	case kinds.AskToolsCommand:
-		return askToolsCmd(ctx, args[1:], stdin, stdout, stderr)
-	case kinds.StateToolsCommand:
-		return stateToolsCmd(ctx, args[1:], stdin, stdout, stderr)
-	case "version":
-		return versionCmd(ctx, args[1:], stdout, stderr)
-	case "help":
-		return helpCmd(ctx, args[1:], stdout, stderr)
-	case "-h", "-help", "--help":
+	if isHelpFlag(args[0]) {
 		ev.Command = "help"
 		printUsage(stdout)
 		return 0
 	}
-	ev.Command = commandUnknown
-	telemetry.Record(telemetry.ErrorEvent{Class: telemetry.ClassInvalidInvocation, Where: commandUnknown})
-	fmt.Fprintf(stderr, "looprail: %q is not a command\n\n", args[0])
-	printUsage(stderr)
-	return 2
+	ev.Command = args[0]
+	installNotice(env, args, stderr)
+	n, depth, typed := lookup(args)
+	if n == nil {
+		ev.Command = commandUnknown
+		telemetry.Record(telemetry.ErrorEvent{Class: telemetry.ClassInvalidInvocation, Where: commandUnknown})
+		fmt.Fprintf(stderr, "looprail: %q is not a command\n\n", args[0])
+		printUsage(stderr)
+		return 2
+	}
+	if typed != nil && !aliasNotice(n, typed, stderr) {
+		return 2
+	}
+	rest := args[depth:]
+	if wantsHelp(n, rest) {
+		printCommandHelp(stdout, n)
+		return 0
+	}
+	if n.run == nil {
+		return usageError(stderr, n.path)
+	}
+	return n.run(&call{ctx: ctx, env: env, args: rest, stdin: stdin, stdout: stdout, stderr: stderr, ev: ev, alias: typed})
+}
+
+// aliasNotice says on stderr that the alias typed is an old path of n, and
+// whether it still calls n.
+func aliasNotice(n *node, typed *alias, stderr io.Writer) bool {
+	if typed.removed {
+		fmt.Fprintf(stderr, "looprail: looprail %s was removed: use looprail %s\n", typed.path, n.path)
+		return false
+	}
+	fmt.Fprintf(stderr, "looprail: looprail %s is now looprail %s, and the old name works until %s\n", typed.path, n.path, typed.until)
+	return true
 }
