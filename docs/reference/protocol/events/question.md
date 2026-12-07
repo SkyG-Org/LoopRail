@@ -64,7 +64,7 @@ An event: looprail writes it to stdout.
 | `failure.output` | string | The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's. |
 | `failure.reply` | string | What the agent's live session answered the last ask. The question is asked again with it after each ask. Absent before any. |
 | `failure.session_error` | string | Why the last ask or feedback to the agent's live session, or the fix before a non-agent step's feedback retry, failed or timed out; asked again with it, the step not rerun. Absent if the last worked. |
-| `failure.summary` | string | Up to four sentences on what failed and its likely cause, by a live session of an agent that saw the work; a fixed one for a usage limit; could not generate summary after 10s. Absent if none saw it. |
+| `failure.summary` | string | Up to four sentences on what failed and its likely cause, by a live session of an agent that saw the work; a fixed one if limited; could not generate summary after 10s. Absent if none saw it. |
 | `id` | string | The question's id, q1, q2, ... in the order the run asks, unique within the run. |
 | `item` | integer | The for_each item, when the step runs per item. |
 | `kind` | string | The shape of the answer an agent's question wants: text, confirm, choice, multi_choice or form. Absent for any other question. |

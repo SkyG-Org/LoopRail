@@ -97,7 +97,7 @@ func notes(s engine.StepState) []string {
 		out = append(out, "error: "+firstLine(s.Error))
 	}
 	if s.Outcome == engine.Limited {
-		out = append(out, "outcome: limited (the harness hit a usage limit; not a crash)")
+		out = append(out, "outcome: limited (the harness hit a usage limit or an API error; not a crash)")
 	}
 	switch {
 	case s.Outcome == engine.Rejected && s.Status == engine.Passed:
