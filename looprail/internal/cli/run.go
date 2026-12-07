@@ -460,7 +460,7 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return 2
 	}
 	opts.planned = &runPlan{}
-	if code, ok := offerBeforeMode(ctx, opts, stdin, stdout); !ok {
+	if code, ok := offerBeforeMode(ctx, opts, stdin, stdout, stderr); !ok {
 		return code
 	}
 	if err := pickMode(ctx, &opts, stdin, stdout); err != nil {
@@ -587,7 +587,7 @@ func (o runOptions) migrates() bool {
 // says whether the command goes on, and otherwise the exit code: 130 when
 // the person cancelled, 2 when a step is left by hand or a file could not
 // be written.
-func offerBeforeMode(ctx context.Context, opts runOptions, stdin io.Reader, stdout io.Writer) (int, bool) {
+func offerBeforeMode(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stderr io.Writer) (int, bool) {
 	if opts.std || opts.web || opts.tui || opts.detach || !opts.migrates() || runner.FromStdin(opts.path) {
 		return 0, true
 	}
@@ -598,7 +598,7 @@ func offerBeforeMode(ctx context.Context, opts runOptions, stdin io.Reader, stdo
 	if r == nil {
 		return 0, true
 	}
-	switch offerUpdate(ctx, stdin, stdout, r, opts.path, "and start the run") {
+	switch offerUpdate(ctx, stdin, stdout, stderr, r, opts.path, "and start the run") {
 	case offerUpdated:
 		opts.planned.forget()
 		return 0, true

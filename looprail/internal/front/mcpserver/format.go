@@ -56,7 +56,7 @@ func nextStep(st supervisor.Status) string {
 	run := call(map[string]any{"run_id": st.ID})
 	after := ""
 	if len(st.Limited) > 0 && !st.State.Live() {
-		after = fmt.Sprintf(" Steps %s hit a usage limit: tell the user to resume once the limit resets.", strings.Join(st.Limited, ", "))
+		after = fmt.Sprintf(" Steps %s hit a usage limit or an API error: tell the user to resume once the limit resets or the provider recovers.", strings.Join(st.Limited, ", "))
 	}
 	if st.Resumable {
 		after += fmt.Sprintf(" It left a checkpoint; resume_looprail continues it: resume_looprail %s, once the user wants it to go on.", run)

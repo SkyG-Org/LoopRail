@@ -223,7 +223,7 @@ func doctorIn(ctx context.Context, env environ, args []string, stdin io.Reader, 
 		hint := ""
 		if err != nil {
 			var updated bool
-			updated, hint = newMigrateAsk(ctx, stdin, stdout, !*asJSON, !*asJSON).offer(path, path)
+			updated, hint = newMigrateAsk(ctx, stdin, stdout, stderr, !*asJSON, !*asJSON).offer(path, path)
 			if updated {
 				f, err = loadAll(path)
 				hint = ""

@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -378,13 +379,14 @@ func (r *Result) Mends() bool {
 
 // Reason says why an update to the spec version to leaves the file as it
 // is: for a file above to, that no migrator takes it back, and for one that
-// could not be read or planned, its error. It is empty for any other file.
+// could not be read or planned, its error, or that no reason was recorded
+// when it has none. It is empty for any other file.
 func (f File) Reason(to string) string {
 	switch f.Status {
 	case Newer:
 		return "above " + to + ": no migrator takes a file back"
 	case Failed:
-		return f.Error
+		return cmp.Or(f.Error, "no reason was recorded")
 	}
 	return ""
 }

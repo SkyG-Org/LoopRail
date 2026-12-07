@@ -42,7 +42,7 @@ An event: looprail writes it to stdout.
 | `loops` | integer | How many times the step has run, counting the one in flight. |
 | `model` | string | The harness and model of an agent step. A named agent shows its live llm row, a Claude row with its pinned version, such as `claude-agent-acp claude-opus-5-5`. |
 | `note` | string | The run's operator's latest note on the step, cut to 300 characters as its operator event's text is. Absent before it wrote one. |
-| `outcome` | string | limited for a usage limit, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise. |
+| `outcome` | string | limited for a usage limit or a 4xx or 5xx API error, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise. |
 | `output` | string | One line on what the step produced. |
 | `output_log` | string | The output.log, relative to the run folder, of a shell or shell-gate step's latest run, or the item's: its commands' whole output, appended as they write. Absent for other steps and wherever log is. |
 | `outputs` | object | What the step or item wrote once it ended, a looprail step's steps too: its outputs, or a for_each step's entries, each an item's fields and outputs added for it. Absent while running or if none. |
@@ -52,7 +52,7 @@ An event: looprail writes it to stdout.
 | `run_changes.added` | integer | Lines the run's edits added so far. |
 | `run_changes.files_read` | integer | Distinct files the run's agents read so far, each counted once whichever step read it. |
 | `run_changes.removed` | integer | Lines the run's edits removed so far. |
-| `session` | string | Why the named agent got a new session: the harness exited, the row hit a usage limit, or the cwd, env, MCP servers or a temp folder the session has differ. Absent on reuse or a first session. |
+| `session` | string | Why the named agent got a new session: the harness exited, the row hit a usage limit or an API error, or its cwd, env, MCP servers or temp folder differ. Absent on reuse or a first session. |
 | `start_state` | string | The start-state.json, relative to the run folder, holding as a JSON object the run's [state] as the step's latest run, or the item's, saw it at its start. Absent with no [state] and wherever log is. |
 | `started_at` | string | When the step started, RFC 3339. |
 | `status` | string | The step's status: pending, running, passed, failed or skipped. |

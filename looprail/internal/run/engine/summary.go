@@ -27,9 +27,10 @@ const FailureSummaryFile = "failure-summary.md"
 // asked for one and gave none in time.
 const NoSummary = "could not generate summary"
 
-// LimitedSummary is the summary of a failure that hit a usage limit. No
+// LimitedSummary is the summary of a limited failure, a usage limit or a
+// 4xx or 5xx API error. No
 // session is asked for it.
-const LimitedSummary = "The agent's provider refused the work: a usage, rate or billing limit was reached, or the account is on hold. Retry once the limit resets or the account is sorted out."
+const LimitedSummary = "The agent's provider refused the work: a usage, rate or billing limit was reached, the account is on hold, or its API returned a 4xx or 5xx error. Retry once the limit resets, the account is sorted out or the provider recovers."
 
 // FailureSession is a live pooled session of a named agent, which a
 // failure's summary or fix prompts in place. t.Step is the agent's step and
