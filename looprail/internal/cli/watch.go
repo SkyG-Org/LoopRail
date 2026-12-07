@@ -19,6 +19,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/live"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -28,15 +29,17 @@ import (
 // shows.
 const watchRecords = 10
 
-// watcher is the front end of status --watch: it attaches to the run in a
-// run folder and follows its events until the run ends. live redraws a
-// screen in place from the model, with the run's last log records, which
-// the content reader follows, under the steps; otherwise it prints a line
-// per change.
+// watcher is the front end of runs status --watch: it attaches to the run
+// in a run folder and follows its events until the run ends. live redraws
+// a screen in place from the model, on screen's live region, with the
+// run's last log records, which the content reader follows, under the
+// steps; otherwise it prints a line per change.
 type watcher struct {
-	dir  string
-	out  io.Writer
-	live bool
+	dir    string
+	out    io.Writer
+	live   bool
+	screen *ui.Out
+	region *ui.Region
 	// poll is how often a run folder with no events.jsonl is read again,
 	// as attach.ReplayPoll says: the events of any other run wake the
 	// watcher.
@@ -140,6 +143,9 @@ func (w *watcher) end(ctx context.Context, run *model.Run, err error) int {
 		}
 		w.draw(run)
 	}
+	if w.region != nil {
+		w.region.Close()
+	}
 	switch {
 	case run.Exit != nil:
 		return w.finish(run)
@@ -147,10 +153,10 @@ func (w *watcher) end(ctx context.Context, run *model.Run, err error) int {
 		fmt.Fprintln(w.out, "looprail: stopped watching; the run goes on")
 		return 130
 	case err != nil:
-		fmt.Fprintf(w.out, "looprail: %v\n", err)
+		w.screen.Error(err.Error())
 		return 2
 	case run.State == "" && len(run.Steps) == 0:
-		fmt.Fprintf(w.out, "looprail: %s holds no run: it has neither events nor a record\n", w.dir)
+		w.screen.Error(w.dir + " holds no run: it has neither events nor a record")
 		return 2
 	}
 	return w.dead(run)
@@ -294,7 +300,6 @@ func (w *watcher) keep(lines []string) {
 func (w *watcher) draw(run *model.Run) {
 	now := time.Now()
 	var b strings.Builder
-	b.WriteString("\x1b[H\x1b[J")
 	b.WriteString(watchHeader(w.dir, run, now))
 	b.WriteString("\n\n")
 	b.WriteString(term.TableWith(term.StepsOf(run), now, term.TableOpts{Notes: stepNotes(run), Status: operatorStatus(run)}))
@@ -325,7 +330,10 @@ func (w *watcher) draw(run *model.Run) {
 			b.WriteString("  " + l + "\n")
 		}
 	}
-	io.WriteString(w.out, b.String())
+	if w.region == nil {
+		w.region = w.screen.Region()
+	}
+	w.region.Screen(strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n"))
 }
 
 func (w *watcher) finish(run *model.Run) int {

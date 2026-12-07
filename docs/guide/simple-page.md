@@ -1,6 +1,6 @@
 # The simple page
 
-This page covers the simple page that `run --web2`, `status --web2` and `runs resume --web2` serve: its header, the Now strip, the cards, the operator, the Steps panel, the Run details card, the open requests and the time line. The `--web` page and how to run either are in [In a browser](running.md#in-a-browser), and the routes of their server in [The `--web` server](web-server.md).
+This page covers the simple page that `run --web2`, `runs status --web2` and `runs resume --web2` serve: its header, the Now strip, the cards, the operator, the Steps panel, the Run details card, the open requests and the time line. The `--web` page and how to run either are in [In a browser](running.md#in-a-browser), and the routes of their server in [The `--web` server](web-server.md).
 
 ## What it is
 
@@ -27,7 +27,7 @@ When the run has an operator, the page shows it as one control under the Now str
 - The line is the latest update's headline, else the operator's latest note on the run, else `Watching the run`. A failed operator's line says why it failed.
 - The time left is the latest update's estimate in words, or `unknown`.
 - The ring's solid arc is the run's time so far, on a scale that ends at the latest end the estimate gives. Its lighter end arc spans the earliest end to the latest, so a wide arc is a loose estimate. With no estimate the ring is plain.
-- `n new` counts the updates since the latest this browser saw in the sheet, kept in the browser for each run. The browser knows an update by what it says, so the count holds when another page server, as `status --web2` or a resume starts, follows the same run. A browser that never opened the sheet counts the updates there when the page loaded as one. Once the update it saw is no longer among the kept ones, every kept update counts.
+- `n new` counts the updates since the latest this browser saw in the sheet, kept in the browser for each run. The browser knows an update by what it says, so the count holds when another page server, as `runs status --web2` or a resume starts, follows the same run. A browser that never opened the sheet counts the updates there when the page loaded as one. Once the update it saw is no longer among the kept ones, every kept update counts.
 - A click, Enter or Space opens the sheet, a dialog that slides up from the bottom at a phone's width. Escape or Close closes it.
 
 The sheet's parts come in this order, and a part with nothing to show is left out:
@@ -61,7 +61,7 @@ Pressing a stop pins it: a step that runs, passed, failed, was skipped or has no
 
 Under the cards, a Run details card, closed until you open it, shows the run's inputs and its [state](../LRPS/state.md). A run with neither shows no card and no chips.
 
-- Each input shows its value, and `given` or `default` when the page saw the confirmation or the inputs form ask for it. A page that did not, as `status --web2` of a run that already started, says nothing of where a value came from.
+- Each input shows its value, and `given` or `default` when the page saw the confirmation or the inputs form ask for it. A page that did not, as `runs status --web2` of a run that already started, says nothing of where a value came from.
 - Each state entry shows its value and how often it changed, with the step that changed it last, or `never changed` for an entry no step has written yet, or `at start` before the run's first state event.
 - A pinned item's run shows its own inputs and state there too.
 - The header shows the first three inputs as `name=value` chips, and `+n` for the rest, which opens the card.
@@ -72,4 +72,4 @@ Under the cards, a Run details card, closed until you open it, shows the run's i
 ## The time line
 
 - The time line never gives one number. It says `Can't tell yet` with what it knows, until the run did 5 minutes of work and a step ran twice or two items finished. Then it gives a range, from the fastest to the slowest of them, with where it comes from and what it leaves out.
-- The time the run waits for you is taken out of every estimate, and shows apart, as the page measured it while it was open, since no event carries the time of a question. A page that began following the run after it started, as `status --web2` does, says so: it knows the earlier passes and send-backs only as far as the run's record keeps them, and none of the time the run waited for you before then. An estimate drawn from passes or items that ran before then says they may hold such time.
+- The time the run waits for you is taken out of every estimate, and shows apart, as the page measured it while it was open, since no event carries the time of a question. A page that began following the run after it started, as `runs status --web2` does, says so: it knows the earlier passes and send-backs only as far as the run's record keeps them, and none of the time the run waited for you before then. An estimate drawn from passes or items that ran before then says they may hold such time.

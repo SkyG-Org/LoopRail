@@ -130,11 +130,11 @@ func formLines(schema json.RawMessage) []string {
 	return out
 }
 
-// AnswerCommand is the looprail answer command that answers the question
+// AnswerCommand is the looprail runs answer command that answers the question
 // id of the run named run, which offers choices. kind is the kind of a
 // step's agent's question, and empty for any other question.
 func AnswerCommand(run, id, kind string, choices []string) string {
-	cmd := "looprail answer " + shellWord(run) + " --id " + id
+	cmd := "looprail runs answer " + shellWord(run) + " --id " + id
 	switch kind {
 	case engine.QuestionMultiChoice:
 		return cmd + ` --value '["<option id>", ...]'`
@@ -147,28 +147,28 @@ func AnswerCommand(run, id, kind string, choices []string) string {
 	return cmd + " <" + strings.Join(choices, " | ") + "> [text]"
 }
 
-// CommandAnswers are the looprail answer commands that answer the
+// CommandAnswers are the looprail runs answer commands that answer the
 // operator_command question id of the run named run: run, run_edited with
 // the command to run in its place as its text, which it needs, and decline.
 func CommandAnswers(run, id string) (asked, edited, decline string) {
-	cmd := "looprail answer " + shellWord(run) + " --id " + id
+	cmd := "looprail runs answer " + shellWord(run) + " --id " + id
 	return cmd + " " + engine.CommandRun, cmd + " " + engine.CommandRunEdited + " --text '<your command>'", cmd + " " + engine.CommandDecline
 }
 
-// DeclineCommand is the looprail answer command that declines the agent's
+// DeclineCommand is the looprail runs answer command that declines the agent's
 // question id, which leaves the answer to the agent.
 func DeclineCommand(run, id string) string {
-	return "looprail answer " + shellWord(run) + " --id " + id + " decline"
+	return "looprail runs answer " + shellWord(run) + " --id " + id + " decline"
 }
 
-// ProposalCommand is the looprail answer command that gives the agent's
+// ProposalCommand is the looprail runs answer command that gives the agent's
 // question id, of kind kind, the answer the operator proposes, empty when
 // the proposal holds no answer of the kind.
 func ProposalCommand(run, id, kind string, p *engine.Proposal) string {
 	if p == nil || p.Value == nil && (p.Text == "" || KindOf(kind) != engine.QuestionText) {
 		return ""
 	}
-	cmd := "looprail answer " + shellWord(run) + " --id " + id
+	cmd := "looprail runs answer " + shellWord(run) + " --id " + id
 	if p.Value != nil {
 		cmd += " --value " + shellWord(JSONText(p.Value))
 	}

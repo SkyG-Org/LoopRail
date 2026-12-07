@@ -29,7 +29,7 @@ type leaving struct {
 	dir string
 	// runDir is the run folder, "" while the run knows none.
 	runDir func() string
-	// flag is the flag of status that attaches in the same mode, as --web.
+	// flag is the flag of runs status that attaches in the same mode, as --web.
 	flag string
 	// reply appends a reply to the run's replies.
 	reply func(reply []byte) error
@@ -128,7 +128,7 @@ func (l leaving) attachAgain() string {
 	if l.runDir != nil && l.runDir() != "" {
 		ref = runRef(l.runDir())
 	}
-	cmd := "looprail status " + ref
+	cmd := "looprail runs status " + ref
 	if l.flag != "" {
 		cmd += " " + l.flag
 	}
@@ -138,7 +138,7 @@ func (l leaving) attachAgain() string {
 	return "The run keeps going. Attach to it again with: " + cmd
 }
 
-// runRef names the run folder dir as status takes it: its run id when it
+// runRef names the run folder dir as runs status takes it: its run id when it
 // is under the runs folder, else the folder itself.
 func runRef(dir string) string {
 	abs, err := filepath.Abs(dir)

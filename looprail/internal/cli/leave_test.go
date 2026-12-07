@@ -82,7 +82,7 @@ func TestLeavingKeepsTheRunOnlyOnYes(t *testing.T) {
 			if !rundir.Running(dir) {
 				t.Error("the kept run is not running")
 			}
-			want := "looprail status " + runRef(dir) + " --web"
+			want := "looprail runs status " + runRef(dir) + " --web"
 			if !strings.Contains(out.String(), keepQuestion) || !strings.Contains(out.String(), want) {
 				t.Errorf("the terminal shows %q, want the question and %q", out.String(), want)
 			}
