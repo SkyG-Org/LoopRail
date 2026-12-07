@@ -1,0 +1,44 @@
+looprail runs - List the project's runs, and at a terminal act on one
+
+At a terminal, opens the runs, newest first: ↑/↓ or k/j move, Enter opens a run,
+and q, Esc or Ctrl-C quits. Otherwise, or with --json, prints the runs as a
+table or as JSON.
+
+/ and ? search the runs, n and N repeat the search, f cycles the state filter, s
+the sort and S its direction, and u rereads the runs.
+
+A run's page shows its file, project, state, steps, inputs, checkpoint and
+whether a process runs it, with the actions (r)esume, (d)elete, (w)atch, (s)top
+and (c)ancel.
+
+Resume continues a run that is not live, as looprail runs resume does. Delete
+asks y/n and removes the run's folder, never a live run's.
+
+Watch follows a live run as status --watch does, or prints a finished run's
+status. Stop asks a live run to stop as Ctrl-C would, keeping its checkpoint.
+
+Cancel goes back to the list. An action the run does not allow is dimmed, with a
+line saying why.
+
+Usage
+  looprail runs [flags]
+
+Example
+  looprail runs --json
+
+Commands
+  runs resume   Continue a run from its checkpoint
+  runs status   Show a run's state, or follow it live
+  runs answer   Answer a question a running run waits on
+  runs ask      Ask a run's operator a question
+  runs reflect  Have a run's operator look back at the run
+
+Flags
+  --dir path      deprecated: the same as --project (default .)
+  --json          print the runs as JSON
+  --project path  the project, whose runs folder (.tmp/agents/looprail/runs, or
+                  LOOPRAIL_RUN_DIR) holds the runs (default .)
+
+Exit codes
+  0  Done.
+  2  The invocation was wrong, or a folder that exists could not be read.

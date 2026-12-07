@@ -1,0 +1,31 @@
+\e[1mlooprail mcp\e[0m\e[2m · Serve the MCP tools on stdin and stdout\e[0m
+
+Each run is a child looprail run --std.
+
+When a newer looprail release is out, or the install is outdated, the update
+field of the first start_looprail or get_looprail_status answer after the
+session's install check finishes says so.
+
+No answer waits for the check.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mmcp\e[0m \e[2m[flags]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mmcp\e[0m \e[36m--kind-limit\e[0m \e[36magent=4\e[0m
+
+\e[1mFlags\e[0m
+  \e[36m--dir\e[0m \e[2mpath\e[0m               deprecated: the old name of --project \e[2m(default\e[0m \e[2m.)\e[0m
+  \e[36m--global\e[0m                 use your home as the scope instead of the project
+  \e[36m--kind-limit\e[0m \e[2mkind=N\e[0m      cap the steps of a kind (agent, shell, mcp or api)
+                           running at once across every run in your home; merges
+                           kind by kind over [global_limits] in
+                           ~/.looprail/config.toml (repeatable)
+  \e[36m--max-concurrent-runs\e[0m \e[2mN\e[0m  ignored: runs are no longer capped by count, see
+                           --kind-limit \e[2m(default\e[0m \e[2m0)\e[0m
+  \e[36m--project\e[0m \e[2mpath\e[0m           the project, where runs work \e[2m(default\e[0m \e[2m.)\e[0m
+
+\e[1mExit codes\e[0m
+  0  Stdin ended.
+  1  The session failed.
+  2  The invocation was wrong.

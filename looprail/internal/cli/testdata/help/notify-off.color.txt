@@ -1,0 +1,19 @@
+\e[1mlooprail notify off\e[0m\e[2m · Turn notifications off\e[0m
+
+Writes notify.enabled = false, so no run notifies the desktop or runs the notify
+command until notify on, run --notify or LOOPRAIL_NOTIFY turns them on.
+
+It writes ~/.looprail/config.toml as looprail config set does, and stops with
+exit 2 on a file others can read or write, or a managed one.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mnotify\e[0m \e[36moff\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mnotify\e[0m \e[36moff\e[0m
+
+\e[1mExit codes\e[0m
+  0  Done.
+  1  It could not write its switch.
+  2  An argument or a flag was missing or wrong, or the config file cannot be
+     used.

@@ -1,0 +1,23 @@
+\e[1mlooprail completion\e[0m\e[2m · Print a shell completion script for looprail\e[0m
+
+Prints the script that completes looprail's commands, flags and values for bash,
+zsh, fish or nushell (nu): looprails by name, run ids newest first, settings,
+spec pages and notify events.
+
+The script asks looprail at each Tab, so a new command, flag or setting needs no
+new script. Source it, as source <(looprail completion bash), or install it
+where your shell reads completions.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mcompletion\e[0m \e[2m<bash|zsh|fish|nushell>\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mcompletion\e[0m \e[36mbash\e[0m
+
+\e[1mArguments\e[0m
+  \e[2mshell\e[0m  required  The shell whose completion script to print: bash, zsh, fish,
+                   or nushell, also named nu. One of \e[36mbash,\e[0m \e[36mzsh,\e[0m \e[36mfish,\e[0m \e[36mnushell\e[0m.
+
+\e[1mExit codes\e[0m
+  0  Printed the script.
+  2  The shell was missing or is not one of bash, zsh, fish and nushell.

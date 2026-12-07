@@ -1,0 +1,27 @@
+\e[1mlooprail notify on\e[0m
+Turn notifications on, for the default events or the ones named
+
+Writes notify.enabled = true, with notify.events when events are named; with
+none, it takes notify.events away, so the default events notify.
+
+It writes ~/.looprail/config.toml as looprail config set does, and stops with
+exit 2 on a file others can read or write, or a managed one.
+
+It then says whether notifications are on, and names LOOPRAIL_NOTIFY when it
+keeps them off.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mnotify\e[0m \e[36mon\e[0m \e[2m[events]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mnotify\e[0m \e[36mon\e[0m \e[36mneeds-input,error\e[0m
+
+\e[1mArguments\e[0m
+  \e[2mevents\e[0m  optional  Comma-separated event keys and the groups needs-input, error
+                    and done, with default, all and -key. The default events
+                    when left out.
+
+\e[1mExit codes\e[0m
+  0  Done.
+  1  It could not write its switch.
+  2  An event or a flag was wrong, or the config file cannot be used.

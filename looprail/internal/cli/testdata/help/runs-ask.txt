@@ -1,0 +1,37 @@
+looprail runs ask - Ask a run's operator a question
+
+Puts a question to the operator of a running or ended run, through the run
+folder, so it needs no MCP server.
+
+While a looprail process runs the run, such as one started with run --std, its
+operator answers in a session of its own, beside its notes and investigations.
+
+Once the run ended, ask opens the operator on the folder and starts a session of
+its own, one turn at a time across processes.
+
+Either way the turn keeps the operator's budget and its writes to its own
+folder.
+
+Prints the answer, which is also written to operator/answers/<n>.md, and exits 1
+when the run's looprail has no enabled operator or the operator gave no answer.
+
+Usage
+  looprail runs ask [flags] <run folder | run id> <question>
+
+Example
+  looprail runs ask a-028aac4ddb2f 'Why did the review fail?'
+
+Arguments
+  run          required  A run folder, or the id of a run under --project.
+  question...  required  The question to the operator. Words after the run are
+                         joined with spaces.
+
+Flags
+  --project path  the project, whose runs folder (.tmp/agents/looprail/runs, or
+                  LOOPRAIL_RUN_DIR) holds the runs (default .)
+
+Exit codes
+  0  The operator answered, and the answer was printed.
+  1  No answer: the run's looprail has no enabled operator, or the operator
+     failed or gave no answer.
+  2  The invocation was wrong, or the run folder could not be found or read.

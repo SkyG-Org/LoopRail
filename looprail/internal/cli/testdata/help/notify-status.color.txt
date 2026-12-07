@@ -1,0 +1,21 @@
+\e[1mlooprail notify status\e[0m\e[2m · Say whether notifications are on, and where they go\e[0m
+
+Prints whether they are on and which switch decided, the events, detail, the
+notification server, the notify command and its source, and the config file.
+
+It asks the notification server its name, which a run never does while
+notifications are off.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mnotify\e[0m \e[36mstatus\e[0m \e[2m[flags]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mnotify\e[0m \e[36mstatus\e[0m \e[36m--json\e[0m
+
+\e[1mFlags\e[0m
+  \e[36m--json\e[0m  print the status as JSON
+
+\e[1mExit codes\e[0m
+  0  Done.
+  1  A setting could not be read.
+  2  An argument or a flag was wrong, or the config file cannot be used.

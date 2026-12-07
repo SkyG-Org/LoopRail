@@ -1,0 +1,39 @@
+looprail config - Show and change your own settings in ~/.looprail/config.toml
+
+With no action, it lists every setting as config list does. Its actions are
+commands of their own: list, get, set, unset, path and edit.
+
+The order of every setting is flag, then environment variable, then the file,
+then the default. Telemetry is off when any source says off, and --kind-limit
+merges over [global_limits] kind by kind.
+
+The file must be yours alone (mode 0600), or owned by root and writable by
+nobody else, which is read and never written. Any other file, or one that does
+not parse, stops the command with exit 2.
+
+The first command that loads settings moves ~/.looprail/telemetry/config.json's
+off and ~/.looprail/notify/config.json into it, once, and says so on stderr.
+
+Usage
+  looprail config [flags]
+
+Example
+  looprail config
+
+Commands
+  config list   Print every setting with its value and its source
+  config get    Print the value of one setting
+  config set    Write one setting's value to the config file
+  config unset  Remove one setting from the config file, so the default is in
+                force
+  config path   Print where the config file is
+  config edit   Open the settings at a terminal, to change them in place
+
+Flags
+  --json  print every setting as JSON: the value, its source, the file's own
+          value and the default, with the file's path
+
+Exit codes
+  0  Done.
+  2  The invocation was wrong, or the config file cannot be used: other users
+     can read or write it, or it does not parse.

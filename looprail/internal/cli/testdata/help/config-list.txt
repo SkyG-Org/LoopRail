@@ -1,0 +1,23 @@
+looprail config list - Print every setting with its value and its source
+
+Prints the settings by section, each with its value and its source: file,
+default, env NAME, flag, legacy <path> or forced <switch>, and the file's own
+value when something outranks it.
+
+It prints the same layout at a terminal and in a pipe, colored only at a
+terminal. A script reads --json.
+
+Usage
+  looprail config list [flags]
+
+Example
+  looprail config list --json
+
+Flags
+  --json  print every setting as JSON: the value, its source, the file's own
+          value and the default, with the file's path
+
+Exit codes
+  0  Done.
+  2  The invocation was wrong, or the config file cannot be used: other users
+     can read or write it, or it does not parse.

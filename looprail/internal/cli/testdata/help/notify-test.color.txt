@@ -1,0 +1,19 @@
+\e[1mlooprail notify test\e[0m
+Send a sample notification, and run the notify command once
+
+Sends a sample notification to the desktop, and runs the notify command once
+with a sample event on stdin, as a run would.
+
+It says where the notification went, or why none was sent, and how the command
+ended.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mnotify\e[0m \e[36mtest\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mnotify\e[0m \e[36mtest\e[0m
+
+\e[1mExit codes\e[0m
+  0  Done.
+  1  It sent nothing with no notify command, or the notify command failed.
+  2  An argument or a flag was wrong, or the config file cannot be used.

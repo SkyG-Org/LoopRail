@@ -1,0 +1,44 @@
+\e[1mlooprail render\e[0m\e[2m · Draw a looprail, or a folder's looprails, as one HTML page\e[0m
+
+Draws a looprail, and every looprail it runs, as one HTML page that needs no
+network, to read it without running it: a Line view of each looprail top to
+bottom, each step's details, and Setup.
+
+A folder's page draws its .toml and .json looprails, not its subfolders', with
+an index and a chooser, and lists the files that do not load with their errors,
+which also go to stderr.
+
+With no argument, renders the project's .agents/looprails folder in the current
+directory, and fails when there is none.
+
+Writes looprail-<name>-*.html to the temp dir, prints its path and opens it with
+$BROWSER, or xdg-open or open. When none opens it, serves it on 127.0.0.1 until
+Ctrl-C.
+
+A looprail that does not load prints validate's errors on stderr and exits 2,
+before anything is written.
+
+At a terminal, without --raw or --out, a looprail, or one it runs, of an older
+spec major, or loading only once moved to the current spec, is offered migrate
+--write's update, and drawn once updated.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mrender\e[0m \e[2m[flags]\e[0m \e[2m[looprail|folder]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mrender\e[0m \e[36m--out\e[0m \e[36mchecks.html\e[0m \e[36m.agents/looprails/checks.toml\e[0m
+
+\e[1mArguments\e[0m
+  \e[2mlooprail\e[0m  optional  A looprail file, or a folder of looprails. The project's
+                      .agents/looprails when left out.
+
+\e[1mFlags\e[0m
+  \e[36m--out\e[0m \e[2mfile\e[0m  write the page here and open nothing
+  \e[36m--raw\e[0m       print the page to stdout, and write and open nothing
+
+\e[1mExit codes\e[0m
+  0  The page was written, printed or served. For a folder, at least one
+     looprail rendered.
+  1  The page could not be written, printed or served.
+  2  The invocation was wrong, the looprail did not load, or no looprail of the
+     folder rendered.

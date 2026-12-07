@@ -1,0 +1,20 @@
+looprail config edit - Open the settings at a terminal, to change them in place
+
+Shows the settings, one a row: ↑/↓ move, enter changes a value, u unsets it, /
+filters, e opens the file in $EDITOR and q quits. A managed file is shown
+read-only.
+
+Usage
+  looprail config edit [key]
+
+Example
+  looprail config edit notify.events
+
+Arguments
+  key  optional  The setting to open at, such as notify.events.
+
+Exit codes
+  0  Done.
+  2  The invocation or the key was wrong, there is no terminal, or the config
+     file cannot be used: other users can read or write it, or it does not
+     parse.
