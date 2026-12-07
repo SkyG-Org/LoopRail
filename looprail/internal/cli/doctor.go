@@ -18,7 +18,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
@@ -1167,31 +1166,6 @@ func (v *doctorView) printPlain(l *doctorLine) {
 	for _, m := range l.result.more {
 		fmt.Fprintf(v.w, "      %-6s%s\n", m[0], m[1])
 	}
-}
-
-// seg is a run of text in one color, as config list draws it with fit.
-type seg struct{ color, text string }
-
-// fit paints segs, cut to width when cut is set, with right at the right
-// edge when it fits. config list draws with it.
-func (v *doctorView) fit(segs []seg, right string, width int, cut bool) string {
-	var b strings.Builder
-	n := 0
-	for _, s := range segs {
-		text := s.text
-		if left := width - 1 - n; cut && utf8.RuneCountInString(text) > left {
-			text = string([]rune(text)[:max(left, 0)])
-		}
-		n += utf8.RuneCountInString(text)
-		if s.color != "" && text != "" {
-			text = s.color + text + reset
-		}
-		b.WriteString(text)
-	}
-	if gap := width - 1 - n - utf8.RuneCountInString(right); right != "" && gap > 0 {
-		b.WriteString(strings.Repeat(" ", gap) + dim + right + reset)
-	}
-	return b.String()
 }
 
 func seconds(d time.Duration) string { return fmt.Sprintf("%.1fs", d.Seconds()) }
