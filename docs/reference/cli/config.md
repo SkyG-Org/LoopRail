@@ -11,7 +11,7 @@ looprail config [flags] [list | get <key> | set <key> <value> | unset <key> | pa
 ## Details
 
 - list, the default, prints every setting with its value and its source: file, default, env NAME, flag, legacy \<path> or forced \<switch>. `--json` prints them as JSON, and so does get.
-- get prints a value alone; `--verbose` adds its source, the file's value, its default and the order. set checks the value as its flag does and changes only that key's line; unset removes it.
+- get prints a value; `--verbose` adds source, file value, default and order. set checks it as its flag does, refuses an empty notify.events or notify.command, changing one key's line; unset removes it.
 - path [--resolved] prints the file, and the file a link leads to. edit [key] opens the settings at a terminal: enter changes a value, u unsets it, / filters, e opens $EDITOR, q quits.
 - The order of every setting is flag, then environment variable, then the file, then the default. Telemetry is off when any source says off, and `--kind-limit` merges over [global_limits] kind by kind.
 - The file must be yours alone (mode 0600), or owned by root and writable by nobody else, which is read and never written. Any other file, or one that does not parse, stops the command with exit 2.
@@ -23,7 +23,7 @@ looprail config [flags] [list | get <key> | set <key> <value> | unset <key> | pa
 | --- | --- | --- |
 | `action` | no | list, the default, prints every setting; get one value; set and unset change the file; path prints where it is; edit opens the settings at a terminal. One of `list`, `get`, `set`, `unset`, `path` or `edit`. |
 | `key` | no | With get, set, unset and edit, a setting such as notify.events or global_limits.agent, as config list names it. |
-| `value` | no | With set, the value, checked as the setting's flag checks it: true or false, a whole number of at least 1 for a global limit, or text. |
+| `value` | no | With set, the value, checked as the setting's flag checks it: true or false, a whole number of at least 1 for a global limit, or text; set refuses an empty notify.events or notify.command. |
 
 ## Flags
 

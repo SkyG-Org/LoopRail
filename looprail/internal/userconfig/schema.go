@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -50,6 +51,9 @@ type Key struct {
 	Flag string `json:"flag,omitempty"`
 	// check refuses a value of the right type the setting cannot take.
 	check func(any) error
+	// setCheck refuses a value looprail config set will not write, though
+	// a file that already holds it still loads.
+	setCheck func(any) error
 }
 
 // Section is the table of the file the key is in.
@@ -75,11 +79,11 @@ func buildKeys() []Key {
 		{Name: "notify.enabled", Type: Bool, Default: "true", Env: notify.EnvNotify, Flag: "--no-notify",
 			Doc: "Desktop notifications and the notify command, when a run needs you, fails or ends."},
 		{Name: "notify.events", Type: String, Default: "default", Env: notify.EnvNotify, Flag: "--notify",
-			Doc: "The events that notify: keys and the groups needs-input, error and done, comma-separated, with default, all and -key.", check: checkEvents},
+			Doc: "The events that notify: keys and the groups needs-input, error and done, comma-separated, with default, all and -key.", check: checkEvents, setCheck: checkEventsSet},
 		{Name: "notify.detail", Type: Bool, Default: "false",
 			Doc: "Add the first line of the question or the error to the notification."},
 		{Name: "notify.command", Type: String, Default: "none", Env: notify.EnvNotifyCommand, Flag: "--notify-command",
-			Doc: "A command run with sh -c for each notification, with the event as JSON on stdin."},
+			Doc: "A command run with sh -c for each notification, with the event as JSON on stdin.", setCheck: checkCommandSet},
 		{Name: "update.check", Type: Bool, Default: "true", Env: EnvUpdate,
 			Doc: "Ask GitHub at most once a day whether a newer release is out. DO_NOT_TRACK=1 also turns it off."},
 		{Name: "run.dir", Type: String, Default: "each project's own runs folder", Env: EnvRunDir,
@@ -185,7 +189,8 @@ func distance(a, b string) int {
 	return prev[len(b)]
 }
 
-// Parse reads text, as looprail config set gets it, as a value of k.
+// Parse reads text, as looprail config set gets it, as a value of k. It
+// also refuses the values only a set refuses, which a file may still hold.
 func (k Key) Parse(text string) (any, error) {
 	var v any
 	switch k.Type {
@@ -206,6 +211,11 @@ func (k Key) Parse(text string) (any, error) {
 	}
 	if err := k.Check(v); err != nil {
 		return nil, err
+	}
+	if k.setCheck != nil {
+		if err := k.setCheck(v); err != nil {
+			return nil, fmt.Errorf("%s: %w", k.Name, err)
+		}
 	}
 	return v, nil
 }
@@ -277,6 +287,23 @@ func ParseBool(text string) (value, ok bool) {
 func checkEvents(v any) error {
 	_, err := notify.ParseList(v.(string))
 	return err
+}
+
+// checkEventsSet refuses a list that names nothing, which would turn
+// notifications off unseen.
+func checkEventsSet(v any) error {
+	blank := func(r rune) bool { return r == ',' || unicode.IsSpace(r) }
+	if strings.TrimFunc(v.(string), blank) == "" {
+		return fmt.Errorf("the list is empty; use looprail config unset notify.events for the default events, or looprail notify off")
+	}
+	return nil
+}
+
+func checkCommandSet(v any) error {
+	if strings.TrimSpace(v.(string)) == "" {
+		return fmt.Errorf("the command is empty; use looprail config unset notify.command to take it away")
+	}
+	return nil
 }
 
 func checkDir(v any) error {
