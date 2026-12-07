@@ -373,10 +373,10 @@ func TestMCPToolsAndResources(t *testing.T) {
 	if v.Valid || len(v.Errors) != 1 || v.Errors[0].Field != "step.a.run[0]" || v.Errors[0].Rule != "no-such-input" {
 		t.Errorf("validate: %+v", v)
 	}
-	var out strings.Builder
-	Run(context.Background(), []string{"validate", bad}, nil, &out, io.Discard)
-	if text != out.String() {
-		t.Errorf("validate_looprail says %q, looprail validate %q", text, out.String())
+	var out, errOut strings.Builder
+	Run(context.Background(), []string{"validate", bad}, nil, &out, &errOut)
+	if out.String() != "" || "looprail: "+text != errOut.String() {
+		t.Errorf("validate_looprail says %q, looprail validate %q, stderr %q", text, out.String(), errOut.String())
 	}
 	if text := h.ok("validate_looprail", map[string]any{"file": good}, nil); text != good+" is valid\n" {
 		t.Errorf("validate good: %q", text)

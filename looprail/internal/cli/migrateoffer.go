@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
@@ -33,8 +34,8 @@ func shownPath(path string) string {
 }
 
 // writeMigrateFiles prints a line per file of ev, with its counts and the
-// step that runs it, the columns lined up.
-func writeMigrateFiles(w io.Writer, ev events.Migrate) {
+// step that runs it, faint, the columns lined up.
+func writeMigrateFiles(o *ui.Out, ev events.Migrate) {
 	pathWidth, countWidth := 0, 0
 	for _, f := range ev.Files {
 		pathWidth = max(pathWidth, len(shownPath(f.Path)))
@@ -43,39 +44,61 @@ func writeMigrateFiles(w io.Writer, ev events.Migrate) {
 	for _, f := range ev.Files {
 		line := fmt.Sprintf("  %-*s   %*s", pathWidth, shownPath(f.Path), countWidth, f.Counts())
 		if f.Step != "" {
-			line += "   (run by step " + f.Step + ")"
+			line += o.Faint("   (run by step " + f.Step + ")")
 		}
-		fmt.Fprintln(w, line)
+		o.Line(line)
 	}
 }
 
-// writeMigratePlaces prints each place of ev left by hand: its file and
-// line, its field, and the guide's step that says what to change.
-func writeMigratePlaces(w io.Writer, ev events.Migrate) {
+// writeMigratePlaces prints each place of ev left by hand under its
+// heading: its file and line, its field, and, faint, the guide's step that
+// says what to change.
+func writeMigratePlaces(o *ui.Out, ev events.Migrate) {
 	if !ev.ByHand() {
 		return
 	}
-	fmt.Fprintln(w, "\nLeft by hand:")
+	o.Line("")
+	o.Heading("Left by hand")
 	for _, f := range ev.Files {
 		for _, p := range f.Places {
 			where := shownPath(f.Path)
 			if p.Line > 0 {
 				where += fmt.Sprintf(":%d", p.Line)
 			}
-			fmt.Fprintf(w, "  %s  %s\n", where, p.Field)
+			o.Line("  " + where + "  " + p.Field)
 			text := p.Text
 			if text == "" {
 				text = "see migration " + ev.To
 			}
-			fmt.Fprintf(w, "    guide step %s: %s\n", p.Fix, text)
+			o.Line("    " + o.Faint("guide step "+p.Fix+": "+text))
 		}
 	}
 }
 
-// writeMigrateDiffs prints the diff of every file of ev.
-func writeMigrateDiffs(w io.Writer, ev events.Migrate) {
+// writeMigrateDiffs prints the diff of every file of ev, its added lines
+// in Good, its removed lines in Bad and its file and hunk lines set apart.
+func writeMigrateDiffs(o *ui.Out, ev events.Migrate) {
 	for _, f := range ev.Files {
-		io.WriteString(w, f.Diff)
+		for _, line := range strings.SplitAfter(f.Diff, "\n") {
+			if line == "" {
+				continue
+			}
+			text, nl := strings.CutSuffix(line, "\n")
+			switch {
+			case strings.HasPrefix(text, "+++"), strings.HasPrefix(text, "---"):
+				text = o.Bold(text)
+			case strings.HasPrefix(text, "@@"):
+				text = o.Faint(text)
+			case strings.HasPrefix(text, "+"):
+				text = o.Paint(ui.Good, text)
+			case strings.HasPrefix(text, "-"):
+				text = o.Paint(ui.Bad, text)
+			}
+			if nl {
+				text += "\n"
+			}
+			io.WriteString(o.W, text)
+		}
 	}
 }
 
@@ -91,20 +114,21 @@ func offerActions(ev events.Migrate, then string) []events.MigrateAction {
 }
 
 // writeOffer prints the offer of ev, the event of the plan r: the file of
-// an older spec, each file with its counts, the places left by hand, the
-// files of r it does not update and why, what still keeps a file from
-// loading once updated, and what keeps a file from being written safely.
-func writeOffer(w io.Writer, ev events.Migrate, r *migrate.Result) {
+// an older spec, each file with its counts under a heading, the places left
+// by hand, the files of r it does not update and why, what still keeps a
+// file from loading once updated, and what keeps a file from being written
+// safely.
+func writeOffer(o *ui.Out, ev events.Migrate, r *migrate.Result) {
 	first := ev.Files[0]
-	fmt.Fprintf(w, "%s is spec %s; this looprail reads %d.x.\n", shownPath(first.Path), first.Version, spec.Current().Major)
-	fmt.Fprintf(w, "It can be updated to %s:\n", ev.To)
-	writeMigrateFiles(w, ev)
-	writeMigratePlaces(w, ev)
+	o.Line(fmt.Sprintf("%s is spec %s; this looprail reads %d.x.", shownPath(first.Path), first.Version, spec.Current().Major))
+	o.Heading("It can be updated to " + ev.To)
+	writeMigrateFiles(o, ev)
+	writeMigratePlaces(o, ev)
 	if notUpdated(r) {
-		fmt.Fprintln(w)
-		writeNotUpdated(w, r)
+		o.Line("")
+		writeNotUpdated(o, r)
 	}
-	writeLoadErrors(w, r)
+	writeLoadErrors(o, r)
 	var notes []string
 	for _, f := range ev.Files {
 		if f.Uncommitted() {
@@ -115,9 +139,9 @@ func writeOffer(w io.Writer, ev events.Migrate, r *migrate.Result) {
 		}
 	}
 	if len(notes) > 0 {
-		fmt.Fprintln(w)
+		o.Line("")
 		for _, n := range notes {
-			fmt.Fprintln(w, n)
+			o.Line(n)
 		}
 	}
 }
@@ -150,7 +174,7 @@ func notUpdated(r *migrate.Result) bool {
 
 // writeNotUpdated prints a line for each file of the plan r above the
 // target or that could not be planned, with why it is not updated.
-func writeNotUpdated(w io.Writer, r *migrate.Result) {
+func writeNotUpdated(o *ui.Out, r *migrate.Result) {
 	steps := r.StepPaths()
 	for _, f := range r.Files {
 		if f.Status != migrate.Newer && f.Status != migrate.Failed {
@@ -160,30 +184,32 @@ func writeNotUpdated(w io.Writer, r *migrate.Result) {
 		if s := steps[f.Path]; s != "" {
 			by = " (run by step " + s + ")"
 		}
-		fmt.Fprintln(w, planLine(f, r.To, by))
+		o.Line(planLine(f, r.To, by))
 	}
 }
 
 // writeLoadErrors prints, for each file of the plan r that does not load
-// once updated, what fails when it is loaded.
-func writeLoadErrors(w io.Writer, r *migrate.Result) {
+// once updated, a heading and what fails when it is loaded.
+func writeLoadErrors(o *ui.Out, r *migrate.Result) {
 	for _, f := range r.Files {
 		if len(f.Loads) == 0 {
 			continue
 		}
-		fmt.Fprintf(w, "\n%s does not load once updated:\n", shownPath(f.Path))
+		o.Line("")
+		o.Heading(shownPath(f.Path) + " does not load once updated")
 		for _, e := range f.Loads {
-			fmt.Fprintf(w, "  %s\n", e)
+			o.Line(fmt.Sprintf("  %s", e))
 		}
 	}
 }
 
 // askLine is the line of choices of the offer, such as
-// [u] update the files   [d] show the diff   [c] cancel.
-func askLine(actions []events.MigrateAction) string {
+// [u] update the files   [d] show the diff   [c] cancel, each key drawn as
+// something to type.
+func askLine(o *ui.Out, actions []events.MigrateAction) string {
 	parts := make([]string, len(actions))
 	for i, a := range actions {
-		parts[i] = "[" + a.Key + "] " + a.Label
+		parts[i] = "[" + o.Command(a.Key) + "] " + a.Label
 	}
 	return strings.Join(parts, "   ")
 }
@@ -216,29 +242,30 @@ func offerUpdate(ctx context.Context, stdin io.Reader, stdout io.Writer, r *migr
 	if len(ev.Files) == 0 {
 		return offerStopped
 	}
+	o := drawOn(stdout)
 	actions := offerActions(ev, then)
-	writeOffer(stdout, ev, r)
+	writeOffer(o, ev, r)
 	for {
-		fmt.Fprintf(stdout, "\n%s ", askLine(actions))
+		fmt.Fprintf(stdout, "\n%s ", askLine(o, actions))
 		line, err := readLineCtx(ctx, stdin)
 		if err != nil {
-			fmt.Fprintln(stdout)
-			fmt.Fprintln(stdout, "Nothing was changed.")
+			o.Line("")
+			o.Line("Nothing was changed.")
 			return offerCancelled
 		}
 		switch strings.ToLower(strings.TrimSpace(line)) {
 		case "u":
-			if updateFiles(stdout, r, ev.ByHand()) {
+			if updateFiles(o, r, ev.ByHand()) {
 				return offerUpdated
 			}
 			return offerStopped
 		case "d":
-			writeMigrateDiffs(stdout, ev)
+			writeMigrateDiffs(o, ev)
 		case "c":
-			fmt.Fprintln(stdout, "Nothing was changed.")
+			o.Line("Nothing was changed.")
 			return offerCancelled
 		default:
-			fmt.Fprintf(stdout, "%q is no choice; type u, d or c.\n", strings.TrimSpace(line))
+			o.Line(fmt.Sprintf("%q is no choice; type %s, %s or %s.", strings.TrimSpace(line), o.Command("u"), o.Command("d"), o.Command("c")))
 		}
 	}
 }
@@ -254,33 +281,34 @@ func offerEvent(r *migrate.Result, file string) events.Migrate {
 // updateFiles writes what r rewrites and says what it wrote, and whether
 // the command goes on: not when a file could not be written, nor when a
 // step is left by hand.
-func updateFiles(w io.Writer, r *migrate.Result, byHand bool) bool {
+func updateFiles(o *ui.Out, r *migrate.Result, byHand bool) bool {
 	err := migrate.Write(r)
-	writeWritten(w, r)
+	writeWritten(o, r)
 	if err != nil {
-		fmt.Fprintf(w, "looprail: %v\n", err)
+		o.Error(err.Error())
 		return false
 	}
 	if byHand {
-		fmt.Fprintln(w, "Change the places left by hand, as their guide steps say, then run the command again.")
+		o.Line("Change the places left by hand, as their guide steps say, then run the command again.")
 		return false
 	}
 	return true
 }
 
 // writeWritten prints a line for each file Write wrote, naming its copy.
-func writeWritten(w io.Writer, r *migrate.Result) {
+func writeWritten(o *ui.Out, r *migrate.Result) {
+	updated := o.Paint(ui.Good, "updated")
 	for _, f := range r.Files {
 		if !f.Written {
 			continue
 		}
 		switch {
 		case f.Backup != "":
-			fmt.Fprintf(w, "updated %s to spec %s, with a copy in %s\n", shownPath(f.Path), r.To, shownPath(f.Backup))
+			o.Line(fmt.Sprintf("%s %s to spec %s, with a copy in %s", updated, shownPath(f.Path), r.To, shownPath(f.Backup)))
 		case f.Uncommitted:
-			fmt.Fprintf(w, "updated %s to spec %s; git tracks it, and it had changes not yet committed\n", shownPath(f.Path), r.To)
+			o.Line(fmt.Sprintf("%s %s to spec %s; git tracks it, and it had changes not yet committed", updated, shownPath(f.Path), r.To))
 		default:
-			fmt.Fprintf(w, "updated %s to spec %s; git tracks it\n", shownPath(f.Path), r.To)
+			o.Line(fmt.Sprintf("%s %s to spec %s; git tracks it", updated, shownPath(f.Path), r.To))
 		}
 	}
 }
@@ -308,8 +336,8 @@ func newMigrateAsk(ctx context.Context, stdin io.Reader, stdout io.Writer, allow
 // offer plans the files paths, which did not load, and when one of them, or
 // a file one runs, is of an older major, offers at the terminal to update
 // them. It says whether it updated them, so the command loads them again.
-// Otherwise hint is the line naming looprail migrate target, for the
-// command to print after its errors, or empty.
+// Otherwise hint is the lines naming looprail migrate target, plain, for
+// the command to print after its errors, or empty.
 func (m *migrateAsk) offer(target string, paths ...string) (updated bool, hint string) {
 	if !m.ask && !m.hint {
 		return false, ""
@@ -322,7 +350,7 @@ func (m *migrateAsk) offer(target string, paths ...string) (updated bool, hint s
 		return offerMigrate(m.ctx, m.stdin, m.stdout, r, target, ""), ""
 	}
 	var b strings.Builder
-	writeNotUpdated(&b, r)
+	writeNotUpdated(&ui.Out{W: &b, Width: 80}, r)
 	fmt.Fprintf(&b, "Run looprail migrate %s to update it to spec %s.\n", target, r.To)
 	return false, b.String()
 }

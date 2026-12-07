@@ -10,7 +10,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-const deprecatedWarning = "warning: step.hello.run is deprecated since 0.1.0 (LRP-0007); use a script\n"
+const deprecatedWarning = "looprail: warning: step.hello.run is deprecated since 0.1.0 (LRP-0007); use a script\n"
 
 func deprecateRun(t *testing.T) {
 	t.Helper()
@@ -24,7 +24,7 @@ func TestValidateWarnsOfDeprecatedFields(t *testing.T) {
 	deprecateRun(t)
 	wf := writeLooprail(t, goodLooprail)
 	code, out, errOut := runCLI(t, "validate", wf)
-	if code != 0 || out != wf+" is valid\n"+deprecatedWarning || errOut != "" {
+	if code != 0 || out != wf+" is valid\n" || errOut != deprecatedWarning {
 		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
 	}
 	code, out, errOut = runCLI(t, "validate", "--json", wf)
@@ -80,9 +80,9 @@ kind = "looprail"
 description = "Greets them."
 looprail = "child.toml"
 `)
-	code, out, _ := runCLI(t, "validate", "parent.toml")
-	if code != 0 || out != "parent.toml is valid\nwarning: child.toml: "+strings.TrimPrefix(deprecatedWarning, "warning: ") {
-		t.Errorf("exit %d, out %q", code, out)
+	code, out, errOut := runCLI(t, "validate", "parent.toml")
+	if code != 0 || out != "parent.toml is valid\n" || errOut != "looprail: warning: child.toml: "+strings.TrimPrefix(deprecatedWarning, "looprail: warning: ") {
+		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
 	}
 }
 
@@ -135,7 +135,7 @@ brief = "brief.md"
 func TestValidateRefusesAnInlineAgent(t *testing.T) {
 	wf := writeLooprail(t, inlineOperatorLooprail)
 	code, out, errOut := runCLI(t, "validate", wf)
-	if code != 2 || !strings.Contains(out, inlineRemoved) || strings.Contains(out, "warning") || errOut != "" {
+	if code != 2 || out != "" || !strings.Contains(errOut, "looprail: "+wf+" is not valid:\n") || !strings.Contains(errOut, inlineRemoved) || strings.Contains(errOut, "warning") {
 		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
 	}
 }
@@ -144,7 +144,7 @@ func TestValidateRefusesARemovedProvider(t *testing.T) {
 	wf := writeLooprail(t, removedProviderLooprail)
 	writeFile(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Say hello.")
 	code, out, errOut := runCLI(t, "validate", wf)
-	if code != 2 || !strings.Contains(out, providerRemoved) || !strings.Contains(out, endpointRemoved) || strings.Contains(out, "warning") || errOut != "" {
+	if code != 2 || out != "" || !strings.Contains(errOut, providerRemoved) || !strings.Contains(errOut, endpointRemoved) || strings.Contains(errOut, "warning") {
 		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
 	}
 }

@@ -314,7 +314,7 @@ func TestRunWithNixOnStopsOnAResolverError(t *testing.T) {
 			if code == 0 {
 				t.Error("exit 0")
 			}
-			if want := tt.want(f) + "\n"; stderr != want {
+			if want := "looprail: " + tt.want(f) + "\n"; stderr != want {
 				t.Errorf("stderr = %q, want %q", stderr, want)
 			}
 			if stdout != "" {
@@ -590,7 +590,8 @@ func TestDocsQuoteTheNixErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, message := range messages {
-		if !strings.Contains(string(data), "`"+message+"`") {
+		// The run prints each with its looprail: prefix, which the doc may quote.
+		if !strings.Contains(string(data), "`"+message+"`") && !strings.Contains(string(data), "`looprail: "+message+"`") {
 			t.Errorf("%s does not quote %q", doc, message)
 		}
 	}

@@ -43,7 +43,7 @@ func TestValidateOfferUpdates(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q\n%s", code, errOut, out)
 	}
 	for _, want := range []string{
-		path + " is spec 0.10.0; this looprail reads 1.x.\nIt can be updated to " + spec.Version + ":\n",
+		path + " is spec 0.10.0; this looprail reads 1.x.\nIt can be updated to " + spec.Version + "\n",
 		"1 automatic, 0 by hand",
 		offerChoices,
 		"updated " + path + " to spec " + spec.Version + ", with a copy in " + path + ".0.10.0.bak",
@@ -62,12 +62,12 @@ func TestValidateOfferDiffThenCancel(t *testing.T) {
 	atTerminal(t)
 	path := filepath.Join(t.TempDir(), "hello.toml")
 	writeFile(t, path, oldHello)
-	code, out, _ := typed(t, "d\nc\n", "validate", path)
+	code, out, errOut := typed(t, "d\nc\n", "validate", path)
 	if code != 2 || strings.Count(out, offerChoices) != 2 || !strings.Contains(out, "+spec_version = \""+spec.Version+"\" # the old spec") {
 		t.Errorf("exit %d\n%s", code, out)
 	}
-	if !strings.Contains(out, "Nothing was changed.") || !strings.Contains(out, "is not valid") {
-		t.Errorf("no cancel, or not the errors of today:\n%s", out)
+	if !strings.Contains(out, "Nothing was changed.") || !strings.Contains(errOut, "looprail: "+path+" is not valid") {
+		t.Errorf("no cancel, or not the errors of today:\n%s\nstderr:\n%s", out, errOut)
 	}
 	if readText(t, path) != oldHello {
 		t.Error("the file changed after c")
@@ -77,9 +77,9 @@ func TestValidateOfferDiffThenCancel(t *testing.T) {
 func TestValidateNoTerminalAsksNothing(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hello.toml")
 	writeFile(t, path, oldHello)
-	code, out, _ := typed(t, "u\n", "validate", path)
-	if code != 2 || strings.Contains(out, offerChoices) || !strings.Contains(out, "Run looprail migrate "+path+" to update it to spec "+spec.Version+".\n") {
-		t.Errorf("exit %d\n%s", code, out)
+	code, out, errOut := typed(t, "u\n", "validate", path)
+	if code != 2 || out != "" || !strings.Contains(errOut, "Run looprail migrate "+path+" to update it to spec "+spec.Version+".\n") {
+		t.Errorf("exit %d, stdout %q\n%s", code, out, errOut)
 	}
 	if readText(t, path) != oldHello {
 		t.Error("the file changed with no terminal")
@@ -140,7 +140,7 @@ func TestOfferNamesWhatItLeavesAndWhatStillFails(t *testing.T) {
 
 	atTerminal(t)
 	updated, hint = newMigrateAsk(t.Context(), strings.NewReader("c\n"), &out, true, true).offer(dir, missing, broken, newer)
-	for _, want := range []string{offerChoices, cannot, above, broken + " does not load once updated:", "Nothing was changed."} {
+	for _, want := range []string{offerChoices, cannot, above, broken + " does not load once updated\n", "Nothing was changed."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in\n%s", want, out.String())
 		}

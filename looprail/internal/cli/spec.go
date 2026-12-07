@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -65,7 +64,7 @@ func specCmd(args []string, stdout, stderr io.Writer, page *string) int {
 		}
 	}
 	if len(pos) > 1 || picked > 1 {
-		fmt.Fprintln(stderr, "looprail: spec takes one page, --all, --json or --std")
+		drawOn(stderr).Error("spec takes one page, --all, --json or --std")
 		return usageError(stderr, "spec")
 	}
 	var out []byte
@@ -89,11 +88,11 @@ func specCmd(args []string, stdout, stderr io.Writer, page *string) int {
 	}
 	var noPage specdoc.NoPageError
 	if errors.As(err, &noPage) {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return 2
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return 1
 	}
 	if len(pos) == 1 {
