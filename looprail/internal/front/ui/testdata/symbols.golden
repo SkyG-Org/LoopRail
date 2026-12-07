@@ -1,0 +1,18 @@
+== plain 60 ==
+ok FAIL - new -> -
+bold faint command news warning:
+== plain 80 ==
+ok FAIL - new -> -
+bold faint command news warning:
+== plain 120 ==
+ok FAIL - new -> -
+bold faint command news warning:
+== color 60 ==
+✓ ✗ ○ ↑ → ·
+\e[1mbold\e[0m \e[2mfaint\e[0m \e[36mcommand\e[0m \e[34mnews\e[0m \e[33mwarning:\e[0m
+== color 80 ==
+✓ ✗ ○ ↑ → ·
+\e[1mbold\e[0m \e[2mfaint\e[0m \e[36mcommand\e[0m \e[34mnews\e[0m \e[33mwarning:\e[0m
+== color 120 ==
+✓ ✗ ○ ↑ → ·
+\e[1mbold\e[0m \e[2mfaint\e[0m \e[36mcommand\e[0m \e[34mnews\e[0m \e[33mwarning:\e[0m
