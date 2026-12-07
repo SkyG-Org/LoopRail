@@ -1,0 +1,22 @@
+looprail config unset
+Remove one setting from the config file, so the default is in force
+
+Removes the key's line from the file, and says what is in force after it: the
+default, or the source that outranks it.
+
+Usage
+  looprail config unset <key>
+
+Example
+  looprail config unset notify.events
+
+Arguments
+  key  required  A setting such as notify.events or global_limits.agent, as
+                 config list names it.
+
+Exit codes
+  0  Done.
+  1  It could not write the file.
+  2  The invocation or the key was wrong, or the config file cannot be used:
+     other users can read or write it, or it does not parse, or it is managed
+     and read-only.

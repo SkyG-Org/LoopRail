@@ -1,0 +1,59 @@
+\e[1mlooprail doctor\e[0m\e[2m · Check the harnesses a looprail uses\e[0m
+
+Validates the looprail, applies any --set, then starts every harness and model
+it names at once and checks the model is offered. It runs no step, and exits 1
+when a line fails.
+
+With no looprail, checks the built-in providers, such as claude-agent-acp,
+codex-acp, grok agent stdio and goose acp. A harness not installed is no
+failure; one that does not start is.
+
+A line per check, then each fix once as a hint naming its lines; --verbose adds
+raw errors and logs. Notes nix and nix-shell on PATH. Fails if
+~/.looprail/config.toml does not parse or is not private.
+
+Lists each decision-model preset with env, key_set and a note, calls no
+provider, and fails a decision-model step none of whose llm rows has its key
+set.
+
+At a terminal, without --json, a looprail, or one it runs, of an older spec
+major, or loading only once moved to the current spec, is offered migrate
+--write's update, and checked once updated.
+
+Says if a newer release is out, daily on stderr at a terminal; --json adds
+latest and outdated. Shows the global and project installs: current, N files
+outdated or missing, with the fix. Never fails.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mdoctor\e[0m \e[2m[flags]\e[0m \e[2m[looprail]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mdoctor\e[0m \e[36m--json\e[0m \e[36m.agents/looprails/checks.toml\e[0m
+
+\e[1mArguments\e[0m
+  \e[2mlooprail\e[0m  optional  The looprail whose harnesses and models to check. The
+                      harnesses on PATH when left out, which --set needs.
+
+\e[1mFlags\e[0m
+  \e[36m--json\e[0m                         print the report as JSON: the same checks as
+                                 one object, with the harnesses, each named
+                                 agent with its llm rows, the models a step
+                                 could switch to, and nix
+  \e[36m--set\e[0m \e[2mstep|*|@agent\e[0m \e[2mkey=V,...\e[0m  set an agent step's idle_limit or env.NAME, or
+                                 a named agent's model, provider, command, llm
+                                 or config.OPTION, which the operator and every
+                                 step that names the agent use, or a decision
+                                 model's llm, the row to pin (repeatable)
+  \e[36m--set-file\e[0m \e[2mpath\e[0m                read --sets from a JSON file, {"step":
+                                 ["key=V,...", ...]}, so a secret env value
+                                 stays out of the arguments; a regular file its
+                                 group or other users can read gets a warning
+                                 (repeatable)
+  \e[36m--verbose\e[0m                      show under each check the harness's path, how
+                                 long it took, its raw error and its own log
+                                 lines; with --json the log lines go to stderr
+
+\e[1mExit codes\e[0m
+  0  Every harness and model checked out.
+  1  A harness or model failed, or the config file cannot be used.
+  2  The invocation or the file was wrong.

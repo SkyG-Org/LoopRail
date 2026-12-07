@@ -1,0 +1,30 @@
+\e[1mlooprail help\e[0m\e[2m · Print the overview, or a command's help\e[0m
+
+With no command, prints the overview: every command by group, with what it does.
+With one, such as runs resume, prints its help, as looprail <command> --help
+does.
+
+A command's help says what it does, its usage, an example, its commands, its
+arguments, its flags and its exit codes.
+
+--json prints every command, or the one named, as JSON: its arguments, its flags
+with the flags each conflicts with or needs, its exit codes and the schema of
+its own --json output.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mhelp\e[0m \e[2m[flags]\e[0m \e[2m[command]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mhelp\e[0m \e[36mruns\e[0m \e[36mresume\e[0m
+
+\e[1mArguments\e[0m
+  \e[2mcommand...\e[0m  optional  The command whose help to print, its words as typed,
+                        such as runs resume. The overview when left out.
+
+\e[1mFlags\e[0m
+  \e[36m--json\e[0m  print every command, or the one named, as JSON
+
+\e[1mExit codes\e[0m
+  0  Printed.
+  1  With --json, a command's --json output could not be described.
+  2  No such command.

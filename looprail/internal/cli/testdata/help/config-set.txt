@@ -1,0 +1,28 @@
+looprail config set - Write one setting's value to the config file
+
+Checks the value as the setting's flag checks it, refuses an empty notify.events
+or notify.command, and changes only that key's line of the file, keeping its
+comments.
+
+The value is taken as it is, so one that starts with -, such as -done.passed, is
+no flag. It says so when a variable or a switch outranks the file.
+
+Usage
+  looprail config set <key> <value>
+
+Example
+  looprail config set global_limits.agent 2
+
+Arguments
+  key    required  A setting such as notify.events or global_limits.agent, as
+                   config list names it.
+  value  required  The value, checked as the setting's flag checks it: true or
+                   false, a whole number of at least 1 for a global limit, or
+                   text.
+
+Exit codes
+  0  Done.
+  1  It could not write the file.
+  2  The invocation, the key or the value was wrong, or the config file cannot
+     be used: other users can read or write it, or it does not parse, or it is
+     managed and read-only.

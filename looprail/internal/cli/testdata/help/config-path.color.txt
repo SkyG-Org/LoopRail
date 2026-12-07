@@ -1,0 +1,18 @@
+\e[1mlooprail config path\e[0m\e[2m · Print where the config file is\e[0m
+
+Prints the file, the file a link leads to, and whether it is managed or not
+written yet. It loads no settings, so it works on a file that does not load.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mconfig\e[0m \e[36mpath\e[0m \e[2m[flags]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mconfig\e[0m \e[36mpath\e[0m \e[36m--resolved\e[0m
+
+\e[1mFlags\e[0m
+  \e[36m--resolved\e[0m  print only the file a link leads to
+
+\e[1mExit codes\e[0m
+  0  Done.
+  2  The invocation was wrong, there is no home folder, or the config file
+     cannot be used: other users can read or write it, or it does not parse.

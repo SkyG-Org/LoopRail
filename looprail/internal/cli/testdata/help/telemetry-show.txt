@@ -1,0 +1,14 @@
+looprail telemetry show - Print the queued events as they would be sent
+
+Prints the queue exactly as the next send would post it, a JSON array, and
+changes nothing of it.
+
+Usage
+  looprail telemetry show
+
+Example
+  looprail telemetry show
+
+Exit codes
+  0  Done.
+  2  An argument or a flag was wrong, or the config file cannot be used.

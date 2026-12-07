@@ -1,0 +1,21 @@
+\e[1mlooprail telemetry\e[0m\e[2m · Turn anonymous usage data off or on, or see what it sends\e[0m
+
+off and on turn it off or on, status says whether it is on and why, and show
+prints what it would send.
+
+None of them records anything, or sends the queue.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mtelemetry\e[0m \e[2moff\e[0m \e[2m|\e[0m \e[2mon\e[0m \e[2m|\e[0m \e[2mstatus\e[0m \e[2m|\e[0m \e[2mshow\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mtelemetry\e[0m \e[36mstatus\e[0m
+
+\e[1mCommands\e[0m
+  \e[36mtelemetry off\e[0m     Turn anonymous usage data off
+  \e[36mtelemetry on\e[0m      Turn anonymous usage data back on
+  \e[36mtelemetry status\e[0m  Say whether anonymous usage data is on, and why
+  \e[36mtelemetry show\e[0m    Print the queued events as they would be sent
+
+\e[1mExit codes\e[0m
+  2  No action, or one that is not one of them, was named.

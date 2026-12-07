@@ -1,0 +1,28 @@
+\e[1mlooprail config set\e[0m\e[2m · Write one setting's value to the config file\e[0m
+
+Checks the value as the setting's flag checks it, refuses an empty notify.events
+or notify.command, and changes only that key's line of the file, keeping its
+comments.
+
+The value is taken as it is, so one that starts with -, such as -done.passed, is
+no flag. It says so when a variable or a switch outranks the file.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mconfig\e[0m \e[36mset\e[0m \e[2m<key>\e[0m \e[2m<value>\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mconfig\e[0m \e[36mset\e[0m \e[36mglobal_limits.agent\e[0m \e[36m2\e[0m
+
+\e[1mArguments\e[0m
+  \e[2mkey\e[0m    required  A setting such as notify.events or global_limits.agent, as
+                   config list names it.
+  \e[2mvalue\e[0m  required  The value, checked as the setting's flag checks it: true or
+                   false, a whole number of at least 1 for a global limit, or
+                   text.
+
+\e[1mExit codes\e[0m
+  0  Done.
+  1  It could not write the file.
+  2  The invocation, the key or the value was wrong, or the config file cannot
+     be used: other users can read or write it, or it does not parse, or it is
+     managed and read-only.

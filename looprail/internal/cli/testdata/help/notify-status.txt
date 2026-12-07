@@ -1,0 +1,21 @@
+looprail notify status - Say whether notifications are on, and where they go
+
+Prints whether they are on and which switch decided, the events, detail, the
+notification server, the notify command and its source, and the config file.
+
+It asks the notification server its name, which a run never does while
+notifications are off.
+
+Usage
+  looprail notify status [flags]
+
+Example
+  looprail notify status --json
+
+Flags
+  --json  print the status as JSON
+
+Exit codes
+  0  Done.
+  1  A setting could not be read.
+  2  An argument or a flag was wrong, or the config file cannot be used.

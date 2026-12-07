@@ -1,0 +1,17 @@
+\e[1mlooprail telemetry status\e[0m\e[2m · Say whether anonymous usage data is on, and why\e[0m
+
+Prints whether it is on, which switch decided that, the install's ID and the
+config file.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mtelemetry\e[0m \e[36mstatus\e[0m \e[2m[flags]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mtelemetry\e[0m \e[36mstatus\e[0m \e[36m--json\e[0m
+
+\e[1mFlags\e[0m
+  \e[36m--json\e[0m  print the status as JSON
+
+\e[1mExit codes\e[0m
+  0  Done.
+  2  An argument or a flag was wrong, or the config file cannot be used.

@@ -173,14 +173,7 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 
 // usageOn writes the usage line of the command path names on o, and is the
 // exit code of a wrong invocation.
-func usageOn(o *ui.Out, path string) int {
-	var b strings.Builder
-	usageError(&b, path)
-	if line, ok := strings.CutPrefix(strings.TrimSpace(b.String()), "looprail: usage: "); ok {
-		o.Usage(line)
-	}
-	return 2
-}
+func usageOn(o *ui.Out, path string) int { return usageOf(o, path) }
 
 // doctorAt is doctor in this process's environment.
 func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {

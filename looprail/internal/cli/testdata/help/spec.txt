@@ -1,0 +1,34 @@
+looprail spec - Print the looprail file format
+
+With no page, the index, which names every page; with a page, such as kinds/api,
+that page; with --all, every page as one document.
+
+A page that does not exist exits 2, naming the pages. --json prints the format
+as a JSON Schema instead.
+
+--std prints the JSON Schema of the --std protocol's lines instead, the bytes of
+looprail-std.schema.json: a definition per event and per reply, and event and
+reply, which match any of them.
+
+The MCP tool get_looprail_file_spec serves the same pages.
+
+Usage
+  looprail spec [flags] [page]
+
+Example
+  looprail spec kinds/api
+
+Arguments
+  page  optional  A page of the format, such as kinds/api. The index when left
+                  out. Not with --all, --json or --std.
+
+Flags
+  --all   print every page as one document
+  --json  print a JSON Schema instead of Markdown
+  --std   print the JSON Schema of the --std protocol's lines instead of the
+          format
+
+Exit codes
+  0  Printed.
+  1  It could not print.
+  2  No such page, or the invocation was wrong.

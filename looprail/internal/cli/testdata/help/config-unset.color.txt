@@ -1,0 +1,22 @@
+\e[1mlooprail config unset\e[0m
+Remove one setting from the config file, so the default is in force
+
+Removes the key's line from the file, and says what is in force after it: the
+default, or the source that outranks it.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mconfig\e[0m \e[36munset\e[0m \e[2m<key>\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mconfig\e[0m \e[36munset\e[0m \e[36mnotify.events\e[0m
+
+\e[1mArguments\e[0m
+  \e[2mkey\e[0m  required  A setting such as notify.events or global_limits.agent, as
+                 config list names it.
+
+\e[1mExit codes\e[0m
+  0  Done.
+  1  It could not write the file.
+  2  The invocation or the key was wrong, or the config file cannot be used:
+     other users can read or write it, or it does not parse, or it is managed
+     and read-only.

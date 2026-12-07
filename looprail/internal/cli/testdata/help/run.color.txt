@@ -1,0 +1,125 @@
+\e[1mlooprail run\e[0m\e[2m · Run a looprail\e[0m
+
+The looprail is a file path, or a bare name such as checks found in the
+project's or your home's .agents/looprails. When both have it, run asks which,
+and --std fails.
+
+--web, --web2, --tui, --std and --detach pick how to follow the run, at most
+one. With none, run asks which at a terminal, opens the terminal UI with CI set,
+and exits 2 at no terminal, as /dev/null.
+
+Every mode runs the looprail in a background process. With --std, events go to
+stdout and replies come from stdin as JSON lines, and the looprail comes from
+stdin when no file is given.
+
+A new run in --web, --web2 or the terminal UI first shows its inputs, models and
+limits, and starts once a person confirms them. --yes skips that; a continued
+run, --std and --detach never ask.
+
+With --unattended, inputs it was not given and a checkpoint with neither
+--continue nor --fresh exit 2. It holds for this call only, and looprail runs
+status shows where the run stopped.
+
+A looprail, or one it runs, of an older spec major, or that loads only once
+updated, gets the offer to update it before any step. --migrate updates unasked;
+--std offers only with --offer-migrate.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mrun\e[0m \e[2m[flags]\e[0m \e[2m[looprail]\e[0m \e[2m[inputs-json]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mrun\e[0m \e[36m--tui\e[0m \e[36mchecks\e[0m \e[36m'{"dir":\e[0m \e[36m"."}'\e[0m
+
+\e[1mArguments\e[0m
+  \e[2mlooprail\e[0m     optional  A looprail file, or a name: an argument with no folder,
+                         no .toml or .json ending and no such file here, found
+                         by file name or name in the project's and your home's
+                         .agents/looprails. - or none reads stdin, which the
+                         looprail then uses up, so with --std nothing can
+                         answer.
+  \e[2minputs-json\e[0m  optional  The looprail's inputs as a JSON object. A lone argument
+                         that starts with { is the inputs, and the looprail
+                         comes from stdin. Flags and the two arguments come in
+                         any order.
+
+\e[1mFlags\e[0m
+  \e[36m--addr\e[0m \e[2maddress\e[0m                 with --web or --web2, the loopback address or
+                                 port to serve on (default a free port of
+                                 127.0.0.1)
+  \e[36m--continue\e[0m                     continue from the run folder's checkpoint
+  \e[36m--detach\e[0m                       start the run in the background, print its run
+                                 id once the run has its folder and return; it
+                                 goes on until it ends
+  \e[36m--dir\e[0m \e[2mpath\e[0m                     the run folder
+  \e[36m--force\e[0m                        with --continue, go on even if the looprail, a
+                                 brief or the inputs changed
+  \e[36m--fresh\e[0m                        start over, moving the old checkpoint to
+                                 previous/
+  \e[36m--kind-limit\e[0m \e[2mkind=N\e[0m            cap the steps of a kind (agent, shell, mcp or
+                                 api) running at once across every run in your
+                                 home; merges kind by kind over [global_limits]
+                                 in ~/.looprail/config.toml (repeatable)
+  \e[36m--limit\e[0m \e[2mkey=N\e[0m                  override a limit (repeatable)
+  \e[36m--migrate\e[0m                      update a looprail of an older spec major, and
+                                 the looprails it runs, without asking, and
+                                 start the run unless a step is left by hand
+  \e[36m--no-notify\e[0m                    send no notification for this run, to the
+                                 desktop or the notify command
+  \e[36m--notify\e[0m \e[2mevents\e[0m                the notifications this run sends, to the
+                                 desktop and the notify command: event keys and
+                                 the groups needs-input, error and done,
+                                 comma-separated, with default, all and -key
+  \e[36m--notify-command\e[0m \e[2mcommand\e[0m       the command to run with sh -c for each
+                                 notification, with the event as one JSON object
+                                 on stdin; wins over LOOPRAIL_NOTIFY_COMMAND and
+                                 the config file's notify.command, and an empty
+                                 one runs none
+  \e[36m--offer-migrate\e[0m                with --std, offer to update a looprail of an
+                                 older spec major as a migrate event, and wait
+                                 for the migrate reply; on a file of the current
+                                 spec it changes nothing, and a run an MCP
+                                 server starts never asks, even with it
+  \e[36m--redo\e[0m \e[2mstep\e[0m                    with --continue, run step and everything
+                                 downstream of it again (repeatable)
+  \e[36m--set\e[0m \e[2mstep|*|@agent\e[0m \e[2mkey=V,...\e[0m  set an agent step's idle_limit or env.NAME, or
+                                 a named agent's model, provider, command, llm
+                                 or config.OPTION, which the operator and every
+                                 step that names the agent use, or a decision
+                                 model's llm, the row to pin (repeatable)
+  \e[36m--set-file\e[0m \e[2mpath\e[0m                read --sets from a JSON file, {"step":
+                                 ["key=V,...", ...]}, so a secret env value
+                                 stays out of the arguments; a regular file its
+                                 group or other users can read gets a warning
+                                 (repeatable)
+  \e[36m--std\e[0m                          write events to stdout and read answers from
+                                 stdin, as JSON lines
+  \e[36m--stop-with-parent\e[0m\e[2m[=grace]\e[0m     with --std, stop the run, as interrupted, when
+                                 the process that started looprail goes away or
+                                 stdin ends; kill it if it has not stopped grace
+                                 after: 10s for the flag alone, or a grace above
+                                 0 after =, such as =30s
+  \e[36m--tui\e[0m                          follow and answer the run in the terminal UI,
+                                 without asking for a mode
+  \e[36m--unattended\e[0m                   nobody watches the run: a failure that would
+                                 ask a person, a human step and an agent's
+                                 ask_human question stop it, as it asks nobody;
+                                 a step with failover = "agent" still goes to
+                                 its agent
+  \e[36m--web\e[0m                          follow and answer the run in the browser, on a
+                                 page served on 127.0.0.1
+  \e[36m--web2\e[0m                         follow and answer the run in the browser on the
+                                 new, simpler page (a preview), served as --web
+                                 serves its page, which it links to as Expert
+  \e[36m--yes\e[0m                          with --web, --web2 or --tui, start without
+                                 asking to confirm the inputs, models and limits
+                                 first
+
+\e[1mExit codes\e[0m
+  0    Every step passed or was skipped.
+  1    A step failed and the file sent it nowhere else.
+  2    The invocation or the file was wrong, no mode was picked at the prompt,
+       or the run could not start.
+  130  A person cancelled the run before any step: at the offer to update a
+       looprail of an older spec major, at the confirmation of --web, --web2 or
+       --tui, or at its inputs, on the page, in the terminal UI or with a --std
+       inputs reply that has "cancel": true.
