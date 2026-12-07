@@ -2,11 +2,14 @@ package harness
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+
+	acp "github.com/coder/acp-go-sdk"
 )
 
 // ClaudeCommand is the argv[0] of the Claude harness.
@@ -50,6 +53,42 @@ func claudeSessionMeta(spec Spec) map[string]any {
 		return nil
 	}
 	return map[string]any{"claudeCode": map[string]any{"options": map[string]any{"disallowedTools": slices.Clone(claudeUnusable)}}}
+}
+
+// claudeMode is the mode a claude-agent-acp session starts in unless its
+// config sets one: default, in which Claude Code asks the client before a
+// tool call its rules do not allow. With no mode set, claude-agent-acp starts
+// a session in auto, which settles those calls with a check of its own
+// instead of asking looprail, so a read-only session's refusals do not reach
+// the model.
+const claudeMode = "default"
+
+// claudeConfig is the config session/set_config_option sets for spec, given
+// the session's options: spec.Config, with mode=claudeMode added for a
+// claude-agent-acp session whose config sets no mode, when its mode option
+// offers claudeMode and is not on it already.
+func claudeConfig(spec Spec, options []acp.SessionConfigOption) map[string]string {
+	if !IsClaude("", spec.Command) {
+		return spec.Config
+	}
+	if _, ok := spec.Config["mode"]; ok {
+		return spec.Config
+	}
+	for _, o := range options {
+		if o.Select == nil || o.Select.Id != "mode" {
+			continue
+		}
+		if string(o.Select.CurrentValue) == claudeMode || !slices.Contains(optionValues(o.Select), claudeMode) {
+			return spec.Config
+		}
+		config := maps.Clone(spec.Config)
+		if config == nil {
+			config = map[string]string{}
+		}
+		config["mode"] = claudeMode
+		return config
+	}
+	return spec.Config
 }
 
 // ClaudeFamilies are the model families claude-agent-acp offers an alias for

@@ -78,6 +78,17 @@ func TestAStatusTurnPostsEachIntervalWhileAStepRuns(t *testing.T) {
 	waitfor.WaitFor(t, "a status update", func() bool { return len(r.kinds(engine.OperatorStatus)) >= 1 })
 	o.Changed(engine.Event{Step: "a", Status: engine.Running, Loops: 2, Started: &now}, nil)
 	waitfor.WaitFor(t, "a second status update", func() bool { return len(r.kinds(engine.OperatorStatus)) >= 2 })
+	// A turn sends its update before it ends, and End cancels a status turn
+	// still running, so wait for the two turns to end first.
+	waitfor.WaitFor(t, "two status turns done", func() bool {
+		done := 0
+		for _, turn := range r.turns() {
+			if turn.Kind == operator.TurnStatus && turn.Outcome == operator.OutcomeDone {
+				done++
+			}
+		}
+		return done >= 2
+	})
 	o.End(context.Background(), 0)
 	for _, ev := range r.kinds(engine.OperatorStatus) {
 		if ev.Status == nil || ev.Status.Headline != "Coding." || ev.Status.Confidence != operator.ConfidenceLow || ev.Text != "Coding." {

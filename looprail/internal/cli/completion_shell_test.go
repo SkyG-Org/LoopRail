@@ -14,7 +14,7 @@ import (
 // testedNushell is the nushell the nushell script was tested on. Its
 // completion API changes between releases, so a dev shell with another
 // nushell fails TestNushellCompletionShell until the script is tested on it.
-const testedNushell = "0.116.1"
+const testedNushell = "0.117.0"
 
 // shellLines are the lines each shell completes in its smoke test, the
 // words after looprail, the last the one being completed.

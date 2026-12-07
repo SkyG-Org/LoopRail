@@ -20,6 +20,7 @@ This page covers getting each agent backend looprail can prompt working: what to
 - **Install.** The [Claude ACP adapter](https://github.com/agentclientprotocol/claude-agent-acp), so that `claude-agent-acp` is on `PATH`. Its README says each release attaches archives that hold it and the Claude CLI. Log in with Claude itself.
 - **Picked up as.** Provider `claude`, which resolves to `claude-agent-acp`. Write it on an llm row.
 - **Model.** An alias the adapter offers: `default`, `opus`, `fable`, `sonnet` or `haiku`. A versioned id, such as `claude-opus-5-5`, which pins that version, as [LLM rows](../LRPS/agents.md#llm-rows) says.
+- **Mode.** looprail starts the session in the adapter's `default` mode, in which Claude Code asks looprail before a tool call its rules do not allow. With no mode set, claude-agent-acp 0.112.0 starts in `auto`, which settles those calls itself, so a read-only step's refusals do not reach the model. A row's `config` that sets `mode` wins.
 
 ```toml
 [metadata]

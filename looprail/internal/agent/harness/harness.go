@@ -447,7 +447,7 @@ func (s *Session) open(ctx context.Context, cwd string) (string, error) {
 			return "model", err
 		}
 	}
-	return "config", s.setConfig(ctx, options)
+	return "config", s.setConfig(ctx, claudeConfig(s.spec, options), options)
 }
 
 // ConfigNotOfferedError is the error of a config option, or a value of one,
@@ -472,9 +472,9 @@ func orNone(values []string) string {
 	return strings.Join(values, ", ")
 }
 
-func (s *Session) setConfig(ctx context.Context, options []acp.SessionConfigOption) error {
-	for _, id := range slices.Sorted(maps.Keys(s.spec.Config)) {
-		value := s.spec.Config[id]
+func (s *Session) setConfig(ctx context.Context, config map[string]string, options []acp.SessionConfigOption) error {
+	for _, id := range slices.Sorted(maps.Keys(config)) {
+		value := config[id]
 		req, err := configRequest(s.id, options, id, value)
 		if err != nil {
 			return err
