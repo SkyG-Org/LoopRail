@@ -36,6 +36,7 @@ func TestDecide(t *testing.T) {
 		{"not a terminal", false, nil, Decision{}},
 		{"plain terminal", true, []string{"TERM=xterm-256color"}, Decision{Color: true, Live: true}},
 		{"NO_COLOR", true, []string{"NO_COLOR=1"}, Decision{Live: true}},
+		{"empty NO_COLOR", true, []string{"NO_COLOR="}, Decision{Color: true, Live: true}},
 		{"NO_COLOR over FORCE_COLOR", true, []string{"NO_COLOR=1", "FORCE_COLOR=1"}, Decision{Live: true}},
 		{"NO_COLOR off a terminal", false, []string{"NO_COLOR=1"}, Decision{}},
 		{"CLICOLOR=0", true, []string{"CLICOLOR=0"}, Decision{Live: true}},
@@ -241,7 +242,10 @@ var scenes = map[string]scene{
 		final = append(final, o.CheckLines(Check{OK, "claude", "answered in 1.2s"}, 6)...)
 		final = append(final, o.CheckLines(Check{Failed, "codex", "not on PATH"}, 6)...)
 		r.Done(final)
-		o.Region().Screen([]string{"a frame of status --watch"})
+		w := o.Region()
+		w.Screen([]string{"a frame of status --watch"})
+		w.Close()
+		w.Close()
 	}},
 }
 

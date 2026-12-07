@@ -10,7 +10,8 @@
 // passes, such as environ.get, and never reads the process's own. Decide
 // holds the rules, in order:
 //
-//   - NO_COLOR set to anything: plain.
+//   - NO_COLOR set and not empty: plain. An empty NO_COLOR counts as
+//     unset, as no-color.org says.
 //   - FORCE_COLOR set: colour, unless it is 0 or false, which is plain.
 //   - A writer that is no person's terminal, /dev/null included: plain.
 //   - TERM=dumb: plain.
@@ -24,9 +25,12 @@
 // Rows the terminal's rows, else 0. A test builds an Out by hand:
 // Out{W: &buf, Terminal: true, Color: true, Live: true, Width: 80, Rows: 24}.
 //
-// Plain output has the same lines and layout as coloured output, without a
-// colour escape and with ASCII symbols. Only a check's marker is wider
-// plain. A plain Out that is live still moves the cursor in a Region.
+// Plain output has the same lines as coloured output, without a colour
+// escape and with ASCII symbols, which can be wider: a check's marker fills
+// four columns against the glyph's one, an arrow is "->" against "→", and
+// Cut ends a line with "..." against "…". So a plain line can be wider and
+// wrap at another space. A plain Out that is live still moves the cursor in
+// a Region.
 //
 // # The palette
 //
@@ -94,7 +98,10 @@
 //   - Line(s): s as it is, and a newline.
 //   - Region: a live block that hides the cursor, redraws its last lines
 //     with Draw, clears the screen with Screen, and ends with Done, which
-//     leaves the final lines and shows the cursor. Draw and Screen keep a
+//     leaves the final lines and shows the cursor. Close shows the cursor
+//     again and leaves the frame as it is, for a caller that drew with
+//     Draw or Screen and ends without Done; a second Close writes nothing.
+//     Draw and Screen keep a
 //     frame below the Out's Rows: a taller one keeps its first lines and
 //     ends with "… N more lines" ("... N more lines" plain). ScreenKeep
 //     draws a screen of three parts and keeps its middle one whole, never
