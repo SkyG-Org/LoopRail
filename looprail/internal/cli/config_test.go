@@ -219,7 +219,7 @@ func TestConfigActionsAreCommands(t *testing.T) {
 	doc := helpJSONDoc(t, "--json")
 	for _, action := range configSubcommands {
 		code, help, errOut := runCLI(t, "help", "config", action)
-		if code != 0 || errOut != "" || !strings.HasPrefix(help, "looprail config "+action+"  ") {
+		if code != 0 || errOut != "" || !strings.HasPrefix(help, "looprail config "+action+" - ") && !strings.HasPrefix(help, "looprail config "+action+"\n") {
 			t.Errorf("help config %s: exit %d, %q, %q", action, code, help, errOut)
 		}
 		if code, out, _ := runCLI(t, "config", action, "--help"); code != 0 || out != help {

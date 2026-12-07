@@ -151,6 +151,15 @@ var scenes = map[string]scene{
 			KV{"telemetry.endpoint", "https://telemetry.example.invalid/v1/events"},
 		)
 	}, whole: []string{"/home/you/.local/state/looprail/runs", "https://telemetry.example.invalid/v1/events"}},
+	"terms": {draw: func(o *Out) {
+		o.Heading("Flags")
+		o.Terms(
+			KV{o.Command("--stop-with-parent") + o.Faint("[=duration]"), "with --std, stop the run when the process that started it ends, and wait this long for it to stop " + o.Faint("(default 30s)")},
+			KV{o.Command("--dir") + " " + o.Faint("folder"), "the run folder"},
+			KV{o.Command("--yes"), ""},
+		)
+		o.Terms(KV{o.Command("--a-flag-name-far-too-long-to-leave-room-beside-it"), "so its text goes under it"})
+	}, whole: []string{"--stop-with-parent[=duration]", "--dir folder"}},
 	"table": {draw: func(o *Out) {
 		o.Table(Table{
 			Columns: []Column{{Name: "run"}, {Name: "state"}, {Name: "took", Right: true}, {Name: "started", Drop: 2}, {Name: "looprail", Drop: 1}, {Name: "dir", Drop: 3}},

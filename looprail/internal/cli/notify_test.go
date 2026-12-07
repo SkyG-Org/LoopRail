@@ -364,7 +364,7 @@ func TestNotifyAndTelemetryActionsAreCommands(t *testing.T) {
 	actions := []string{"notify on", "notify off", "notify status", "notify test", "telemetry off", "telemetry on", "telemetry status", "telemetry show"}
 	for _, path := range actions {
 		code, out, errOut := runCLI(t, append([]string{"help"}, strings.Fields(path)...)...)
-		if n := commandNode(path); code != 0 || n == nil || !strings.HasPrefix(out, "looprail "+path+"  "+n.summary+"\n") {
+		if n := commandNode(path); code != 0 || n == nil || !strings.HasPrefix(out, "looprail "+path+" - "+n.summary+"\n") && !strings.HasPrefix(out, "looprail "+path+"\n"+n.summary+"\n") {
 			t.Errorf("help %s: exit %d\n%s%s", path, code, out, errOut)
 		}
 	}
@@ -372,7 +372,7 @@ func TestNotifyAndTelemetryActionsAreCommands(t *testing.T) {
 		t.Errorf("help --json lists %v", names)
 	}
 	code, out, _ := runCLI(t, "help", "notify")
-	if code != 0 || strings.Contains(out, "detail on") || !strings.Contains(out, "Usage: looprail notify on [events] | off | status | test\n") || strings.Contains(out, "notify detail") || strings.Contains(out, "command set <") || strings.Contains(out, "command clear") || strings.Contains(out, "command show") {
+	if code != 0 || strings.Contains(out, "detail on") || !strings.Contains(out, "Usage\n  looprail notify on [events] | off | status | test\n") || strings.Contains(out, "notify detail") || strings.Contains(out, "command set <") || strings.Contains(out, "command clear") || strings.Contains(out, "command show") {
 		t.Errorf("help notify: exit %d\n%s", code, out)
 	}
 	for path, by := range map[string]string{"notify detail": "config set", "notify command set": "config set", "notify command clear": "config unset", "notify command show": "config get"} {

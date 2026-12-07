@@ -74,6 +74,9 @@
 //     a command: drawn in Command, kept on one line, backticks dropped.
 //   - KeyValues(kvs...): "  key  value", one aligned faint label column,
 //     values wrapped beside it and kept literal.
+//   - Terms(kvs...): "  term  text", the terms drawn as given in one
+//     aligned column, as a help's flags or a group of commands, and each
+//     text wrapped beside its term and kept literal.
 //   - Table(t): bold upper-case headers indented two spaces. When the table
 //     is too wide, the columns with the highest Drop go first, a faint note
 //     names them, and then the widest column's cells are cut.
