@@ -15,7 +15,7 @@ namespace looprail.liveWhere {
   }
 
   function leadOf(t: EventTarget | null): HTMLElement | null {
-    return t instanceof Element ? t.closest<HTMLElement>('.top .vtitle .lead[aria-expanded]') : null;
+    return t instanceof Element ? t.closest<HTMLElement>('.top .lead[aria-expanded]') : null;
   }
 
   document.addEventListener('click', (e) => {

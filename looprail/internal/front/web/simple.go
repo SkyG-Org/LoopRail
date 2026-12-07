@@ -3,19 +3,17 @@ package web
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
 )
-
-// simpleRoutes are the paths the server answers beside routes when it
-// serves the simple page at the page's address: this page at expert, and
-// the simple page's changes at view.
-var simpleRoutes = map[string]string{"expert": http.MethodGet, "view": http.MethodGet}
 
 const (
 	// redrawEvery bounds how often a simple page is drawn again while the
@@ -26,17 +24,18 @@ const (
 	retimeEvery = 5 * time.Second
 )
 
-func (w *Web) isSimple() bool {
+func (w *Web) isExpertFirst() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.simple
+	return w.expertFirst
 }
 
-// simpleView is the simple page as the run stands now, with the step or
-// item pin pinned and the question ask turned to.
-func (w *Web) simpleView(pin, ask string) web2.View {
+// simpleView is the Simple page as the run stands now, with the step or
+// item pin pinned, the question ask turned to and the header's sections
+// open names open.
+func (w *Web) simpleView(pin, ask, open string) web2.View {
 	w.mu.Lock()
-	in := web2.Input{Pin: pin, Ask: ask, Caps: w.caps, Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
+	in := web2.Input{Pin: pin, Ask: ask, Open: open, Retitle: w.mayRetitle(), Caps: w.caps, Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
 		Controls: w.view.run.Controls, Version: render.Version, UpdateURL: w.updateURL, Root: w.recorded}
 	if pin != "" {
 		in.Lines = w.simpleLines()
@@ -92,7 +91,7 @@ func (w *Web) serveSimple(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	page, err := web2.Page(w.simpleView(q.Get("pin"), q.Get("q")))
+	page, err := web2.Page(w.simpleView(q.Get("pin"), q.Get("q"), q.Get("open")))
 	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
@@ -111,6 +110,12 @@ func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "no-store")
 	q := r.URL.Query()
 	pin, ask := q.Get("pin"), q.Get("q")
+	// A page that draws only some of the parts, as the Expert page draws
+	// the header's inputs and status bar, names them.
+	var only []string
+	if ps := q.Get("parts"); ps != "" {
+		only = strings.Split(ps, ",")
+	}
 	w.mu.Lock()
 	finished := w.finished
 	if w.over {
@@ -133,9 +138,12 @@ func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 	rw.WriteHeader(http.StatusOK)
 	sent := map[string]string{}
 	push := func() (bool, error) {
-		u, err := web2.UpdateOf(w.simpleView(pin, ask))
+		u, err := web2.UpdateOf(w.simpleView(pin, ask, ""))
 		if err != nil {
 			return false, err
+		}
+		if only != nil {
+			maps.DeleteFunc(u.Parts, func(name, _ string) bool { return !slices.Contains(only, name) })
 		}
 		changed := false
 		for name, html := range u.Parts {

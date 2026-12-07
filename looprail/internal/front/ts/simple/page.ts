@@ -17,10 +17,14 @@
 // output.log through the content route, as looprail.content names it.
 // The operator's control opens its briefing sheet, whose badge counts the
 // updates new to this browser, and whose Ask puts a question to the
-// operator and shows its answer. It never builds the page from the run's
-// events.
+// operator and shows its answer. The header says whether the page hears
+// the run; Follow live off holds the run's changes until it is on again;
+// a click on the title, or its pencil, opens a field that sets the run's
+// title, which the header's changes wait for. A press on a stop keeps the
+// header's open sections in the address. It never builds the page from the
+// run's events.
 
-type PartName = 'head' | 'now' | 'op' | 'sheet' | 'ask' | 'time' | 'stack' | 'detail' | 'details' | 'end';
+type PartName = 'head' | 'ident' | 'state' | 'slots' | 'runclock' | 'inputs' | 'now' | 'ctl' | 'op' | 'sheet' | 'ask' | 'time' | 'stack' | 'detail' | 'details' | 'end';
 
 // Update is one change of the page, as web2.Update sends it.
 interface Update {
@@ -52,6 +56,7 @@ type Answer =
 type AnswerPost = { reply: 'answer'; id: Std.Question['id'] } & Answer;
 type ControlPost = { reply: 'control'; action: Std.Control };
 type OperatorPost = { reply: 'operator'; operator: 'ask'; question: string } | { reply: 'operator'; operator: 'stop'; id: string };
+type TitlePost = { reply: 'title'; title: string };
 
 const shown: Partial<Record<PartName, string>> = {};
 const held: Partial<Record<PartName, string>> = {};
@@ -297,6 +302,12 @@ function swap(name: PartName, html: string): void {
   if (name !== 'ask' && samePanel) restorePlace(el, kept);
   // The tip stays under the chip the pointer is on, or that has the focus.
   if (name === 'head') looprail.chips.resync(el);
+  // The chevron of Slots & totals shows once there is a limit slot or a
+  // total, as on the Expert page.
+  if (name === 'slots') {
+    const fold = document.querySelector<HTMLElement>('.fold[data-fold="slots"]');
+    if (fold) fold.hidden = !el.querySelector('.runmeters, .runstats');
+  }
   tree(el);
   if (name === 'sheet') {
     drawAnswer();
@@ -307,8 +318,23 @@ function swap(name: PartName, html: string): void {
   tick();
 }
 
+// following says the page follows the run live, as Follow live says, and
+// pending is the latest change it holds back while it does not.
+let following = true;
+let pending: Update | null = null;
+
 function apply(u: Update): void {
-  (Object.keys(u.parts) as PartName[]).forEach((name) => swap(name, u.parts[name]));
+  if (!following) {
+    pending = u;
+    return;
+  }
+  pending = null;
+  // The title a person is writing keeps its field until they leave it.
+  if (titling && u.parts.head !== undefined) held.head = u.parts.head;
+  (Object.keys(u.parts) as PartName[]).forEach((name) => {
+    if (name !== 'head' || !titling) swap(name, u.parts[name]);
+  });
+  connection(u.end ? 'Run ended' : 'Connected', true);
   document.title = u.title;
   const icon = document.querySelector<HTMLLinkElement>('link[data-favicon]');
   if (icon && icon.href !== u.icon) icon.href = u.icon;
@@ -358,8 +384,10 @@ function moveFocus(): void {
 function pin(a: HTMLAnchorElement): boolean {
   const before = new URLSearchParams(location.search).get('pin') ?? '';
   try {
-    // A pin link changes the page's query alone: ./ is the page itself.
-    history.pushState(null, '', location.pathname + new URL(a.href).search);
+    // A pin link changes the page's query alone, and the path stays the page's own.
+    // The header's open sections stay open.
+    const to = new URL(a.href).search;
+    history.pushState(null, '', location.pathname + looprail.header.withOpen(to, looprail.header.opened(location.search)));
   } catch {
     return false;
   }
@@ -420,7 +448,7 @@ function announce(text: string): void {
 // while a chip of the header flashed.
 function releaseHeld(): void {
   const head = part('head');
-  if (held.head !== undefined && head && !looprail.chips.flashing(head)) swap('head', held.head);
+  if (held.head !== undefined && head && !looprail.chips.flashing(head) && !titling) swap('head', held.head);
   const ask = part('ask');
   if (held.ask !== undefined && ask && !busy(ask)) swap('ask', held.ask);
   const sheet = part('sheet');
@@ -442,20 +470,88 @@ function tick(): void {
 // follow follows the view stream of the page's address, in place of the
 // one it followed.
 function follow(): void {
-  const conn = document.querySelector<HTMLElement>('[data-conn]');
   stream?.close();
   const src = new EventSource('view' + location.search);
   stream = src;
-  src.onopen = () => {
-    if (conn) conn.hidden = true;
-  };
   src.onmessage = (e: MessageEvent<string>) => apply(JSON.parse(e.data) as Update);
   src.onerror = () => {
-    if (conn) conn.hidden = false;
+    if (document.body.dataset.end) connection('Run ended · looprail stopped', false);
+    else connection('Disconnected · reconnecting', false);
   };
 }
 
-async function post(body: AnswerPost | ControlPost | OperatorPost): Promise<ReplyResult> {
+// connection says in the run bar whether the page hears the run.
+function connection(words: string, on: boolean): void {
+  const conn = document.querySelector<HTMLElement>('[data-conn]');
+  if (!conn) return;
+  if (conn.textContent !== words) conn.textContent = words;
+  conn.dataset.connected = on ? 'yes' : 'no';
+}
+
+// titling is whether a person writes the run's title in the header's
+// field, which the header's changes wait for.
+let titling = false;
+
+// retitle opens the field that sets the run's title, in place of the
+// title, with the title in it.
+function retitle(): void {
+  const head = part('head');
+  const shown = head?.querySelector<HTMLElement>('.runtitle');
+  if (!head || !shown || titling) return;
+  titling = true;
+  const form = document.createElement('form');
+  form.className = 'titleedit';
+  const field = document.createElement('input');
+  field.className = 'titlefield';
+  field.name = 'title';
+  field.maxLength = 80;
+  field.autocomplete = 'off';
+  field.placeholder = 'A few words on what this run is doing';
+  field.setAttribute('aria-label', "The run's title");
+  field.value = shown.classList.contains('untitled') ? '' : (shown.textContent ?? '');
+  const note = document.createElement('span');
+  note.className = 'titlenote';
+  note.hidden = true;
+  form.append(field, note);
+  shown.closest('.titlewrap')?.after(form);
+  shown.closest('.titlewrap')?.setAttribute('hidden', '');
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void saveTitle(form, field, note);
+  });
+  field.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    closeTitle();
+  });
+  field.focus();
+  field.select();
+}
+
+async function saveTitle(form: HTMLFormElement, field: HTMLInputElement, note: HTMLElement): Promise<void> {
+  field.disabled = true;
+  const r = await post({ reply: 'title', title: field.value.trim() });
+  field.disabled = false;
+  if (r.ok) {
+    closeTitle();
+    return;
+  }
+  note.textContent = r.error ?? 'The run did not take the title.';
+  note.hidden = false;
+  if (form.isConnected) field.focus();
+}
+
+// closeTitle closes the title's field, and draws the header as it stands.
+function closeTitle(): void {
+  titling = false;
+  const head = part('head');
+  head?.querySelector('form.titleedit')?.remove();
+  head?.querySelector('.titlewrap')?.removeAttribute('hidden');
+  head?.querySelector<HTMLElement>('[data-retitle]')?.focus();
+  if (held.head !== undefined) swap('head', held.head);
+}
+
+async function post(body: AnswerPost | ControlPost | OperatorPost | TitlePost): Promise<ReplyResult> {
   try {
     const res = await fetch('reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     return (await res.json()) as ReplyResult;
@@ -713,6 +809,7 @@ function start(): void {
     const theme = t?.closest<HTMLElement>('[data-theme-toggle]');
     if (theme) toggleTheme(theme);
     if (t?.closest('[data-open-details]')) openDetails();
+    if (t?.closest('[data-retitle]')) retitle();
     if (t?.closest('[data-op-open]')) openSheet();
     if (t?.closest('[data-op-close]')) {
       document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.close();
@@ -725,7 +822,21 @@ function start(): void {
     const a = t?.closest<HTMLAnchorElement>('a[data-pin]');
     if (a && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && pin(a)) e.preventDefault();
   });
+  document.addEventListener('keydown', (e: KeyboardEvent) => {
+    const t = e.target instanceof HTMLElement ? e.target : null;
+    if (t?.matches('.runtitle[data-retitle]') && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      retitle();
+    }
+  });
+  // Follow live off holds the run's changes, until it is on again.
+  document.querySelector<HTMLInputElement>('[data-follow]')?.addEventListener('change', (e) => {
+    following = (e.target as HTMLInputElement).checked;
+    if (following && pending) apply(pending);
+  });
   window.addEventListener('popstate', () => follow());
+  // The Expert page links to every input in Run details.
+  if (location.hash === '#run-details') openDetails();
   const dialog = document.querySelector<HTMLDialogElement>('[data-stop-dialog]');
   dialog?.addEventListener('close', () => {
     if (dialog.returnValue === 'kill') void control('kill');

@@ -1,11 +1,11 @@
 // live-control.js feeds the live page of ship.toml a faked run and
 // checks the run's controls in the run bar: they show only while the run
 // goes and the server offers them, Pause and Resume post their action and
-// follow the run's pause state, the pill says pausing and paused, Kill asks
-// in a modal of the page and posts only from its Kill the run, focus goes
-// back to Kill and stays there while the kill is sent, a refused action
+// follow the run's pause state, the pill says pausing and paused, Stop… asks
+// in a modal of the page and posts only from its Stop the run, focus goes
+// back to Stop… and stays there while the kill is sent, a refused action
 // shows the server's reason, and the controls leave once the run is over,
-// the Kill modal with them.
+// the Stop… modal with them.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
  const pill = () => $('#runbar .runstate'), words = () => $('#runbar .runtext').textContent;
@@ -22,7 +22,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const offered = Object.assign({}, run, { controls: true, control_note: 'Kill asks the process to end the run.' });
  await send({ type: 'run', run: offered });
  check(visible(toggle()) && visible(kill()), 'the controls do not show while the run goes');
- check(toggle().textContent === 'Pause' && kill().textContent === 'Kill', 'the controls read ' + toggle().textContent + ', ' + kill().textContent);
+ check(toggle().textContent === 'Pause' && kill().textContent === 'Stop…', 'the controls read ' + toggle().textContent + ', ' + kill().textContent);
  check(visible(note()) && note().textContent === offered.control_note, 'the note reads ' + note().textContent);
 
  // Pause posts pause; the pill reads pausing, then paused, and the toggle Resume.
@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  // Kill asks in a modal of the page, with focus on Keep running.
  const ask = () => $('.lm-ov[data-el="controls"]'), sheet = () => $('[role="dialog"]', ask());
  const answer = words => $$('.lm-foot .btn', ask()).find(b => b.textContent === words);
- const keep = () => answer('Keep running'), yes = () => answer('Kill the run');
+ const keep = () => answer('Keep running'), yes = () => answer('Stop the run');
  const open = () => {
   click(kill());
   check(visible(sheet()), 'Kill opened no modal');
@@ -59,7 +59,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  };
  open();
  const title = document.getElementById(sheet().getAttribute('aria-labelledby'));
- check(sheet().getAttribute('aria-modal') === 'true' && title && title.textContent === 'Kill the run?', 'the modal is not a labelled dialog');
+ check(sheet().getAttribute('aria-modal') === 'true' && title && title.textContent === 'Stop the run?', 'the modal is not a labelled dialog');
  check(sheet().textContent.includes('The run keeps its checkpoint'), 'the modal reads ' + sheet().textContent);
 
  // Keep running, Esc and the scrim post nothing, and give focus back to Kill.

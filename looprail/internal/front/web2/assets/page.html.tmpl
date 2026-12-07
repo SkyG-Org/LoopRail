@@ -8,25 +8,33 @@
 <script>{{ .ThemeHead }}</script>
 <style>{{ .Tokens }}</style>
 <style>{{ .JSONCSS }}</style>
+<style>{{ .HeaderCSS }}</style>
 <style>{{ .CSS }}</style>
 </head>
 <body{{ with .End }} data-end="{{ . }}"{{ end }}>
 {{ .Sprite }}
 <a class="skip" href="#main">Skip to the run</a>
-<header class="top">
-<div class="title" data-part="head">{{ template "head" . }}</div>
-<nav class="hdr-right" aria-label="Views">
-<span class="switch"><a class="on" aria-current="page" href="./">Simple</a><a href="expert">Expert</a></span>
-<span class="preview" title="The simple page is a preview">preview</span>
-<span class="notconn" data-conn hidden>Not connected</span>
+<header class="top blend{{ if not .Open.Slots }} c-slots{{ end }}{{ if not .Open.Inputs }} c-inputs{{ end }}{{ if not .Open.Now }} c-now{{ end }}">
+<div class="toprow">
+<div class="title vtitle" data-part="head">{{ template "head" . }}</div>
+<div class="hdr-right">
+<div class="opwrap" data-part="op">{{ template "op" . }}</div>
+<nav class="pageswitch" aria-label="Pages of the run"><span class="on" aria-current="page">Simple</span><a href="expert" title="The Expert page of this run">Expert</a></nav>
 <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">
 <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
 <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
 </button>
-</nav>
+</div>
+</div>
+<div class="lrwrap" data-part="ident">{{ template "ident" . }}</div>
+<div class="runbar" id="runbar">
+<span data-part="state">{{ template "state" . }}</span>
+{{ template "fold" (fold "slots" .Open.Slots .RunBar.Empty) }}<span data-part="slots">{{ template "slots" . }}</span>
+<span class="runend"><span data-part="runclock">{{ template "runclock" . }}</span><span class="freshness" data-conn data-connected="yes">{{ if .End }}Run ended{{ else }}Connected{{ end }}</span><label class="follow"><input type="checkbox" checked data-follow> Follow live</label></span>
+</div>
+<div class="inrow">{{ template "fold" (fold "inputs" .Open.Inputs) }}<span data-part="inputs">{{ template "inputs" . }}</span></div>
+<div class="nowbox">{{ template "fold" (fold "now" .Open.Now) }}<div class="nowbody"><div data-part="now">{{ template "now" . }}</div></div><span data-part="ctl">{{ template "ctl" . }}</span></div>
 </header>
-<div class="strip" data-part="now">{{ template "now" . }}</div>{{ with .Operator }}
-<div class="opwrap" data-part="op">{{ template "op" $ }}</div>{{ end }}
 <main id="main" class="simplewrap">
 <div class="panel">
 <div data-part="ask">{{ template "ask" . }}</div>
@@ -40,8 +48,8 @@
 <dialog class="stopdlg" data-stop-dialog aria-labelledby="stop-h">
 <form method="dialog">
 <h2 id="stop-h">Stop the run?</h2>
-<p>Every step that runs now is killed, and the run stops. Its checkpoint stays, so it can be continued.</p>
-<div class="row"><button value="keep" class="primary">Keep it running</button><button value="kill" class="kill">Stop the run</button></div>
+<p>Its running steps end at once, with no grace. The run keeps its checkpoint, so you can continue it later.</p>
+<div class="row"><button value="keep" class="primary">Keep running</button><button value="kill" class="kill">Stop the run</button></div>
 </form>
 </dialog>{{ with .Operator }}
 <dialog class="opsheet" data-op-sheet aria-labelledby="opsheet-h"><div class="shbody" data-part="sheet">{{ template "sheet" $ }}</div></dialog>{{ end }}
@@ -51,23 +59,38 @@
 </body>
 </html>
 {{- define "head" }}
-<div class="vtitle{{ if .Head.Title }} titled{{ end }}">
 <div class="idline">
-<h1>{{ with .Looprail }}{{ . }}{{ else }}looprail{{ end }}</h1>
-{{- with .Head.RunID }}<span class="runid" title="run {{ . }}"><span class="runsep" aria-hidden="true">/</span> <span class="rnum">{{ $.Head.Short }}</span></span>{{ end }}
-{{- with .Head.Title }}<p class="runtitle">{{ . }}</p>{{ end }}
+<span class="titlewrap"><h1><span class="runtitle{{ if not .Head.Title }} untitled{{ end }}"{{ if .Head.Retitle }} data-retitle tabindex="0" role="button" title="Set the run's title"{{ end }}>{{ with .Head.Title }}{{ . }}{{ else }}{{ with .Looprail }}{{ . }}{{ else }}looprail{{ end }}{{ end }}</span></h1>
+{{- if .Head.Retitle }}<button type="button" class="btn retitle" data-retitle title="Set the run's title" aria-label="Set the run's title"><svg class="retitleic" viewBox="0 0 16 16" aria-hidden="true"><path d="M11 2.5l2.5 2.5L6 12.5 3 13l.5-3z"/><path d="M9.5 4l2.5 2.5"/></svg></button>{{ end }}</span>
 {{- with .Head.Chips }}<span class="runchips" role="group" aria-label="Where the run is">{{ range . }}<button type="button" class="pathchip" data-chip="{{ .Chip }}" data-what="{{ .What }}" data-path="{{ .Path }}" data-rel="{{ .Rel }}" aria-label="{{ .Chip }}: copy the absolute path of {{ .What }}, {{ .Rel }}">{{ .Chip }}</button>{{ end }}<span class="chiptip" role="tooltip" hidden></span><span class="chipsaid" role="status"></span></span>{{ end }}
 </div>
-{{ with .Description }}{{ $p := plain . }}<p class="lead" title="{{ $p }}">{{ clip $p 150 }}</p>{{ end }}
-{{ with .Details }}{{ if .Chips }}<p class="inchips" role="group" aria-label="The run's inputs">{{ range .Chips }}<span class="inchip" title="{{ .Title }}"><b>{{ .Name }}</b>={{ .Value }}</span>{{ end }}{{ with .More }}<a class="inchip more" href="#run-details" data-open-details title="See every input in Run details">+{{ . }}</a>{{ end }}</p>{{ end }}{{ end }}
-</div>
 {{- end }}
+{{- define "ident" }}
+<p class="lrline"><span class="lrname">{{ with .Looprail }}{{ . }}{{ else }}looprail{{ end }}</span>{{ with .Head.RunID }}<span class="runid" title="run {{ . }}"><span class="runsep" aria-hidden="true"> /</span> <span class="rnum">{{ $.Head.Short }}</span></span>{{ end }}</p>
+{{ with .Description }}{{ $p := plain . }}<p class="lead" title="{{ $p }}">{{ clip $p 150 }}</p>{{ end }}
+{{- end }}
+{{- define "state" }}<span class="runstate {{ .RunBar.State }}">{{ .RunBar.Words }}</span>{{ end }}
+{{- define "fold" }}
+{{- if eq .Name "slots" }}<button type="button" class="fold" data-fold="slots" aria-expanded="{{ .Open }}"{{ if .Hidden }} hidden{{ end }} title="Show or hide the limit slots and the tokens and the lines changed"><span class="slabel">Slots &amp; totals</span></button>
+{{- else if eq .Name "inputs" }}<button type="button" class="fold" data-fold="inputs" aria-expanded="{{ .Open }}" title="Show or hide the run's inputs"><span class="slabel">Inputs</span></button>
+{{- else }}<button type="button" class="fold nowfold" data-fold="now" aria-expanded="{{ .Open }}" title="Show or hide the Now strip and the full progress bar" aria-label="Show or hide the Now strip and the full progress bar"></button>
+{{- end }}
+{{- end }}
+{{- define "slots" }}{{ with .RunBar }}
+<span class="foldsum slots">{{ if .Slots }}<span class="sn">{{ .Busy }}</span><span class="sw">/{{ .Slots }} busy</span>{{ end }}{{ with .TokSum }}{{ if $.RunBar.Slots }}<span class="sw"> · </span>{{ end }}<span class="sn">{{ .N }}</span><span class="sw"> {{ .W }}</span>{{ end }}{{ with .Changed }}{{ if or $.RunBar.Slots $.RunBar.TokSum }}<span class="sw"> · </span>{{ end }}<span class="add">+{{ .Added }}</span><span class="del"> −{{ .Removed }}</span>{{ end }}</span>
+{{- if .Meters }}<span class="runmeters" role="list" aria-label="Limits in use">{{ range .Meters }}<span class="meter{{ if .Full }} full{{ else if .Idle }} idle{{ end }}" role="listitem" title="{{ .Key }}" data-limit="{{ .Key }}"><span class="mname">{{ .Name }}</span><span class="mbar" aria-hidden="true"><span class="mfill" style="{{ .Fill }}"></span></span><span class="mcount" aria-hidden="true">{{ .Used }}/{{ .Max }}</span>{{ if .Waiting }}<span class="mwait" aria-hidden="true">+{{ .Waiting }}</span>{{ end }}<span class="sronly">, {{ .Used }} of {{ .Max }} in use, {{ .Waiting }} waiting</span></span>{{ end }}</span>{{ end }}
+{{- if or .Tokens .Changed }}<span class="runstats">{{ with .Tokens }}<span class="stat s-tokens" data-stat="tokens"><span class="slabel">tokens</span> {{ range $i, $p := . }}{{ if $i }}<span class="sdot"> · </span>{{ end }}<span class="spart"><span class="sn">{{ $p.N }}</span><span class="sw"> {{ $p.W }}</span></span>{{ end }}</span>{{ end }}{{ with .Changed }}<span class="stat s-code" data-stat="code"><span class="slabel">code</span> <span class="spart"><span class="add">+{{ .Added }}</span><span class="del"> −{{ .Removed }}</span></span>{{ if .Edited }}<span class="sdot"> · </span><span class="spart"><span class="sn">{{ .Edited }}</span><span class="sw"> edited</span></span>{{ end }}<span class="sdot"> · </span><span class="spart"><span class="sn">{{ .Read }}</span><span class="sw"> read</span></span></span>{{ end }}</span>{{ end }}
+{{- end }}{{ end }}
+{{- define "runclock" }}<span class="runclock">{{ if .Time.Done }}took {{ end }}{{ template "clock" .Time.Elapsed }}</span>{{ end }}
+{{- define "inputs" }}{{ with .Details }}{{ if .Chips }}<span class="foldsum inputs">{{ .Inputs }} <span class="sw">set</span></span><p class="inchips" role="group" aria-label="The run's inputs">{{ range .Chips }}<span class="inchip" title="{{ .Title }}"><b>{{ .Name }}</b>={{ .Value }}</span>{{ end }}{{ with .More }}<a class="inchip more" href="#run-details" data-open-details title="See every input in Run details">+{{ . }}</a>{{ end }}</p>{{ end }}{{ end }}{{ end }}
+{{- define "ctl" }}{{ if .Controls.Live }}<span class="runcontrols">{{ if .Controls.Paused }}<button type="button" class="btn runpause" data-control="resume" title="Start new steps again">Resume</button>{{ else }}<button type="button" class="btn runpause" data-control="pause" title="Let the running steps finish, and start no new one">Pause</button>{{ end }}<button type="button" class="btn runkill" data-stop title="End the run now, its running steps with it">Stop…</button></span>{{ end }}{{ end }}
 {{- define "now" }}
-<div class="nowbox {{ .Now.Class }}">
+<div class="now {{ .Now.Class }}">
+<div class="nowmini"><span class="nowstep"><b>{{ .Now.Name }}</b>{{ with .Now.Verb }} <span class="mut">{{ . }}</span>{{ end }}{{ with .Now.Pause }} <span class="nowchip">{{ . }}</span>{{ end }}</span><span class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}</span>{{ template "bar" .Bar }}</div>
 <div class="sline">
 <span class="sico">{{ .Now.Icon }}<span class="sr">{{ .Icon }}</span></span>
 <div class="smain">
-<p class="ssent">{{ with .Now.Shape }}<span class="skind">{{ . }}</span>{{ end }}<b>{{ .Now.Name }}</b>{{ with .Now.Verb }} <span>{{ . }}</span>{{ end }}{{ with .Now.Counts }} <span class="mut">{{ . }}</span>{{ end }}{{ with .Now.Pause }} <span class="chip">{{ . }}</span>{{ end }}</p>
+<p class="ssent">{{ with .Now.Shape }}<span class="skind">{{ . }}</span>{{ end }}<b>{{ .Now.Name }}</b>{{ with .Now.Verb }} <span>{{ . }}</span>{{ end }}{{ with .Now.Counts }} <span class="mut">{{ . }}</span>{{ end }}{{ with .Now.Pause }} <span class="nowchip">{{ . }}</span>{{ end }}</p>
 {{ with .Now.Sub }}<p class="ssub">{{ . }}</p>{{ end }}
 {{ with .Now.Where }}<p class="ssub mut">in {{ . }}</p>{{ end }}
 {{ with .Now.Others }}<p class="ssub mut">{{ . }}</p>{{ end }}
@@ -75,8 +98,7 @@
 </div>
 <div class="seta">
 <p class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}</p>
-<p class="clockrow"><span>Run time {{ template "clock" .Time.Elapsed }}</span>{{ with .Time.Waited }} <span>Waited for you {{ template "clock" . }}</span>{{ end }}</p>
-{{ if .Controls.Live }}<p class="ctl">{{ if .Controls.Paused }}<button type="button" data-control="resume">Resume</button>{{ else }}<button type="button" data-control="pause">Pause</button>{{ end }}<button type="button" class="kill" data-stop>Stop…</button></p>{{ end }}
+{{ with .Time.Source }}<p class="eta2">{{ . }}</p>{{ end }}
 </div>
 </div>
 <div class="barrow">{{ template "bar" .Bar }}{{ if .Needs }}<a class="needs" href="#ask">needs you · {{ .Needs }}</a>{{ end }}</div>
@@ -149,7 +171,7 @@
 {{- define "op" }}{{ with .Operator }}
 <button type="button" class="opctl {{ .Class }}" data-op-open data-updates="{{ .Updates }}" data-run="{{ .Run }}" aria-haspopup="dialog" title="{{ .Title }}">
 <svg class="opring" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><g transform="rotate(-90 24 24)"><circle class="rtrack" cx="24" cy="24" r="20" pathLength="100"/>{{ if .Ring.Known }}<circle class="rdone" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="{{ .Ring.Done }} 100"/><circle class="rend" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="{{ .Ring.Width }} 100" stroke-dashoffset="-{{ .Ring.From }}"/>{{ end }}</g><circle class="reye" cx="24" cy="24" r="9"/><circle class="rpupil" cx="24" cy="24" r="3.6"/></svg>
-<span class="optext"><span class="sr">The operator: </span><span class="opword">{{ .Word }}</span><span class="opline">{{ .Line }}</span></span>
+<span class="optext"><span class="opcta">Ask Operator</span><span class="sr">, the operator: </span><span class="opword">{{ .Word }}</span><span class="opline">{{ .Line }}</span></span>
 {{ with .Left }}<span class="opleft"><span class="sr">Time left: </span>{{ . }}</span>{{ end }}<span class="opnew" data-op-new hidden></span>
 </button>
 {{- end }}{{ end }}

@@ -1,9 +1,12 @@
-// Package web2 draws the simple page of a run, which run --web2 and status
-// --web2 serve: a Now strip, a progress bar, a stack of at most three
-// cards (the run, the items of its outermost for_each step, and the frame
-// the run is at now), the Steps panel of the stop a person pinned and the
-// open requests, and, when the run has an operator, one control under the
-// strip that opens the operator's briefing sheet, for a person who wants to
+// Package web2 draws the Simple page of a run, which run --web and runs
+// status --web serve beside the Expert page: the one header the two pages
+// share, with the run bar's slots and totals, the inputs and the status bar
+// of the Now strip and the progress bar, whose inputs and status bar the
+// Expert page draws from it too; a stack of at most three cards (the run,
+// the items of its outermost for_each step, and the frame the run is at
+// now), the Steps panel of the stop a person pinned and the open requests,
+// and, when the run has an operator, the Ask Operator control of the title
+// row that opens the operator's briefing sheet, for a person who wants to
 // know what is happening and how long it will take. The server renders the
 // whole page from the run's model, and each change as the HTML of the
 // parts it changed, which the page's script only swaps in. Its script is
@@ -24,9 +27,10 @@
 //	         attachments (counted only)
 //	closed   id; the requests before the first step: migrate, confirm,
 //	         inputs, checkpoint, proceed
-//	limits   <key>.{max, waiting}
-//	run      state, pause, controls, title, dir, checkpoint, inputs (the run's
-//	         own, and the pinned item's run's)
+//	limits   <key>.{max, in_use, waiting}
+//	run      state, pause, controls, title, dir, checkpoint, changes, inputs
+//	         (the run's own, and the pinned item's run's)
+//	step     tokens, added up across the run's steps
 //	design   state[].{name, schema, default}, steps[].runs.state
 //	state    run, loop_path, values, change.{step, op, name} (counted per entry)
 //	confirm  inputs[].{name, default, source}, while it is open
@@ -88,7 +92,7 @@ var assets embed.FS
 
 // scripts are the compiled scripts the page carries, in order, under
 // assets/gen/.
-var scripts = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/values.js", "common/json.js", "common/content.js", "common/live-chips.js", "simple/operator.js", "simple/page.js"}
+var scripts = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/values.js", "common/json.js", "common/content.js", "common/live-chips.js", "common/live-header.js", "simple/operator.js", "simple/page.js"}
 
 func read(name string) string {
 	b, err := assets.ReadFile("assets/" + name)
@@ -109,7 +113,7 @@ func pageScript() string {
 var (
 	pageCSS = template.CSS(read("page.css"))
 	pageJS  = template.JS(pageScript())
-	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"clip": clip, "plain": plain, "md": md, "mdInline": mdInline, "tag": lineTag}).Parse(read("page.html.tmpl")))
+	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"clip": clip, "plain": plain, "md": md, "mdInline": mdInline, "tag": lineTag, "fold": foldOf}).Parse(read("page.html.tmpl")))
 )
 
 // doc is what the page's template draws.
@@ -117,6 +121,7 @@ type doc struct {
 	View
 	Tokens, CSS   template.CSS
 	JSONCSS       template.CSS
+	HeaderCSS     template.CSS
 	JS, ThemeHead template.JS
 	Sprite        template.HTML
 }
@@ -124,13 +129,13 @@ type doc struct {
 // Page renders the whole page of v.
 func Page(v View) ([]byte, error) {
 	var b bytes.Buffer
-	err := tmpl.Execute(&b, doc{View: v, Tokens: render.Tokens(), JSONCSS: render.JSONStyle(), CSS: pageCSS, JS: pageJS, ThemeHead: render.ThemeHead(), Sprite: render.Sprite()})
+	err := tmpl.Execute(&b, doc{View: v, Tokens: render.Tokens(), JSONCSS: render.JSONStyle(), HeaderCSS: render.HeaderStyle(), CSS: pageCSS, JS: pageJS, ThemeHead: render.ThemeHead(), Sprite: render.Sprite()})
 	return b.Bytes(), err
 }
 
 // Parts are the parts of the page a change redraws, by the data-part that
 // holds each.
-var Parts = []string{"head", "now", "op", "sheet", "ask", "time", "stack", "detail", "details", "end"}
+var Parts = []string{"head", "ident", "state", "slots", "runclock", "inputs", "now", "ctl", "op", "sheet", "ask", "time", "stack", "detail", "details", "end"}
 
 // Update is one change of the page, as the server sends it to the page's
 // script: the HTML of each part, and what the page shows beside them.
@@ -193,4 +198,17 @@ func untimed(v *View) {
 		}
 		v.Operator = &op
 	}
+}
+
+// fold is a chevron of the header: the section it folds, whether that
+// section is open, and whether the chevron is hidden, as the one of Slots
+// & totals is while the run has no limit slots and no totals, as on the
+// Expert page.
+type fold struct {
+	Name         string
+	Open, Hidden bool
+}
+
+func foldOf(name string, open bool, hidden ...bool) fold {
+	return fold{Name: name, Open: open, Hidden: len(hidden) > 0 && hidden[0]}
 }

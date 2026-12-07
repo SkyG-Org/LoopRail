@@ -297,3 +297,27 @@ func (f *File) HasKey(name string) bool {
 
 // Text is the file's text, as it was loaded.
 func (f *File) Text() []byte { return bytes.Clone(f.src) }
+
+// FirstPage is the page web.first_page names in home's config file, with
+// LOOPRAIL_WEB_FIRST_PAGE, which getenv reads, over it: FirstPageSimple,
+// the default, or FirstPageExpert. A file that does not load, or a value
+// that is neither, is an error that says so.
+func FirstPage(home string, getenv func(string) string) (string, error) {
+	f, err := Load(home)
+	if err != nil {
+		return "", err
+	}
+	k, _ := Lookup("web.first_page")
+	s := f.Setting(k, Environment{Getenv: getenv})
+	v, ok := s.Value.(string)
+	if !ok {
+		return FirstPageSimple, nil
+	}
+	if err := k.Check(v); err != nil {
+		if s.Source.Kind == SourceEnv {
+			return "", fmt.Errorf("%s=%s: %w", EnvFirstPage, v, err)
+		}
+		return "", err
+	}
+	return strings.ToLower(strings.TrimSpace(v)), nil
+}

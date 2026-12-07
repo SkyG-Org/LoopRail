@@ -1,6 +1,6 @@
-// status-simple-switch.js feeds the expert page status --web2 served the
+// status-simple-switch.js feeds the Expert page status --web served the
 // snapshot it gave, from window.statusFed, and checks its header: one
-// Simple link back to ./, before the theme toggle, beside Expert marked as
+// Simple link to simple, before the theme toggle, beside Expert marked as
 // the page shown, and nothing of the header past the window's right edge,
 // which the test makes a phone's. It runs after testdata/live-prelude.js
 // of the render package.
@@ -12,7 +12,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const links = $$('[data-el="simple-switch"]');
  check(links.length === 1, 'the page has ' + links.length + ' switches to the simple page');
  const simple = links[0];
- check(simple.tagName === 'A' && simple.getAttribute('href') === './' && simple.textContent === 'Simple', 'the switch is ' + simple.outerHTML);
+ check(simple.tagName === 'A' && simple.getAttribute('href') === 'simple' && simple.textContent === 'Simple', 'the switch is ' + simple.outerHTML);
  check(simple.closest('header.top'), 'the switch is not in the header');
  check(simple.compareDocumentPosition($('#theme-toggle')) & Node.DOCUMENT_POSITION_FOLLOWING, 'the switch comes after the theme toggle');
  const on = $('.pageswitch [aria-current="page"]');

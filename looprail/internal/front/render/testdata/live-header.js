@@ -27,8 +27,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const narrow = innerWidth < 900;
  const fits = what => {
   check(document.documentElement.scrollWidth <= innerWidth, what + ': the page is ' + document.documentElement.scrollWidth + 'px wide in ' + innerWidth + 'px');
-  const top = $('header.top');
-  check(top.scrollWidth <= top.clientWidth + 1, what + ': the header overflows: ' + top.scrollWidth + ' > ' + top.clientWidth);
+  for (const row of $$('header.top > *').filter(visible)) check(row.scrollWidth <= row.clientWidth + 1, what + ': the header\'s ' + row.className + ' overflows: ' + row.scrollWidth + ' > ' + row.clientWidth);
  };
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
 
@@ -45,6 +44,14 @@ document.addEventListener('DOMContentLoaded', async function () {
  };
  const run = { state: 'running', loop: 'planned-next', root, dir, checkpoint, changes: { added: 2677, removed: 196, files_edited: 59, files_read: 95 } };
  await send({ type: 'snapshot', run, steps, requests: [], limits });
+
+ // Slots & totals starts folded to one line: the busy slots, the context
+ // and the code; its chevron opens it, and the address says so.
+ const fold = $('#runbar .fold[data-fold="slots"]');
+ check(!visible($('#runbar .runmeters')) && visible(fold) && fold.getAttribute('aria-expanded') === 'false', 'Slots & totals does not start folded');
+ check($('#runbar .foldsum.slots').textContent === '7/33 busy · 419.5k ctx · +2677 −196', 'the folded line reads ' + $('#runbar .foldsum.slots').textContent);
+ click(fold);
+ check(fold.getAttribute('aria-expanded') === 'true' && visible($('#runbar .runmeters')) && !visible($('#runbar .foldsum.slots')) && new URLSearchParams(location.search).get('open') === 'slots', 'the chevron did not open Slots & totals: ' + location.search);
 
  // The meters: shell, saturated, first and loudest; the idle dimmed.
  const names = meters().map(m => $('.mname', m).textContent);
@@ -65,24 +72,27 @@ document.addEventListener('DOMContentLoaded', async function () {
  ['.mbar', '.mcount', '.mwait'].forEach(sel => check($(sel, shell).getAttribute('aria-hidden') === 'true', sel + ' is read out'));
  check($('#runbar .runmeters').getAttribute('role') === 'list' && shell.getAttribute('role') === 'listitem', 'the meters are no list');
 
- // The stat groups, and no text in the bar beside them.
- check(stat('steps') === 'steps 31 running · 260 passed · 27 skipped', 'STEPS reads ' + stat('steps'));
- check($$('#runbar .s-steps .seg > span').map(s => s.className + ':' + s.style.flexGrow).join() === 'st-running:31,st-passed:260,st-skipped:27', 'the steps bar is ' + $('#runbar .s-steps .seg').innerHTML);
+ // The stat groups, and no text in the bar beside them: the status bar's
+ // progress bar shows the steps.
+ check(!$('#runbar .stat[data-stat="steps"]'), 'the bar counts the steps');
  check(stat('tokens') === 'tokens 39.70M in · 459.3k out · 419.5k ctx', 'TOKENS reads ' + stat('tokens'));
  check(stat('code') === 'code +2677 −196 · 59 edited · 95 read', 'CODE reads ' + stat('code'));
  check(!visible($('#runbar .runtext')), 'the bar says ' + words() + ' beside its meters');
  const groups = $$('#runbar .stat');
+ // Under 1100px the meters take a row of their own under the pill, and on
+ // a phone the stat groups stack.
+ if (innerWidth <= 1100) check($('#runbar .runmeters').getBoundingClientRect().top >= pill().getBoundingClientRect().bottom - 1, 'the meters do not wrap under the pill');
+ else check(Math.abs(shell.getBoundingClientRect().top - pill().getBoundingClientRect().top) < 12, 'the meters are not beside the pill');
  if (narrow) {
-  check($('#runbar .runmeters').getBoundingClientRect().top >= pill().getBoundingClientRect().bottom - 1, 'the meters do not wrap under the pill');
   check(groups[1].getBoundingClientRect().top >= groups[0].getBoundingClientRect().bottom - 1, 'the stat groups do not stack');
  } else {
-  check(Math.abs(shell.getBoundingClientRect().top - pill().getBoundingClientRect().top) < 12, 'the meters are not beside the pill');
   check(Math.abs(groups[1].getBoundingClientRect().top - groups[0].getBoundingClientRect().top) < 2, 'the stat groups do not share a row');
  }
  fits('the busy run');
 
  // The identity line: name, short id and no absolute path.
- check(visible($('h1', head())) && $('.runid code', head()).textContent === '74d1034' && $('.runid', head()).title === 'run 74d1034453af', 'the run id reads ' + $('.runid', head()).textContent);
+ check(visible($('.runtitle', head())) && $('.runtitle', head()).textContent === 'ship' && $('.top .lrname').textContent === 'ship', 'the title row reads ' + $('.runtitle', head()).textContent);
+ check($('.top .runid code').textContent === '74d1034' && $('.top .runid').title === 'run 74d1034453af', 'the run id reads ' + $('.top .runid').textContent);
  check(!$('header.top').textContent.includes(root) && !$('header.top').textContent.includes('checkpoint.json'), 'the header shows a path: ' + $('header.top').textContent);
  check(!$('.runcheckpoint') && !$('.rundir'), 'the header still has the old path text');
 
@@ -154,7 +164,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => chip('run').textContent === 'run', 'the run chip to read run again');
 
  // The description is one line until a click or Enter opens it.
- const lead = $('.lead', head());
+ const lead = $('.top .lead');
  check(lead.title === window.testDesign.description && lead.getAttribute('aria-expanded') === 'false', 'the description has no title to fall back on');
  const shut = lead.getBoundingClientRect().height;
  check(style(lead).whiteSpace === 'nowrap' && lead.scrollWidth > lead.clientWidth, 'the description is not one cut line: ' + style(lead).whiteSpace + ' ' + lead.scrollWidth + ' ' + lead.clientWidth + ' ' + innerWidth);
@@ -186,8 +196,6 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(!$('#runbar .stat[data-stat="code"]'), 'a run with no changes shows CODE');
  await send({ type: 'limits', limits: {} });
  check(!visible($('#runbar .runmeters')) && !meters().length, 'a run with no limits shows meters');
- await send({ type: 'step', step: { name: 'passed0', path: 'passed0', kind: 'agent', status: 'failed' } });
- check(stat('steps') === 'steps 31 running · 259 passed · 1 failed · 27 skipped', 'STEPS with a failure reads ' + stat('steps'));
  fits('the edge cases');
 
  // Each state of the run keeps its words.
@@ -214,7 +222,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(pill().textContent === 'cancelled' && pill().classList.contains('is-end'), 'the ended bar shows ' + pill().textContent);
  check(words().startsWith('The run was cancelled, exit 1: a signal or its client stopped it while steps running0, running1, running2 and 28 more ran. To continue it, run ') && $('#runbar .runtext code').textContent === resume, 'the ended bar says ' + words());
  check(!visible($('#runbar .runmeters')) && visible($('#runbar .runstats')), 'the ended bar shows its meters, or no stat groups');
- check(stat('steps') === 'steps 260 passed · 27 skipped · 31 stopped' && stat('code') === 'code +2677 −196 · 59 edited · 95 read', 'the ended bar counts ' + stat('steps') + ', ' + stat('code'));
+ check(stat('code') === 'code +2677 −196 · 59 edited · 95 read', 'the ended bar counts ' + stat('code'));
  fits('the ended run');
  pass();
 });

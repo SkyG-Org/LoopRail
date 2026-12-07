@@ -95,18 +95,18 @@ func init() {
 		run:        func(c *call) int { return runsCmd(c.ctx, c.env, c.args, c.stdin, c.stdout, c.stderr) },
 	})
 	register(&node{
-		name: "resume", parent: "runs", position: 10, usage: "[--web | --web2 | --tui | --std | --detach] [run]",
+		name: "resume", parent: "runs", position: 10, usage: "[--web | --tui | --std | --detach] [run]",
 		summary: "Continue a run from its checkpoint", example: "looprail runs resume --tui a-028aac4ddb2f",
 		details: []string{
 			"Picks the run by name or prefix or, at a terminal, from the runs table, which / and ? search as the runs list does.",
-			"With no mode flag, asks how to follow it as run does. --web, --web2, --tui, --std and --detach go to run as they are, and so do --stop-with-parent and --unattended, for this resume only.",
+			"With no mode flag, asks how to follow it as run does. --web, --tui, --std and --detach go to run as they are, and so do --stop-with-parent and --unattended, for this resume only.",
 			"With --detach, --json prints the resumed run as one JSON object, its id and its folder, rather than its id alone.",
 		},
 		arguments:  []argument{{name: "run", complete: completeRunID, about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out. Needed with --std."}},
 		values:     map[string]value{"project": {complete: completeFolder}, "dir": {complete: completeFolder}, "addr": {complete: completeNone}, "stop-with-parent": {complete: completeNone}, "redo": {complete: completeNone}},
-		deprecated: []string{"dir"},
-		conflicts:  [][]string{{"web", "web2", "tui", "std", "detach"}},
-		requires:   map[string][]string{"addr": {"web", "web2"}, "stop-with-parent": {"std"}, "json": {"detach"}},
+		deprecated: []string{"dir", "web2"},
+		conflicts:  [][]string{{"web", "tui", "std", "detach"}},
+		requires:   map[string][]string{"addr": {"web"}, "stop-with-parent": {"std"}, "json": {"detach"}},
 		exits: []exitCode{
 			exitsRun[0], exitsRun[1],
 			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force, or the looprail, or one it runs, declares an older spec major, which run --fresh starts over."},
@@ -342,8 +342,8 @@ func resumeFlags(fs *flag.FlagSet) *resumeOptions {
 	projectFlags(fs, &o.project)
 	fs.BoolVar(&o.asJSON, "json", false, "with --detach, print the resumed run as JSON, its id and its folder")
 	fs.BoolVar(&o.web, "web", false, "follow and answer the run in the browser, as run --web does")
-	fs.BoolVar(&o.web2, "web2", false, "follow and answer the run in the browser on the new, simpler page (a preview), as run --web2 does")
-	fs.StringVar(&o.addr, "addr", "", "with --web or --web2, the loopback `address` or port to serve on, as run --addr says")
+	fs.BoolVar(&o.web2, "web2", false, "deprecated: the old name of --web")
+	fs.StringVar(&o.addr, "addr", "", "with --web, the loopback `address` or port to serve on, as run --addr says")
 	fs.BoolVar(&o.tui, "tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
 	fs.BoolVar(&o.std, "std", false, "use --std events instead of the terminal UI; needs the run named")
 	fs.BoolVar(&o.detach, "detach", false, "continue the run in the background, print its run id and return, as run --detach does")
@@ -380,12 +380,16 @@ func resumeIn(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	if len(pos) > 1 {
 		return usageOf(errs, "runs resume")
 	}
-	if err := modeConflict(o.web, o.web2, o.tui, o.std, o.detach); err != nil {
+	if o.web2 {
+		errs.Warning(web2Deprecated)
+		o.web = true
+	}
+	if err := modeConflict(o.web, o.tui, o.std, o.detach); err != nil {
 		errs.Error(err.Error())
 		return 2
 	}
-	if o.addr != "" && !o.web && !o.web2 {
-		errs.Error("--addr goes with --web or --web2")
+	if o.addr != "" && !o.web {
+		errs.Error("--addr goes with --web")
 		return 2
 	}
 	if o.stopWithParent > 0 && !o.std {
@@ -457,7 +461,7 @@ func resumeIn(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	for _, f := range []struct {
 		name string
 		set  bool
-	}{{"--web", o.web}, {"--web2", o.web2}, {"--tui", o.tui}, {"--std", o.std}, {"--detach", o.detach}, {"--force", o.force}, {"--unattended", o.unattended}} {
+	}{{"--web", o.web}, {"--tui", o.tui}, {"--std", o.std}, {"--detach", o.detach}, {"--force", o.force}, {"--unattended", o.unattended}} {
 		if f.set {
 			runArgs = append(runArgs, f.name)
 		}

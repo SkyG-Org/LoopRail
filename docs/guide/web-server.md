@@ -1,29 +1,24 @@
 # The `--web` server
 
-This page covers the routes the server of `run --web` and `runs status --web` answers, and of `--web2`, which serves the simple page beside it, the replies and content its page sends and reads, and the page a run shows before its file loads. What the page shows, and how to run it, is in [In a browser](running.md#in-a-browser).
+This page covers the routes the server of `run --web` and `runs status --web` answers, which serves the [Simple page](glossary.md#simple-page) and the [Expert page](glossary.md#expert-page), the replies and content its pages send and read, and the page a run shows before its file loads. What the pages show, and how to run them, is in [In a browser](running.md#in-a-browser).
 
 ## Routes
 
-The server answers five routes under the address, and any other is status 404:
+The server answers these routes under the address, and any other is status 404:
 
 | Route | What it is |
 | --- | --- |
-| `GET <address>` | The page. |
+| `GET <address>` | The page [`web.first_page`](configuration.md#every-setting) names, the Simple page by default, and the address the browser opens. |
+| `GET <address>simple` | The Simple page, drawn whole on the server, whatever the setting. `?pin=<loop path>` pins a step or an item and opens its Steps panel, and `?q=<id>` turns to an open request. |
+| `GET <address>expert` | The Expert page, whatever the setting. `?node=<loop path>` opens that step. |
+| `GET <address>view` | Each change of the Simple page, as server-sent events: the HTML of each part it changed, the first with every part, and the tab's title and icon. It takes the page's `pin` and `q`, and `parts=a,b` sends only those parts. |
 | `GET <address>events` | The run's state, then each change, as server-sent events. |
 | `POST <address>reply` | Every answer, input, continue, control and question to the operator, as a JSON object whose `reply` names it: `answer`, `control`, `migrate`, `operator` or `title`. |
 | `POST <address>upload?id=<question>&name=<file name>` | A file a person sends with their answer to the open agent's question `<question>`, posted as `application/octet-stream`. |
 | `GET <address>content?of=<what>` | What the events point to, named by `of`: `search`, a page of the log records; `output`, `brief`, `state` and `attachment`, below; and the operator's `note`, `transcript` and `lines`. |
 
-With `--web2`, the server answers two more, and `GET <address>` is the simple page:
-
-| Route | What it is |
-| --- | --- |
-| `GET <address>` | The simple page, drawn whole on the server. `?pin=<loop path>` pins a step or an item and opens its Steps panel, and `?q=<id>` turns to an open request. |
-| `GET <address>expert` | The `--web` page of the same run. `?node=<loop path>` opens that step. Its header's Simple links back to `<address>`, as `./`. |
-| `GET <address>view` | Each change of the simple page, as server-sent events: the HTML of each part it changed, by `head`, `now`, `op`, `sheet`, `ask`, `time`, `stack`, `detail`, `details` and `end`, the first with every part, and the tab's title and icon. It takes the page's `pin` and `q`. |
-
-The simple page posts to `reply` as the `--web` page does, and its server is the same, so every route above answers there too.
-
+- The parts of `view` are `head`, `ident`, `state`, `slots`, `runclock`, `inputs`, `now`, `ctl`, `op`, `sheet`, `ask`, `time`, `stack`, `detail`, `details` and `end`. The Expert page follows `view?parts=inputs,now`, so the server draws its inputs and status bar as the Simple page's.
+- Both pages take `?open=`, the header's open sections, as [The header, live](looprail-page.md#the-header-live) says. Both post to `reply` and read `content` alike.
 - A reply's `values` names the inputs request's texts or, for an agent's question, its answer in the question kind's shape. The server checks it first: one that does not fit is status 422 with `errors` per field, and never reaches the run. `{"action": "decline"}` leaves the answer to the agent.
 - `{"reply": "answer", "id": "inputs", "cancel": true}`, `inputs` being the request's id, declines the inputs request instead. The run ends before any step with exit 130, any `values` are ignored, and the post is answered with status 200 once the run has taken it.
 - `cancel` on a request of any other kind is status 400, with the error `only the inputs form takes cancel: …` followed by what that request takes.

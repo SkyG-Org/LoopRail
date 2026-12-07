@@ -69,7 +69,7 @@ func TestUsageErrorIsTheNodesUsage(t *testing.T) {
 		want string
 	}{
 		{[]string{"runs", "extra"}, "looprail: usage: looprail runs [flags]\n"},
-		{[]string{"runs", "resume", "a", "b"}, "looprail: usage: looprail runs resume [flags] [--web | --web2 | --tui | --std | --detach] [run]\n"},
+		{[]string{"runs", "resume", "a", "b"}, "looprail: usage: looprail runs resume [flags] [--web | --tui | --std | --detach] [run]\n"},
 		{[]string{"hook"}, "looprail: usage: looprail hook post-tool-use\n"},
 		{[]string{"hook", "nope"}, "looprail: usage: looprail hook post-tool-use\n"},
 		{[]string{"completion", "tcsh"}, "looprail: usage: looprail completion <bash|zsh|fish|nushell>\n"},

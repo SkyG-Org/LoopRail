@@ -1,6 +1,6 @@
 # The pages' TypeScript
 
-This folder holds the TypeScript of the two web pages: the Simple page of `--web2` and the Expert page of `--web`. It says how the scripts are laid out, built and tested. Plain `tsc` compiles it in strict mode, with no bundler, and Git tracks no compiled script.
+This folder holds the TypeScript of the two web pages `--web` serves, the Simple page and the Expert page, which `looprail render` draws too. It says how the scripts are laid out, built and tested. Plain `tsc` compiles it in strict mode, with no bundler, and Git tracks no compiled script.
 
 ## The tree
 
@@ -37,12 +37,13 @@ Each file is a script, not a module, and puts what it exports in a namespace und
 `tsc` writes each page's files under its Go package, in `assets/gen/`, which Git ignores, with the paths they have under `ts/`. Each package embeds the whole of its `assets/`.
 
 - The Expert page: `loadAssets` in `render/design.go` names its scripts by base name, in `pageScripts`, `stateScripts` and `theme-head.js`, and joins them in that order. It reads each from `assets/gen/`, and from nowhere else. The live set is `live.js` first, then every other `live*.js` by base name. Two compiled scripts of one base name panic.
-- The Simple page: `scripts` in `web2/web2.go` lists its compiled files in order: `common/escape.js`, `common/format.js`, `common/kit.js`, `common/values.js`, `common/json.js`, `common/content.js`, `common/live-chips.js`, then `simple/operator.js` and `simple/page.js`.
+- The Simple page: `scripts` in `web2/web2.go` lists its compiled files in order: `common/escape.js`, `common/format.js`, `common/kit.js`, `common/values.js`, `common/json.js`, `common/content.js`, `common/live-chips.js`, `common/live-header.js`, then `simple/operator.js` and `simple/page.js`.
 - A shared module is carried by each page that lists it. The Expert page carries `escape.js` and `format.js` first, so every script after them can use them, and `values.js`, `json.js` and `content.js` after `kit.js`.
 - The MCP app, `mcpserver/app.html`, carries `escape.js`, `values.js` and `json.js`, and `json.css`, inlined as it is served, through `render.JSONScript` and `render.JSONStyle`.
 - `content.ts` names the addresses of the server's content route, which the Expert page reads through `looprail.live` and the Simple page's Steps panel on Show log.
 - The Steps panel is drawn on the server, in `web2/steps.go` and `web2/assets/page.html.tmpl`, with the headings, section order and `lv-` class names of `expert/detail/live-detail.ts` and `expert/line/live-io.ts`, copied, not shared. `TestTheStepsPanelReadsAsTheExpertPage` in `web2` fails when one of those headings or classes is no longer in the Expert page. [What the Simple page does on the server](#what-the-simple-page-does-on-the-server) lists the rest.
 - The Simple page draws its values on the server, in `web2/details.go`, by the rules of `values.ts`, which `TestDetailsFollowTheSharedRules` in `web2` holds the two to. A shared module whose name starts with `live`, as `common/live-chips.ts`, the header's path chips, is in the Expert page's live set, so its static page leaves it out.
+- `common/live-header.ts` folds the sections of the one header the two pages share, keeps the address saying which are open, pins the title row and the status bar, and on the Expert page draws the header's inputs and status bar from the Simple page's changes, at `view`.
 
 ## What the Simple page does on the server
 
@@ -55,7 +56,8 @@ The Simple page's script only swaps in the HTML the server draws, so the helpers
 | `json.ts`: `html`, `hide`, `parse`, a value whole as a tree | `JSON`, `HideJSON` and `ParseJSON` in `render/json.go`, the same markup, for the Run details card, the Steps panel and `render/rows.go`. `json.js` wires the trees, and `restore` keeps them as a person left them | `json.test.js` and `TestJSONFollowsTheSharedCases`, over `common/json.cases.json` |
 | `live-chips.ts`: `relative` and `runId`, the header's relative paths and run id | `relative` and `runID` in `web2/head.go`. The head sends each path chip's relative path in `data-rel`, so the Simple page's script computes neither | `live-chips.test.js` and `TestTheHeaderShowsPathsAsTheExpertPageDoes`, over `common/head.cases.json` |
 | `markdown.prose`, the rule `expert/detail/live-detail.ts` renders an agent's output by | `prose` in `web2/md.go`, which an agent step's Output in the Steps panel uses | Nothing |
-| `kit.short` and `kit.count` | None: the Simple page shows no short path and no token count | Nothing |
+| `kit.count`, the run bar's token counts | `count` in `web2/runbar.go`, with the meters, totals and folded line of `meters`, `tokens`, `code` and `summed` in `expert/core/live.ts` | `TestCountWritesNumbersAsTheExpertPage` and `TestTheRunBarShowsTheSlotsAndTotals` in `web2` |
+| `kit.short` | None: the Simple page shows no short path | Nothing |
 | The labels, sections and classes of `expert/detail/live-detail.ts` and `expert/line/live-io.ts` | `web2/steps.go` and the `detail` template of `web2/assets/page.html.tmpl` | `TestTheStepsPanelReadsAsTheExpertPage` |
 
 [#1010](https://github.com/SkyG-Org/LoopRail/issues/1010) asks for the value rules to live once, in `common/`, with Go reusing them.

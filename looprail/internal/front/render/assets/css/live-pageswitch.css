@@ -1,7 +1,6 @@
-/* The header's switch between the simple page and this one, Expert, when
-   --web2 serves the page beside the simple page: two segments, as the
-   simple page's own switch, with Expert, the page shown, marked. It is a
-   plain link, so it works without the script. */
+/* The header's switch between the run's two pages, Simple and Expert,
+   which both carry it: two segments, with the page shown marked. The
+   other is a plain link, so it works without the script. */
 .pageswitch { flex: none; display: inline-flex }
 .pageswitch > * {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 .8rem; font: 600 .8rem var(--sans);

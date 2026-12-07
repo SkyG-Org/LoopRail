@@ -27,6 +27,9 @@ check = true                    # default: true
 [run]
 dir = "~/looprail-runs"         # default: each project's own runs folder
 
+[web]
+first_page = "expert"           # default: "simple"
+
 [global_limits]
 agent = 2                       # default: 30
 shell = 20                      # default: 10 per CPU
@@ -38,6 +41,8 @@ api   = 50                      # default: 50
 - `notify.events` is one comma-separated string, read as `run --notify` reads it, as [Notifications](notifications.md#turning-them-off-or-picking-the-events) says.
 - `[global_limits]` takes the keys `agent`, `shell`, `mcp` and `api`, each a whole number of at least 1. Each caps the steps of its kind running at once across every run of your home, as [Limits across runs](run-control.md#limits-across-runs) says.
 - `run.dir` may start with `~` for your home. A relative folder is read against the working directory, as `LOOPRAIL_RUN_DIR` is.
+- `web.first_page` is the page `run --web` and `runs status --web` open first: `simple`, the [Simple page](glossary.md#simple-page), or `expert`, the [Expert page](glossary.md#expert-page). Each page links to the other, as [The Simple and Expert pages](running.md#the-simple-and-expert-pages) says. Any other value is refused, in the file, in `config set` and in `LOOPRAIL_WEB_FIRST_PAGE`, with an error that names the two.
+- If you ran `--web` before, you now land on the Simple page. `looprail config set web.first_page expert` keeps the Expert page first.
 
 ## Every setting
 
@@ -50,6 +55,7 @@ api   = 50                      # default: 50
 | `notify.command` | `--notify-command` | `LOOPRAIL_NOTIFY_COMMAND` | none |
 | `update.check` | none | `LOOPRAIL_UPDATE_CHECK`, `DO_NOT_TRACK=1` | `true` |
 | `run.dir` | none | `LOOPRAIL_RUN_DIR` | each project's own runs folder |
+| `web.first_page` | none | `LOOPRAIL_WEB_FIRST_PAGE` | `simple` |
 | `global_limits.agent`, `.shell`, `.mcp`, `.api` | `--kind-limit kind=N` on `run` and `mcp` | none | 30, 10 per CPU, 50, 50 |
 
 The file never holds what changes what a run does or where its data goes. `LOOPRAIL_MODELS`, `LOOPRAIL_MCP_SERVERS`, `LOOPRAIL_TELEMETRY_URL`, `LOOPRAIL_UPDATE_URL` and every flag of one run stay in the environment and on the command line. Telemetry's ID, queue and notice, the update check's cache in `~/.looprail/update/` and the slots in `~/.looprail/slots/` are state, not settings, and stay where they are.
@@ -139,8 +145,10 @@ Some commands and flags were renamed. The old names still work for a time, and p
 | `notify detail on\|off` | `config set notify.detail true\|false` | no date |
 | `notify command set\|clear\|show` | `config set\|unset\|get notify.command` | no date |
 | `--dir <path>` on `runs`, `runs resume`, `list`, `install` and `mcp` | `--project <path>` | no date |
+| `--web2` on `run`, `runs resume` and `runs status` | `--web` | no date |
 
 - `install` and `mcp` warn of `--dir` each time they get it, and the others take it silently.
+- `--web2` now does exactly what `--web` does, which serves the Simple and Expert pages, and goes with `--web` too. Each time, it warns `looprail: warning: --web2 is deprecated: use --web, which now serves the Simple and Expert pages`.
 - `run --dir` is the run folder, and keeps its name.
 
 ## Moving the older files

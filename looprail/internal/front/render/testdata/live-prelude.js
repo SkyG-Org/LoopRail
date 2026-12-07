@@ -16,12 +16,14 @@ window.addEventListener('error', e => failed(e.message + ' at ' + e.lineno));
 window.addEventListener('unhandledrejection', e => failed(e.reason && e.reason.message ? e.reason.message : String(e.reason)));
 
 window.EventSource = /** @type {any} */ (class {
- constructor(url) { this.url = url; this.readyState = 1; this.handler = null; window.feed = this; }
+ // The scenario feeds the run's events; a stream of the Simple page's
+ // changes, at view, gets nothing.
+ constructor(url) { this.url = url; this.readyState = 1; this.handler = null; if (!String(url).startsWith('view')) window.feed = this; }
  // The server sends the design first, so the page draws the looprail
  // before the scenario sends anything.
  set onmessage(fn) {
   this.handler = fn;
-  if (window.testDesign) fn({ data: JSON.stringify({ type: 'design', design: window.testDesign }) });
+  if (window.testDesign && this === window.feed) fn({ data: JSON.stringify({ type: 'design', design: window.testDesign }) });
  }
  get onmessage() { return this.handler; }
  close() { this.readyState = 2; }

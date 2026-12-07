@@ -492,25 +492,28 @@ namespace looprail.liveDesign {
     return '<button type="button" class="pathchip" data-chip="' + name + '" data-what="' + E(what) + '" hidden>' + name + '</button>';
   }
 
-  // head is the header of the looprail: its identity line, the looprail's
-  // name, the short run id and the run's title, with the path chips of the
-  // looprail file, the run folder and the checkpoint, then the
-  // description on one line, which a click opens in full.
-  function head(d: Design): string {
-    let h = '<div class="title vtitle" data-view="' + VIEW + '">\n<div class="idline">';
-    h += '<h1><a href="#' + VIEW + '~line" title="Show the line">' + E(d.looprail) + '</a></h1>';
-    h += '<span class="runid" hidden><span class="runsep" aria-hidden="true">/</span> <code></code></span>';
-    h += '<p class="runtitle" hidden></p>';
-    h +=
+  // head is the header of the looprail, in its three places: the title,
+  // the run's title once it has one, else the looprail's name, which
+  // live.js fills, with the path chips of the looprail file, the run
+  // folder and the checkpoint, for the title row; the views' links, for
+  // the title row's right; and the looprail's name with the short run id,
+  // then the description on one line, which a click opens in full, under
+  // the title row.
+  function head(d: Design): { title: string; modes: string; under: string } {
+    let title = '<div class="title vtitle" data-view="' + VIEW + '">\n<div class="idline">';
+    title += '<span class="titlewrap"><h1><span class="runtitle untitled">' + E(d.looprail) + '</span></h1></span>';
+    title +=
       '<span class="runchips" role="group" aria-label="Where the run is" hidden>' +
       chip('toml', 'the looprail file') +
       chip('run', 'the run folder') +
       chip('checkpoint', 'the checkpoint');
-    h += '<span class="chiptip" role="tooltip" hidden></span><span class="chipsaid" role="status"></span></span>';
-    h += '</div>';
-    if (d.description) h += '\n<p class="lead" title="' + E(d.description) + '" tabindex="0" role="button" aria-expanded="false">' + E(d.description) + '</p>';
-    h +=
-      '\n</div>\n<nav class="modes js-only" data-view="' +
+    title += '<span class="chiptip" role="tooltip" hidden></span><span class="chipsaid" role="status"></span></span>';
+    title += '</div>\n</div>';
+    let under = '<p class="lrline" data-view="' + VIEW + '"><a class="lrname" href="#' + VIEW + '~line" title="Show the line">' + E(d.looprail) + '</a>';
+    under += '<span class="runid" hidden><span class="runsep" aria-hidden="true"> /</span> <code></code></span></p>';
+    if (d.description) under += '\n<p class="lead" data-view="' + VIEW + '" title="' + E(d.description) + '" tabindex="0" role="button" aria-expanded="false">' + E(d.description) + '</p>';
+    let modes =
+      '<nav class="modes js-only" data-view="' +
       VIEW +
       '" aria-label="Views of ' +
       E(d.looprail) +
@@ -520,7 +523,8 @@ namespace looprail.liveDesign {
       VIEW +
       '~setup" data-to="setup">Setup</a>' +
       stateLink();
-    return h + '<a class="opmode" href="#' + VIEW + '~operator" data-to="operator" hidden><span class="opdot" aria-hidden="true"></span>Ask Operator<span class="opdoing"></span></a></nav>';
+    modes += '<a class="opmode" href="#' + VIEW + '~operator" data-to="operator" hidden><span class="opdot" aria-hidden="true"></span>Ask Operator<span class="opdoing"></span></a></nav>';
+    return { title, modes, under };
   }
 
   function view(m: Drawn, briefs: Map<string, Brief>): string {
@@ -594,8 +598,10 @@ namespace looprail.liveDesign {
   function draw(d: Design, briefs: Map<string, Brief>): void {
     const m = model(d);
     looprail.page.tabName(d.looprail);
-    const top = document.querySelector('header.top');
-    if (top) top.insertAdjacentHTML('afterbegin', head(d));
+    const h = head(d);
+    document.querySelector('header.top .toprow')?.insertAdjacentHTML('afterbegin', h.title);
+    document.querySelector('header.top .hdr-right')?.insertAdjacentHTML('afterbegin', h.modes);
+    document.querySelector('header.top .lrwrap')?.insertAdjacentHTML('beforeend', h.under);
     const at = document.querySelector('.railhost');
     if (at) at.insertAdjacentHTML('beforebegin', view(m, briefs));
     const foot = document.querySelector('.foot');

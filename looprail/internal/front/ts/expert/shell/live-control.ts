@@ -1,21 +1,22 @@
-// live-control.js puts the run's controls in the run bar of the live
-// page: Pause, which reads Resume while the run is paused, and Kill, which
-// asks first. They show only while the run goes and the server offers them,
+// live-control.js puts the run's controls in the status bar of the live
+// page, which stays pinned so a run can always be stopped, or in the run
+// bar of a page with no status bar: Pause, which reads Resume while the
+// run is paused, and Stop…, which asks first. They show only while the run goes and the server offers them,
 // and post the action through looprail.live.control. A refused action shows
 // the server's reason beside them, and the server's note shows otherwise.
 //
-// Kill asks in a small modal of the shell looprail.modal, named
-// controls: Kill the run closes it and posts kill, while Keep running, which
-// has focus, Esc and the scrim post nothing. Focus goes back to Kill in
-// every case, and while the kill is sent Kill stays enabled and focused,
+// Stop… asks in a small modal of the shell looprail.modal, named
+// controls: Stop the run closes it and posts kill, while Keep running,
+// which has focus, Esc and the scrim post nothing. Focus goes back to Stop…
+// in every case, and while the kill is sent Stop… stays enabled and focused,
 // marked aria-disabled, and takes no click. The modal closes itself when
 // the controls leave, as when the run ends. This script may load before
 // live-modal.js, so it makes the modal at ready time, never as it loads.
 namespace looprail.liveControl {
-  const ASK = 'Kill the run?';
+  const ASK = 'Stop the run?';
   const KILL = 'Its running steps end at once, with no grace. The run keeps its checkpoint, so you can continue it later.';
 
-  // Parts are the controls in the run bar, made at ready time.
+  // Parts are the controls, made at ready time.
   interface Parts {
     box: HTMLElement;
     toggle: HTMLButtonElement;
@@ -81,7 +82,7 @@ namespace looprail.liveControl {
     const words = el('p', '', KILL);
     title.id = 'runkill-title';
     words.id = 'runkill-words';
-    const yes = el('button', 'btn runkill', 'Kill the run');
+    const yes = el('button', 'btn runkill', 'Stop the run');
     const no = el('button', 'btn', 'Keep running');
     keep = no;
     yes.type = no.type = 'button';
@@ -100,17 +101,18 @@ namespace looprail.liveControl {
   looprail.kit.ready(() => {
     const bar = document.getElementById('runbar');
     if (!live || !bar) return;
+    const host = document.querySelector('header.top .nowbox') || bar.querySelector('.runend') || bar;
     const box = el('span', 'runcontrols');
     box.dataset.el = 'controls';
     box.hidden = true;
     const toggle = el('button', 'btn runpause', 'Pause');
-    const kill = el('button', 'btn runkill', 'Kill');
+    const kill = el('button', 'btn runkill', 'Stop…');
     kill.title = 'End the run now, its running steps with it';
     toggle.type = kill.type = 'button';
     const note = el('span', 'runcontrolnote');
     note.hidden = true;
     box.append(toggle, kill, note);
-    bar.append(box);
+    host.append(box);
     ui = { box, toggle, kill, note };
     if (looprail.modal) makeModal();
     toggle.addEventListener('click', () => {

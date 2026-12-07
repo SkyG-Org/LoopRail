@@ -6,7 +6,7 @@ This page covers the notifications a run sends when it needs a person, fails or 
 
 On Linux, every run tells the desktop when it needs a person, fails or ends, through the freedesktop notification server, `org.freedesktop.Notifications`, on the session bus. It is on by default, and a run notifies the same way whoever started it: a person, with any mode, `--detach` included, or the MCP server for an agent. A run also runs [your notify command](#running-a-command-for-each-notification), when one is set, for the same notifications, on any machine.
 
-- The [runner](glossary.md#runner) sends them, the one process that runs the run. So a run sends each notification once, however many front ends attach, and attaching later, with `runs status`, `runs status --watch` or `runs status --web`, `runs status --web2`, or to a run that ended, sends none. A run goes on notifying after looprail stopped following it.
+- The [runner](glossary.md#runner) sends them, the one process that runs the run. So a run sends each notification once, however many front ends attach, and attaching later, with `runs status`, `runs status --watch` or `runs status --web`, or to a run that ended, sends none. A run goes on notifying after looprail stopped following it.
 - By default a run notifies when a person is asked: a `human` step's question, a failed step's question and a step agent's [question](agent-questions.md).
 - It notifies when something fails with nobody asked: a step that failed under `--unattended` or with a failure policy that asks nobody, a step its provider refused, a run that could not start on a looprail of an older spec major, and the [operator](glossary.md#operator) failing or running out. A routine status turn that runs out is no failure and notifies nothing: it posts no update, and the next one follows on schedule. One that fails raises `operator.failed`, as any operator turn that fails does.
 - It notifies when the run ends: passed, failed, cancelled (by a signal, a kill or its client, in the foreground or detached alike) or interrupted.
@@ -19,7 +19,7 @@ On Linux, every run tells the desktop when it needs a person, fails or ends, thr
 The title names the run and what happened, such as `Looprail: fix-login needs an answer`: the run's title once a person or the operator set one, else the looprail's file name. The body shows the run, not the question or the error, one line each:
 
 - the step, with its full path in a looprail step's run, such as `step ticket[1]/checks/lint`;
-- how the run was started and its id, such as `started with --web, run change-ab12cd34`: `--detach`, `--web`, `--web2`, `--tui` or `--std`, which a run the MCP server started says too; `--web2` says `--web`;
+- how the run was started and its id, such as `started with --web, run change-ab12cd34`: `--detach`, `--web`, `--tui` or `--std`, which a run the MCP server started says too;
 - the run folder, such as `/work/.tmp/agents/looprail/runs/change-ab12cd34`;
 - how to respond: `looprail runs status change-ab12cd34`.
 
@@ -32,9 +32,9 @@ A run's end names the failed step when it failed, the changes its agents made wh
 
 ## Opening the page
 
-A run started with `looprail run --web` or `--web2` opens its page in the browser when a person clicks a notification of a question or an error, on a server that offers actions. The browser is `$BROWSER`, or the desktop's opener, as `run --web` uses; with `--web2` it is the simple page.
+A run started with `looprail run --web` opens its page in the browser when a person clicks a notification of a question or an error, on a server that offers actions. The browser is `$BROWSER`, or the desktop's opener, as `run --web` uses, and the page is the one [`web.first_page`](configuration.md#every-setting) names.
 
-- No other run has a click: `--tui`, `--std`, `--detach`, an MCP server's run, and a run `runs status --web` or `runs status --web2` attached to later.
+- No other run has a click: `--tui`, `--std`, `--detach`, an MCP server's run, and a run `runs status --web` attached to later.
 - A run's end has no click, since the runner that would hear it ends with the run.
 - After looprail stopped following a run, as [Leaving a run](running.md#leaving-a-run) says, its page is gone and a click opens a dead address. Once the run ended, a click on a notification still shown does nothing. The body still names `looprail runs status <run id>`.
 - The page's address holds its token. The runner keeps it in memory and passes it only to the browser: no notification's text, event or log holds it.

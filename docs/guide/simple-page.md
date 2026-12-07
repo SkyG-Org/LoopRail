@@ -1,35 +1,37 @@
-# The simple page
+# The Simple page
 
-This page covers the simple page that `run --web2`, `runs status --web2` and `runs resume --web2` serve: its header, the Now strip, the cards, the operator, the Steps panel, the Run details card, the open requests and the time line. The `--web` page and how to run either are in [In a browser](running.md#in-a-browser), and the routes of their server in [The `--web` server](web-server.md).
+This page covers the Simple page that `run --web`, `runs status --web` and `runs resume --web` serve beside the [Expert page](glossary.md#expert-page): its header, the Now strip, the cards, the operator, the Steps panel, the Run details card, the open requests and the time line. The Expert page and how to run either are in [In a browser](running.md#in-a-browser), and the routes of their server in [The `--web` server](web-server.md).
 
 ## What it is
 
-The simple page is a preview, for a person who wants to know what the run does now and how long it will take. Everything else is as `--web`: the server, its address and token, `--addr`, `--yes`, the confirmation, the inputs, the offer to update, the replies, the exit codes and the five seconds for open pages at the end. `--web2` with another mode flag is exit 2.
+The Simple page is for a person who wants to know what the run does now and how long it will take. It shares its server with the Expert page: its address and token, `--addr`, `--yes`, the confirmation, the inputs, the offer to update, the replies, the exit codes and the five seconds for open pages at the end.
 
-- The page's address serves the simple page, and `<address>expert` the `--web` page of the same run, which its Expert switch links to. The Expert page's header has the same switch, whose Simple goes back to the page's address and leaves out the step `?node=` opened. Neither page remembers the choice: the address is the mode. The header names the run as `--web` does, with the short run id, the run's [title](operator.md#the-runs-title), also in the tab, and the `toml`, `run` and `checkpoint` chips, each once the run has that path, which copy as there.
-  A change of the header waits while a chip says it copied and swaps in once the flash ends, so the chip and what a screen reader hears stay. Set the title on the `--web` page.
+- The page's address serves the page [`web.first_page`](configuration.md#every-setting) names, the Simple page by default. `<address>simple` and `<address>expert` serve each page whatever the setting. If you ran `--web` before and want the Expert page first, run `looprail config set web.first_page expert`.
+- Each page's header has a Simple/Expert switch that links to the other page's address. Expert opens the Expert page, and Simple leaves out the step `?node=` opened. Neither page remembers the choice: the address is the page.
+- Both pages share one header, as [The header, live](looprail-page.md#the-header-live) says, and the run's [title](operator.md#the-runs-title) shows in the tab too. Each path chip shows once the run has that path. A change of the header waits while a chip says it copied, and swaps in once the flash ends, so the chip and what a screen reader hears stay.
+- With Follow live off, the page holds the run's changes until it is on again.
 - The server draws the whole page from the run's state, so a reload, or a client with no script, gets it all. Each change comes as the HTML of the parts it changed, which the page swaps in. The first change, which draws each part as the server drew the page, swaps in a part only when it differs.
-  A question, a failure's explanation, the operator's proposal, its [status update](glossary.md#status-update), a field's description and an output that reads as text show as Markdown, with the rules of `--web` except that a relative link shows as its text and a bare `www.` host or mail address links. A failure's error and output show as they are, and a line the page cuts or puts in a title is plain text.
+  A question, a failure's explanation, the operator's proposal, its [status update](glossary.md#status-update), a field's description and an output that reads as text show as Markdown, with the Expert page's rules except that a relative link shows as its text and a bare `www.` host or mail address links. A failure's error and output show as they are, and a line the page cuts or puts in a title is plain text.
 
 ## The strip and the cards
 
-- The Now strip, under the header, says the step the run is at, with the counts that exist, as `item 3 of 6`, `round 2` or `sent back once`, and the step's description cut to a line. While one step holds over nine tenths of the run's time, it says `in <step> for <time>` in place of `step n of m`. When no step runs, asks or failed, as between two steps or while a `for_each` list is not known yet, it says `Between steps` and names none.
-- With an [operator](glossary.md#operator), its latest [status update](glossary.md#status-update) shows under the strip, as [The operator](#the-operator) says, not in it.
-- The strip also holds the run's icon, the time line, Pause and Stop, which asks first and kills as Kill does, and a bar with a segment per step of the run, a cell per item of a `for_each` step whose list is known. A list not known yet is hatched, and says the step that sets it.
+- The Now strip, in the header's status bar, says the step the run is at, with the counts that exist, as `item 3 of 6`, `round 2` or `sent back once`, and the step's description cut to a line. While one step holds over nine tenths of the run's time, it says `in <step> for <time>` in place of `step n of m`. When no step runs, asks or failed, as between two steps or while a `for_each` list is not known yet, it says `Between steps` and names none.
+- With an [operator](glossary.md#operator), its latest [status update](glossary.md#status-update) shows in the operator's control in the title row, as [The operator](#the-operator) says, not in the strip.
+- The status bar also holds the run's icon, the estimate with its confidence, and Pause and Stop…, which asks first. Its bar has a segment per step of the run, a cell per item of a `for_each` step whose list is known. A list not known yet is hatched, and says the step that sets it.
 - Below, at most three cards: the run's steps, the items of the outermost `for_each` step the run is in, and the steps of the run the focus is in, with the way down to it. The focus is a step that asks you, else a failure that asks, else the step running longest. Every stop and every item is a link that pins it and opens its [Steps panel](#the-steps-panel), and `auto` releases it.
-- The open request the focus has, or the first, shows with its buttons or fields, and a pager through the others. Each is answered through the reply route, as on the `--web` page. See … on the Line opens the `--web` page at that step, as `expert?node=<loop path>`.
-- Red marks only a failure that asks a person. A gate that sends the run back is amber, `sent back n times`, with `(max m)` only when `run --web2` loaded the looprail file.
+- The open request the focus has, or the first, shows with its buttons or fields, and a pager through the others. Each is answered through the reply route, as on the Expert page. See … on the Line opens the Expert page at that step, as `expert?node=<loop path>`.
+- Red marks only a failure that asks a person. A gate that sends the run back is amber, `sent back n times`, with `(max m)` only when `run --web` loaded the looprail file.
 
 ## The operator
 
-When the run has an operator, the page shows it as one control under the Now strip, which opens its briefing sheet. A run with no operator shows neither. [Status updates and estimates](operator.md#status-updates-and-estimates) says what an update holds.
+When the run has an operator, the page shows it as one control in the header's title row, its Ask Operator, which opens its briefing sheet. A run with no operator shows neither. [Status updates and estimates](operator.md#status-updates-and-estimates) says what an update holds.
 
 - The control holds the operator's mark in a ring, a word, a line, the time left and `n new`.
 - The word is `Watching`, or `Looking into it` while a turn runs, or `Needs you` while a failure or a command it asks you to run is open. It is `Done` once the run ended, and `Operator stopped` once the operator failed.
 - The line is the latest update's headline, else the operator's latest note on the run, else `Watching the run`. A failed operator's line says why it failed.
 - The time left is the latest update's estimate in words, or `unknown`.
 - The ring's solid arc is the run's time so far, on a scale that ends at the latest end the estimate gives. Its lighter end arc spans the earliest end to the latest, so a wide arc is a loose estimate. With no estimate the ring is plain.
-- `n new` counts the updates since the latest this browser saw in the sheet, kept in the browser for each run. The browser knows an update by what it says, so the count holds when another page server, as `runs status --web2` or a resume starts, follows the same run. A browser that never opened the sheet counts the updates there when the page loaded as one. Once the update it saw is no longer among the kept ones, every kept update counts.
+- `n new` counts the updates since the latest this browser saw in the sheet, kept in the browser for each run. The browser knows an update by what it says, so the count holds when another page server, as `runs status --web` or a resume starts, follows the same run. A browser that never opened the sheet counts the updates there when the page loaded as one. Once the update it saw is no longer among the kept ones, every kept update counts.
 - A click, Enter or Space opens the sheet, a dialog that slides up from the bottom at a phone's width. Escape or Close closes it.
 
 The sheet's parts come in this order, and a part with nothing to show is left out:
@@ -54,24 +56,24 @@ Pressing a stop pins it: a step that runs, passed, failed, was skipped or has no
 - A shell or shell-gate step, the only kinds that write an `output.log`, has Show log, which reads the whole of it; one whose run names none, as one of a session before a resume, says `no log for this step`, and an empty one says it is empty.
 - A looprail step shows its steps as a rail, each with how it went, or what it does and what it needs when it has not started. Pressing one moves the pin to it. A looprail step that has not run shows its steps as its file has them, not pressable yet.
 - A `for_each` step lists its items, each pressable, with the first 100 shown and Show more for the rest. A list not known yet says the step that sets it.
-- The panel reads as the step's details on the `--web` page, with the same sections and labels. Its output and errors are plain text.
+- The panel reads as the step's details on the Expert page, with the same sections and labels. Its output and errors are plain text.
 - With the page's script, a press pins the stop with no reload, the focus goes to the panel's heading, and Close gives it back to the stop. As a live change draws the panel again, the focus and the scroll inside it stay where they were; the panel of another stop opens at its top. A press that draws no panel moves the focus nowhere.
-- The panel's times are in the browser's own time zone, as on the `--web` page. Without the page's script they are in UTC, and say so.
+- The panel's times are in the browser's own time zone, as on the Expert page. Without the page's script they are in UTC, and say so.
 - Each stop, tile and cell is named to a screen reader as `<name>, <state>: pin and open its steps`. While a stop is pinned, the tab's icon is the run's: it shows the run waiting when it needs you and no step runs.
 
 ## Run details
 
 Under the cards, a Run details card, closed until you open it, shows the run's inputs and its [state](../LRPS/state.md). A run with neither shows no card and no chips.
 
-- Each input shows its value, and `given` or `default` when the page saw the confirmation or the inputs form ask for it. A page that did not, as `runs status --web2` of a run that already started, says nothing of where a value came from.
+- Each input shows its value, and `given` or `default` when the page saw the confirmation or the inputs form ask for it. A page that did not, as `runs status --web` of a run that already started, says nothing of where a value came from.
 - Each state entry shows its value and how often it changed, with the step that changed it last, or `never changed` for an entry no step has written yet, or `at start` before the run's first state event.
 - A pinned item's run shows its own inputs and state there too.
-- The header shows the first three inputs as `name=value` chips, and `+n` for the rest, which opens the card.
-- A value is plain text, cut to a line, with Show all for the whole of it. A list shows its count and its first items. Show all shows a list or an object as a tree, as the live page draws a [JSON value](looprail-page.md#json-values).
+- The header's Inputs show them as `name=value` chips, and `+n` for the rest, which opens the card. The Expert page's `+n` links to the card here.
+- A value is plain text, cut to a line, with Show all for the whole of it. A list shows its count and its first items. Show all shows a list or an object as a tree, as the Expert page draws a [JSON value](looprail-page.md#json-values).
 - The value of an input or entry whose name holds `token`, `secret`, `password` or `key`, in any case, shows as `••••` until you open its reveal. So does the value under such a key, at any depth, in a line and in a tree.
 - The card, its Show all and its reveals, and the folds and reveals of a tree, stay open or closed as the page swaps in each change.
 
 ## The time line
 
 - The time line never gives one number. It says `Can't tell yet` with what it knows, until the run did 5 minutes of work and a step ran twice or two items finished. Then it gives a range, from the fastest to the slowest of them, with where it comes from and what it leaves out.
-- The time the run waits for you is taken out of every estimate, and shows apart, as the page measured it while it was open, since no event carries the time of a question. A page that began following the run after it started, as `runs status --web2` does, says so: it knows the earlier passes and send-backs only as far as the run's record keeps them, and none of the time the run waited for you before then. An estimate drawn from passes or items that ran before then says they may hold such time.
+- The time the run waits for you is taken out of every estimate, and shows apart, as the page measured it while it was open, since no event carries the time of a question. A page that began following the run after it started, as `runs status --web` does, says so: it knows the earlier passes and send-backs only as far as the run's record keeps them, and none of the time the run waited for you before then. An estimate drawn from passes or items that ran before then says they may hold such time.

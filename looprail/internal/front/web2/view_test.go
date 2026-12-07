@@ -100,6 +100,9 @@ func TestThePageHoldsNoLooprailsWords(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := strings.ToLower(string(b))
+		// The header's CODE total, as the Expert page names it, counts the
+		// lines any looprail's agents change: no looprail's own word.
+		text = strings.ReplaceAll(text, `<span class="stat s-code" data-stat="code"><span class="slabel">code</span>`, "")
 		if strings.HasSuffix(name, ".css") {
 			text = codeElement.ReplaceAllString(text, "$1$2")
 		}
@@ -328,7 +331,7 @@ func TestUnchangedStateRendersTheSameParts(t *testing.T) {
 			t.Errorf("part %s changed with time alone:\n%s", name, firstDiff(html, again.Parts[name]))
 		}
 	}
-	if !strings.Contains(first.Parts["ask"], "data-since=") || !strings.Contains(first.Parts["now"], "data-since=") {
+	if !strings.Contains(first.Parts["ask"], "data-since=") || !strings.Contains(first.Parts["runclock"], "data-since=") {
 		t.Error("the running clocks are not counted on by the page's script")
 	}
 	page, err := Page(later)
@@ -361,9 +364,10 @@ func (r *replay) named(dir, checkpoint, title, toml string) *replay {
 	return r
 }
 
-// The header shows what the Expert page's does: the looprail's name, the
-// short run id, the run's title and a chip for each path the run has, none
-// for a path it has not yet, and the name alone while it has no title.
+// The header shows what the Expert page's does: the run's title, or the
+// looprail's name while it has none, a chip for each path the run has, none
+// for a path it has not yet, and the looprail's name with the short run id
+// under them.
 func TestTheHeaderNamesTheRun(t *testing.T) {
 	const root = "/home/a/proj"
 	dir := root + "/.looprail/runs/20261206-0123456789ab"
@@ -407,13 +411,17 @@ func TestTheHeaderNamesTheRun(t *testing.T) {
 				t.Fatal(err)
 			}
 			page := string(b)
-			for part, want := range map[string]bool{`class="runid"`: c.id != "", `class="runtitle"`: c.wantTitle != "", `class="runchips"`: len(c.chips) > 0, `data-chip="checkpoint"`: c.checkpoint != ""} {
+			for part, want := range map[string]bool{`class="runid"`: c.id != "", `class="runchips"`: len(c.chips) > 0, `data-chip="checkpoint"`: c.checkpoint != ""} {
 				if strings.Contains(page, part) != want {
 					t.Errorf("the page holds %s: %v, want %v", part, !want, want)
 				}
 			}
-			if !strings.Contains(page, ">"+r.run.Design.Looprail+"</h1>") {
-				t.Errorf("the header does not name %s", r.run.Design.Looprail)
+			shown := `<span class="runtitle untitled">` + r.run.Design.Looprail + "</span>"
+			if c.wantTitle != "" {
+				shown = `<span class="runtitle">` + c.wantTitle + "</span>"
+			}
+			if !strings.Contains(page, shown) || !strings.Contains(page, `<span class="lrname">`+r.run.Design.Looprail+"</span>") {
+				t.Errorf("the header does not show %s under the name %s", shown, r.run.Design.Looprail)
 			}
 		})
 	}
@@ -433,7 +441,7 @@ func TestTheHeaderEscapesNamesAndPaths(t *testing.T) {
 			t.Errorf("the page holds %s unescaped", bad)
 		}
 	}
-	for _, want := range []string{`<p class="runtitle">&lt;b&gt;Ho&amp;me&lt;/b&gt;</p>`, `data-path="/l/a&#34;b.toml"`} {
+	for _, want := range []string{`<span class="runtitle">&lt;b&gt;Ho&amp;me&lt;/b&gt;</span>`, `data-path="/l/a&#34;b.toml"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page holds no %s", want)
 		}

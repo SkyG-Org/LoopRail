@@ -820,9 +820,11 @@ namespace looprail.live {
     clock: HTMLElement;
     freshness: HTMLElement;
     // gauges are the run bar's meters of the limits in use, and stats its
-    // stat groups.
+    // stat groups, which fold, by fold, to the line sum.
     gauges: HTMLElement;
     stats: HTMLElement;
+    fold: HTMLElement;
+    sum: HTMLElement;
   }
 
   let bar: Bar | null = null;
@@ -946,9 +948,10 @@ namespace looprail.live {
     return looprail.format.elapsed(from, store.over ? Math.max(from, to) : null);
   }
 
-  // paintWhere paints the header's identity line: the short run id beside
-  // the looprail's name, the run's title, once a person or its operator
-  // set one, after them and in the tab in place of the name, and the path
+  // paintWhere paints the header's identity: the run's title, once a
+  // person or its operator set one, in the title row and in the tab, in
+  // place of the looprail's name, which the title row shows until then;
+  // the short run id beside the looprail's name under it; and the path
   // chips of the looprail file, the run folder and the checkpoint, each
   // shown once its path is known, with the path relative to the folder
   // the run started in and the absolute one it copies.
@@ -957,19 +960,18 @@ namespace looprail.live {
     if (looprail.page) looprail.page.tabTitle(run.title || '');
     const id = looprail.chips.runId(run.dir);
     const paths: Record<string, string | undefined> = { toml: store.drawn ? store.drawn.path : '', run: run.dir, checkpoint: run.checkpoint };
+    document.querySelectorAll<HTMLElement>('.top .runid').forEach((shown) => {
+      const code = shown.querySelector('code');
+      if (code) code.textContent = id.slice(0, 7);
+      shown.title = 'run ' + id;
+      shown.hidden = !id;
+    });
     document.querySelectorAll('.vtitle').forEach((head) => {
       const t = head.querySelector<HTMLElement>('.runtitle');
       if (!t) return;
-      t.textContent = run.title || '';
-      t.toggleAttribute('hidden', !run.title);
+      t.textContent = run.title || (store.drawn ? store.drawn.looprail : '') || 'looprail';
+      t.classList.toggle('untitled', !run.title);
       head.classList.toggle('titled', !!run.title);
-      const shown = head.querySelector<HTMLElement>('.runid');
-      if (shown) {
-        const code = shown.querySelector('code');
-        if (code) code.textContent = id.slice(0, 7);
-        shown.title = 'run ' + id;
-        shown.hidden = !id;
-      }
       let any = false;
       head.querySelectorAll<HTMLElement>('.pathchip').forEach((c) => {
         const p = paths[c.dataset.chip ?? ''] || '',
@@ -1014,14 +1016,12 @@ namespace looprail.live {
       .sort((a, b) => (b.full ? 1 : 0) - (a.full ? 1 : 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   }
 
-  // A stat group of the run bar is { label, parts, seg }: parts each a
-  // list of [text, class] pieces, and seg, for the steps, the counts of
-  // the bar under them. part is one value and its word.
+  // A stat group of the run bar is { label, parts }: parts each a list of
+  // [text, class] pieces. part is one value and its word.
   type Piece = [string, string];
   interface Group {
     label: string;
     parts: Piece[][];
-    seg?: [string, number][];
   }
 
   function part(n: string, word: string): Piece[] {
@@ -1056,35 +1056,35 @@ namespace looprail.live {
     return parts;
   }
 
-  // STEPS are the states the run bar counts while the run goes, and ENDED
-  // those it counts once the run ended, each with its word, in the order
-  // it shows them.
-  const STEPS: Piece[] = [
-    ['running', 'running'],
-    ['passed', 'passed'],
-    ['failed', 'failed'],
-    ['skipped', 'skipped'],
-  ];
-  const ENDED: Piece[] = [
-    ['passed', 'passed'],
-    ['failed', 'failed'],
-    ['skipped', 'skipped'],
-    ['stopped', 'stopped'],
-    ['notrun', 'not run'],
-  ];
-
-  // groups are the run bar's stat groups: the steps by state, counted in n
-  // as keys says, the tokens and what the agents changed, each left out
-  // when it has nothing.
-  function groups(n: Record<string, number>, t: LooprailTokens | null, c: LooprailChanges | undefined, keys: Piece[]): Group[] {
-    const out: Group[] = [],
-      counted = keys.filter((k) => (n[k[0]] || 0) > 0);
-    if (counted.length)
-      out.push({ label: 'steps', parts: counted.map((k) => part(String(n[k[0]]), k[1])), seg: counted.map((k): [string, number] => [k[0], n[k[0]]]) });
+  // groups are the stat groups of the run bar's Slots & totals: the tokens
+  // and what the agents changed, each left out when it has nothing. The
+  // status bar's progress bar shows the steps.
+  function groups(t: LooprailTokens | null, c: LooprailChanges | undefined): Group[] {
+    const out: Group[] = [];
     const tk = tokens(t),
       cd = code(c);
     if (tk.length) out.push({ label: 'tokens', parts: tk });
     if (cd.length) out.push({ label: 'code', parts: cd });
+    return out;
+  }
+
+  // summed is what Slots & totals says on one line while it is folded:
+  // the slots in use of those there are, the context, or else the tokens
+  // in and out, and the code added and removed.
+  function summed(ms: Meter[], t: LooprailTokens | null, c: LooprailChanges | undefined): Piece[] {
+    const out: Piece[] = [];
+    const used = ms.reduce((n, m) => n + m.used, 0),
+      max = ms.reduce((n, m) => n + m.max, 0);
+    if (max) out.push([String(used), 'sn'], ['/' + max + ' busy', 'sw']);
+    const count = looprail.kit.count;
+    if (t && (t.context || t.in || t.out)) {
+      if (out.length) out.push([' · ', 'sw']);
+      out.push(t.context ? [count(t.context), 'sn'] : [count(t.in + t.out), 'sn'], [t.context ? ' ctx' : ' tok', 'sw']);
+    }
+    if (c) {
+      if (out.length) out.push([' · ', 'sw']);
+      out.push(['+' + (c.added || 0), 'add'], [' −' + (c.removed || 0), 'del']);
+    }
     return out;
   }
 
@@ -1126,16 +1126,6 @@ namespace looprail.live {
     const e = el('span', 'stat s-' + g.label);
     e.dataset.stat = g.label;
     e.append(el('span', 'slabel', g.label), ' ');
-    if (g.seg) {
-      const seg = el('span', 'seg');
-      seg.setAttribute('aria-hidden', 'true');
-      g.seg.forEach((s) => {
-        const piece = el('span', 'st-' + s[0]);
-        piece.style.flexGrow = String(s[1]);
-        seg.append(piece);
-      });
-      e.append(seg);
-    }
     g.parts.forEach((p, i) => {
       if (i) e.append(el('span', 'sdot', ' · '));
       const at = el('span', 'spart');
@@ -1150,10 +1140,12 @@ namespace looprail.live {
   // hears of them, as they are.
   let shownParts = '';
 
-  function paintParts(b: Bar, ms: Meter[], gs: Group[]): void {
-    const key = JSON.stringify([ms, gs]);
+  function paintParts(b: Bar, ms: Meter[], gs: Group[], sum: Piece[]): void {
+    const key = JSON.stringify([ms, gs, sum]);
     if (key === shownParts) return;
     shownParts = key;
+    b.fold.hidden = !ms.length && !gs.length;
+    b.sum.replaceChildren(...sum.map((p) => el('span', p[1], p[0])));
     b.gauges.replaceChildren(...ms.map(meterEl));
     b.gauges.hidden = !ms.length;
     b.stats.replaceChildren(...gs.map(groupEl));
@@ -1237,7 +1229,7 @@ namespace looprail.live {
   function paintEnd(b: Bar, end: string): void {
     const run = store.run,
       tl = tally(true);
-    paintParts(b, [], groups(tl.n, tl.t, run.changes, ENDED));
+    paintParts(b, [], groups(tl.t, run.changes), summed([], tl.t, run.changes));
     const badge = 'runstate is-end end-' + end;
     if (b.pill.className !== badge || b.pill.textContent !== end) {
       b.pill.className = badge;
@@ -1278,7 +1270,7 @@ namespace looprail.live {
         : seen
           ? 'Lost the connection to the run. Reconnecting.'
           : 'Connecting to the run.';
-      paintParts(b, [], []);
+      paintParts(b, [], [], []);
       return;
     }
     // A run looprail stopped following, with no exit, did not end as far
@@ -1290,7 +1282,7 @@ namespace looprail.live {
       if (run.changes) b.text.append(' Changes: ' + changes(run.changes) + '.');
       if (run.resume) b.text.append(' To continue it, run ', el('code', '', run.resume));
       if (isGone) b.text.append(' ' + GONE);
-      paintParts(b, [], []);
+      paintParts(b, [], [], []);
       return;
     }
     b.pill.className = 'runstate st-' + (run.pause ? 'asking' : run.state === 'running' ? 'running' : 'pending');
@@ -1299,14 +1291,14 @@ namespace looprail.live {
       notes: string[] = [],
       waiting = store.open.size;
     const ms = meters(store.limits),
-      gs = groups(tl.n, tl.t, run.changes, STEPS);
+      gs = groups(tl.t, run.changes);
     if (run.pause === 'pausing') notes.push('pausing: the running steps finish, and no new step starts');
     else if (run.pause === 'paused') notes.push('paused: no step runs until the run is resumed');
     if (waiting) notes.push(waiting === 1 ? 'the run waits for an answer' : 'the run waits for ' + waiting + ' answers');
     if (!notes.length && !ms.length && !gs.length) notes.push('The run is starting.');
     b.text.textContent = notes.join(' · ');
     b.text.hidden = !notes.length;
-    paintParts(b, ms, gs);
+    paintParts(b, ms, gs, summed(ms, tl.t, run.changes));
   }
 
   // runIcon names the tab's icon for the run: its end, passed, failed,
@@ -1572,7 +1564,9 @@ namespace looprail.live {
   }
 
   // setup builds the run bar's parts once the page loaded, and follows the
-  // run's events.
+  // run's events: the meters and the stat groups of Slots & totals after
+  // its chevron and its folded line, then the run time, Connected and
+  // Follow live at its end.
   function setup(): void {
     const b = document.getElementById('runbar');
     if (!b) return;
@@ -1583,13 +1577,22 @@ namespace looprail.live {
     bot = favicon ? favicon.getAttribute('href') || '' : '';
     // The icon follows a change of whether the tab shows, at once.
     document.addEventListener('visibilitychange', paintIcon);
+    const fold = b.querySelector<HTMLElement>('.fold[data-fold="slots"]') || el('span', 'fold');
+    const sum = b.querySelector<HTMLElement>('.foldsum.slots') || el('span', 'foldsum slots');
+    if (!sum.isConnected) pill.after(sum);
+    fold.hidden = true;
+    let end = b.querySelector<HTMLElement>('.runend');
+    if (!end) {
+      end = el('span', 'runend');
+      b.append(end);
+    }
     const gauges = el('span', 'runmeters');
     gauges.setAttribute('role', 'list');
     gauges.setAttribute('aria-label', 'Limits in use');
     gauges.hidden = true;
-    pill.after(gauges);
     const stats = el('span', 'runstats');
     stats.hidden = true;
+    sum.after(gauges, stats);
     const clock = el('span', 'runclock');
     clock.hidden = true;
     const freshness = el('span', 'freshness', 'Connecting');
@@ -1603,8 +1606,8 @@ namespace looprail.live {
     });
     const followLabel = el('label', 'follow');
     followLabel.append(box, ' Follow live');
-    b.append(clock, freshness, followLabel, stats);
-    bar = { pill, text, clock, freshness, gauges, stats };
+    end.append(clock, freshness, followLabel);
+    bar = { pill, text, clock, freshness, gauges, stats, fold, sum };
     setInterval(() => {
       if (!store.over && bar) {
         clock.textContent = runTime();

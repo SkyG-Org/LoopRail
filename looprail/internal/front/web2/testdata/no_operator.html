@@ -9,6 +9,7 @@
 <style></style>
 <style></style>
 <style></style>
+<style></style>
 </head>
 <body>
 <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
@@ -25,27 +26,39 @@
 <symbol id="icon-looprail" viewBox="0 0 16 16"><path d="M3 8a5 5 0 0 1 9-3M12.5 2v3h-3M13 8a5 5 0 0 1-9 3M3.5 14v-3h3"/></symbol>
 </svg>
 <a class="skip" href="#main">Skip to the run</a>
-<header class="top">
-<div class="title" data-part="head">
-<div class="vtitle">
+<header class="top blend c-slots c-inputs c-now">
+<div class="toprow">
+<div class="title vtitle" data-part="head">
 <div class="idline">
-<h1>single_ticket</h1>
-</div>
-<p class="lead" title="Takes one GitHub issue, on the open pull request it already has when a person chooses to reuse it, after merging the base into it, or else on a new worktree, through a draft pull request opened first, the code loop, a docs sync and a merge with main to its merge, which closes the issue whatever the …">Takes one GitHub issue, on the open pull request it already has when a person chooses to reuse it, after merging the base into it, or else on a new…</p>
-
+<span class="titlewrap"><h1><span class="runtitle untitled">single_ticket</span></h1></span>
 </div></div>
-<nav class="hdr-right" aria-label="Views">
-<span class="switch"><a class="on" aria-current="page" href="./">Simple</a><a href="expert">Expert</a></span>
-<span class="preview" title="The simple page is a preview">preview</span>
-<span class="notconn" data-conn hidden>Not connected</span>
+<div class="hdr-right">
+<div class="opwrap" data-part="op"></div>
+<nav class="pageswitch" aria-label="Pages of the run"><span class="on" aria-current="page">Simple</span><a href="expert" title="The Expert page of this run">Expert</a></nav>
 <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">
 <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
 <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
 </button>
-</nav>
-</header>
-<div class="strip" data-part="now">
-<div class="nowbox ">
+</div>
+</div>
+<div class="lrwrap" data-part="ident">
+<p class="lrline"><span class="lrname">single_ticket</span></p>
+<p class="lead" title="Takes one GitHub issue, on the open pull request it already has when a person chooses to reuse it, after merging the base into it, or else on a new worktree, through a draft pull request opened first, the code loop, a docs sync and a merge with main to its merge, which closes the issue whatever the …">Takes one GitHub issue, on the open pull request it already has when a person chooses to reuse it, after merging the base into it, or else on a new…</p></div>
+<div class="runbar" id="runbar">
+<span data-part="state"><span class="runstate st-running">running</span></span>
+<button type="button" class="fold" data-fold="slots" aria-expanded="false" title="Show or hide the limit slots and the tokens and the lines changed"><span class="slabel">Slots &amp; totals</span></button><span data-part="slots">
+<span class="foldsum slots"><span class="sn">2</span><span class="sw">/11 busy</span></span><span class="runmeters" role="list" aria-label="Limits in use"><span class="meter" role="listitem" title="agent.claude-agent-acp" data-limit="agent.claude-agent-acp"><span class="mname">claude-agent-acp</span><span class="mbar" aria-hidden="true"><span class="mfill" style="width:50%"></span></span><span class="mcount" aria-hidden="true">1/2</span><span class="sronly">, 1 of 2 in use, 0 waiting</span></span><span class="meter idle" role="listitem" title="agent.codex-acp" data-limit="agent.codex-acp"><span class="mname">codex-acp</span><span class="mbar" aria-hidden="true"><span class="mfill" style="width:0%"></span></span><span class="mcount" aria-hidden="true">0/2</span><span class="sronly">, 0 of 2 in use, 0 waiting</span></span><span class="meter idle" role="listitem" title="agent.grok" data-limit="agent.grok"><span class="mname">grok</span><span class="mbar" aria-hidden="true"><span class="mfill" style="width:0%"></span></span><span class="mcount" aria-hidden="true">0/2</span><span class="sronly">, 0 of 2 in use, 0 waiting</span></span><span class="meter" role="listitem" title="operator" data-limit="operator"><span class="mname">operator</span><span class="mbar" aria-hidden="true"><span class="mfill" style="width:20%"></span></span><span class="mcount" aria-hidden="true">1/5</span><span class="sronly">, 1 of 5 in use, 0 waiting</span></span></span></span>
+<span class="runend"><span data-part="runclock"><span class="runclock"><time class="tk" data-since="2026-12-04T19:04:52Z" data-base="-3601">26:17</time></span></span><span class="freshness" data-conn data-connected="yes">Connected</span><label class="follow"><input type="checkbox" checked data-follow> Follow live</label></span>
+</div>
+<div class="inrow"><button type="button" class="fold" data-fold="inputs" aria-expanded="false" title="Show or hide the run's inputs"><span class="slabel">Inputs</span></button><span data-part="inputs"></span></div>
+<div class="nowbox"><button type="button" class="fold nowfold" data-fold="now" aria-expanded="false" title="Show or hide the Now strip and the full progress bar" aria-label="Show or hide the Now strip and the full progress bar"></button><div class="nowbody"><div data-part="now">
+<div class="now ">
+<div class="nowmini"><span class="nowstep"><b>code</b></span><span class="eta1">Can&#39;t tell yet · 13 more steps, 2 lists not known yet <span class="conf Unknown">Unknown</span></span>
+<div class="segwrap">
+<div class="segs" style="grid-template-columns:1fr 1fr 1fr 1fr 1fr 1fr 2fr 2fr 1fr 2fr 1fr 1fr 2fr 1fr 2fr 1fr 1fr 1fr 2fr 1fr 1fr" role="list" aria-label="The run's steps"><span class="sg done" role="listitem" title="existing · passed"><span class="sr">existing · passed</span></span><span class="sg done" role="listitem" title="ask-reuse · skipped"><span class="sr">ask-reuse · skipped</span></span><span class="sg done" role="listitem" title="decide · passed"><span class="sr">decide · passed</span></span><span class="sg done" role="listitem" title="ticket · passed"><span class="sr">ticket · passed</span></span><span class="sg done" role="listitem" title="setup · passed"><span class="sr">setup · passed</span></span><span class="sg done" role="listitem" title="pr · passed"><span class="sr">pr · passed</span></span><span class="sg done" role="listitem" title="catch-up · skipped"><span class="sr">catch-up · skipped</span></span><span class="sg cur" role="listitem" title="code · running"><span class="sr">code · running</span></span><span class="sg ahead" role="listitem" title="commit · not started"><span class="sr">commit · not started</span></span><span class="sg ahead" role="listitem" title="docs · not started"><span class="sr">docs · not started</span></span><span class="sg ahead" role="listitem" title="docs-commit · not started"><span class="sr">docs-commit · not started</span></span><span class="sg ahead" role="listitem" title="merge-round · not started"><span class="sr">merge-round · not started</span></span><span class="sg ahead" role="listitem" title="merge · not started"><span class="sr">merge · not started</span></span><span class="sg ahead" role="listitem" title="resolve-round · not started"><span class="sr">resolve-round · not started</span></span><span class="sg ahead hatch" role="listitem" title="resolve · list not known yet · set by resolve-round"><span class="sr">resolve · list not known yet · set by resolve-round</span></span><span class="sg ahead" role="listitem" title="merged · not started"><span class="sr">merged · not started</span></span><span class="sg ahead" role="listitem" title="land · not started"><span class="sr">land · not started</span></span><span class="sg ahead" role="listitem" title="findings · not started"><span class="sr">findings · not started</span></span><span class="sg ahead hatch" role="listitem" title="followups · list not known yet · set by findings"><span class="sr">followups · list not known yet · set by findings</span></span><span class="sg ahead" role="listitem" title="follow-up · not started"><span class="sr">follow-up · not started</span></span><span class="sg ahead" role="listitem" title="cleanup · not started"><span class="sr">cleanup · not started</span></span></div>
+
+</div>
+<p class="barnote">resolve: list not known yet · set by resolve-round</p><p class="barnote">followups: list not known yet · set by findings</p></div>
 <div class="sline">
 <span class="sico"><svg class="runicon" width="44" height="44" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="2 2 28 28"><defs><clipPath id="run-icon-clip"><path d="M9 4Q3.5 9 3.5 16Q3.5 23 9 28h6.5l10.7-9.8Q29.2 16 26.2 13.8L15.5 4Z"/></clipPath></defs><path d="M9 4Q3.5 9 3.5 16Q3.5 23 9 28h6.5l10.7-9.8Q29.2 16 26.2 13.8L15.5 4Z" fill="#2f8a3e"/><path d="M1 1h30v9.2L1 6.75z" fill="#a9a7ab" clip-path="url(#run-icon-clip)"/><circle cx="13.4" cy="17.5" r="4.7" fill="#fffdf7"/><circle cx="12.6" cy="18.4" r="2.05" fill="#14100c"><animateTransform attributeName="transform" type="rotate" from="0 13.4 17.5" to="360 13.4 17.5" dur="2.4s" repeatCount="indefinite"/></circle></svg>
 <span class="sr">running</span></span>
@@ -58,8 +71,7 @@
 </div>
 <div class="seta">
 <p class="eta1">Can&#39;t tell yet · 13 more steps, 2 lists not known yet <span class="conf Unknown">Unknown</span></p>
-<p class="clockrow"><span>Run time <time class="tk" data-since="2026-12-04T19:04:52Z" data-base="-3601">26:17</time></span></p>
-<p class="ctl"><button type="button" data-control="pause">Pause</button><button type="button" class="kill" data-stop>Stop…</button></p>
+<p class="eta2">Repeat: the one earlier pass of code took 19 min. One pass is not enough for a range. This pass is under a minute in.</p>
 </div>
 </div>
 <div class="barrow">
@@ -68,7 +80,8 @@
 
 </div>
 <p class="barnote">resolve: list not known yet · set by resolve-round</p><p class="barnote">followups: list not known yet · set by findings</p></div>
-</div></div>
+</div></div></div><span data-part="ctl"><span class="runcontrols"><button type="button" class="btn runpause" data-control="pause" title="Let the running steps finish, and start no new one">Pause</button><button type="button" class="btn runkill" data-stop title="End the run now, its running steps with it">Stop…</button></span></span></div>
+</header>
 <main id="main" class="simplewrap">
 <div class="panel">
 <div data-part="ask"></div>
@@ -114,8 +127,8 @@
 <dialog class="stopdlg" data-stop-dialog aria-labelledby="stop-h">
 <form method="dialog">
 <h2 id="stop-h">Stop the run?</h2>
-<p>Every step that runs now is killed, and the run stops. Its checkpoint stays, so it can be continued.</p>
-<div class="row"><button value="keep" class="primary">Keep it running</button><button value="kill" class="kill">Stop the run</button></div>
+<p>Its running steps end at once, with no grace. The run keeps its checkpoint, so you can continue it later.</p>
+<div class="row"><button value="keep" class="primary">Keep running</button><button value="kill" class="kill">Stop the run</button></div>
 </form>
 </dialog>
 <div class="sr" aria-live="polite" data-live></div>

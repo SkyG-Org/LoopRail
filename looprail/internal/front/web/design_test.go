@@ -16,11 +16,11 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
-// servedPage is the page w serves after Begin.
+// servedPage is the Expert page w serves after Begin.
 func servedPage(t *testing.T, w *Web) []byte {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/test/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/test/expert", nil)
 	req.Host = "127.0.0.1:1"
 	w.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -33,15 +33,15 @@ func servedPage(t *testing.T, w *Web) []byte {
 	return page
 }
 
-// The page is drawn with no looprail file: its scripts draw the looprail
-// from the design event.
+// The Expert page is drawn with no looprail file: its scripts draw the
+// looprail from the design event.
 func TestWebServesTheLivePage(t *testing.T) {
 	w := New("127.0.0.1:1", "test", nil)
 	if err := w.Begin(Page{}); err != nil {
 		t.Fatal(err)
 	}
 	page := servedPage(t, w)
-	want, err := render.Live("")
+	want, err := render.LiveServed("")
 	if err != nil || !bytes.Equal(page, want) {
 		t.Fatalf("served page differs from live render: %v", err)
 	}

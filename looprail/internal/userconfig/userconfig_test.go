@@ -678,3 +678,49 @@ func TestUnknownKeyNamesWhatToUse(t *testing.T) {
 		}
 	}
 }
+
+// web.first_page takes simple or expert, defaults to simple, and
+// LOOPRAIL_WEB_FIRST_PAGE outranks the file; config set refuses any other
+// value, naming the two.
+func TestFirstPageIsSimpleOrExpert(t *testing.T) {
+	k, ok := Lookup("web.first_page")
+	if !ok || k.Default != FirstPageSimple || k.Env != EnvFirstPage {
+		t.Fatalf("web.first_page is %+v", k)
+	}
+	for _, v := range []string{"simple", "expert"} {
+		if _, err := k.Parse(v); err != nil {
+			t.Errorf("%s: %v", v, err)
+		}
+	}
+	if _, err := k.Parse("fancy"); err == nil || !strings.Contains(err.Error(), `web.first_page: takes simple or expert, not "fancy"`) {
+		t.Errorf("fancy: %v", err)
+	}
+	home := t.TempDir()
+	none := func(string) string { return "" }
+	if got, err := FirstPage(home, none); got != FirstPageSimple || err != nil {
+		t.Errorf("unset: %q %v", got, err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".looprail"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".looprail", "config.toml"), []byte("[web]\nfirst_page = \"expert\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := FirstPage(home, none); got != FirstPageExpert || err != nil {
+		t.Errorf("the file's expert: %q %v", got, err)
+	}
+	env := func(v string) func(string) string {
+		return func(k string) string {
+			if k == EnvFirstPage {
+				return v
+			}
+			return ""
+		}
+	}
+	if got, err := FirstPage(home, env("simple")); got != FirstPageSimple || err != nil {
+		t.Errorf("the environment over the file: %q %v", got, err)
+	}
+	if _, err := FirstPage(home, env("fancy")); err == nil || !strings.Contains(err.Error(), "takes simple or expert") {
+		t.Errorf("fancy in the environment: %v", err)
+	}
+}

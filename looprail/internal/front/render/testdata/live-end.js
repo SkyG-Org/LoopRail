@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const live = looprail.live;
  const visible = e => !!e && e.getClientRects().length > 0;
  const style = (e, pseudo) => getComputedStyle(e, pseudo);
- const pill = () => $('#runbar .runstate'), words = () => $('#runbar .runtext').textContent, top = () => $('header.top');
+ const pill = () => $('#runbar .runstate'), words = () => $('#runbar .runtext').textContent, top = () => $('header.top .toprow');
  const stat = name => ($('#runbar .stat[data-stat="' + name + '"]') || { textContent: '' }).textContent;
  const word = path => ($('.rl-item[data-path="' + path + '"] > .rl-row .rl-stw') || { textContent: '' }).textContent;
  const fits = what => {
@@ -42,7 +42,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  };
  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
  const contrast = (what, a, b, least) => check(ratio(a, b) >= least, what + ' is ' + ratio(a, b).toFixed(2) + ':1, under ' + least + ':1: ' + a + ' on ' + b);
- const unended = what => check(!document.body.dataset.end && !live.end() && !$('svg.endicon', pill()) && style(top()).borderBottomWidth === '1px', what + ' shows an end');
+ const unended = what => check(!document.body.dataset.end && !live.end() && !$('svg.endicon', pill()) && style(top()).borderBottomWidth === '0px', what + ' shows an end');
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
 
  const dir = '/tmp/runs/ship-1', resume = 'looprail run --continue ship-1';
@@ -107,7 +107,6 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(document.activeElement === had, 'the end moved the focus to ' + (document.activeElement && document.activeElement.className));
  check(live.end() === 'failed' && document.body.dataset.end === 'failed' && pill().textContent === 'failed', 'the failed run shows ' + pill().textContent);
  has(words(), 'The run failed, exit 1: step lint failed. To continue it, run ' + resume);
- check(stat('steps') === 'steps 1 passed · 1 failed · 1 skipped · 2 not run', 'the failed run counts ' + stat('steps'));
  check(stat('code') === 'code +12 −3 · 2 edited · 4 read' && $('#runbar .runclock').textContent === 'took 50s', 'the failed run shows no code or time: ' + stat('code') + ', ' + $('#runbar .runclock').textContent);
  check(word('review') === 'not run' && word('docs') === 'not run' && live.says('pending') === 'not run', 'the steps that never ran say ' + word('review'));
  // Below 900px the header scrolls away with the page; above it the Line
@@ -159,7 +158,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   check(end === 'passed' ? !$('#runbar .runcopy') : !!$('#runbar .runcopy'), 'the ' + end + ' run shows the wrong Copy');
   check(document.title.startsWith(mark + ' ' + end + ' · '), 'the tab of the ' + end + ' run reads ' + document.title);
   check($('link[rel="icon"]').getAttribute('href') === looprail.icons[end], 'the ' + end + ' run has not its own tab icon');
-  if (end !== 'passed') check(stat('steps') === 'steps 1 passed · 1 skipped · 1 stopped · 2 not run' && word('lint') === 'stopped', 'the ' + end + ' run counts ' + stat('steps') + ', lint says ' + word('lint'));
+  if (end !== 'passed') check(word('lint') === 'stopped', 'the ' + end + ' run\'s lint says ' + word('lint'));
   if (end === 'cancelled') {
    const dialog = () => $('[data-el="run-outputs"]');
    await until(() => dialog() && visible(dialog()), 'the Outputs modal to open by itself');
@@ -174,8 +173,8 @@ document.addEventListener('DOMContentLoaded', async function () {
    contrast('the ' + end + ' badge against the header in the ' + theme + ' theme', badge.backgroundColor, head.backgroundColor, 3);
    contrast('the ' + end + ' header\'s edge in the ' + theme + ' theme', head.borderBottomColor, head.backgroundColor, 3);
    contrast('the ' + end + ' run bar\'s words in the ' + theme + ' theme', style($('#runbar .runtext')).color, head.backgroundColor, 4.5);
-   contrast('the ' + end + ' looprail\'s name in the ' + theme + ' theme', style($('.vtitle h1', top())).color, head.backgroundColor, 4.5);
-   contrast('the ' + end + ' run id in the ' + theme + ' theme', style($('.vtitle .runid', top())).color, head.backgroundColor, 4.5);
+   contrast('the ' + end + ' looprail\'s name in the ' + theme + ' theme', style($('.vtitle .runtitle', top())).color, head.backgroundColor, 4.5);
+   contrast('the ' + end + ' run id in the ' + theme + ' theme', style($('.top .runid')).color, head.backgroundColor, 4.5);
    check(strip.content !== 'none' && parseFloat(strip.height) >= 8 && head.borderBottomWidth === '4px', 'the ' + end + ' header has no strip in the ' + theme + ' theme');
    if (theme === 'light') fills.add(badge.backgroundColor);
    fits('the ' + end + ' run in the ' + theme + ' theme');

@@ -206,7 +206,7 @@ func TestTheOperatorWhileTheRunGoesSmoothly(t *testing.T) {
 }
 
 // The control marks each update by what it says, not by how many a server
-// saw come: a server that follows the run anew, as status --web2 or a
+// saw come: a server that follows the run anew, as status --web or a
 // resume does, marks the updates it keeps as the first did, so a browser
 // counts what is new to it across both; a later update adds its mark after
 // them, and an operator with no update marks none.

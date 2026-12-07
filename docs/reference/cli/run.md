@@ -11,9 +11,9 @@ looprail run [flags] [looprail] [inputs-json]
 ## Details
 
 - The looprail is a file path, or a bare name such as checks found in the project's or your home's .agents/looprails. When both have it, run asks which, and `--std` fails.
-- `--web`, `--web2`, `--tui`, `--std` and `--detach` pick how to follow the run, at most one. With none, run asks which at a terminal, opens the terminal UI with CI set, and exits 2 at no terminal, as /dev/null.
+- `--web`, `--tui`, `--std` and `--detach` pick how to follow the run, at most one. With none, run asks which at a terminal, opens the terminal UI with CI set, and exits 2 at no terminal, as /dev/null.
 - Every mode runs the looprail in a background process. With `--std`, events go to stdout and replies come from stdin as JSON lines, and the looprail comes from stdin when no file is given.
-- A new run in `--web`, `--web2` or the terminal UI first shows its inputs, models and limits, and starts once a person confirms them. `--yes` skips that; a continued run, `--std` and `--detach` never ask.
+- A new run in `--web` or the terminal UI first shows its inputs, models and limits, and starts once a person confirms them. `--yes` skips that; a continued run, `--std` and `--detach` never ask.
 - With `--unattended` or `--detach`, inputs it was not given and a checkpoint with neither `--continue` nor `--fresh` exit 2. `--unattended` holds for this call only, and runs status shows where it stopped.
 - A looprail, or one it runs, of an older spec major, or that loads only once updated, gets the offer to update it before any step. `--migrate` updates unasked; `--std` offers only with `--offer-migrate`.
 
@@ -28,9 +28,9 @@ looprail run [flags] [looprail] [inputs-json]
 
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
-| `--addr` | `address` | With `--web` or `--web2`, the loopback address or port to serve on (default a free port of 127.0.0.1). | Needs `--web` or `--web2`. |
+| `--addr` | `address` | With `--web`, the loopback address or port to serve on (default a free port of 127.0.0.1). | Needs `--web`. |
 | `--continue` | none | Continue from the run folder's checkpoint; with no checkpoint, exit 2 before any step. | Not with `--fresh`, `--migrate` or `--offer-migrate`. |
-| `--detach` | none | Start the run in the background, print its run id once the run has its folder and return; it goes on until it ends. Nothing can answer it, so a checkpoint `--continue` no longer matches is exit 2 without `--force`. | Not with `--web`, `--web2`, `--tui` or `--std`. |
+| `--detach` | none | Start the run in the background, print its run id once the run has its folder and return; it goes on until it ends. Nothing can answer it, so a checkpoint `--continue` no longer matches is exit 2 without `--force`. | Not with `--web`, `--tui` or `--std`. |
 | `--dir` | `path` | The run folder. |  |
 | `--force` | none | With `--continue`, go on even if the looprail, a brief or the inputs changed. | Needs `--continue`. |
 | `--fresh` | none | Start over, moving the old checkpoint to previous/. | Not with `--continue`. |
@@ -44,13 +44,13 @@ looprail run [flags] [looprail] [inputs-json]
 | `--redo` | `step` | With `--continue`, run step and everything downstream of it again. | Repeatable. Needs `--continue`. |
 | `--set` | `step\|*\|@agent key=V,...` | Set an agent step's idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION, which the operator and every step that names the agent use, or a decision model's llm, the row to pin. | Repeatable. |
 | `--set-file` | `path` | Read `--sets` from a JSON file, {"step": ["key=V,...", ...]}, so a secret env value stays out of the arguments; a regular file its group or other users can read gets a warning. | Repeatable. |
-| `--std` | none | Write events to stdout and read answers from stdin, as JSON lines. | Not with `--web`, `--web2`, `--tui` or `--detach`. |
+| `--std` | none | Write events to stdout and read answers from stdin, as JSON lines. | Not with `--web`, `--tui` or `--detach`. |
 | `--stop-with-parent` | none, or `=grace` in the flag | With `--std`, stop the run, as interrupted, when the process that started looprail goes away or stdin ends; kill it if it has not stopped grace after: 10s for the flag alone, or a grace above 0 after =, such as =30s. | Needs `--std`. |
-| `--tui` | none | Follow and answer the run in the terminal UI, without asking for a mode. | Not with `--web`, `--web2`, `--std` or `--detach`. |
+| `--tui` | none | Follow and answer the run in the terminal UI, without asking for a mode. | Not with `--web`, `--std` or `--detach`. |
 | `--unattended` | none | Nobody watches the run: a failure that would ask a person, a human step and an agent's ask_human question stop it, as it asks nobody; a step with failover = "agent" still goes to its agent. | Not with `--offer-migrate`. |
-| `--web` | none | Follow and answer the run in the browser, on a page served on 127.0.0.1. | Not with `--web2`, `--tui`, `--std` or `--detach`. |
-| `--web2` | none | Follow and answer the run in the browser on the new, simpler page (a preview), served as `--web` serves its page, which it links to as Expert. | Not with `--web`, `--tui`, `--std` or `--detach`. |
-| `--yes` | none | With `--web`, `--web2` or `--tui`, start without asking to confirm the inputs, models and limits first. | Not with `--offer-migrate`. |
+| `--web` | none | Follow and answer the run in the browser, on its Simple and Expert pages served on 127.0.0.1; web.first_page picks the one that opens. | Not with `--tui`, `--std` or `--detach`. |
+| `--web2` | none | Deprecated: the old name of `--web`. | Deprecated. |
+| `--yes` | none | With `--web` or `--tui`, start without asking to confirm the inputs, models and limits first. | Not with `--offer-migrate`. |
 
 ## Exit codes
 
@@ -59,7 +59,7 @@ looprail run [flags] [looprail] [inputs-json]
 | 0 | Every step passed or was skipped. |
 | 1 | A step failed and the file sent it nowhere else. |
 | 2 | The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start. |
-| 130 | A person cancelled the run before any step: at the offer to update a looprail of an older spec major, at the confirmation of `--web`, `--web2` or `--tui`, or at its inputs, on the page, in the terminal UI or with a `--std` inputs reply that has "cancel": true. |
+| 130 | A person cancelled the run before any step: at the offer to update a looprail of an older spec major, at the confirmation of `--web` or `--tui`, or at its inputs, on the page, in the terminal UI or with a `--std` inputs reply that has "cancel": true. |
 
 ## Example
 

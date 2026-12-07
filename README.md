@@ -95,13 +95,13 @@ accept = "clean"
 | [Setting up agents](docs/guide/agent-setup.md)        | Installing, naming and checking each agent backend: claude, codex, grok, goose and others                            |
 | [Agent questions](docs/guide/agent-questions.md)      | The `ask_human` tool an agent step asks a person with, what it returns, and what its wait means for the run           |
 | [Running a looprail](docs/guide/running.md)           | The ways to run one, in a terminal, in a browser or from an agent, and leaving and confirming a run                   |
-| [The simple page](docs/guide/simple-page.md)          | What the `--web2` page shows: the Now strip, the cards, Run details with the run's inputs and state, and the time line |
+| [The Simple page](docs/guide/simple-page.md)          | What the Simple page of `--web` shows: the Now strip, the cards, Run details with the run's inputs and state, and the time line |
 | [Starting a run from the list](docs/guide/list.md)    | `looprail list` at a terminal: the table of looprails, the run form in a row, and the overrides of one run            |
 | [Run control](docs/guide/run-control.md)              | Answering a failure or from another terminal, running unattended, changing a step for one run, the limits across runs and agent steps |
 | [Notifications](docs/guide/notifications.md)            | The notifications a run sends when it needs a person, fails or ends, to the desktop and to a notify command of your own, and how to turn them off |
 | [Configuration](docs/guide/configuration.md)          | Your own settings in `~/.looprail/config.toml`: which source wins, who may read and write it, `looprail config`, shell completion and the move of the older files |
-| [The `--web` server](docs/guide/web-server.md)        | The routes of the `--web` and `--web2` pages' server, the replies and content its page sends and reads, and the page before the file loads |
-| [The looprail page](docs/guide/looprail-page.md)      | What `render` draws of a looprail, and what the live pages add: the Line, Setup and State views and the margin notes |
+| [The `--web` server](docs/guide/web-server.md)        | The routes of the server of the `--web` pages, the replies and content its pages send and read, and the page before the file loads |
+| [The looprail page](docs/guide/looprail-page.md)      | What `render` draws of a looprail, and what the live pages add: the Line, Setup and State views, the header both pages share and the margin notes |
 | [The Nix dev shell](docs/guide/nix-shell.md)          | How `run` enters the shell `enable_nix` asks for, and the errors it prints when it cannot                            |
 | [The State view](docs/guide/state-view.md)            | What the live page shows of a run's state: the State view, the chips on the Line and the State part of In and out |
 | [The operator](docs/guide/operator.md)                | The agent that watches a run, investigates failures, proposes fixes and reflects on the loop, and how to work with it |

@@ -51,20 +51,20 @@ func noCI(t *testing.T) {
 }
 
 func TestAskModeTakesEachChoice(t *testing.T) {
-	for answer, want := range map[string]string{"\n": modeWeb, "1\n": modeWeb, " 2 \n": modeTUI, "3\n": modeDetach, "3": modeDetach, "4\n": modeWeb2} {
+	for answer, want := range map[string]string{"\n": modeWeb, "1\n": modeWeb, " 2 \n": modeTUI, "3\n": modeDetach, "3": modeDetach} {
 		var opts runOptions
 		var out bytes.Buffer
 		if err := askMode(t.Context(), &opts, strings.NewReader(answer), &out); err != nil {
 			t.Errorf("%q: %v", answer, err)
 			continue
 		}
-		got := map[string]bool{modeWeb: opts.web && !opts.web2, modeTUI: opts.tui, modeDetach: opts.detach, modeWeb2: opts.web && opts.web2}
+		got := map[string]bool{modeWeb: opts.web, modeTUI: opts.tui, modeDetach: opts.detach}
 		if opts.chosen != want || !got[want] || opts.std {
 			t.Errorf("%q: chose %q, web %v, tui %v, detach %v; want %s", answer, opts.chosen, opts.web, opts.tui, opts.detach, want)
 		}
 		lines := strings.Split(out.String(), "\n")
 		if !strings.HasPrefix(lines[0], " 1  web") || !strings.HasPrefix(lines[1], " 2  terminal UI") || !strings.HasPrefix(lines[2], " 3  detach") ||
-			lines[3] != " 4  web2, new browser UI (preview)" || !strings.Contains(lines[4], "Follow the run how [1-4, Enter for web]? ") {
+			len(lines) != 4 || !strings.Contains(lines[3], "Follow the run how [1-3, Enter for web]? ") {
 			t.Errorf("%q: prompt %q", answer, out.String())
 		}
 	}
@@ -72,17 +72,17 @@ func TestAskModeTakesEachChoice(t *testing.T) {
 
 func TestAskModeRefusesWhatIsNoChoice(t *testing.T) {
 	for answer, want := range map[string]string{
-		"5\n":   `"5" is not a number from 1 to 4`,
-		"0\n":   `"0" is not a number from 1 to 4`,
-		"web\n": `"web" is not a number from 1 to 4`,
+		"4\n":   `"4" is not a number from 1 to 3`,
+		"0\n":   `"0" is not a number from 1 to 3`,
+		"web\n": `"web" is not a number from 1 to 3`,
 		"":      "no mode picked: stdin ended",
 	} {
 		var opts runOptions
 		err := askMode(t.Context(), &opts, strings.NewReader(answer), io.Discard)
-		if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "pass --web, --web2, --tui or --detach") {
+		if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "pass --web, --tui or --detach") {
 			t.Errorf("%q: %v, want %q", answer, err, want)
 		}
-		if opts.web || opts.web2 || opts.tui || opts.detach || opts.chosen != "" {
+		if opts.web || opts.tui || opts.detach || opts.chosen != "" {
 			t.Errorf("%q picked a mode: %+v", answer, opts)
 		}
 	}
@@ -171,7 +171,7 @@ func TestPickModeLeavesDevNullAlone(t *testing.T) {
 }
 
 func TestRunTakesOneModeFlag(t *testing.T) {
-	flags := []string{"--web", "--web2", "--tui", "--std", "--detach"}
+	flags := []string{"--web", "--tui", "--std", "--detach"}
 	for i, a := range flags {
 		if _, err := parseRunArgs([]string{a, "wf.toml"}, io.Discard); err != nil {
 			t.Errorf("%s: %v", a, err)
@@ -182,16 +182,32 @@ func TestRunTakesOneModeFlag(t *testing.T) {
 			}
 		}
 	}
-	if _, err := parseRunArgs([]string{"--tui", "--addr", "8080", "wf.toml"}, io.Discard); err == nil || err.Error() != "--addr goes with --web or --web2" {
+	if _, err := parseRunArgs([]string{"--tui", "--addr", "8080", "wf.toml"}, io.Discard); err == nil || err.Error() != "--addr goes with --web" {
 		t.Errorf("--addr without --web: %v", err)
 	}
-	if err := errModeConflict.Error(); !strings.Contains(err, "--web2") {
-		t.Errorf("the conflict names no --web2: %s", err)
+	if err := errModeConflict.Error(); strings.Contains(err, "--web2") {
+		t.Errorf("the conflict names --web2: %s", err)
 	}
-	for _, args := range [][]string{{"--web2", "wf.toml"}, {"--web2", "--addr", "8080", "wf.toml"}} {
-		if opts, err := parseRunArgs(args, io.Discard); err != nil || !opts.web || !opts.web2 {
-			t.Errorf("%v: web %v, web2 %v, %v", args, opts.web, opts.web2, err)
+}
+
+// --web2, the old name of --web, still runs as --web does, with --web too
+// and with --addr, and warns that it is deprecated; it conflicts with the
+// other modes as --web does.
+func TestWeb2IsADeprecatedNameOfWeb(t *testing.T) {
+	for _, args := range [][]string{{"--web2", "wf.toml"}, {"--web2", "--addr", "8080", "wf.toml"}, {"--web", "--web2", "wf.toml"}} {
+		var stderr bytes.Buffer
+		if opts, err := parseRunArgs(args, &stderr); err != nil || !opts.web {
+			t.Errorf("%v: web %v, %v", args, opts.web, err)
 		}
+		if !strings.Contains(stderr.String(), "warning: --web2 is deprecated: use --web") {
+			t.Errorf("%v: stderr %q", args, stderr.String())
+		}
+	}
+	if _, err := parseRunArgs([]string{"--web2", "--tui", "wf.toml"}, io.Discard); !errors.Is(err, errModeConflict) {
+		t.Errorf("--web2 --tui: %v", err)
+	}
+	if !slices.Contains(commandNode("run").deprecated, "web2") || !slices.Contains(commandNode("runs resume").deprecated, "web2") || !slices.Contains(commandNode("runs status").deprecated, "web2") {
+		t.Error("--web2 is not marked deprecated on run, runs resume and runs status")
 	}
 }
 
@@ -244,9 +260,9 @@ func TestThePickedModeRuns(t *testing.T) {
 			t.Errorf("stderr %q", stderr.String())
 		}
 	})
-	t.Run("web2", func(t *testing.T) {
+	t.Run("web opens the Simple page first", func(t *testing.T) {
 		wf := writeLooprail(t, passingLooprail)
-		opts := pick(t, "4\n", "--yes", "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}")
+		opts := pick(t, "1\n", "--yes", "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}")
 		page := make(chan string, 1)
 		h := webHooks{open: func(string) error { return errors.New("no display") }, serving: func(u string) {
 			_, body := fetch(t, u)
@@ -257,7 +273,7 @@ func TestThePickedModeRuns(t *testing.T) {
 			t.Fatalf("exit %d: %s", code, stderr.String())
 		}
 		if body := <-page; !strings.Contains(body, `data-part="now"`) || !strings.Contains(body, `href="expert"`) {
-			t.Errorf("4 served no simple page: %.400s", body)
+			t.Errorf("web served no Simple page first: %.400s", body)
 		}
 	})
 	t.Run("terminal UI", func(t *testing.T) {

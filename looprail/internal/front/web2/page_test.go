@@ -163,10 +163,13 @@ func TestTheScriptAnswersEachRequest(t *testing.T) {
 	}
 }
 
-// The page works at a phone's width, in the light and the dark, with the
-// whole header: it draws with no error, nothing is wider than the screen,
-// the strip holds less than a third of it and is whole on the first one.
-func TestThePageAtAPhonesWidth(t *testing.T) {
+// The header fits a phone's width as a desktop's: no row of it runs past
+// the window, the description keeps to one line, the folded status bar
+// holds its progress bar on a row of its own across its width, the button
+// rows are centred, Pause and Stop… alike wide, and the status bar takes
+// at most a third of the window. Scrolled down, only the title row and the
+// status bar under it are left at the top.
+func TestTheHeaderAtAPhonesWidthAndADesktops(t *testing.T) {
 	browsertest.Chromium(t)
 	r := replayRun(t, "wave_tickets", atQuestion("q1")).named("/home/a/proj/.looprail/runs/20261206-0123456789ab", "checkpoint.json",
 		"Ship the header of the simple page with its chips", "/home/a/proj/.looprail/wave_tickets.toml")
@@ -176,21 +179,49 @@ func TestThePageAtAPhonesWidth(t *testing.T) {
 	}
 	probe := `<script>window.EventSource = class { close() {} };
 document.addEventListener('DOMContentLoaded', function () { setTimeout(function () {
-  var box = document.querySelector('.strip').getBoundingClientRect(), strip = box.height, wide = document.documentElement.scrollWidth;
-  var lead = document.querySelector('.top .lead');
-  if (strip > innerHeight / 3 + 1) document.body.dataset.failure = 'the strip is ' + strip + 'px of ' + innerHeight;
-  else if (box.bottom > innerHeight) document.body.dataset.failure = 'the strip ends at ' + box.bottom + 'px of ' + innerHeight;
-  else if (wide > innerWidth) document.body.dataset.failure = 'the page is ' + wide + 'px wide';
-  else if (lead && lead.getBoundingClientRect().height > 30) document.body.dataset.failure = 'the description is ' + lead.getBoundingClientRect().height + 'px high';
-  else if (document.querySelectorAll('.pathchip').length !== 3) document.body.dataset.failure = 'the header has ' + document.querySelectorAll('.pathchip').length + ' chips';
-  else document.body.dataset.test = 'passed';
+  var $ = function (s) { return document.querySelector(s); }, box = function (s) { return $(s).getBoundingClientRect(); };
+  var fail = function (m) { if (!document.body.dataset.failure) document.body.dataset.failure = m; };
+  var narrow = innerWidth < 700;
+  if (document.documentElement.scrollWidth > document.documentElement.clientWidth) fail('the page is ' + document.documentElement.scrollWidth + 'px wide in ' + document.documentElement.clientWidth);
+  ['.toprow', '.lrline', '.runbar', '.inrow', '.nowbox'].forEach(function (s) {
+    var e = $(s);
+    if (e.scrollWidth > e.clientWidth + 1 || box(s).right > innerWidth + 0.5) fail(s + ' runs past the window: ' + e.scrollWidth + ' > ' + e.clientWidth);
+  });
+  if (box('.top .lead').height > 30) fail('the description is ' + box('.top .lead').height + 'px high');
+  if (document.querySelectorAll('.pathchip').length !== 3) fail('the header has ' + document.querySelectorAll('.pathchip').length + ' chips');
+  if (box('.nowbox').height > innerHeight / 3 + 1) fail('the status bar is ' + box('.nowbox').height + 'px of ' + innerHeight);
+  var segs = box('.nowmini .segs'), step = box('.nowmini .nowstep'), body = box('.nowbody');
+  if (segs.width < body.width - 2 || segs.top < step.bottom - 1) fail('the folded progress bar is ' + segs.width + 'px of ' + body.width + ', at ' + segs.top + ' under ' + step.bottom);
+  var pause = box('.runcontrols .runpause'), stop = box('.runcontrols .runkill');
+  if (narrow) {
+    if (Math.abs(pause.width - stop.width) > 1) fail('Pause is ' + pause.width + 'px and Stop… ' + stop.width);
+    var ctl = box('.runcontrols'), row = box('.nowbox');
+    if (Math.abs((ctl.left - row.left) - (row.right - ctl.right)) > 24) fail('the controls are not centred: ' + ctl.left + '..' + ctl.right + ' in ' + row.left + '..' + row.right);
+    var right = box('.hdr-right');
+    var w = document.documentElement.clientWidth;
+    if (right.width < w * 0.85 || Math.abs(right.left - (w - right.right)) > 2) fail('the title row\'s buttons are ' + right.left + '..' + right.right + ' of ' + w);
+  }
+  var spacer = document.createElement('div');
+  spacer.style.height = '4000px';
+  document.body.append(spacer);
+  scrollTo(0, 2000);
+  setTimeout(function () {
+    var top = box('.toprow'), now = box('.nowbox');
+    if (Math.abs(top.top) > 1) fail('scrolled, the title row is at ' + top.top);
+    if (Math.abs(now.top - top.bottom) > 1) fail('scrolled, the status bar is at ' + now.top + ', not under the title row at ' + top.bottom);
+    ['.lrline', '.runbar', '.inrow'].forEach(function (s) { if (box(s).bottom > 0) fail('scrolled, ' + s + ' is still on the page at ' + box(s).bottom); });
+    if (narrow && getComputedStyle($('.nowbody .sline')).display !== 'none') fail('scrolled on a phone, the status bar keeps its full form');
+    if (!document.body.dataset.failure) document.body.dataset.test = 'passed';
+  }, 50);
 }, 0); });</script>`
 	file := filepath.Join(t.TempDir(), "page.html")
 	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+probe, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, opts := range [][]browsertest.Option{nil, {browsertest.Dark}} {
-		browsertest.Browse(t, 2*time.Second, "390,844", "file://"+file, opts...)
+	for _, size := range []string{"390,844", "1440,900"} {
+		for _, opts := range [][]browsertest.Option{nil, {browsertest.Dark}} {
+			browsertest.Browse(t, 2*time.Second, size, "file://"+file, opts...)
+		}
 	}
 }
 

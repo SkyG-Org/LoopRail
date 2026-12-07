@@ -1,35 +1,34 @@
 // live-title.js feeds the live page of ship.toml a run with no title,
-// then the title its operator set, and checks the header: with no title it
-// is as it always was, and with one the title shows after the looprail's
-// name on the identity line, in larger text, with the name kept before
-// it. The tab's text takes
+// then the title its operator set, and checks the header: with no title
+// the title row shows the looprail's name, and with one it shows the
+// title, in larger text than the name, which stays on the line under it.
+// The tab's text takes
 // the title in place of the looprail's name, keeps it through the step's
 // details, Setup and Ask Operator, puts the count of open failures before
 // it, and brings the name back once the title goes away. While the server
-// offers it, a click on the title, or on the pencil beside the name of a
-// run with no title, opens a one-line field: Enter posts the title,
-// Escape cancels, and a refusal shows beside the field.
+// offers it, a click on the title, or on the pencil beside it, opens a
+// one-line field: Enter posts the title, Escape cancels, and a refusal
+// shows beside the field.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
  const head = () => $$('.vtitle').find(visible);
  const size = e => parseFloat(getComputedStyle(e).fontSize);
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
  await until(() => head(), 'the header');
- const h1 = $('h1', head()), before = { size: size(h1), name: h1.textContent };
+ const name = $('.top .lrname');
 
  await send({ type: 'snapshot', run: { state: 'running', loop: 'ship' }, steps: [], requests: [] });
- check(!visible($('.runtitle', head())) && !head().classList.contains('titled'), 'a run with no title shows one');
- check(size(h1) === before.size && h1.textContent === before.name, 'a run with no title changed the name: ' + size(h1) + 'px ' + h1.textContent);
+ check(visible($('.runtitle', head())) && $('.runtitle', head()).textContent === 'ship' && $('.runtitle', head()).classList.contains('untitled') && !head().classList.contains('titled'), 'a run with no title shows one: ' + $('.runtitle', head()).textContent);
+ check(visible(name) && name.textContent === 'ship', 'a run with no title changed the name: ' + name.textContent);
  check(document.title === 'ship - looprail', 'the tab of a run with no title reads ' + document.title);
 
  const title = 'Fix flaky trail test';
  await send({ type: 'run', run: { state: 'running', loop: 'ship', title } });
  const shown = $('.runtitle', head());
- check(visible(shown) && shown.textContent === title, 'the title does not show: ' + (shown && shown.textContent));
- check(h1.textContent === before.name && visible(h1), 'the name is gone under the title: ' + h1.textContent);
- const t = shown.getBoundingClientRect(), n = h1.getBoundingClientRect();
- check(t.left >= n.right - 1 || t.top >= n.bottom - 1, 'the title does not follow the name');
- check(size(shown) > size(h1) && size(h1) < before.size, 'the title is not the larger text: ' + size(shown) + 'px over ' + size(h1) + 'px');
+ check(visible(shown) && shown.textContent === title && !shown.classList.contains('untitled'), 'the title does not show: ' + (shown && shown.textContent));
+ check(name.textContent === 'ship' && visible(name), 'the name is gone under the title: ' + name.textContent);
+ check(name.getBoundingClientRect().top >= shown.getBoundingClientRect().bottom - 1, 'the name is not under the title');
+ check(size(shown) > size(name), 'the title is not the larger text: ' + size(shown) + 'px over ' + size(name) + 'px');
  check(document.title === title + ' - looprail', 'the tab with a title reads ' + document.title);
 
  await send({ type: 'run', run: { state: 'running', loop: 'ship', title: 'Issue #123: named agents' } });
@@ -61,7 +60,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  // A title that goes away brings back the looprail's name.
  await send({ type: 'run', run: { state: 'running', loop: 'ship' } });
  check(document.title === 'ship - looprail', 'the tab once the title went away reads ' + document.title);
- check(!visible($('.runtitle', head())), 'a title that went away still shows');
+ check($('.runtitle', head()).textContent === 'ship', 'a title that went away still shows: ' + $('.runtitle', head()).textContent);
  await view('#step-code', 'detail', 'code - ship - looprail');
  await view('#overview~line', 'line', 'ship - looprail');
 
@@ -86,7 +85,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  await send({ type: 'run', run: { state: 'running', loop: 'ship', retitle: true } });
  await until(() => visible(pen()), 'the pencil of a run with no title');
- check(pen().closest('h1') === h1 && h1.textContent === before.name, 'the pencil is not beside the name, or changed it: ' + h1.textContent);
+ check(pen().closest('.titlewrap') === runtitle().closest('.titlewrap') && runtitle().textContent === 'ship', 'the pencil is not beside the title, or changed it: ' + runtitle().textContent);
  pen().click();
  await until(() => visible(field()), 'the field from the pencil');
  check(field().value === '' && document.activeElement === field(), 'the field of a run with no title holds ' + field().value);
@@ -104,7 +103,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => !visible(field()), 'the field to close once the title was taken');
  await send({ type: 'run', run: { state: 'running', loop: 'ship', title: 'Ship the title', retitle: true } });
  check(runtitle().textContent === 'Ship the title' && visible(runtitle()), 'the title set does not show: ' + runtitle().textContent);
- check(!visible(pen()), 'the pencil shows beside a title');
+ check(visible(pen()), 'the pencil does not show beside a title');
 
  // A click on the title opens the field with it; a refusal keeps the
  // field open and says why beside it.

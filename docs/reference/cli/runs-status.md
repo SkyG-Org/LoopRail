@@ -5,7 +5,7 @@
 Show a run's state, or follow it live.
 
 ```
-looprail runs status [flags] [--watch | --web | --web2] <run folder | run id>
+looprail runs status [flags] [--watch | --web] <run folder | run id>
 ```
 
 ## Details
@@ -14,8 +14,8 @@ looprail runs status [flags] [--watch | --web | --web2] <run folder | run id>
 - Under Waiting on you, it lists each question the run waits on: its id, step, ask and choices, and for an agent's question its kind, options or form fields, attachments and the operator's proposal.
 - A failure's question also shows its error, summary and the operator's response, any fix whole. Each shows the answer command that answers it, and an agent's those that decline it or give the proposal.
 - Once the run ended, it lists the outputs, each value whole, of its passed steps if it failed, as get_looprail_status does. `--watch` and the web pages get them at the end, and a `--detach` run keeps them.
-- `--watch` follows the run until it ends: at a terminal it redraws the steps and the questions waiting, otherwise it prints a line per step change. `--web` and `--web2` follow it on run's pages.
-- `--watch`, `--web` and `--web2` exit 0 when the run passed and 1 when it failed or its process died, and then print how to continue it. Ctrl-C stops watching, never the run.
+- `--watch` follows the run until it ends: at a terminal it redraws the steps and the questions waiting, otherwise it prints a line per step change. `--web` follows it on the pages run `--web` serves.
+- `--watch` and `--web` exit 0 when the run passed and 1 when it failed or its process died, and then print how to continue it. Ctrl-C stops watching, never the run.
 
 ## Arguments
 
@@ -27,19 +27,19 @@ looprail runs status [flags] [--watch | --web | --web2] <run folder | run id>
 
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
-| `--addr` | `address` | With `--web` or `--web2`, the loopback address or port to serve on (default a free port of 127.0.0.1). | Needs `--web` or `--web2`. |
-| `--json` | none | Print the record and checkpoint as JSON, with the open questions in waiting and, once the run ended, its outputs in state.outputs. | Not with `--watch`, `--web` or `--web2`. |
+| `--addr` | `address` | With `--web`, the loopback address or port to serve on (default a free port of 127.0.0.1). | Needs `--web`. |
+| `--json` | none | Print the record and checkpoint as JSON, with the open questions in waiting and, once the run ended, its outputs in state.outputs. | Not with `--watch` or `--web`. |
 | `--project` | `path`, default `.` | The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs. |  |
-| `--watch` | none | Follow the run until it ends, with each question's kind, options, proposal and answer command, and exit 0 when it passed or 1 when it failed. | Not with `--json`, `--web` or `--web2`. |
-| `--web` | none | Follow the run on a page served on 127.0.0.1 until it ends, and exit as `--watch` does. | Not with `--json`, `--watch` or `--web2`. |
-| `--web2` | none | Follow the run on the new, simpler page (a preview) as `--web` does, with the page of `--web` beside it as Expert. | Not with `--json`, `--watch` or `--web`. |
+| `--watch` | none | Follow the run until it ends, with each question's kind, options, proposal and answer command, and exit 0 when it passed or 1 when it failed. | Not with `--json` or `--web`. |
+| `--web` | none | Follow the run on the Simple and Expert pages served on 127.0.0.1 until it ends, and exit as `--watch` does. | Not with `--json` or `--watch`. |
+| `--web2` | none | Deprecated: the old name of `--web`. | Deprecated. |
 
 ## Exit codes
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | Printed the run, or with `--watch`, `--web` or `--web2`, the run passed. |
-| 1 | With `--watch`, `--web` or `--web2`, the run failed or its process died. |
+| 0 | Printed the run, or with `--watch` or `--web`, the run passed. |
+| 1 | With `--watch` or `--web`, the run failed or its process died. |
 | 2 | The invocation was wrong, or the run folder could not be read. |
 | 130 | Ctrl-C stopped watching. The run goes on. |
 

@@ -89,3 +89,9 @@ func (w *Web) titleRunner(ctx context.Context, title string) error {
 	}
 	return refused
 }
+
+// mayRetitle says the page may set the run's title: through the runner
+// while the run goes, or in this process once it ended. w.mu must be held.
+func (w *Web) mayRetitle() bool {
+	return !w.over && w.view.state != events.RunDone || w.over && w.after.Title != nil && w.reader != nil
+}

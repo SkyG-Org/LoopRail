@@ -86,9 +86,7 @@ body.over .runbar .runtext { color: var(--fg) }
   border-radius: 4px; box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 20%, transparent); overflow-wrap: anywhere; pointer-events: none;
 }
 .chipsaid { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
-.top .vtitle .lead[aria-expanded] { display: block; margin: .1rem 0 0; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer }
-.top .vtitle .lead[aria-expanded="true"] { white-space: normal }
-.top .vtitle .lead[aria-expanded]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px }
+.lead[aria-expanded]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px }
 
 @keyframes live-pulse { 50% { opacity: .35 } }
 @media (prefers-reduced-motion: reduce) { .runstate.st-running::before { animation: none } }
@@ -112,16 +110,16 @@ body.over .runbar .runtext { color: var(--fg) }
 }
 body[data-end="passed"] { --end: var(--end-passed) } body[data-end="failed"] { --end: var(--end-failed) }
 body[data-end="cancelled"] { --end: var(--end-cancelled) } body[data-end="interrupted"] { --end: var(--end-interrupted) }
-body[data-end] .top {
-  position: relative; padding-top: calc(.75rem + 8px); background: color-mix(in srgb, var(--end) 8%, var(--bg));
+body[data-end] .toprow {
+  padding-top: calc(.75rem + 8px); background: color-mix(in srgb, var(--end) 8%, var(--bg));
   border-bottom: 4px solid var(--end);
 }
-body[data-end] .top::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 8px; background: var(--end); transform-origin: top; pointer-events: none }
-body[data-end="failed"] .top { padding-top: calc(.75rem + 12px) }
-body[data-end="failed"] .top::before { height: 12px }
-body[data-end="cancelled"] .top::before { background: repeating-linear-gradient(135deg, var(--end) 0 10px, transparent 10px 17px) }
-body[data-end="interrupted"] .top::before { background: repeating-linear-gradient(90deg, var(--end) 0 22px, transparent 22px 32px) }
-body[data-end] .title h1 { color: color-mix(in srgb, var(--k-agent) 80%, var(--fg)) }
+body[data-end] .toprow::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 8px; background: var(--end); transform-origin: top; pointer-events: none }
+body[data-end="failed"] .toprow { padding-top: calc(.75rem + 12px) }
+body[data-end="failed"] .toprow::before { height: 12px }
+body[data-end="cancelled"] .toprow::before { background: repeating-linear-gradient(135deg, var(--end) 0 10px, transparent 10px 17px) }
+body[data-end="interrupted"] .toprow::before { background: repeating-linear-gradient(90deg, var(--end) 0 22px, transparent 22px 32px) }
+body[data-end] .runtitle.untitled, body[data-end] .lrname { color: color-mix(in srgb, var(--k-agent) 80%, var(--fg)) }
 body[data-end] .runbar { color: var(--fg) }
 body[data-end] .runstats { border-top-color: color-mix(in srgb, var(--end) 40%, transparent) }
 .runstate.is-end {
@@ -138,9 +136,9 @@ body[data-end] .st-running { --st: var(--st-skipped) }
 body[data-end] .st-running, body[data-end] .st-running::before, body[data-end] .st-running *::before, body[data-end] .is-active .mini { animation: none !important }
 /* The entrance runs once, when the page sees the run end: a page opened
    on a run that was already over has no ending. */
-body.ending .top::before { animation: end-strip .4s ease-out }
+body.ending .toprow::before { animation: end-strip .4s ease-out }
 body.ending .runstate.is-end { animation: end-pop .35s cubic-bezier(.2, 1.5, .4, 1) }
 @keyframes end-strip { from { transform: scaleY(0) } }
 @keyframes end-pop { from { transform: scale(.6); opacity: 0 } }
-@media (prefers-reduced-motion: reduce) { body.ending .top::before, body.ending .runstate.is-end { animation: none } }
-@media (forced-colors: active) { body[data-end] .top { border-bottom-color: CanvasText } .runstate.is-end { border: 2px solid CanvasText } }
+@media (prefers-reduced-motion: reduce) { body.ending .toprow::before, body.ending .runstate.is-end { animation: none } }
+@media (forced-colors: active) { body[data-end] .toprow { border-bottom-color: CanvasText } .runstate.is-end { border: 2px solid CanvasText } }

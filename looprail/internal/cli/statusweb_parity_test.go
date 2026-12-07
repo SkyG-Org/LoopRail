@@ -532,11 +532,11 @@ func drawStatusIn(t *testing.T, url, script string) {
 // window.statusFed.records, and fails unless script's checks pass.
 func drawStatus(t *testing.T, url, script string) {
 	t.Helper()
-	drawStatusAt(t, url, "", "1440,1000", script)
+	drawStatusAt(t, url, "expert", "1440,1000", script)
 }
 
 // drawStatusAt is drawStatus for the page at sub beside url, such as
-// expert under status --web2, in a window of size, with opts.
+// expert, in a window of size, with opts.
 func drawStatusAt(t *testing.T, url, sub, size, script string, opts ...browsertest.Option) {
 	t.Helper()
 	snap := snapshotOf(t, url)
@@ -570,10 +570,10 @@ func drawStatusAt(t *testing.T, url, sub, size, script string, opts ...browserte
 // TestStatusWebPageDrawsARunWhoseFileIsGone deletes a run's looprail file once
 // the run started, and checks with testdata/status-gone.js that the page
 // status --web serves still draws the Line and the Setup, from the run's
-// design event. The expert page status --web2 serves for the run, with
-// testdata/status-simple-switch.js, switches back to the simple page from
-// a header that fits a 390px window, light and dark; the --web page has no
-// such switch.
+// design event. The Expert page it serves beside the Simple page, which
+// opens first, switches to the Simple page, as
+// testdata/status-simple-switch.js checks, from a header that fits a
+// 390px window, light and dark.
 func TestStatusWebPageDrawsARunWhoseFileIsGone(t *testing.T) {
 	browsertest.Chromium(t)
 	wf := writeLooprail(t, `
@@ -605,23 +605,19 @@ ask = "Go on?"
 	status := startStatusWeb(t, nil, dir)
 	follow(t, status.url).findRequest(t, "question")
 	drawStatus(t, status.url, "testdata/status-gone.js")
-	if _, page := fetch(t, status.url); strings.Contains(page, "simple-switch") {
-		t.Error("the status --web page switches to a simple page")
+	if _, page := fetch(t, status.url); !strings.Contains(page, `href="expert"`) {
+		t.Error("the status --web page does not open on the Simple page, with its switch to the Expert page")
 	}
-	simple := startStatusWeb(t, nil, "--web2", dir)
-	follow(t, simple.url).findRequest(t, "question")
 	for name, opts := range map[string][]browsertest.Option{"light": nil, "dark": {browsertest.Dark}} {
-		t.Run("the --web2 expert page switches back at 390px, "+name, func(t *testing.T) {
-			drawStatusAt(t, simple.url, "expert?node=ask", "390,844", "testdata/status-simple-switch.js", opts...)
+		t.Run("the Expert page switches to the Simple page at 390px, "+name, func(t *testing.T) {
+			drawStatusAt(t, status.url, "expert?node=ask", "390,844", "testdata/status-simple-switch.js", opts...)
 		})
 	}
 	run.post(map[string]any{"id": asked["id"], "text": "yes"})
 	if res := run.exit(); res.code != 0 {
 		t.Fatalf("run exit %d: %s", res.code, res.stderr)
 	}
-	for _, s := range []*statusWebRun{status, simple} {
-		if code := s.exit(t); code != 0 {
-			t.Fatalf("status exit %d; stderr:\n%s", code, s.stderr.String())
-		}
+	if code := status.exit(t); code != 0 {
+		t.Fatalf("status exit %d; stderr:\n%s", code, status.stderr.String())
 	}
 }

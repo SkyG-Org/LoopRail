@@ -16,7 +16,9 @@ type Head struct {
 	// Title is the run's title a person or its operator set; empty while
 	// it has none, and the header shows the looprail's name alone.
 	Title string
-	Chips []PathChip
+	// Retitle says a person may set the run's title from the page.
+	Retitle bool
+	Chips   []PathChip
 }
 
 // PathChip is a chip of the header: its name, what it names, its absolute
@@ -72,7 +74,7 @@ func (b *builder) head() Head {
 	if len(h.Short) > 7 {
 		h.Short = h.Short[:7]
 	}
-	h.Title = b.run.Title
+	h.Title, h.Retitle = b.run.Title, b.Retitle
 	if b.Title != nil {
 		h.Title = *b.Title
 	}

@@ -26,13 +26,15 @@
 #             order is each trail's own: the page's come from the steps,
 #             one per run and retry, the TUI's from the records
 #
-# The simple page of --web2 (front/web2) has no entry: it is exempt. It is
-# a preview that sums up the run, and leaves out on purpose much of what
-# the live page and the TUI show, so the two have no pane for each of its
-# parts to match. Its server is this page's, which serves this page beside
-# it as Expert, so every element here stays one click away from it. The
-# layering check holds front/web2 to the same rules as front/web, and its
-# own tests replay recorded real runs into it.
+# The Simple page (front/web2), which run --web serves beside this one,
+# the Expert page, keeps its exemption: it sums up the run, and leaves out
+# on purpose much of what this page and the TUI show, so the two have no
+# pane for each of its parts to match. Its header is this page's: both draw
+# the one header, whose elements are entries here (header, run-bar,
+# controls and status-bar, whose Now strip and progress bar the server draws
+# for the two pages alike), and the switch between them keeps every element
+# here one click away. The layering check holds front/web2 to the same
+# rules as front/web, and its own tests replay recorded real runs into it.
 
 [[element]]
 web = "version"
@@ -46,6 +48,10 @@ pane = "status"
 web = "run-bar"
 pane = "status"
 facts = ["run"]
+
+[[element]]
+web = "status-bar"
+pane = "status"
 
 [[element]]
 web = "controls"
@@ -141,8 +147,8 @@ reason = "The terminal's own colours are the TUI's theme."
 
 [[exempt]]
 web = "simple-switch"
-what = "the switch back to the simple page"
-reason = "It is on the page only when --web2 serves it beside the simple page, which is exempt; the TUI has no simple page to switch to."
+what = "the switch to the Simple page"
+reason = "It switches to the Simple page run --web serves beside this one, which is exempt; the TUI has no Simple page to switch to."
 
 [[exempt]]
 web = "chooser"

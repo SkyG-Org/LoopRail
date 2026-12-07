@@ -11,6 +11,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 // statusWeb serves the page of the run in dir and attaches to it, as run
@@ -21,9 +22,9 @@ import (
 // for a Self-reflect or a question to the operator. Leaving
 // detaches, and the run goes on. The page draws the looprail from the
 // run's design event, so a looprail file changed or gone since the run
-// started changes nothing it shows. With simple, as runs status --web2, the
-// page's address serves the simple page, and the page beside it.
-func statusWeb(ctx context.Context, dir, addr string, simple bool, errs *ui.Out, poll time.Duration, h webHooks) int {
+// started changes nothing it shows. The page's address serves first, the
+// Simple or the Expert page, as web.first_page says.
+func statusWeb(ctx context.Context, dir, addr, first string, errs *ui.Out, poll time.Duration, h webHooks) int {
 	if _, err := webAddr(addr); err != nil {
 		errs.Error(err.Error())
 		return 2
@@ -39,9 +40,6 @@ func statusWeb(ctx context.Context, dir, addr string, simple bool, errs *ui.Out,
 	_, err = os.Stat(filepath.Join(dir, rundir.EventsFile))
 	replayed := err != nil
 	command := followStatusWeb
-	if simple {
-		command = followStatusWeb2
-	}
 	return serveWeb(ctx, addr, "follow the run and answer it", errs.W, h, func(w *web.Web) int {
 		if !replayed || rundir.Running(dir) {
 			w.SetAfterEnd(afterEnd)
@@ -64,7 +62,7 @@ func statusWeb(ctx context.Context, dir, addr string, simple bool, errs *ui.Out,
 			}
 			w.Sync()
 		}
-		if err := w.Begin(web.Page{UpdateURL: updateURL(), Simple: simple}); err != nil {
+		if err := w.Begin(web.Page{UpdateURL: updateURL(), ExpertFirst: first == userconfig.FirstPageExpert}); err != nil {
 			errs.Error(err.Error())
 			return 2
 		}

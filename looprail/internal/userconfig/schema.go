@@ -34,6 +34,14 @@ const (
 	EnvTelemetry  = "LOOPRAIL_TELEMETRY"
 	EnvUpdate     = "LOOPRAIL_UPDATE_CHECK"
 	EnvRunDir     = "LOOPRAIL_RUN_DIR"
+	EnvFirstPage  = "LOOPRAIL_WEB_FIRST_PAGE"
+)
+
+// The pages web.first_page names: the one run --web and runs status --web
+// serve at the page's address, and open.
+const (
+	FirstPageSimple = "simple"
+	FirstPageExpert = "expert"
 )
 
 // Key is one setting of the file.
@@ -88,6 +96,8 @@ func buildKeys() []Key {
 			Doc: "Ask GitHub at most once a day whether a newer release is out. DO_NOT_TRACK=1 also turns it off."},
 		{Name: "run.dir", Type: String, Default: "each project's own runs folder", Env: EnvRunDir,
 			Doc: "One runs folder for every project; ~ is your home.", check: checkDir},
+		{Name: "web.first_page", Type: String, Default: FirstPageSimple, Env: EnvFirstPage,
+			Doc: "The page run --web and runs status --web open first: simple or expert. Each page links to the other.", check: checkFirstPage},
 	}
 	defaults := spec.DefaultKindLimits(runtime.NumCPU())
 	for _, kind := range spec.KindLimitKeys {
@@ -311,6 +321,14 @@ func checkDir(v any) error {
 		return fmt.Errorf("the folder is empty; unset it for each project's own runs folder")
 	}
 	return nil
+}
+
+func checkFirstPage(v any) error {
+	switch strings.ToLower(strings.TrimSpace(v.(string))) {
+	case FirstPageSimple, FirstPageExpert:
+		return nil
+	}
+	return fmt.Errorf("takes %s or %s, not %q", FirstPageSimple, FirstPageExpert, v)
 }
 
 func checkLimit(v any) error {

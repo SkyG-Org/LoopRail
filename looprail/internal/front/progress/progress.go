@@ -1,6 +1,6 @@
 // Package progress is how far a run is, how long its finished work took
 // and how long its running work has left, from the model of the run, the
-// waits no event times and a time. The simple page of --web2 draws it, and
+// waits no event times and a time. The Simple page of run --web draws it, and
 // the operator reads it from a run folder, so the two never disagree. It
 // holds numbers, never words: each reader says them its own way.
 package progress

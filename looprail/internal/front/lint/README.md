@@ -27,6 +27,7 @@ A script whose HTML is safe for a reason the lint cannot see is an exception: `b
 | Script | Why its HTML is safe |
 | --- | --- |
 | `ts/simple/page.ts` | It swaps in the parts of the page as the server rendered them, with Go's `html/template`, which escapes every value. It builds no HTML itself. |
+| `ts/common/live-header.ts` | Its one sink swaps the header's inputs and status bar into the Expert page as the server rendered them for the Simple page, with Go's `html/template`, which escapes every value. It builds no HTML itself. |
 | `ts/common/markdown.ts` | Its one sink takes what `html` renders: markdown-it with `html: false`, so raw HTML shows as text, and rules that escape every text, listing, alt text and reference. A link reaches the page only when `allowed` passes it. |
 | `ts/common/json.ts` | Its one sink, in `view`, takes what `html` draws: every key, string and name goes through `looprail.escape.esc`, a number is what `JSON.stringify` writes of it, and the rest is its own fixed tags, classes and words. |
 | `ts/expert/page/line.ts` | Every page or run value goes through `looprail.kit.esc`, or `encodeURIComponent` in an address. The rest is numbers, the markup `looprail.kit.mini`, `icon` and `defs` draw for one of the format's kinds, and the state: a word of letters the page's own classes carry, so no markup can ride on it. |
