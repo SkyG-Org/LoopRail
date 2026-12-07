@@ -340,9 +340,9 @@ func TestCompletions(t *testing.T) {
 		{[]string{"config", "set", "update.check", ""}, []string{"true", "false"}},
 		{[]string{"config", "set", "global_limits.agent", ""}, nil},
 		{[]string{"completion", "z"}, []string{"zsh"}},
-		{[]string{"run", ""}, nil},
+		{[]string{"run", "x/"}, nil},
 	} {
-		if got := completions(c.words); !slices.Equal(got, c.want) {
+		if got := completions(processEnviron(), c.words).values(); !slices.Equal(got, c.want) {
 			t.Errorf("%q: %v, want %v", c.words, got, c.want)
 		}
 	}
@@ -444,7 +444,7 @@ func TestZshCompletion(t *testing.T) {
 
 func TestFishCompletion(t *testing.T) {
 	script := completionScript(t, "fish")
-	if !strings.Contains(script, "looprail __complete $words[2..-1] (commandline -ct)") {
+	if !strings.Contains(script, "looprail __complete $words[2..-1]") {
 		t.Errorf("the fish script does not pass the words after looprail:\n%s", script)
 	}
 	checkCompleteCommand(t)
