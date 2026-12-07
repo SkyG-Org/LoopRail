@@ -2,13 +2,14 @@
 # its main-checks run, the checkout the fixer works in, the push of the fix to
 # main and the run's report; and the check, before a heavy looprail starts,
 # that the commit it starts on has a green main-checks run.
+use cli.nu [no-command]
 use shared.nu [git-locked commit-message]
 use looprail_state_handlers.nu [lr-get-state lr-set-state]
 use worktree.nu [add-detached-worktree worktrees-at]
 
 # Commands for checking main's last commit, gating a heavy looprail on its
 # main-checks run, and fixing a red main-checks on it.
-export def "main fix-main" [] { help main fix-main }
+export def --wrapped "main fix-main" [...words: string] { no-command fix-main $words }
 
 # The workflow whose run on main's last commit is its CI.
 const checks_workflow = "main-checks.yml"

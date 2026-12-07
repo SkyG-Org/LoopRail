@@ -1,8 +1,9 @@
 # Worktrees for changes, made from an up-to-date origin/main.
+use cli.nu [no-command]
 use shared.nu [git-locked sanitize-branch record-ticket drop-branch-config]
 
 # Commands for the worktrees of changes.
-export def "main worktree" [] { help main worktree }
+export def --wrapped "main worktree" [...words: string] { no-command worktree $words }
 
 # The worktrees of the repo, as { path, branch } records.
 export def worktrees [] {

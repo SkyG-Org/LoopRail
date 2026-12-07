@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -80,5 +81,34 @@ func TestTheManifestListsWhatTheGeneratorWrites(t *testing.T) {
 	stray := manifestProblems(m, append(written, "docs/stray.md"))
 	if len(stray) != 1 || !strings.Contains(stray[0], "docs/stray.md") {
 		t.Errorf("a file no entry covers gives %q, want one problem naming docs/stray.md", stray)
+	}
+}
+
+func TestTheCommandLineTakesOnlyPagesAndHelp(t *testing.T) {
+	for _, c := range []struct {
+		args  []string
+		pages bool
+		err   string
+	}{
+		{args: nil},
+		{args: []string{"--pages"}, pages: true},
+		{args: []string{"--help"}, err: flag.ErrHelp.Error()},
+		{args: []string{"-h"}, err: flag.ErrHelp.Error()},
+		{args: []string{"--nope"}, err: "flag provided but not defined: -nope"},
+		{args: []string{"spec"}, err: `"spec" is not a flag`},
+	} {
+		pages, err := parseArgs(c.args)
+		got := ""
+		if err != nil {
+			got = err.Error()
+		}
+		if pages != c.pages || !strings.Contains(got, c.err) || (c.err == "") != (err == nil) {
+			t.Errorf("parseArgs(%q) = %v, %q; want %v and an error holding %q", c.args, pages, got, c.pages, c.err)
+		}
+	}
+	for _, want := range []string{"looprail-gen writes", "Usage:\n  looprail-gen [--pages]", "--pages     write only docs/looprail.html"} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("the help lacks %q", want)
+		}
 	}
 }

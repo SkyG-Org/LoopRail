@@ -1,11 +1,12 @@
 # A task scoped into waves of tasks that can be worked on at the same time,
 # for .agents/looprails/plan-waves.toml.
+use cli.nu [no-command]
 use looprail_state_handlers.nu *
 use ticket.nu [issue-text]
 use shared.nu [root]
 
 # Commands for scoping a task into waves of parallel tasks.
-export def "main scope" [] { help main scope }
+export def --wrapped "main scope" [...words: string] { no-command scope $words }
 
 const types = [feature bug chore]
 
