@@ -503,8 +503,6 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	return code, nil
 }
 
-// decide returns the checkpoint the run continues from, or nil to start
-// from the first step.
 // keptSets returns the @<agent> sets the run's record keeps. A continue
 // keeps the ones the record already has, so one given no --set does not
 // lose them, and its own sets win over them setting by setting.
@@ -524,12 +522,16 @@ func keptSets(cfg Config, cont bool) spec.Sets {
 	return kept
 }
 
+// decide returns the checkpoint the run continues from, or nil to start
+// from the first step.
 func decide(ctx context.Context, cfg Config) (*rundir.Checkpoint, error) {
 	cp, err := rundir.ReadCheckpoint(cfg.Dir)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		if cfg.Mode == Continue {
-			fmt.Fprintf(cfg.Output, "looprail: %s has no checkpoint; starting from the first step\n", cfg.Dir)
+		// A looprail a continued run runs may have saved none before it
+		// stopped, and starts over.
+		if cfg.Mode == Continue && !cfg.child {
+			return nil, &SetupError{Err: fmt.Errorf("%s has no checkpoint to continue from: drop --continue, or use --fresh to start over", cfg.Dir)}
 		}
 		return nil, nil
 	case err != nil:
