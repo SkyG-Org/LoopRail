@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/sitegen/sitetest"
 )
 
 // The build reads the site, its guides of site/mds/, and the examples and
@@ -51,5 +54,18 @@ func TestRunRefusesABadCall(t *testing.T) {
 		if err := run(args); err == nil {
 			t.Errorf("run(%q) passed", args)
 		}
+	}
+}
+
+// The first-run notice links the telemetry section of the built spec page.
+func TestTheTelemetryNoticeLinksASectionOfTheSpecPage(t *testing.T) {
+	const prefix = "https://looprails.skyg.ca/guide/#"
+	id, ok := strings.CutPrefix(telemetry.DocsURL, prefix)
+	if !ok {
+		t.Fatalf("telemetry.DocsURL is %s, not a section of %s", telemetry.DocsURL, prefix)
+	}
+	page := sitetest.Page(t, sitetest.Build(t, ""), "guide/index.html")
+	if !strings.Contains(page, ` id="`+id+`"`) {
+		t.Errorf("the spec page has no id %q, which telemetry.DocsURL links", id)
 	}
 }

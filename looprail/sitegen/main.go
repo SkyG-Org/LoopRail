@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/sitegen/build"
 	"github.com/SkyG-Org/Looprail/looprail/sitegen/guide"
 )
@@ -49,5 +50,12 @@ func options(site, out, version string) build.Options {
 		Examples: filepath.Join(root, "docs", "examples"),
 		Guide:    func() (template.HTML, error) { return guide.Body(root) },
 		Version:  version,
+		Served:   served(),
 	}
+}
+
+// served are the files the Nix package adds beside the pages: install.sh and
+// the JSON Schema, named as its $id names it.
+func served() []string {
+	return []string{"install.sh", fmt.Sprintf("looprail-%d.schema.json", spec.Current().Major)}
 }
