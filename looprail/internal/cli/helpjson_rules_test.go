@@ -102,7 +102,7 @@ func flagRuleBases(t *testing.T) map[string]flagRuleBase {
 			},
 			messages: map[string]string{"*": "looprail: " + errModeConflict.Error(), "addr": "looprail: --addr goes with --web", "stop-with-parent": "looprail: --stop-with-parent goes with --std", "json": "looprail: --json goes with --detach"},
 		},
-		"status": {
+		"runs status": {
 			values: map[string]string{"addr": "127.0.0.1:0"},
 			// The context is over and no listener opens, so a status that
 			// takes the flags neither follows the run nor serves a page.
@@ -119,14 +119,14 @@ func flagRuleBases(t *testing.T) map[string]flagRuleBase {
 			},
 			allow: func(t *testing.T, flags []string) (string, string) {
 				if slices.Contains(flags, "--web") {
-					return "", "status --web serves a page until the run ends"
+					return "", "runs status --web serves a page until the run ends"
 				}
-				if code, _, errOut := runCLI(t, append(append([]string{"status"}, flags...), runDir)...); code != 0 {
+				if code, _, errOut := runCLI(t, append(append([]string{"runs", "status"}, flags...), runDir)...); code != 0 {
 					return fmt.Sprintf("exit %d: %s", code, errOut), ""
 				}
 				return "", ""
 			},
-			messages: map[string]string{"*": "looprail: usage: looprail status"},
+			messages: map[string]string{"*": "looprail: usage: looprail runs status"},
 		},
 		"render": {
 			values: map[string]string{"out": page},

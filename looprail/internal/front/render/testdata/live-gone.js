@@ -36,10 +36,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(posts === 1, 'the page posted ' + posts + ' times');
  check(window.feed.readyState === 2, 'the page still follows looprail once it is gone');
  check(!document.body.textContent.includes('TypeError') && !$('.lop-reflect .lrq-msg', panel).textContent, 'the page shows ' + $('.lop-reflect', panel).textContent);
- check(reflect.title.includes('looprail reflect /tmp/runs/ship-1'), 'Self-reflect\'s tooltip is ' + reflect.title);
+ check(reflect.title.includes('looprail runs reflect /tmp/runs/ship-1'), 'Self-reflect\'s tooltip is ' + reflect.title);
  const box = /** @type {HTMLTextAreaElement} */ ($('.lop-box', panel)), ask = $('.lop-ask button[type="submit"]', panel);
- check(box.disabled && ask.disabled && ask.title.includes('looprail ask'), 'the ask box is not greyed out');
- check(visible($('.lop-gone', panel)) && $('.lop-gone', panel).textContent.includes('looprail reflect /tmp/runs/ship-1'), 'the note does not show');
+ check(box.disabled && ask.disabled && ask.title.includes('looprail runs ask'), 'the ask box is not greyed out');
+ check(visible($('.lop-gone', panel)) && $('.lop-gone', panel).textContent.includes('looprail runs reflect /tmp/runs/ship-1'), 'the note does not show');
  check(!$('.lop-reflect .lop-status', panel), 'the failed reflection still waits');
  await until(() => $('#runbar .runtext').textContent.includes('looprail stopped serving this page.'), 'the bar to say looprail stopped');
 

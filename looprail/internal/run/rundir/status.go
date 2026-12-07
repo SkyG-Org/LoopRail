@@ -15,7 +15,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-// Format writes a record as the step list looprail status prints, under
+// Format writes a record as the step list looprail runs status prints, under
 // the run's title when a person or its operator set one.
 func Format(w io.Writer, st State) {
 	if title, _ := st.ShownTitle(); title != "" {
@@ -174,9 +174,9 @@ func indent(w io.Writer, label, text string) {
 	}
 }
 
-// Waiting writes the "Waiting on you" section looprail status prints after
+// Waiting writes the "Waiting on you" section looprail runs status prints after
 // the steps: each open question with its choices, the failure it asks
-// about, the operator's response, and the looprail answer command that
+// about, the operator's response, and the looprail runs answer command that
 // answers it for the run named run. It writes nothing when none is open.
 func Waiting(w io.Writer, run string, open []Question) {
 	if len(open) == 0 {
@@ -335,7 +335,7 @@ func operatorResponse(w io.Writer, op *engine.OperatorResponse) {
 	list("what else would help", op.WouldHelp)
 }
 
-// answerCommand is the looprail answer command that answers q.
+// answerCommand is the looprail runs answer command that answers q.
 func answerCommand(run string, q Question) string {
 	kind := ""
 	if q.Source == engine.SourceAgent {
@@ -352,7 +352,7 @@ func shellWord(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// FormatOutputs writes a run's outputs, by name, as looprail status and the
+// FormatOutputs writes a run's outputs, by name, as looprail runs status and the
 // status of the MCP server print them: each value whole, a multi-line one
 // lined up under its name. It writes nothing when there are none.
 func FormatOutputs(w io.Writer, outputs map[string]any) {

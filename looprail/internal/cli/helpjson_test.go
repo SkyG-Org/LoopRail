@@ -172,14 +172,14 @@ var outputCases = map[string][]outputCase{
 	"runs resume": {
 		{"a detached run", detachedResumeArgs, []string{""}},
 	},
-	"status": {
+	"runs status": {
 		{"a recorded run with a checkpoint", func(t *testing.T) []string {
 			dir := filepath.Join(t.TempDir(), "state-run")
 			if err := os.CopyFS(dir, os.DirFS(stateRunDir)); err != nil {
 				t.Fatal(err)
 			}
 			writeFile(t, filepath.Join(dir, "checkpoint.json"), `{"loop":"ship-tickets","hash":"h","briefs":{},"inputs":{},"saved":"2026-11-26T00:45:23Z","steps":{"plan":{"status":"passed","loops":1}}}`)
-			return []string{"status", "--json", dir}
+			return []string{"runs", "status", "--json", dir}
 		}, []string{"state.steps", "checkpoint.finished"}},
 		{"a run waiting on a question", func(t *testing.T) []string {
 			dir, _, _ := runInAnother(t, `
@@ -193,7 +193,7 @@ description = "Always fails."
 run = ["exit 1"]
 `)
 			waitOpen(t, dir, 1)
-			return []string{"status", "--json", dir}
+			return []string{"runs", "status", "--json", dir}
 		}, []string{"state.steps", "waiting"}},
 	},
 	"doctor": {

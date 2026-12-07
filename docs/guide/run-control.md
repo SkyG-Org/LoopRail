@@ -27,7 +27,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 - With several failures open, the modal has a tab for each. Answering one failure moves on, through the page's one queue, to the next open request in arrival order, whatever its kind, and closes the modal when none waits.
 - Another failure shows in the failure modal, and a question, a checkpoint and the rest in the request modal.
 - The terminal UI's box shows the same tabs, which ← and → switch and PgUp and PgDn scroll, the operator's work, which `x` stops, and the same choices as a list, the recommended one first, marked ★. Feedback… and Ask the agent… open a line that Enter sends. Esc answers later, and the run keeps waiting.
-- The page's buttons each post `{"reply": "answer", "id", "action"}` to `reply`, which goes to the run as its answer. `status --web` offers the same modal and decision bar, and a failure one page answers closes on every other.
+- The page's buttons each post `{"reply": "answer", "id", "action"}` to `reply`, which goes to the run as its answer. `runs status --web` offers the same modal and decision bar, and a failure one page answers closes on every other.
 - With an operator, the question is sent again once it investigated, with its response attached. [The operator](operator.md#a-failure-from-question-to-fix-to-retry) covers what the response holds and what `fix` does.
 - The agent's answer to an `ask` comes back in the next question's `reply`.
 - If a fix, an ask or a feedback fails or times out, `session_error` says so and you are asked again. The step does not run again.
@@ -35,15 +35,15 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 
 ## Answering from another terminal
 
-[`looprail answer`](../reference/cli/answer.md) answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a [runner](glossary.md#runner) runs, whatever front end started it, `run --std` included, or whether one is attached, and needs nothing on that front end's stdin.
+[`looprail runs answer`](../reference/cli/runs-answer.md) answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a [runner](glossary.md#runner) runs, whatever front end started it, `run --std` included, or whether one is attached, and needs nothing on that front end's stdin.
 
-- `looprail status <run>` lists the open questions under "Waiting on you", each with the `answer` command that answers it, as [`status`](../reference/cli/status.md) says.
+- `looprail runs status <run>` lists the open questions under "Waiting on you", each with the `runs answer` command that answers it, as [`runs status`](../reference/cli/runs-status.md) says.
 - A step's agent's question there also shows its default, its attachments by path, size and type, and the command that gives the operator's proposal, which only a person decides to send.
 - The open questions include those of steps inside the run's looprail steps, at any depth. Such a question's step and id carry the path of the looprail steps it runs under, as the terminal UI shows them: step `code[0]/implement/unblocked`, id `code[0]/implement/1-1`.
 - Each `--file` is copied into `questions/<id>/` in the run folder, and the agent gets its path. A question that is not a step's agent's takes no `--value` or `--file`.
-- With more than one open question and no `--id`, `answer` lists them and exits 1.
-- The runner takes the answer in `replies.jsonl`, as an `answer` reply with an id of its own. `answer` then follows `events.jsonl` for the `closed` event or the `error` that names that id, and waits up to 30 seconds until the run records it. The question closes on every front end that is attached.
-- A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no answer from another process. `answer` says it has to be answered where it was started, and exits 1.
+- With more than one open question and no `--id`, `runs answer` lists them and exits 1.
+- The runner takes the answer in `replies.jsonl`, as an `answer` reply with an id of its own. `runs answer` then follows `events.jsonl` for the `closed` event or the `error` that names that id, and waits up to 30 seconds until the run records it. The question closes on every front end that is attached.
+- A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no answer from another process. `runs answer` says it has to be answered where it was started, and exits 1.
 - With no process holding `run.lock`, there is nothing to take it, and the answer is refused.
 - Once the run's exit code is recorded, only the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) is answered, while its runner still runs. When nothing was answered, the message says why.
 
@@ -53,7 +53,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 
 - A failed step with no `on_fail` to go to, which would ask a person, stops the run with its failure. A `human` step stops it, and an agent's `ask_human` question stops it at that step.
 - A step with `failover = "agent"` is still handed to its agent, and the agent's tool, its description and the note in its prompt are the same as in any run.
-- Each stopped step's error says it needs a person, and the run ends failed, exit 1. Its record keeps the step that asked, the question whole and the command that continues it: `looprail status` shows them, as [What a run folder holds](run-folder.md#what-a-run-folder-holds) says.
+- Each stopped step's error says it needs a person, and the run ends failed, exit 1. Its record keeps the step that asked, the question whole and the command that continues it: `looprail runs status` shows them, as [What a run folder holds](run-folder.md#what-a-run-folder-holds) says.
 - Inputs it was not given, and a checkpoint with neither `--continue` nor `--fresh`, are exit 2 rather than a question, and no confirmation is shown.
 - The flag holds for one invocation and is not stored. A continued run asks a person unless it is given again, to `run --continue` or to `runs resume`, and the command a run prints to continue it never carries it.
 - The MCP tools `start_looprail` and `resume_looprail` take it as `unattended`.
@@ -81,7 +81,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](../LRPS/agents.md).
 - `looprail validate --set ...` checks the sets without running anything.
 - The checkpoint does not record the `--set`s, so a continue may pass different ones, and looprail writes no `env.*` value into the run folder.
-- The run folder's `state.json` keeps the run's `--set @<agent>` sets as given, so `ask` and `reflect` on the ended run use the same agents. A continue keeps them, so one given no `--set` loses none, and the continue's own `--set @<agent>` sets win over them, setting by setting. A secret put in a `command=` or `config.*` value is kept there too.
+- The run folder's `state.json` keeps the run's `--set @<agent>` sets as given, so `runs ask` and `runs reflect` on the ended run use the same agents. A continue keeps them, so one given no `--set` loses none, and the continue's own `--set @<agent>` sets win over them, setting by setting. A secret put in a `command=` or `config.*` value is kept there too.
 
 ### Keeping a secret out of the arguments
 

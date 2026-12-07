@@ -57,7 +57,7 @@ func TestLastOutputDropsColourAndHarnessNoise(t *testing.T) {
 
 func TestStatusGivesTheViewCommands(t *testing.T) {
 	run := fullRun(supervisor.Status{ID: "code-1", State: supervisor.Running, Dir: "/p/.looprail/runs/code-1"})
-	if f := run.Follow; f == nil || f.Terminal != "looprail status --watch '/p/.looprail/runs/code-1'" || f.Browser != "looprail status --web '/p/.looprail/runs/code-1'" {
+	if f := run.Follow; f == nil || f.Terminal != "looprail runs status --watch '/p/.looprail/runs/code-1'" || f.Browser != "looprail runs status --web '/p/.looprail/runs/code-1'" {
 		t.Errorf("follow %+v", run.Follow)
 	}
 }
@@ -224,7 +224,7 @@ func TestStatusOfARunAnotherProcessRunsSaysTheServerCannotAnswerIt(t *testing.T)
 		Pending: []supervisor.Request{{ID: "q1", Kind: supervisor.KindQuestion, Step: "gate", Ask: "Go on?", Choices: []string{"retry", "stop"}}}}
 	out := runStatus(st, view{})
 	run := out.Runs[0]
-	if !strings.HasPrefix(run.Note, "run by process 42") || !run.Foreign || run.PID != 42 || run.Pending[0].Terminal != "looprail answer /runs/code-1 --id q1 <retry | stop> [text]" {
+	if !strings.HasPrefix(run.Note, "run by process 42") || !run.Foreign || run.PID != 42 || run.Pending[0].Terminal != "looprail runs answer /runs/code-1 --id q1 <retry | stop> [text]" {
 		t.Errorf("run %+v", run)
 	}
 	if !strings.Contains(out.Next, "this server cannot answer it") || strings.Contains(out.Next, "provide_looprail_input") {
@@ -265,7 +265,7 @@ func TestTheOperatorsCommandQuestionSaysRunEditedTakesTheCommand(t *testing.T) {
 		t.Errorf("next %s", out.Next)
 	}
 	foreign := runStatus(supervisor.Status{ID: "code-1", State: supervisor.NeedsInput, Dir: "/runs/code-1", Foreign: true, Pending: []supervisor.Request{q}}, view{})
-	if got := foreign.Runs[0].Pending[0].Terminal; got != "looprail answer /runs/code-1 --id 1-3 run. Or, to run your own command in its place: looprail answer /runs/code-1 --id 1-3 run_edited --text '<your command>'. Or, to run nothing: looprail answer /runs/code-1 --id 1-3 decline" {
+	if got := foreign.Runs[0].Pending[0].Terminal; got != "looprail runs answer /runs/code-1 --id 1-3 run. Or, to run your own command in its place: looprail runs answer /runs/code-1 --id 1-3 run_edited --text '<your command>'. Or, to run nothing: looprail runs answer /runs/code-1 --id 1-3 decline" {
 		t.Errorf("terminal %s", got)
 	}
 }

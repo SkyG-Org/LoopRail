@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -220,12 +222,11 @@ func TestWatchAtATerminalShowsTheLastRecords(t *testing.T) {
 	run.step("build", engine.Passed)
 	run.done(0, rundir.EndPassed)
 	var out lockedBuffer
-	w := &watcher{dir: dir, out: &out, live: true, poll: 5 * time.Millisecond}
+	w := &watcher{dir: dir, out: &out, live: true, screen: screenOn(&out, true), poll: 5 * time.Millisecond}
 	if code := w.run(context.Background()); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
-	screens := strings.Split(out.String(), "\x1b[H\x1b[J")
-	last := screens[len(screens)-1]
+	last := lastScreen(out.String())
 	table, records, ok := strings.Cut(last, "Last records:\n")
 	if !ok || !strings.Contains(table, "STATUS") {
 		t.Fatalf("no records under the table:\n%s", last)
@@ -254,7 +255,7 @@ func TestWatchAtATerminalFollowsTheRecords(t *testing.T) {
 	var out lockedBuffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := &watcher{dir: dir, out: &out, live: true}
+	w := &watcher{dir: dir, out: &out, live: true, screen: screenOn(&out, true)}
 	code := make(chan int, 1)
 	go func() { code <- w.run(ctx) }()
 	waitfor.WaitFor(t, "the screen", func() bool { return strings.Contains(out.String(), "STATUS") })
@@ -476,7 +477,7 @@ func TestARunThatDiedPausedIsNotShownAsPaused(t *testing.T) {
 		run.claim.Release()
 		for _, live := range []bool{false, true} {
 			var out lockedBuffer
-			w := &watcher{dir: dir, out: &out, live: live, poll: 5 * time.Millisecond}
+			w := &watcher{dir: dir, out: &out, live: live, screen: screenOn(&out, live), poll: 5 * time.Millisecond}
 			if code := w.run(context.Background()); code != 1 {
 				t.Fatalf("exit %d, want 1; output:\n%s", code, out.String())
 			}
@@ -514,12 +515,11 @@ func TestWatchShowsTheOperatorsNotesAndResponse(t *testing.T) {
 	var out lockedBuffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := &watcher{dir: dir, out: &out, live: true, poll: 5 * time.Millisecond}
+	w := &watcher{dir: dir, out: &out, live: true, screen: screenOn(&out, true), poll: 5 * time.Millisecond}
 	code := make(chan int, 1)
 	go func() { code <- w.run(ctx) }()
 	waitfor.WaitFor(t, "the note and the response", func() bool {
-		screens := strings.Split(out.String(), "\x1b[H\x1b[J")
-		last := screens[len(screens)-1]
+		last := lastScreen(out.String())
 		build, rest, ok := strings.Cut(last, "  build")
 		return ok && strings.Contains(build, "STATUS") &&
 			strings.Contains(rest, "\n       operator: Built in 3s; no warnings.\n") &&
@@ -564,7 +564,7 @@ func TestWatchPrintsALineForANoteAndAResponse(t *testing.T) {
 }
 
 // A step's agent's question shows its kind, its options, the operator's
-// proposal and the looprail answer command, on the screen and as lines.
+// proposal and the looprail runs answer command, on the screen and as lines.
 func TestWatchShowsAnAgentsQuestion(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "run")
 	run := startEvents(t, dir, "wf", "code")
@@ -572,17 +572,16 @@ func TestWatchShowsAnAgentsQuestion(t *testing.T) {
 	run.emit(events.Question{Event: "question", ID: "q1", Step: "code", Ask: "Which part?", Choices: []string{"api", "ui"},
 		Source: events.SourceAgent, Kind: engine.QuestionChoice, Options: []events.Option{{ID: "api", Label: "The API"}, {ID: "ui"}},
 		Proposal: &events.Proposal{Value: "api", Evidence: "the plan names it"}})
-	answer := "looprail answer " + dir + " --id q1 <api | ui> [text]"
+	answer := "looprail runs answer " + dir + " --id q1 <api | ui> [text]"
 
 	var out lockedBuffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	screen := &watcher{dir: dir, out: &out, live: true, poll: 5 * time.Millisecond}
+	screen := &watcher{dir: dir, out: &out, live: true, screen: screenOn(&out, true), poll: 5 * time.Millisecond}
 	code := make(chan int, 1)
 	go func() { code <- screen.run(ctx) }()
 	waitfor.WaitFor(t, "the agent's question on the screen", func() bool {
-		screens := strings.Split(out.String(), "\x1b[H\x1b[J")
-		return strings.Contains(screens[len(screens)-1], "  code: Which part?\n    kind: choice (answer with one option's id, or decline)\n"+
+		return strings.Contains(lastScreen(out.String()), "  code: Which part?\n    kind: choice (answer with one option's id, or decline)\n"+
 			"    options:\n      - api: The API\n      - ui\n    the operator proposes: \"api\" (it proposes; a person decides)\n"+
 			"      evidence: the plan names it\n    answer: "+answer+"\n")
 	})
@@ -598,4 +597,18 @@ func TestWatchShowsAnAgentsQuestion(t *testing.T) {
 	})
 	run.done(0, rundir.EndPassed)
 	w.exit(t)
+}
+
+// screenOn is a screen on out, live or not, wide enough that the watcher
+// cuts no line of a test's.
+func screenOn(out io.Writer, live bool) *ui.Out {
+	return &ui.Out{W: out, Live: live, Width: 1000}
+}
+
+// lastScreen is the last screen a live watcher drew in out, as its lines
+// read, without the escapes that clear the screen and each line.
+func lastScreen(out string) string {
+	screens := strings.Split(out, "\x1b[H\x1b[J")
+	last := screens[len(screens)-1]
+	return strings.NewReplacer("\x1b[2K", "", "\x1b[J", "", "\x1b[?25h", "").Replace(last)
 }
