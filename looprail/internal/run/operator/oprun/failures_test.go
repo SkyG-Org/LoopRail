@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -107,7 +108,11 @@ func TestThreeLanesThatFailToStartTogetherShareOneWait(t *testing.T) {
 	}
 	r := newFakeRun(t)
 	r.agent = []string{filepath.Join(t.TempDir(), "no-such-harness")}
-	o := r.start(Config{StartBackoff: time.Hour})
+	var waits atomic.Int32
+	o := r.start(Config{StartBackoff: time.Hour, backoff: func(ctx context.Context, d time.Duration) bool {
+		waits.Add(1)
+		return wait(ctx, d)
+	}})
 	ctx := context.Background()
 	done := make(chan struct{}, 2)
 	go func() {
@@ -127,7 +132,7 @@ func TestThreeLanesThatFailToStartTogetherShareOneWait(t *testing.T) {
 	waitfor.WaitFor(t, "every lane's start to fail", func() bool {
 		o.mu.Lock()
 		defer o.mu.Unlock()
-		return o.state == failed || o.startWaits == 3
+		return o.state == failed || waits.Load() == 3
 	})
 	if n, sessions := fails(); n != 1 || sessions != 3 {
 		t.Errorf("%d starts failed in a row of %d tried", n, sessions)
