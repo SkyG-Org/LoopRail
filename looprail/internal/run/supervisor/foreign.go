@@ -3,7 +3,9 @@ package supervisor
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -29,8 +31,10 @@ const pollEvery = time.Second
 
 // settleAfter is how long after a run folder's files last changed refresh
 // trusts their stamp. A file system keeps coarse times, so two writes close
-// together can leave the same stamp; a folder that changed this recently is
-// read again on the next refresh.
+// together can leave the same stamp. That races a probe with a claim: refresh
+// can find run.lock free just before ClaimRun or a resume takes it and
+// rewrites it, in the same tick. So a folder read before it settled is read
+// once more after it settles, even when its stamp did not change.
 const settleAfter = 2 * time.Second
 
 // resolve is the id of the run folder that arg names: an id, or the path of
@@ -137,6 +141,29 @@ func stampOf(dir string) (stamp, bool) {
 	return st, time.Since(latest) >= settleAfter
 }
 
+// seen is a run folder's stamp when refresh last read it, and whether the
+// folder had settled then.
+type seen struct {
+	stamp
+	settled bool
+}
+
+// unchanged says a folder whose stamp is now has nothing new since it was
+// seen: its stamp is the same, and it did not settle since a read made
+// before it settled, which a write in the same tick could have missed.
+func (l seen) unchanged(now stamp, settled bool) bool {
+	return now == l.stamp && (l.settled || !settled)
+}
+
+// gone says the run folder dir is not there, as its stamp now says.
+func gone(dir string, now stamp) bool {
+	if now != (stamp{}) {
+		return false
+	}
+	_, err := os.Stat(dir)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
 // refresh reads the folders of the runs the server does not run itself: the
 // run named id, or every folder of RunsDir when id is empty. It adopts the
 // live runs of other processes and the stopped ones that left a checkpoint,
@@ -148,7 +175,8 @@ func stampOf(dir string) (stamp, bool) {
 // its record changing. It probes the folder's locks only then too, so a
 // stopped run nothing touched is never probed while another process claims
 // it. A run asked for by an id the server does not know is always read, as a
-// listing may leave it out.
+// listing may leave it out. A foreign run whose folder is gone stops being
+// foreign.
 func (s *Supervisor) refresh(id string) {
 	s.refreshing.Lock()
 	defer s.refreshing.Unlock()
@@ -165,6 +193,7 @@ func (s *Supervisor) refresh(id string) {
 				names = append(names, e.Name())
 			}
 		}
+		s.prune(names)
 	}
 	for _, name := range names {
 		if name == "." || name == ".." {
@@ -172,7 +201,7 @@ func (s *Supervisor) refresh(id string) {
 		}
 		s.mu.Lock()
 		r := s.runs[name]
-		last, seen := s.stamps[name]
+		last, read := s.stamps[name]
 		known, ours, foreign := r != nil, r != nil && r.proc != nil, r != nil && r.foreign
 		s.mu.Unlock()
 		if ours {
@@ -180,7 +209,11 @@ func (s *Supervisor) refresh(id string) {
 		}
 		dir := filepath.Join(s.RunsDir(), name)
 		now, settled := stampOf(dir)
-		if !foreign && seen && now == last && (known || id == "") {
+		if gone(dir, now) {
+			s.drop(name, dir)
+			continue
+		}
+		if !foreign && read && last.unchanged(now, settled) && (known || id == "") {
 			continue
 		}
 		s.counts.probes.Add(1)
@@ -192,13 +225,45 @@ func (s *Supervisor) refresh(id string) {
 			}
 		}
 		s.mu.Lock()
-		if settled {
-			s.stamps[name] = now
-		} else {
-			delete(s.stamps, name)
-		}
+		s.stamps[name] = seen{now, settled}
 		s.mu.Unlock()
 	}
+}
+
+// prune forgets the stamps of the folders no longer in the runs folder,
+// whose names are the ones still there.
+func (s *Supervisor) prune(names []string) {
+	there := make(map[string]bool, len(names))
+	for _, name := range names {
+		there[name] = true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for name := range s.stamps {
+		if !there[name] {
+			delete(s.stamps, name)
+		}
+	}
+}
+
+// drop forgets the stamp of the run folder dir, which is gone. A foreign run
+// in it stops being one, so the follower stops reading it: no process runs it
+// from a folder that is not there.
+func (s *Supervisor) drop(name, dir string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.stamps, name)
+	r := s.runs[name]
+	if r == nil || r.proc != nil || !r.foreign {
+		return
+	}
+	r.foreign, r.pid, r.pending = false, 0, nil
+	if r.state.Live() {
+		r.state = Interrupted
+	}
+	r.note = fmt.Sprintf("started outside this server; its folder %s is gone", dir)
+	r.bump()
+	s.notify()
 }
 
 // apply takes what the folder of the run name says. byID says the run was

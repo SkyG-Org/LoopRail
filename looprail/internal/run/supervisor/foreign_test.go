@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -424,6 +425,91 @@ func TestAListingReadsAgainOnlyTheFoldersThatChanged(t *testing.T) {
 	}
 	if r, p := s.counts.reads.Load()-reads, s.counts.probes.Load()-probes; r != 0 || p != 0 {
 		t.Errorf("the second listing read %d records and probed %d folders, none of which changed", r, p)
+	}
+
+	// The stamps of the folders that go are forgotten.
+	for _, dir := range []string{dirs[0], broken} {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Status(ctx, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	kept := slices.Sorted(maps.Keys(s.stamps))
+	s.mu.Unlock()
+	if !slices.Equal(kept, []string{"ended-1", "stopped-1", "unsaved-1"}) {
+		t.Errorf("stamps kept once two folders went: %q", kept)
+	}
+}
+
+func TestAFolderReadBeforeItSettledIsNotReadAgainUntilItSettles(t *testing.T) {
+	s, project, runs := foreignSupervisor(t)
+	ctx := context.Background()
+	ended := time.Now().UTC().Add(-time.Hour)
+	dir := stoppedRun(t, runs, "code-1", rundir.State{Looprail: "code", File: "code.toml", Project: project, Started: ended.Add(-time.Minute), Finished: &ended, End: rundir.EndCancelled}, `{}`)
+	// A time ahead of the clock keeps the folder from settling however slowly
+	// the test runs.
+	ahead := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, rundir.StateFile), ahead, ahead); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := s.Status(ctx, "", 0); err != nil || len(all) != 1 || all[0].State != Cancelled {
+		t.Fatalf("first listing: %+v, %v", all, err)
+	}
+	reads, probes := s.counts.reads.Load(), s.counts.probes.Load()
+	s.Status(ctx, "", 0)
+	if r, p := s.counts.reads.Load()-reads, s.counts.probes.Load()-probes; r != 0 || p != 0 {
+		t.Errorf("a folder that did not change was read %d times and probed %d times before it settled", r, p)
+	}
+}
+
+func TestAFolderIsReadAgainOnceItSettles(t *testing.T) {
+	a := stamp{state: fileStamp{mtime: time.Unix(100, 0), size: 10, ino: 1}}
+	b := a
+	b.lock = fileStamp{mtime: time.Unix(101, 0), size: 4, ino: 2}
+	for _, c := range []struct {
+		name      string
+		last      seen
+		now       stamp
+		settled   bool
+		unchanged bool
+	}{
+		{"settled and the same", seen{a, true}, a, true, true},
+		{"not settled yet and the same", seen{a, false}, a, false, true},
+		// A claim of run.lock in the tick refresh probed it can leave the same
+		// stamp, so the first read after the folder settles reads it again.
+		{"settled since a read made before", seen{a, false}, a, true, false},
+		{"changed", seen{a, true}, b, true, false},
+		{"changed before it settled", seen{a, false}, b, false, false},
+	} {
+		if got := c.last.unchanged(c.now, c.settled); got != c.unchanged {
+			t.Errorf("%s: unchanged %v", c.name, got)
+		}
+	}
+}
+
+func TestAForeignRunWhoseFolderGoesStopsBeingFollowed(t *testing.T) {
+	s, project, runs := foreignSupervisor(t)
+	ctx := context.Background()
+	dir, _ := foreignRun(t, runs, "code-1", rundir.State{Looprail: "code", File: "code.toml", Project: project, Started: time.Now().UTC()})
+	if all, err := s.Status(ctx, "code-1", 0); err != nil || !all[0].Foreign || !following(s) {
+		t.Fatalf("while it runs: %+v, %v, following %v", all, err, following(s))
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	waitfor.WaitFor(t, "the follower to stop", func() bool { return !following(s) })
+	all, err := s.Status(ctx, "code-1", 0)
+	if err != nil || all[0].Foreign || all[0].State != Interrupted || all[0].Resumable || !strings.Contains(all[0].Note, "is gone") {
+		t.Errorf("after its folder went: %+v, %v", all, err)
+	}
+	s.mu.Lock()
+	_, stamped := s.stamps["code-1"]
+	s.mu.Unlock()
+	if stamped {
+		t.Error("the stamp of a folder that went is kept")
 	}
 }
 

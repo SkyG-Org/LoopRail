@@ -120,8 +120,9 @@ type Supervisor struct {
 	mu   sync.Mutex
 	runs map[string]*run
 	// stamps are what each run folder's files looked like when refresh last
-	// read it, so it reads again only a folder that changed.
-	stamps  map[string]stamp
+	// read it, so it reads again only a folder that changed. It holds only
+	// the folders still in the runs folder.
+	stamps  map[string]seen
 	order   []string
 	changed chan struct{}
 	closed  bool
@@ -164,7 +165,7 @@ func New(cfg Config) *Supervisor {
 	if cfg.Log == nil {
 		cfg.Log = io.Discard
 	}
-	return &Supervisor{cfg: cfg, runs: map[string]*run{}, stamps: map[string]stamp{}, changed: make(chan struct{}), done: make(chan struct{}), pollEvery: pollEvery}
+	return &Supervisor{cfg: cfg, runs: map[string]*run{}, stamps: map[string]seen{}, changed: make(chan struct{}), done: make(chan struct{}), pollEvery: pollEvery}
 }
 
 // Command is the command that starts looprail, which the children run.
@@ -229,7 +230,7 @@ func (s *Supervisor) Changed() <-chan struct{} {
 }
 
 // Discover finds the runs under RunsDir that left a checkpoint, and reports
-// them as their record says they ended: cancelled, interrupted, or failed.
+// each as its record says it ended: passed, failed, cancelled or interrupted.
 // It runs once; every other method calls it first.
 func (s *Supervisor) Discover() {
 	s.discover.Do(s.scan)
