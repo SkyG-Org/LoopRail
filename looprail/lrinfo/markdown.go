@@ -3,6 +3,7 @@ package lrinfo
 import (
 	"bytes"
 	"html"
+	"net/url"
 	"path"
 	"regexp"
 	"strconv"
@@ -57,6 +58,9 @@ type MD struct {
 	// ShowHTML shows a block of raw HTML as the text it is, in a paragraph,
 	// rather than dropping it. Slots and Pictures are then not drawn.
 	ShowHTML bool
+	// Relative keeps a relative link, such as ../guide/#steps, for a page
+	// served beside the pages and files it links.
+	Relative bool
 }
 
 // a is the tag that opens a link to href.
@@ -220,7 +224,7 @@ func (r pageRenderer) text(w util.BufWriter, src []byte, node ast.Node, entering
 func (r pageRenderer) link(w util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	href := r.m.href(string(node.(*ast.Link).Destination))
 	switch {
-	case !safeHref(href):
+	case !r.m.keep(href):
 	case entering:
 		_, _ = w.WriteString(r.m.a(href))
 	default:
@@ -419,6 +423,19 @@ func (m MD) file(path string) (File, bool) {
 		}
 	}
 	return m.Files[best], found
+}
+
+// keep says whether the page keeps a link to href: one safeHref keeps, or,
+// with Relative, a path with no scheme and no host.
+func (m MD) keep(href string) bool {
+	if safeHref(href) {
+		return true
+	}
+	if !m.Relative || href == "" || strings.HasPrefix(href, "//") {
+		return false
+	}
+	u, err := url.Parse(href)
+	return err == nil && u.Scheme == "" && u.Host == ""
 }
 
 // safeHref keeps in-page anchors and absolute web links. A relative path is

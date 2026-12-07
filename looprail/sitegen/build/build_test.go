@@ -1,6 +1,7 @@
 package build
 
 import (
+	"html/template"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,7 +35,7 @@ func site(t *testing.T, landing string, extra map[string]string) Options {
 		"site/static/site.css":                 "/* shared */",
 		"site/static/site.js":                  "// shared",
 		"examples/tidy/tidy.toml":              "name = \"tidy\"\n",
-		"site/mds/intro.md":                    "# Intro\n\n```toml\nx = 1\n```\n",
+		"site/mds/intro.md":                    "# Intro\n\nSee [the spec](../guide/#steps).\n\n```toml\nx = 1\n```\n",
 		"site/static/landing/b.css":            "/* b */",
 		"site/static/landing/a.css":            "/* a */",
 		"site/static/landing/a.js":             "// a",
@@ -50,6 +51,7 @@ func site(t *testing.T, landing string, extra map[string]string) Options {
 		Site:     filepath.Join(dir, "site"),
 		Out:      filepath.Join(dir, "out"),
 		Examples: filepath.Join(dir, "examples"),
+		Guide:    func() (template.HTML, error) { return "<h2>The spec</h2>", nil },
 	}
 }
 
@@ -77,6 +79,7 @@ func TestTheHelpersRenderMarkdownAndExamplesHighlighted(t *testing.T) {
 	page := landing(t, site(t, `{{markdown "intro.md"}}{{example "tidy/tidy.toml"}}{{.Root}}|{{.Version}}`, nil))
 	for _, want := range []string{
 		`<h1 id="intro">Intro</h1>`,
+		`<a href="../guide/#steps">the spec</a>`,
 		`<code class="language-toml"><span class="tk-k">x</span> = <span class="tk-n">1</span></code>`,
 		`<code class="language-toml"><span class="tk-k">name</span> = <span class="tk-s">&#34;tidy&#34;</span></code>`,
 		"|dev",
@@ -92,15 +95,20 @@ func TestABuildRefuses(t *testing.T) {
 		body    string
 		extra   map[string]string
 		version string
+		noGuide bool
 	}{
 		"a version that is not a release's":   {version: "2026.12.07"},
 		"a Markdown file outside mds/":        {body: `{{markdown "../templates/layout.html"}}`},
 		"an example outside docs/examples/":   {body: `{{example "../site/mds/intro.md"}}`},
 		"a script that closes its own script": {extra: map[string]string{"site/static/site.js": "x = '</script>'"}},
+		"no Guide for the spec page":          {noGuide: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			o := site(t, c.body, c.extra)
 			o.Version = c.version
+			if c.noGuide {
+				o.Guide = nil
+			}
 			if err := Build(o); err == nil {
 				t.Error("the build passed")
 			}

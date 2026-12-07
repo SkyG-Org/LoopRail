@@ -227,8 +227,7 @@ Run `looprail-dev gen` after a change to the source of a generated file, and com
 - The page keeps a link only to a section of the page or a web address, and shows any other link as its text. Of raw HTML it draws only an `<a id>` anchor, a slot, and an `<img>` of a diagram on a line of its own between blank lines, and drops or escapes the rest.
 - Run `looprail-dev gen pages --watch` to build `docs/looprail.html` locally and rebuild it as you edit its sources. If generation fails, fix the source and the watcher retries on save. Press Ctrl-C to stop.
 - `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one.
-- The pages of `docs/LRPS/` and `docs/reference/` are not committed: `looprail spec` serves the spec, and the guide page and the site build both from the code. The generator writes the two schemas and the marked copies, and adds and removes nothing from Git.
-- A link of the docs into `docs/LRPS/` or `docs/reference/` resolves to the page's anchor on the guide, as `TestRelativeLinksLeadToFiles` holds.
+- The pages of `docs/LRPS/` and `docs/reference/` are not committed: `looprail spec` serves the spec, and the guide page and the site build both from the code. The generator writes the two schemas and the marked copies, and adds and removes nothing from Git. A link of the docs into either folder resolves to the page's anchor on the guide, as `TestRelativeLinksLeadToFiles` holds.
 - `TestSpecMatchesTheCommittedFiles` and `TestGeneratedGuideIsCurrent` fail when the two schemas or the marked copies are stale, missing or extra. They never read `docs/looprail.html`: the tests of the page build it in memory. `TestTheManifestListsWhatTheGeneratorWrites` fails on a manifest entry that writes into `docs/LRPS/` or `docs/reference/`.
 
 The spec's pages are what `looprail spec` serves, keyed by the paths below and never written as files:
@@ -281,10 +280,10 @@ Update the matching doc in the same change.
 
 | A change to | Updates |
 | ----------- | ------- |
-| The looprail file format, as [LRP-0000](../../looprail/lrp/proposals/0000-spec-proposals.md#what-an-lrp-covers) bounds it | Its sources, `internal/spec/`, `internal/docgen/specdoc/` and the LRPs in `lrp/`, which the spec's pages are built from in memory, served by `looprail spec`; and a proposal, an LRP, in `lrp/proposals/`. LRP-0000 sets out the process. |
+| The looprail file format, as [LRP-0000](../../looprail/lrp/proposals/0000-spec-proposals.md#what-an-lrp-covers) bounds it | Its sources, `internal/spec/`, `internal/docgen/specdoc/` and `lrp/`, from which `looprail spec` builds the spec's pages in memory; and a proposal, an LRP, in `lrp/proposals/`, as LRP-0000 sets out. |
 | The format, in a breaking way | Also a migration guide in `lrp/migrations/`, and its migrator in `internal/spec/migrate/` with its test data, as [Proposals in the code](#proposals-in-the-code) lists. The generator fails on a breaking LRP with no guide, and the `lrp` check on a guide with no migrator. |
 | How looprail implements the format: the CLI, the front ends, the run folder, logs, events, telemetry, scheduling, process control or the operator's internals | No LRP. The rows below, and the user doc for the behaviour. |
-| The `--std` line protocol or the MCP tools | Their sources, from which the reference pages are built in memory: the protocol's from `internal/front/events/` and its template, the MCP tools' from `internal/front/mcpserver/` and its template, telemetry's from `internal/telemetry/` and its template, and the command line's from `internal/cli/`. No LRP. |
+| The `--std` line protocol or the MCP tools | Their sources, from which the reference pages are built in memory with their templates: the protocol's from `internal/front/events/`, the MCP tools' from `internal/front/mcpserver/`, telemetry's from `internal/telemetry/` and the command line's from `internal/cli/`. No LRP. |
 | A command, its flags or its exit codes | [Command line](https://looprails.skyg.ca/guide/#cli) |
 | What a run shows or how it is answered | [Running a looprail](../guide/running.md) for the ways to run one and what each shows. [Run control](../guide/run-control.md) for answering a failure, changing a step for one run with `--set`, the limits across runs and agent steps during a run |
 | The run folder, checkpoints, `runs` or `status` | [The run folder](../guide/run-folder.md) |

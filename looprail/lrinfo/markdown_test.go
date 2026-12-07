@@ -85,6 +85,23 @@ func TestOnlyLinksThePageCanFollowAreKept(t *testing.T) {
 	}
 }
 
+func TestRelativeKeepsAPathButNoOtherScheme(t *testing.T) {
+	md := MD{Relative: true}
+	for in, want := range map[string]string{
+		"[a](../guide/#steps)":       `<a href="../guide/#steps">a</a>`,
+		"[a](install.sh)":            `<a href="install.sh">a</a>`,
+		"[a](#here)":                 `<a href="#here">a</a>`,
+		"[a](https://example.com/x)": `<a href="https://example.com/x">a</a>`,
+		"[a](javascript:alert(1))":   "a",
+		"[a](//example.com/x)":       "a",
+		"[a](data:text/html,x)":      "a",
+	} {
+		if got := md.Inline(in); got != want {
+			t.Errorf("%s: got %s, want %s", in, got, want)
+		}
+	}
+}
+
 func TestHeadingsHaveSlugIDsAndDemote(t *testing.T) {
 	md := MD{Prefix: "g-", Demote: 1}
 	got, nav := md.HTML("## The `run` command\n\ntext\n\n#### Deep\n\n##### Deeper\n\n### Fourth")
