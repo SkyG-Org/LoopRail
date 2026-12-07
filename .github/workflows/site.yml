@@ -1,29 +1,35 @@
 name: site
 
-# Checks the site's pages under site/ on a pull request that touches them or
-# the look they copy, on main, and by hand: the landing page's HTML validates,
-# the docs and the frozen guide each hold the version marker once, and
-# screenshots of the landing page and the docs at 1200 and 375 px, light and
-# dark, are kept as an artifact so a palette or layout change can be seen on
-# the pull request. The pages' own behaviour is TestSite* in the web check.
+# Builds the website, .#looprail-site, on a pull request that touches it or
+# what it is built from, on main, and by hand, and checks the pages the build
+# writes: their HTML validates, none loads a file from another site, and
+# screenshots of each page at 1200 and 375 px, light and dark, are kept as an
+# artifact so a palette or layout change can be seen on the pull request. The
+# build reads the whole of docs/ and assets/, for the guides, the examples
+# and the diagrams, so a change to either runs it too. The pages' own
+# behaviour is the sitegen tests in the web check.
 # docs/contributing/site.md describes it.
 on:
   pull_request:
     paths:
       - site/**
+      - looprail/sitegen/**
       - looprail/internal/front/render/assets/**
-      - nix/packages/looprail-site.nix
-      - nix/packages/looprail-release.nix
-      - nix/packages/install.sh
+      - docs/**
+      - assets/**
+      - flake.nix
+      - nix/packages/**
       - .github/workflows/site.yml
   push:
     branches: [main]
     paths:
       - site/**
+      - looprail/sitegen/**
       - looprail/internal/front/render/assets/**
-      - nix/packages/looprail-site.nix
-      - nix/packages/looprail-release.nix
-      - nix/packages/install.sh
+      - docs/**
+      - assets/**
+      - flake.nix
+      - nix/packages/**
       - .github/workflows/site.yml
   workflow_dispatch:
 
@@ -42,75 +48,66 @@ jobs:
   site:
     name: HTML validity and screenshots
     runs-on: [self-hosted, nixos]
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      # vnu's CSS checker takes a var() inside color-mix() for a bad colour;
-      # the filter drops only that message.
+      # The store's files are read-only, so the site is copied to a folder
+      # with ordinary permissions, where the screenshots' frames go too.
+      - name: nix build .#looprail-site
+        run: |
+          out=$(nix build --no-link --print-out-paths --print-build-logs .#looprail-site)
+          rm -rf site-out
+          cp -R --no-preserve=mode,ownership "$out" site-out
+      # vnu's CSS checker takes a var() inside color-mix() for a bad colour,
+      # and the templates close void elements with a slash, which HTML
+      # ignores; the filters drop only those two messages.
       - name: The HTML validates
         run: >-
           nix shell --inputs-from . nixpkgs#validator-nu --command
           vnu --Werror
           --filterpattern 'CSS: “[a-z-]+”: “var\(--[a-z-]+(, var\(--[a-z-]+\))?\)” is not a “color” value\.'
-          site/index.html
-      # The docs and the frozen guide are served as they are but for the
-      # version: each holds the marker looprail-site.nix replaces exactly once,
-      # and the landing page, copied as it is, holds none. They load nothing from
-      # another site; TestSiteStaticPagesStayOnTheSite checks their links.
-      - name: The static pages hold the version marker once
+          --filterpattern 'Trailing slash on void elements has no effect and interacts badly with unquoted attribute values\.'
+          site-out/index.html site-out/docs/index.html site-out/cheatsheet/index.html site-out/guide/index.html
+      - name: No page loads a file from another site
         run: |
-          for page in site/docs.html site/guide.html; do
-            n=$(grep -o -F '@@LOOPRAIL_VERSION@@' "$page" | wc -l)
-            if [ "$n" -ne 1 ]; then
-              echo "$page holds the version marker $n times, not once" >&2
-              exit 1
-            fi
-            if grep -n -E '\ssrc="(https?:)?//' "$page"; then
-              echo "$page loads a file from another site" >&2
-              exit 1
-            fi
-          done
-          if grep -q -F '@@LOOPRAIL_VERSION@@' site/index.html; then
-            echo 'site/index.html holds the version marker' >&2
+          if grep -n -E '\ssrc="(https?:)?//' site-out/index.html site-out/docs/index.html site-out/cheatsheet/index.html site-out/guide/index.html; then
+            echo 'The pages above load a file from another site' >&2
             exit 1
           fi
       # A headless window is never narrower than 500 px, so the phone's
-      # width is a frame of 375 px in a 500 px window.
+      # width is a frame of 375 px in a 500 px window, beside the pages so its
+      # src is the page's own path.
       - name: Screenshots
         run: |
           mkdir -p shots
-          cp site/index.html shots/index.html
-          cp site/docs.html shots/docs.html
-          page=index.html
           shot() {
-            name=$1 width=$2 height=$3
-            shift 3
-            url="file://$PWD/shots/$page" window="$width,$height"
+            local page=$1 name=$2 width=$3 height=$4 url window
+            shift 4
+            url="file://$PWD/site-out/$page" window="$width,$height"
             if [ "$width" -lt 500 ]; then
               printf '<!DOCTYPE html><html><head><style>html, body { margin: 0 } iframe { border: 0; display: block }</style></head><body><iframe src="%s" width="%s" height="%s"></iframe></body></html>' \
-                "$page" "$width" "$height" > "shots/frame-$name.html"
-              url="file://$PWD/shots/frame-$name.html" window="500,$height"
+                "$page" "$width" "$height" > "site-out/frame-$name.html"
+              url="file://$PWD/site-out/frame-$name.html" window="500,$height"
             fi
             nix develop --command env -u LD_LIBRARY_PATH timeout 120 chromium --headless=new --no-sandbox --no-zygote \
               --disable-gpu --disable-dev-shm-usage --disable-extensions --hide-scrollbars --allow-file-access-from-files \
               --user-data-dir="$RUNNER_TEMP/profile-$name" --virtual-time-budget=6000 --window-size="$window" "$@" \
               --screenshot="$PWD/shots/$name.png" "$url"
           }
-          shot 1200-light 1200 900
-          shot 1200-dark 1200 900 --force-dark-mode
-          shot 1200-light-page 1200 5600
-          shot 1200-dark-page 1200 5600 --force-dark-mode
-          shot 375-light 375 812
-          shot 375-dark 375 812 --force-dark-mode
-          shot 375-light-page 375 9800
-          shot 375-dark-page 375 9800 --force-dark-mode
-          page=docs.html
-          shot docs-1200-light 1200 900
-          shot docs-1200-dark 1200 900 --force-dark-mode
-          shot docs-375-light 375 812
-          shot docs-375-dark 375 812 --force-dark-mode
+          for page in index docs cheatsheet guide; do
+            file=$page/index.html
+            if [ "$page" = index ]; then file=index.html; page=landing; fi
+            shot "$file" "$page-1200-light" 1200 900
+            shot "$file" "$page-1200-dark" 1200 900 --force-dark-mode
+            shot "$file" "$page-375-light" 375 812
+            shot "$file" "$page-375-dark" 375 812 --force-dark-mode
+          done
+          shot index.html landing-1200-light-page 1200 5600
+          shot index.html landing-1200-dark-page 1200 5600 --force-dark-mode
+          shot index.html landing-375-light-page 375 9800
+          shot index.html landing-375-dark-page 375 9800 --force-dark-mode
           ls -l shots/*.png
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

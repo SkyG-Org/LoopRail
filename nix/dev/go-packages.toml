@@ -52,6 +52,8 @@ nix_build_sources = [
   "nix",
   "looprail",
   "site",
+  "docs",
+  "assets",
 ]
 
 # Each check runs `go test` once per item: its packages, with -run or -skip when given.

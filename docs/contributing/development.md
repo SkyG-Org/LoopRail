@@ -73,7 +73,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | `nix/dev/looprail-dev/` | `looprail-dev`: one nushell module per use, and the helpers several uses share in `shared.nu`. |
 | `.githooks/` | The Git hooks, which call `looprail-dev hook`; [Git hooks](checks.md#git-hooks) covers them. |
 | `README.md`, `docs/` | The docs. |
-| `site/` | The landing page, the docs and the frozen guide, which [The website](site.md) covers. Also the generator's sources: `templates/`, `static/` and `mds/`, which it builds into `out/`. |
+| `site/` | The site generator's sources: `templates/`, `static/` and `mds/`, which it builds into `out/`, with the guide page generated from the code. Also the pages the templates were cut from, `index.html` and `docs.html`, which the `TestSite*` tests read. [The website](site.md) covers it. |
 
 - Each package does one job. Put new code where its job is, and don't create a package for a single function.
 - Packages under `looprail/internal/` stay internal. A front end may import `internal/askhuman`.
@@ -223,7 +223,7 @@ Run `looprail-dev gen` after a change to the source of a generated file, and com
 - The command line's index and the page per command take each command's summary, details, arguments, flags and exit codes from its node of the registry in `internal/cli`, as `looprail help --json` prints it, from the templates `internal/docgen/guidedoc/pages/cli.md.tmpl` and `command.md.tmpl`.
 - The marked copies show the files of `docs/examples/`. The generator loads each looprail there, and fails on one that does not load.
 - `looprail-dev gen pages` writes only `docs/looprail.html`, from the user docs, the diagrams in `assets/diagrams/` and the reference pages built in memory, shown beside the user docs, laid out by `internal/docgen/guidedoc`. Git ignores it.
-- `lrinfo` renders the guide page's Markdown with goldmark as CommonMark and GitHub's tables, strikethrough, task lists and bare links. The site serves a frozen copy of the page, `site/guide.html`, which its build does not regenerate, as [The website](site.md) says.
+- `lrinfo` renders the guide page's Markdown with goldmark as CommonMark and GitHub's tables, strikethrough, task lists and bare links. The site's guide page is built by the site generator, which renders the page from the code (`guide.Body`), as [The website](site.md) says.
 - The page keeps a link only to a section of the page or a web address, and shows any other link as its text. Of raw HTML it draws only an `<a id>` anchor, a slot, and an `<img>` of a diagram on a line of its own between blank lines, and drops or escapes the rest.
 - Run `looprail-dev gen pages --watch` to build `docs/looprail.html` locally and rebuild it as you edit its sources. If generation fails, fix the source and the watcher retries on save. Press Ctrl-C to stop.
 - `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one.
