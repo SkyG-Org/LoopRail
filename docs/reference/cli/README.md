@@ -38,6 +38,12 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 | [`statusline`](statusline.md) | Print the active runs for Claude Code's status line. |
 | [`hook post-tool-use`](hook-post-tool-use.md) | Show a run's progress after a looprail tool call in Claude Code. |
 | [`config`](config.md) | Show and change your own settings in ~/.looprail/config.toml. |
+| [`config list`](config-list.md) | Print every setting with its value and its source. |
+| [`config get`](config-get.md) | Print the value of one setting. |
+| [`config set`](config-set.md) | Write one setting's value to the config file. |
+| [`config unset`](config-unset.md) | Remove one setting from the config file, so the default is in force. |
+| [`config path`](config-path.md) | Print where the config file is. |
+| [`config edit`](config-edit.md) | Open the settings at a terminal, to change them in place. |
 | [`completion`](completion.md) | Print a shell completion script for looprail. |
 | [`telemetry`](telemetry.md) | Turn anonymous usage data off or on, or see what it sends. |
 | [`notify`](notify.md) | Turn notifications off or on, set the notify command, or see where they go. |
