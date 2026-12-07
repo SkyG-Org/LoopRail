@@ -124,7 +124,10 @@ web = [
 "looprail/internal/front/render/testdata/live-parity.js" = [
   "looprail/internal/front/parity"
 ]
-"looprail/internal/front/render/assets/" = ["looprail/internal/front/parity"]
+"looprail/internal/front/render/assets/" = [
+  "looprail/internal/front/parity",
+  "looprail/sitegen/sitetest"
+]
 "looprail/internal/front/ts/" = [
   "looprail/internal/front/parity",
   "looprail/internal/front/render",
@@ -140,35 +143,31 @@ web = [
 ]
 "site/mds/agent-setup.md" = ["looprail/internal/cli"]
 "site/mds/nix-shell.md" = ["looprail/internal/cli"]
-"docs/" = ["looprail/sitegen/guide"]
+"docs/" = ["looprail/sitegen", "looprail/sitegen/guide"]
 "docs/examples/" = [
   "looprail/internal/docgen/specdoc",
-  "looprail/internal/front/render",
   "looprail/sitegen",
   "looprail/sitegen/guide",
   "looprail/sitegen/sitetest"
 ]
 ".agents/skills/" = ["looprail/sitegen/guide"]
 "looprail/looprail-std.schema.json" = ["looprail/internal/cli"]
-"README.md" = ["looprail/internal/front/render", "looprail/sitegen/guide"]
-"assets/looprails.svg" = ["looprail/internal/front/render"]
+"README.md" = ["looprail/sitegen/guide"]
+"assets/" = ["looprail/sitegen"]
 "assets/diagrams/" = [
-  "looprail/internal/front/render",
   "looprail/sitegen",
   "looprail/sitegen/guide",
   "looprail/sitegen/sitetest"
 ]
 "site/" = [
-  "looprail/internal/front/render",
   "looprail/sitegen",
   "looprail/sitegen/guide",
   "looprail/sitegen/sitetest"
 ]
 "assets/favicon.svg" = ["looprail/internal/front/render"]
-"looprail/internal/docgen/" = ["looprail/internal/front/render"]
-"nix/packages/install.sh" = ["looprail/internal/front/render"]
+"nix/packages/install.sh" = ["looprail/sitegen/sitetest"]
 "looprail/looprail.schema.json" = [
   "looprail/internal/cli",
-  "looprail/internal/front/render"
+  "looprail/sitegen/sitetest"
 ]
-"nix/packages/release-targets.json" = ["looprail/internal/front/render"]
+"nix/packages/release-targets.json" = ["looprail/sitegen/sitetest"]

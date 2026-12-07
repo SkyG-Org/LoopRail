@@ -16,7 +16,7 @@ Load the skill for the job before you start it.
 | Writing or moving Go or Nix code                                | `looprail-code`    |
 | Running `looprail-dev`                                          | `looprail-dev`     |
 | Choosing or writing tests                                       | `looprail-testing` |
-| Changing the file format, the `--std` protocol or the MCP tools | `looprail-codegen` |
+| Changing the file format, the `--std` protocol, the MCP tools or the command line | `looprail-codegen` |
 | Writing or changing a doc                                       | `looprail-docs`    |
 | Filing a GitHub issue                                           | `github-issues`    |
 | Running a looprail                                              | `looprail`         |
