@@ -32,7 +32,7 @@ Set the state's `plan` with `state_set` to the list of waves, in order. `state_s
     "number": 1,
     "tickets": [
       { "issue": 16, "files": ["looprail/internal/cli/", "docs/cli.md"] },
-      { "issue": 17, "files": ["nix/dev/looprail-dev/", "nix/dev/completions/"] }
+      { "issue": 17, "files": ["nix/dev/looprail-dev/", "nix/dev/looprail-dev.nix"] }
     ]
   },
   { "number": 2, "tickets": [{ "issue": 19, "files": ["looprail/internal/cli/run.go"] }] }

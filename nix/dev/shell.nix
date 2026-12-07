@@ -45,6 +45,10 @@ pkgs.mkShell {
     looprailDev
     # The nushell looprail-dev runs on, so `nu` and the tooling check match it.
     nushell
+    # The completion tests source looprail's scripts in zsh and fish, as in
+    # bash and nushell (internal/cli/completion_shell_test.go).
+    zsh
+    fish
     # The repo's looprail gates read $LOOPRAIL_STATE with jq.
     jq
     # The doctor and acp tests talk to the real Claude Code agent. codex-acp,

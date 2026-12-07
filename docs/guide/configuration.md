@@ -101,14 +101,14 @@ looprail: ~/.looprail/config.toml has mode 0644, so other users can read it; fix
 
 ## Shell completion
 
-`looprail completion <shell>` prints a completion script for one of four shells: `bash`, `zsh`, `fish` or `nushell`, also named `nu`. The nix package installs the bash, zsh and fish scripts, so a shell that reads the profile's completions needs nothing more. Otherwise load one:
+`looprail completion <shell>` prints a completion script for one of four shells: `bash`, `zsh`, `fish` or `nushell`, also named `nu`. The nix package installs all four, nushell's into `share/nushell/vendor/autoload`, which nushell sources at startup, so a shell that reads the profile's completions needs nothing more. Without the nix package, load one:
 
 | Shell | Load it |
 | ----- | ------- |
 | bash | `source <(looprail completion bash)` in `~/.bashrc`, or save it as `share/bash-completion/completions/looprail`. |
 | zsh | `source <(looprail completion zsh)` in `~/.zshrc` after `compinit`, or save it as `_looprail` in a folder of `$fpath`. |
 | fish | `looprail completion fish \| source` in `config.fish`, or save it as `~/.config/fish/completions/looprail.fish`. |
-| nushell | Save it, as `looprail completion nushell \| save -f ~/.config/nushell/looprail.nu`, and `source` that file from your `config.nu`. It has no install path. |
+| nushell | Save it, as `looprail completion nushell \| save -f ~/.config/nushell/looprail.nu`, and `source` that file from your `config.nu`. Outside the nix package it has no install path. |
 
 - It completes the subcommands, the flags, and their values: looprails by name, run ids newest first, the setting keys, such as `looprail config get no<Tab>` to the four `notify.` keys, and the values after `config set`: `true` and `false` for a boolean, the events for `notify.events`. Spec pages and notify events complete too, and a flag that takes a folder completes folders.
 - An [old name](#old-names) is never offered, though it still runs.
