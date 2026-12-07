@@ -38,38 +38,14 @@ import (
 
 // Body is the spec page's body. The site's build colours its
 // <pre><code class="language-x"> blocks. It reads the guides of the
-// checkout it runs in, the first folder up from the working folder that
-// holds docs/guide/ and looprail/go.mod.
-func Body() (template.HTML, error) {
-	root, err := checkout()
-	if err != nil {
-		return "", err
-	}
+// checkout at root, from its docs/guide/ and assets/diagrams/.
+func Body(root string) (template.HTML, error) {
 	src, err := load(root)
 	if err != nil {
 		return "", err
 	}
 	body, err := page(src)
 	return template.HTML(body), err
-}
-
-func checkout() (string, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "", err
-	}
-	for {
-		guides, errGuides := os.Stat(filepath.Join(dir, "docs", "guide"))
-		_, errMod := os.Stat(filepath.Join(dir, "looprail", "go.mod"))
-		if errGuides == nil && guides.IsDir() && errMod == nil {
-			return dir, nil
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", errors.New("guide: no folder above the working folder holds docs/guide and looprail/go.mod: build the site inside a checkout")
-		}
-		dir = parent
-	}
 }
 
 // sources are what the page is made of, read once.

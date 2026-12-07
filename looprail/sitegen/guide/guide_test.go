@@ -2,6 +2,7 @@ package guide
 
 import (
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -10,12 +11,10 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/cli"
 )
 
+// loaded are the sources of this checkout, whose root is three folders above
+// the package.
 var loaded = sync.OnceValues(func() (sources, error) {
-	root, err := checkout()
-	if err != nil {
-		return sources{}, err
-	}
-	return load(root)
+	return load(filepath.Join("..", "..", ".."))
 })
 
 // checkoutSources are the checkout's sources, with guides and cmds copied so

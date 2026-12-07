@@ -4,12 +4,14 @@
 package sitetest
 
 import (
+	"html/template"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/sitegen/build"
+	"github.com/SkyG-Org/Looprail/looprail/sitegen/guide"
 )
 
 // Pages are the files a build writes, relative to its output folder.
@@ -35,6 +37,7 @@ func Build(t testing.TB, version string) string {
 		Site:     filepath.Join(root, "site"),
 		Out:      out,
 		Examples: filepath.Join(root, "docs", "examples"),
+		Guide:    func() (template.HTML, error) { return guide.Body(root) },
 		Version:  version,
 	})
 	if err != nil {

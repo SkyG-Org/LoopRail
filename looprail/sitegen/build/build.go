@@ -18,8 +18,9 @@
 //
 // A page's body is templates/<page>/body.html. It gets a [Data], so it can
 // link to another page as {{.Root}}docs/index.html and show {{.Version}}. The
-// spec page's body comes from Go: guide.Body returns it, and
-// templates/guide/body.html places it with {{.Guide}}.
+// spec page's body comes from Go: Options.Guide returns it, guide.Body of the
+// checkout in sitegen, and templates/guide/body.html places it with
+// {{.Guide}}.
 //
 // Every .css and .js file in static/<page>/ is inlined on that page only,
 // after site.css and site.js, in name order. Neither may hold </style or
@@ -47,7 +48,6 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
-	"github.com/SkyG-Org/Looprail/looprail/sitegen/guide"
 	"github.com/SkyG-Org/Looprail/looprail/sitegen/highlight"
 )
 
@@ -59,6 +59,9 @@ type Options struct {
 	Out string
 	// Examples is the folder {{example}} reads, docs/examples.
 	Examples string
+	// Guide builds the spec page's body. sitegen passes guide.Body of the
+	// checkout the site folder is in.
+	Guide func() (template.HTML, error)
 	// Version is a release's YYYY.M.D, or "" for a dev build.
 	Version string
 }
@@ -79,7 +82,7 @@ type Data struct {
 	ReleaseURL string
 	// Nav is the header's and the footer's links, the current one marked.
 	Nav []Link
-	// Guide is the spec page's body, from guide.Body; empty on the others.
+	// Guide is the spec page's body, from Options.Guide; empty on the others.
 	Guide template.HTML
 	CSS   template.CSS
 	JS    template.JS
@@ -114,6 +117,9 @@ var release = regexp.MustCompile(`^\d{4}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12]\d|3[01
 func Build(o Options) error {
 	if o.Version != "" && !release.MatchString(o.Version) {
 		return fmt.Errorf("version %q is not a release's YYYY.M.D", o.Version)
+	}
+	if o.Guide == nil {
+		return errors.New("no Guide builds the spec page's body")
 	}
 	funcs := template.FuncMap{
 		"markdown": func(name string) (template.HTML, error) { return markdown(o.Site, name) },
@@ -167,7 +173,7 @@ func render(o Options, p page, layout *template.Template, funcs template.FuncMap
 		d.Nav = append(d.Nav, Link{Label: q.label, Href: d.Root + q.file, Current: q.name == p.name})
 	}
 	if p.name == "guide" {
-		if d.Guide, err = guide.Body(); err != nil {
+		if d.Guide, err = o.Guide(); err != nil {
 			return nil, err
 		}
 	}
