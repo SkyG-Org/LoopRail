@@ -29,7 +29,7 @@ This page covers the website: the landing page, the docs and the frozen guide it
 - The header shows the built version as a label under the wordmark, on a release build linking the release's GitHub page, and a GitHub link after the theme toggle. `site/static/site.js` asks GitHub's API (`api.github.com`) for the latest release once a visit, keeps the answer in `sessionStorage` under `looprail-release`, and swaps it into the label; when GitHub does not answer or refuses, the built version stays. So the pages are no longer wholly self-contained: a visit makes that one request to another site.
 - A body renders Markdown from `site/mds/` with `{{markdown "name.md"}}` and shows a file of `docs/examples/` with `{{example "tidy/tidy.toml"}}`.
 - The build highlights every code block into `tk-*` spans, which `site/static/site.css` colours.
-- The landing and docs bodies are placeholders today. The cheatsheet body is the docs page's sheet built out on its own, with its CSS and JS in `site/static/cheatsheet/`. The spec body comes from `sitegen/guide.Body`, which `templates/guide/body.html` shows.
+- The landing body is the landing page itself, cut from `site/index.html`: `templates/landing/body.html` holds its markup, with its own CSS and JS in `site/static/landing/`. The docs body alone is still a placeholder, `site/templates/docs/body.html`. The cheatsheet body is the docs page's sheet built out on its own, with its CSS and JS in `site/static/cheatsheet/`. The spec body comes from `sitegen/guide.Body`, which `templates/guide/body.html` shows.
 - `nix build .#looprail-site` is unchanged: it publishes the static pages until the generator replaces them.
 
 ## The docs and the guide
@@ -123,7 +123,11 @@ The `nix-build` check in [Repository checks](checks.md) builds `looprail-site` a
 The tests in `looprail/sitegen/sitetest` build the four pages and test the built site:
 
 - Every page's header shows the built version's label under the wordmark, linking the release's page, and a GitHub link after the theme toggle.
-- A page asks another site for nothing but the latest release's address, which linkcheck holds to the built pages.
+- A page asks another site for nothing but the latest release's address, which linkcheck holds to the built pages. What a page may link on another site, `mayLink` limits to this repository, its `CONTRIBUTING.md`, its releases page and the files and tags of its releases.
+- Home holds each section (hero, start, watch, read, why, spec), each with its chip.
+- Home's markup is balanced, and its `change` looprail loads, its highlight tags stripped.
+- Home loads nothing from another site.
+- Home's `guide/#<anchor>` links are left out of linkcheck for now, until a later task repoints them, so the tests do not yet hold that every link of the built site lands.
 - With GitHub's answer stubbed, the label swaps to the answer's; on a failure or a 403 it keeps the built version, with nothing logged.
 - The header's height and the label's place and look hold in light and dark, wide and narrow, and a second page of the visit asks GitHub nothing.
 

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/sitegen/build"
 )
 
 func TestTheBuildWritesTheFourPagesAndNothingElse(t *testing.T) {
@@ -44,6 +46,23 @@ var (
 	// its URL.
 	resource = regexp.MustCompile(`<([a-z]+)\b[^>]*?\s(?:src|href)\s*=\s*"([^"]*)"`)
 )
+
+// The GitHub release Home downloads from, the page that lists every
+// release and the contributing guide the docs link: with the repository
+// and the built release's page, which the header links, the only other
+// site a page may link, and never load from.
+const (
+	contributing     = build.Repo + "/blob/main/CONTRIBUTING.md"
+	releaseDownloads = build.Repo + "/releases/latest/download/"
+	releasesPage     = build.Repo + "/releases"
+	releaseTag       = build.Repo + "/releases/tag/looprail-"
+)
+
+// mayLink reports whether a page may link url on another site.
+func mayLink(url string) bool {
+	return url == build.Repo || url == releasesPage || url == contributing ||
+		strings.HasPrefix(url, releaseDownloads) || strings.HasPrefix(url, releaseTag)
+}
 
 func TestEveryPageHasTheLayout(t *testing.T) {
 	t.Parallel()
@@ -89,7 +108,10 @@ func TestEveryPageHasTheLayout(t *testing.T) {
 				t.Error("the header does not end with the group of buttons that holds the theme toggle")
 			}
 			for _, m := range resource.FindAllStringSubmatch(page, -1) {
-				if m[1] != "a" && (strings.Contains(m[2], "://") || strings.HasPrefix(m[2], "//")) {
+				if !strings.Contains(m[2], "://") && !strings.HasPrefix(m[2], "//") {
+					continue
+				}
+				if m[1] != "a" || !mayLink(m[2]) {
 					t.Errorf("the page loads %s from another site", m[2])
 				}
 			}
