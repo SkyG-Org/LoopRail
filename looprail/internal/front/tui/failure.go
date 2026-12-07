@@ -910,14 +910,17 @@ func turnPurpose(t events.Turn) string {
 	return "another turn"
 }
 
+// turnMark is the mark of a line of a turn: a quote for what the agent
+// wrote, the output package's Fail or Pass for a tool call that failed or
+// ended, and an ellipsis for the one still going.
 func turnMark(l content.TurnLine, last bool) string {
 	switch {
 	case l.Kind != "tool":
 		return "“"
 	case strings.HasPrefix(l.Text, "failed: "):
-		return ui.Fail.Glyph
+		return sym(ui.Fail)
 	case strings.HasPrefix(l.Text, "done: ") || !last:
-		return ui.Pass.Glyph
+		return sym(ui.Pass)
 	}
 	return "…"
 }

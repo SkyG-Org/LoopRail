@@ -40,6 +40,15 @@ var (
 // starts.
 var colour = true
 
+// sym is the form of s the screen draws: its glyph in colour, its plain
+// form without, as the output package's Out.Sym picks.
+func sym(s ui.Symbol) string {
+	if colour {
+		return s.Glyph
+	}
+	return s.Plain
+}
+
 // colours is the output package's decision on whether out is drawn in
 // colour, under the process's environment.
 func colours(out io.Writer) bool {

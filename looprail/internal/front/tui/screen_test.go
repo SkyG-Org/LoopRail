@@ -18,6 +18,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -257,6 +258,10 @@ func TestTheOutputPackageDecidesTheScreensColour(t *testing.T) {
 	got := Markdown("Some **bold** words.", 40)
 	if strings.Contains(got, "\x1b") || !strings.Contains(got, "Some **bold** words.") {
 		t.Errorf("Markdown drew %q", got)
+	}
+	failed, done := content.TurnLine{Kind: "tool", Text: "failed: go test"}, content.TurnLine{Kind: "tool", Text: "done: go vet"}
+	if f, d := turnMark(failed, true), turnMark(done, true); f != ui.Fail.Plain || d != ui.Pass.Plain {
+		t.Errorf("under NO_COLOR a turn's marks are %q and %q, want the plain forms", f, d)
 	}
 }
 
