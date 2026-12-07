@@ -636,6 +636,36 @@ func TestAReadOnlyHomeMovesNothing(t *testing.T) {
 	}
 }
 
+func TestSetRefusesAnEmptyNotifyValueAFileMayHold(t *testing.T) {
+	for _, c := range []struct{ key, text, want string }{
+		{"notify.command", "", "config unset notify.command"},
+		{"notify.command", "  ", "config unset notify.command"},
+		{"notify.events", "", "config unset notify.events"},
+		{"notify.events", " , ", "config unset notify.events"},
+		{"notify.events", "\n", "config unset notify.events"},
+		{"notify.events", ",\r", "config unset notify.events"},
+		{"notify.events", "needs-input,error", ""},
+		{"notify.detail", "on", ""},
+		{"notify.detail", "No", ""},
+		{"notify.command", "cat", ""},
+	} {
+		k, _ := Lookup(c.key)
+		_, err := k.Parse(c.text)
+		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%s %q: %v, want %q", c.key, c.text, err, c.want)
+		}
+	}
+	home := t.TempDir()
+	writeConfig(t, home, "[notify]\nevents = \"\"\ncommand = \"\"\n", 0o600)
+	f, err := Load(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _, _ := f.Value("notify.events"); v != "" {
+		t.Errorf("notify.events = %v", v)
+	}
+}
+
 func TestUnknownKeyNamesWhatToUse(t *testing.T) {
 	for name, want := range map[string]string{
 		"notify.evnts":           "did you mean notify.events?",
