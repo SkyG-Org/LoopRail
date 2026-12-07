@@ -57,7 +57,7 @@ accept = "clean"
 - Each step has a kind. [`needs`](docs/guide/glossary.md#needs) names the steps it waits for, and that sets the order, not the position in the file.
 - A step can declare outputs. Later steps read them in templates, in [`when`](docs/guide/glossary.md#when), and in [`for_each`](docs/guide/glossary.md#for_each), which runs a step once per list item.
 - A [gate](docs/guide/glossary.md#gate) passes or rejects. A rejected gate can send the run back to an earlier step with [`on_fail`](docs/guide/glossary.md#on_fail), up to `max_loops` times.
-- An agent step runs on a [named agent](docs/guide/glossary.md#named-agent), an `[agents.<name>]` table. Its [lifetime](docs/guide/glossary.md#lifetime) can keep one session across steps, and its `llm` rows are models in order: when one hits a usage limit, the next takes over.
+- An agent step runs on a [named agent](docs/guide/glossary.md#named-agent), an `[agents.<name>]` table. Its [lifetime](docs/guide/glossary.md#lifetime) can keep one session across steps, and its `llm` rows are models in order: when one hits a usage limit or a 4xx or 5xx API error, the next takes over.
 - A shell or API step can cap each [attempt](docs/guide/glossary.md#attempt) with `timeout`, and run again by itself with `retries`, before `on_fail` or a person hears of it.
 - A file's `[state]` holds [run state](docs/guide/glossary.md#run-state): typed values every step reads, agents and shell steps change, and any step's `state_update` sets from its outputs, for the whole run.
 - A file's `[operator]` adds the [operator](docs/guide/glossary.md#operator), an agent that watches the run, investigates each failure and proposes a fix. It proposes; a person decides.

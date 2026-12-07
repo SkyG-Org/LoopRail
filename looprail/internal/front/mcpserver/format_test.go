@@ -244,7 +244,7 @@ func TestAFailedRunGivesItsLastOutputAndWhenToResume(t *testing.T) {
 		if len(run.LastOutput) != 1 || run.LastOutput[0] != "quota" || run.Limited[0] != "code" || run.Steps[0].Outcome != "limited" {
 			t.Errorf("%s: %+v", name, run)
 		}
-		if !strings.Contains(out.Next, "Steps code hit a usage limit: tell the user to resume once the limit resets.") {
+		if !strings.Contains(out.Next, "Steps code hit a usage limit or an API error: tell the user to resume once the limit resets or the provider recovers.") {
 			t.Errorf("%s next: %s", name, out.Next)
 		}
 	}
