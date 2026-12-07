@@ -9,14 +9,17 @@
 //     mcpserver.Catalog; the stdio protocol, from events.Protocol; and
 //     telemetry, from internal/telemetry, each through its template in
 //     pages/;
-//   - the pages of docs/guide/ that splitGuides and wholeGuides name.
+//   - the guides of site/mds/ that splitGuides and wholeGuides name, each
+//     <div data-file="path"></div> line of them filled with that file of
+//     docs/examples/ as a code block.
 //
 // A link between them becomes the anchor of its target on the page. The
 // build fails on a link to a Markdown file the page does not hold, on an
-// in-page link with no anchor, on a section of a guide that is in no group
-// of the contents, on a page of docs/guide/ the page neither shows nor
-// leaves to the docs page, and on a command's section that does not match
-// its node's flags and exit codes.
+// in-page link with no anchor, on a relative link of a guide to a file that
+// is not there, on a section of a guide that is in no group of the
+// contents, on a page of site/mds/ the page neither shows nor leaves to the
+// docs page, on a looprail of docs/examples/ that does not load, and on a
+// command's section that does not match its node's flags and exit codes.
 package guide
 
 import (
@@ -38,7 +41,7 @@ import (
 
 // Body is the spec page's body. The site's build colours its
 // <pre><code class="language-x"> blocks. It reads the guides of the
-// checkout at root, from its docs/guide/ and assets/diagrams/.
+// checkout at root, from its site/mds/, docs/examples/ and assets/diagrams/.
 func Body(root string) (template.HTML, error) {
 	src, err := load(root)
 	if err != nil {
@@ -50,7 +53,11 @@ func Body(root string) (template.HTML, error) {
 
 // sources are what the page is made of, read once.
 type sources struct {
-	// guides are the pages of docs/guide/, by file name.
+	// root is the checkout's top folder, which a guide's relative link is
+	// held against.
+	root string
+	// guides are the Markdown pages of site/mds/, by file name, their
+	// data-file lines filled.
 	guides map[string]string
 	// pictures are the SVG diagrams of assets/diagrams/ the guides draw, by
 	// file name.
@@ -64,9 +71,17 @@ type sources struct {
 }
 
 func load(root string) (sources, error) {
-	s := sources{guides: map[string]string{}, pictures: map[string]string{}, states: mcpserver.States()}
+	s := sources{root: root, guides: map[string]string{}, pictures: map[string]string{}, states: mcpserver.States()}
 	var err error
-	if s.guides, err = readAll(filepath.Join(root, "docs", "guide"), ".md"); err != nil {
+	if s.guides, err = readAll(filepath.Join(root, filepath.FromSlash(guidesDir)), ".md"); err != nil {
+		return s, err
+	}
+	for name, text := range s.guides {
+		if s.guides[name], err = showFiles(root, guidesDir+name, text); err != nil {
+			return s, err
+		}
+	}
+	if err := loadExamples(root); err != nil {
 		return s, err
 	}
 	if s.pictures, err = readAll(filepath.Join(root, "assets", "diagrams"), ".svg"); err != nil {
@@ -117,7 +132,7 @@ func readAll(dir, ext string) (map[string]string, error) {
 }
 
 // guidesDir is where the guides are, as an error names them.
-const guidesDir = "docs/guide/"
+const guidesDir = "site/mds/"
 
 // splitGuides are the guides whose "## " sections are sections of the page,
 // each with the anchor of its heading. The text above the first, which says
@@ -144,8 +159,8 @@ var wholeGuides = []struct{ file, id, title string }{
 // link to one goes to the docs page, with no anchor until that page's are
 // settled.
 var onDocs = map[string]file{
-	"quickstart.md":       {page: "../docs/"},
-	"looprail-install.md": {page: "../docs/"},
+	"quickstart.md": {page: "../docs/"},
+	"install.md":    {page: "../docs/"},
 }
 
 // groups place the sections of the guides in the page's contents. A section
@@ -214,7 +229,7 @@ func files(s sources) map[string]file {
 		out[w.file] = file{home: w.id, prefix: w.id + "-"}
 	}
 	// A tool's page is keyed under mcp/, and a line's under events/ or
-	// replies/, which both a link from docs/guide/ and one from the
+	// replies/, which both a link from site/mds/ and one from the
 	// protocol's index end with.
 	for _, t := range s.tools {
 		out["mcp/"+t.Name+".md"] = file{home: "tool-" + t.Name, prefix: "tool-" + t.Name + "-"}
@@ -227,7 +242,8 @@ func files(s sources) map[string]file {
 		out[commandPath(c.Name)] = file{home: commandID(c.Name), prefix: commandID(c.Name) + "-"}
 	}
 	// A spec page is keyed under the last folder of its path, LRPS/, which
-	// both docs/LRPS/ from README.md and ../LRPS/ from docs/guide/ end with.
+	// both docs/LRPS/ from docs/contributing/ and ../../docs/LRPS/ from
+	// site/mds/ end with.
 	specKey := filepath.Base(specdoc.DirFromRoot) + "/"
 	for _, p := range specdoc.List() {
 		home := "format-" + slug(p.Title)
@@ -246,6 +262,12 @@ func page(s sources) (string, error) {
 	mdOf := func(source, dir, prefix string, demote int) md {
 		return md{source: source, dir: dir, prefix: prefix, demote: demote, files: fs, pictures: s.pictures, links: links}
 	}
+	// A guide's relative links are held against the files of the checkout.
+	guideOf := func(name, prefix string, demote int) md {
+		m := mdOf(guidesDir+name, guidesDir, prefix, demote)
+		m.root = s.root
+		return m
+	}
 	var errs []error
 
 	if err := checkGuides(s.guides); err != nil {
@@ -254,7 +276,7 @@ func page(s sources) (string, error) {
 	byID := map[string]block{}
 	var split []block
 	for _, name := range splitGuides {
-		_, sections := mdOf(guidesDir+name, guidesDir, "", 0).sections(s.guides[name])
+		_, sections := guideOf(name, "", 0).sections(s.guides[name])
 		for _, b := range sections {
 			if _, shared := byID[b.id]; shared {
 				errs = append(errs, fmt.Errorf("%s%s: the section %q shares its anchor with a section of another guide", guidesDir, name, b.title))
@@ -265,7 +287,7 @@ func page(s sources) (string, error) {
 	}
 	var whole []block
 	for _, w := range wholeGuides {
-		body, sub := mdOf(guidesDir+w.file, guidesDir, w.id+"-", 1).html(stripTitle(s.guides[w.file]))
+		body, sub := guideOf(w.file, w.id+"-", 1).html(stripTitle(s.guides[w.file]))
 		b := block{id: w.id, title: w.title, html: body, sub: sub}
 		if _, shared := byID[b.id]; shared {
 			errs = append(errs, fmt.Errorf("%s%s: its anchor %s is a section's of another guide", guidesDir, w.file, b.id))
@@ -389,7 +411,7 @@ var (
 	idRE   = regexp.MustCompile(`\sid="([^"]+)"`)
 )
 
-// checkGuides fails on a page of docs/guide/ that the page neither shows nor
+// checkGuides fails on a page of site/mds/ that the page neither shows nor
 // leaves to the docs page, and on one the page names that is not there.
 func checkGuides(guides map[string]string) error {
 	shown := map[string]bool{}

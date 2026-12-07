@@ -84,8 +84,7 @@ export const manifest_file = "nix/dev/generated-files.toml"
 # The files looprail-dev gen writes, each with the source to name in its
 # place, from the manifest of the checkout at TOP. It is read every time,
 # never from beside these sources, which in the store date from when the
-# shell was built. A folder ends in /, and counts as every file in it. The
-# manifest's marked files are left out: a plan may name them.
+# shell was built. A folder ends in /, and counts as every file in it.
 export def generated-files [top: path] {
   let file = $top | path join $manifest_file
   if not ($file | path exists) {

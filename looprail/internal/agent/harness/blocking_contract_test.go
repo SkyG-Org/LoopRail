@@ -40,7 +40,7 @@ import (
 // What the tool server of task 2.1 must build in: nothing for claude-agent-acp
 // and codex-acp. For grok, it answers the call with pending before 6000
 // seconds pass, and looprail sends the person's answer as a follow-up prompt
-// in the same session. docs/guide/agent-setup.md, "A tool call that waits for a
+// in the same session. site/mds/agent-setup.md, "A tool call that waits for a
 // person", has the table and each 65-minute run.
 const (
 	blockingWaitVar  = "LOOPRAIL_BLOCKING_TOOL_WAIT"

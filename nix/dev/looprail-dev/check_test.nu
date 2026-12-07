@@ -1461,7 +1461,7 @@ def main [] {}
 
 # Every command main.nu defines, as it is typed after `looprail-dev`.
 const nested_commands = [
-  "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "gen pages" "gen site" "run" "demo"
+  "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "gen site" "run" "demo"
   "diff" "branch" "branch update-main" "branch start" "branch commit" "merge" "merge start" "merge settle"
   "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "ticket pr" "pr" "pr open" "pr merge" "pr scrap"
   "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report" "wave close"
@@ -1551,7 +1551,7 @@ def "test an unknown command prints one line naming it and exits 2, and so does 
 }
 
 def "test the help names looprail-dev and its commands, never main or custom" [] {
-  for args in [[--help] [-h] [check --help] [check docs -h] [hook --help] [test --help] [gen pages --help] [worktree add -h]] {
+  for args in [[--help] [-h] [check --help] [check docs -h] [hook --help] [test --help] [gen site --help] [worktree add -h]] {
     let run = launch ...$args
     assert equal $run.exit_code 0 $run.stderr
     assert str contains $run.stdout $"Usage:\n  looprail-dev " $"($args) prints no usage line"
@@ -1565,7 +1565,7 @@ def "test the help names looprail-dev and its commands, never main or custom" []
     assert str contains $check.stdout $line $"check --help lacks ($line)"
   }
   let gen = launch ...[gen --help]
-  assert str contains $gen.stdout "  pages " "gen --help does not list gen pages"
+  assert str contains $gen.stdout "  site " "gen --help does not list gen site"
   assert str contains $gen.stdout "--check"
   let unknown = launch ...[nope --help]
   assert equal $unknown.exit_code 2

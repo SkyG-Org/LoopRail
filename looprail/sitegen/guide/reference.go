@@ -17,8 +17,8 @@ import (
 
 // The reference sections are Markdown first, from the templates of pages/
 // and the code that speaks each interface, then HTML. Their links are
-// written as from docs/reference/, where guidedoc writes the same pages, so
-// files resolves them as it resolves the guides'.
+// written as from docs/reference/, where the pages once were, so files
+// resolves them as it resolves the guides'.
 
 //go:embed pages
 var pagesFS embed.FS
@@ -72,28 +72,28 @@ type link struct{ Label, Href string }
 // its parent's, as runs resume would take runs', and one with neither fails
 // the build.
 var seeAlso = map[string][]link{
-	"run":                {{"Running a looprail", "../../guide/running.md"}, {"Run control", "../../guide/run-control.md"}, {"Running unattended", "../../guide/run-control.md#running-unattended"}, {"The Nix dev shell", "../../guide/nix-shell.md"}},
-	"runs":               {{"Listing and resuming runs", "../../guide/run-folder.md#listing-and-resuming-runs"}},
-	"runs resume":        {{"Listing and resuming runs", "../../guide/run-folder.md#listing-and-resuming-runs"}, {"Checkpoints", "../../guide/run-folder.md#checkpoints"}},
-	"runs status":        {{"Watching a run", "../../guide/run-folder.md#watching-a-run"}},
-	"runs answer":        {{"Answering from another terminal", "../../guide/run-control.md#answering-from-another-terminal"}, {"Agent questions", "../../guide/agent-questions.md"}},
-	"runs ask":           {{"Asking it a question", "../../guide/operator.md#asking-it-a-question"}},
-	"runs reflect":       {{"Self-reflect", "../../guide/operator.md#self-reflect"}},
-	"list":               {{"Starting a run from the list", "../../guide/list.md"}, {"Ways to run one", "../../guide/running.md#ways-to-run-one"}},
-	"validate":           {{"Changing a step for one run", "../../guide/run-control.md#changing-a-step-for-one-run"}, {"Load rules", "../../LRPS/rules/README.md"}},
-	"render":             {{"The looprail page", "../../guide/looprail-page.md"}},
-	"doctor":             {{"Checking with doctor", "../../guide/agent-setup.md#checking-with-doctor"}, {"The Nix dev shell", "../../guide/nix-shell.md"}},
-	"migrate":            {{"Updating an older file", "../../guide/running.md#updating-an-older-file"}, {"Migrating to 1.0.0", "../../LRPS/migrations/1.0.0.md"}, {"Migrating to 1.1.0", "../../LRPS/migrations/1.1.0.md"}},
+	"run":                {{"Running a looprail", "../../../site/mds/running.md"}, {"Run control", "../../../site/mds/run-control.md"}, {"Running unattended", "../../../site/mds/run-control.md#running-unattended"}, {"The Nix dev shell", "../../../site/mds/nix-shell.md"}},
+	"runs":               {{"Listing and resuming runs", "../../../site/mds/run-folder.md#listing-and-resuming-runs"}},
+	"runs resume":        {{"Listing and resuming runs", "../../../site/mds/run-folder.md#listing-and-resuming-runs"}, {"Checkpoints", "../../../site/mds/run-folder.md#checkpoints"}},
+	"runs status":        {{"Watching a run", "../../../site/mds/run-folder.md#watching-a-run"}},
+	"runs answer":        {{"Answering from another terminal", "../../../site/mds/run-control.md#answering-from-another-terminal"}, {"Agent questions", "../../../site/mds/agent-questions.md"}},
+	"runs ask":           {{"Asking it a question", "../../../site/mds/operator.md#asking-it-a-question"}},
+	"runs reflect":       {{"Self-reflect", "../../../site/mds/operator.md#self-reflect"}},
+	"list":               {{"Starting a run from the list", "../../../site/mds/list.md"}, {"Ways to run one", "../../../site/mds/running.md#ways-to-run-one"}},
+	"validate":           {{"Changing a step for one run", "../../../site/mds/run-control.md#changing-a-step-for-one-run"}, {"Load rules", "../../LRPS/rules/README.md"}},
+	"render":             {{"The looprail page", "../../../site/mds/looprail-page.md"}},
+	"doctor":             {{"Checking with doctor", "../../../site/mds/agent-setup.md#checking-with-doctor"}, {"The Nix dev shell", "../../../site/mds/nix-shell.md"}},
+	"migrate":            {{"Updating an older file", "../../../site/mds/running.md#updating-an-older-file"}, {"Migrating to 1.0.0", "../../LRPS/migrations/1.0.0.md"}, {"Migrating to 1.1.0", "../../LRPS/migrations/1.1.0.md"}},
 	"spec":               {{"The looprail file format", "../../LRPS/README.md"}},
-	"install":            {{"Installing looprail", "../../guide/looprail-install.md"}},
-	"mcp":                {{"From an agent", "../../guide/running.md#from-an-agent"}, {"The MCP server", "../mcp/README.md"}},
-	"statusline":         {{"Claude Code", "../../guide/looprail-install.md#claude-code"}},
-	"hook post-tool-use": {{"Claude Code", "../../guide/looprail-install.md#claude-code"}},
-	"config":             {{"Configuration", "../../guide/configuration.md"}},
-	"completion":         {{"Shell completion", "../../guide/configuration.md#shell-completion"}},
-	"telemetry":          {{"Telemetry", "../telemetry.md"}, {"Configuration", "../../guide/configuration.md"}},
-	"notify":             {{"Notifications", "../../guide/notifications.md"}, {"Configuration", "../../guide/configuration.md"}},
-	"version":            {{"Stable releases", "../../guide/looprail-install.md#stable-releases"}},
+	"install":            {{"Installing looprail", "../../../site/mds/install.md"}},
+	"mcp":                {{"From an agent", "../../../site/mds/running.md#from-an-agent"}, {"The MCP server", "../mcp/README.md"}},
+	"statusline":         {{"Claude Code", "../../../site/mds/install.md#claude-code"}},
+	"hook post-tool-use": {{"Claude Code", "../../../site/mds/install.md#claude-code"}},
+	"config":             {{"Configuration", "../../../site/mds/configuration.md"}},
+	"completion":         {{"Shell completion", "../../../site/mds/configuration.md#shell-completion"}},
+	"telemetry":          {{"Telemetry", "../telemetry.md"}, {"Configuration", "../../../site/mds/configuration.md"}},
+	"notify":             {{"Notifications", "../../../site/mds/notifications.md"}, {"Configuration", "../../../site/mds/configuration.md"}},
+	"version":            {{"Stable releases", "../../../site/mds/install.md#get-the-binary"}},
 	"help":               {{"The MCP server", "../mcp/README.md"}},
 }
 
@@ -133,7 +133,7 @@ type commandData struct {
 	SeeAlso                []link
 }
 
-// commandMarkdown is a command's page, as guidedoc writes it to
+// commandMarkdown is a command's page, written as from
 // docs/reference/cli/, or an error when the command has no page to see also.
 func commandMarkdown(c cli.CommandDoc) (string, error) {
 	d := commandData{CommandDoc: c, SeeAlso: seeAlsoOf(c.Name)}

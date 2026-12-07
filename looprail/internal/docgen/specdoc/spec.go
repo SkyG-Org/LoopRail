@@ -14,7 +14,7 @@ const Generator = "go run ./cmd/looprail-gen"
 const (
 	// DirFromRoot is the folder the spec's pages are keyed under, from the
 	// repo's root. They are no files: looprail spec serves them, and a link
-	// of docs/guide/ into this folder resolves to the guide page's anchor.
+	// of site/mds/ into this folder resolves to the guide page's anchor.
 	DirFromRoot = "docs/LRPS"
 	// SchemaFile is where the generator writes the JSON Schema, relative to
 	// the module root, looprail/.

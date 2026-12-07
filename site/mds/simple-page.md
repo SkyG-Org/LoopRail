@@ -61,7 +61,7 @@ Pressing a stop pins it: a step that runs, passed, failed, was skipped or has no
 
 ## Run details
 
-Under the cards, a Run details card, closed until you open it, shows the run's inputs and its [state](../LRPS/state.md). A run with neither shows no card and no chips.
+Under the cards, a Run details card, closed until you open it, shows the run's inputs and its [state](../../docs/LRPS/state.md). A run with neither shows no card and no chips.
 
 - Each input shows its value, and `given` or `default` when the page saw the confirmation or the inputs form ask for it. A page that did not, as `runs status --web2` of a run that already started, says nothing of where a value came from.
 - Each state entry shows its value and how often it changed, with the step that changed it last, or `never changed` for an entry no step has written yet, or `at start` before the run's first state event.
