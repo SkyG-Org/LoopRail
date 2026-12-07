@@ -11,8 +11,9 @@ looprail mcp [flags]
 ## Details
 
 - Each run is a child looprail run `--std`.
-- When a newer looprail release is out, or the install is outdated, the update field of the first start_looprail or get_looprail_status answer after the session's install check finishes says so.
-- No answer waits for the check.
+- When a newer looprail release is out, the update field of the first start_looprail or get_looprail_status answer says so.
+- When the install is outdated, or was updated, the update field of the first answer after the session's install check finishes says so. No answer waits for the check.
+- When stdin ends, the server waits up to 5 seconds for an install update the check started to finish.
 
 ## Arguments
 

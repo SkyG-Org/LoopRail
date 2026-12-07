@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/install"
 	"github.com/SkyG-Org/Looprail/looprail/internal/update"
@@ -318,18 +321,18 @@ func TestInstallDoctorLine(t *testing.T) {
 func TestInstallMCPNotice(t *testing.T) {
 	f := newNoticeFixture(t)
 	env := environ{vars: os.Environ(), wd: f.project}
-	got := mcpInstallNotice(env, f.project)
+	got := mcpInstallNotice(context.Background(), env, f.project)
 	if !strings.HasPrefix(got, "The global looprail install in "+f.home+" (") || !strings.Contains(got, " and the looprail install in "+f.project+" (") ||
 		!strings.Contains(got, "Run looprail install and looprail install --global to update them") || strings.Contains(got, "\n") {
 		t.Errorf("MCP notice: %q", got)
 	}
-	if got := mcpInstallNotice(environ{vars: append(os.Environ(), update.EnvCheck+"=off"), wd: f.project}, f.project); got != "" {
+	if got := mcpInstallNotice(context.Background(), environ{vars: append(os.Environ(), update.EnvCheck+"=off"), wd: f.project}, f.project); got != "" {
 		t.Errorf("switched off: %q", got)
 	}
-	if got := mcpInstallNotice(env, f.home); !strings.HasPrefix(got, "The global looprail install in "+f.home+" is outdated") || strings.Contains(got, "the looprail install in") {
+	if got := mcpInstallNotice(context.Background(), env, f.home); !strings.HasPrefix(got, "The global looprail install in "+f.home+" is outdated") || strings.Contains(got, "the looprail install in") {
 		t.Errorf("a project in the home folder is checked as the global install only: %q", got)
 	}
-	if again := mcpInstallNotice(env, f.project); again != got {
+	if again := mcpInstallNotice(context.Background(), env, f.project); again != got {
 		t.Errorf("an outdated install is named every session: %q", again)
 	}
 }
@@ -349,22 +352,71 @@ func TestInstallMCPNoticeCurrentOncePerDay(t *testing.T) {
 		}
 	}
 	env := environ{vars: os.Environ(), wd: f.project}
-	if got := mcpInstallNotice(env, f.project); got != "" {
+	if got := mcpInstallNotice(context.Background(), env, f.project); got != "" {
 		t.Errorf("a current install: %q", got)
 	}
 	writeFile(t, filepath.Join(f.home, ".claude.json"), `{"mcpServers": {"looprail": {"command": "/old/looprail", "args": ["mcp", "--global"]}}}`)
-	if got := mcpInstallNotice(env, f.project); got != "" {
+	if got := mcpInstallNotice(context.Background(), env, f.project); got != "" {
 		t.Errorf("the current install was checked again within the day: %q", got)
 	}
+	// A newer build checks it again the same day.
+	old := version
+	version = old + ".next"
+	t.Cleanup(func() { version = old })
+	if got := mcpInstallNotice(context.Background(), env, f.project); !strings.Contains(got, "global looprail install in "+f.home) {
+		t.Errorf("a newer build's check within the day: %q", got)
+	}
 	f.forgetNotices(t)
-	if got := mcpInstallNotice(env, f.project); !strings.Contains(got, "global looprail install in "+f.home) {
+	if got := mcpInstallNotice(context.Background(), env, f.project); !strings.Contains(got, "global looprail install in "+f.home) {
 		t.Errorf("the next day's check: %q", got)
 	}
 }
 
+// TestInstallMCPCheckRecordsOnlyWithAKey checks that an MCP session's check
+// of a current install records nothing once the session ends, and nothing
+// when it cannot name its binary, so a key never matches across binaries.
+func TestInstallMCPCheckRecordsOnlyWithAKey(t *testing.T) {
+	f := newNoticeFixture(t)
+	global, project, err := installCommands()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	if code := runInstall([]string{"--global"}, &out, &errOut, global, project); code != 0 {
+		t.Fatalf("install --global: exit %d: %s", code, errOut.String())
+	}
+	home, scopes, err := installScopes(environ{vars: os.Environ(), wd: f.project}, f.project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, now := scopes[0], time.Now()
+	recorded := func() bool {
+		key, ok := noticeKey("mcp ", g)
+		return ok && !install.NoticeDue(home, key, now)
+	}
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	if r := mcpCheckScope(ended, home, g, now); r != nil || recorded() {
+		t.Errorf("a check after the session ended: %v, recorded %v", r, recorded())
+	}
+	self := installExecutable
+	installExecutable = func() (string, error) { return "", errors.New("no path") }
+	if r := mcpCheckScope(context.Background(), home, g, now); r != nil {
+		t.Errorf("a check with no binary path: %v", r)
+	}
+	installExecutable = self
+	if _, err := os.Stat(filepath.Join(install.StateDir(home), "notice.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a check recorded with no key or after the session: %v", err)
+	}
+	if r := mcpCheckScope(context.Background(), home, g, now); r != nil || !recorded() {
+		t.Errorf("a current install's check: %v, recorded %v", r, recorded())
+	}
+}
+
 // TestInstallMCPNoticeOffRequestPath checks that the install check of an
-// MCP session runs from its start, and that an answer before it finishes
-// does not wait for it and shows its line on the first answer after.
+// MCP session runs from its start, that an answer before it finishes does
+// not wait for it and shows the release line at once, and that the first
+// answer after it has its line too.
 func TestInstallMCPNoticeOffRequestPath(t *testing.T) {
 	f := newNoticeFixture(t)
 	release := make(chan struct{})
@@ -374,14 +426,49 @@ func TestInstallMCPNoticeOffRequestPath(t *testing.T) {
 		return commands()
 	}
 	t.Cleanup(func() { installCommands = commands })
-	n := startMCPNotice(environ{vars: os.Environ(), wd: f.project}, f.project)
-	if got := n.text(); got != "" {
+	n := startMCPNotice(context.Background(), environ{vars: os.Environ(), wd: f.project}, f.project)
+	out := "looprail 2026.12.3 is out, and this is 2026.12.2+e67c989."
+	n.release = func() string { return out }
+	if got := n.text(); got != out {
 		t.Errorf("an answer before the check finished: %q", got)
 	}
 	close(release)
 	<-n.done
-	if got := n.text(); !strings.Contains(got, "global looprail install in "+f.home) {
+	if got := n.text(); !strings.HasPrefix(got, out+"\n") || !strings.Contains(got, "global looprail install in "+f.home) {
 		t.Errorf("the first answer after the check: %q", got)
+	}
+}
+
+// TestInstallMCPNoticeStopWaitsForAnUpdate checks that an MCP session that
+// ends lets an auto-update it started finish, within the bound, and starts
+// no other.
+func TestInstallMCPNoticeStopWaitsForAnUpdate(t *testing.T) {
+	f := newNoticeFixture(t)
+	if err := install.SaveSettings(f.home, install.Settings{AutoUpdate: true}); err != nil {
+		t.Fatal(err)
+	}
+	started, finish := make(chan struct{}), make(chan struct{})
+	var writes []string
+	write := installWrite
+	installWrite = func(o install.Options) install.Report {
+		writes = append(writes, installKey(o))
+		started <- struct{}{}
+		<-finish
+		writes = append(writes, "done "+installKey(o))
+		return install.Report{Scope: "global", Dir: o.Home}
+	}
+	t.Cleanup(func() { installWrite = write })
+	n := startMCPNotice(context.Background(), environ{vars: os.Environ(), wd: f.project}, f.project)
+	<-started
+	if n.stop(0) {
+		t.Fatal("the check ended while its update was held")
+	}
+	close(finish)
+	if !n.stop(time.Minute) {
+		t.Fatal("the check did not end once its update finished")
+	}
+	if want := []string{"global", "done global"}; !slices.Equal(writes, want) {
+		t.Errorf("writes %q, want %q: the update was cut off, or another started after stop", writes, want)
 	}
 }
 
@@ -404,13 +491,13 @@ func TestInstallMCPAutoUpdateFailedOncePerDay(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Chmod(dir, 0o755) })
 	env := environ{vars: os.Environ(), wd: f.project}
-	if got := mcpInstallNotice(env, f.project); !strings.Contains(got, "could not update the global looprail install") || !strings.Contains(got, skill) {
+	if got := mcpInstallNotice(context.Background(), env, f.project); !strings.Contains(got, "could not update the global looprail install") || !strings.Contains(got, skill) {
 		t.Errorf("a failed update: %q", got)
 	}
 	claude := filepath.Join(f.home, ".claude.json")
 	old := `{"mcpServers": {"looprail": {"command": "/old/looprail", "args": ["mcp", "--global"]}}}`
 	writeFile(t, claude, old)
-	if got := mcpInstallNotice(env, f.project); strings.Contains(got, "global") {
+	if got := mcpInstallNotice(context.Background(), env, f.project); strings.Contains(got, "global") {
 		t.Errorf("the failure was reported twice in a day: %q", got)
 	}
 	if string(readBytes(t, claude)) != old {
