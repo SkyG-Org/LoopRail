@@ -1,8 +1,10 @@
 # A branch's pull request, from opening it to its merge.
+use cli.nu [no-command]
 use shared.nu [root git-locked work-branch push-branch commit-message branch-ticket drop-branch-config]
 use worktree.nu [worktrees]
 
-export def "main pr" [] { help main pr }
+# Commands that open, merge or scrap the pull request of the branch.
+export def --wrapped "main pr" [...words: string] { no-command pr $words }
 
 # BODY with ISSUE named the way `pr open` names it for a pull request into
 # BASE: `Closes #<issue>` into main, `Part of #<issue>` into another branch,

@@ -29,38 +29,44 @@ def watch-pages [steps: list] {
   | ignore
 }
 
-# Regenerate generated files. WHAT is spec, pages or all.
-# nix/dev/generated-files.toml lists every file it writes, with its source.
-#
-#   spec   every file of nix/dev/generated-files.toml
-#   pages  only docs/looprail.html (ignored by Git; the site build makes it too)
-export def "main gen" [
-  what: string = "all"
-  --watch (-w) # regenerate pages when a source changes
-  --check # fail if generating changes any file
-] {
+# The steps that run the generator with FLAGS, after go generate, which
+# writes the compiled TypeScript of the pages it builds.
+def generator-steps [name: string, ...flags: string] {
   let generator = go-packages (root) generator
-  let steps = [
-    { name: "spec", run: { cd (go-dir); ^go run $generator } }
-    { name: "pages", run: { cd (go-dir); ^go run $generator -pages } }
+  [
+    { name: "go generate", run: { go-generate (root) } }
+    { name: $name, run: { cd (go-dir); ^go run $generator ...$flags } }
   ]
-  # The generator builds the pages, whose compiled TypeScript go generate
-  # writes first.
-  let ts = { name: "go generate", run: { go-generate (root) } }
-  let chosen = match $what {
-    "all" => ($steps | where name != "pages")
-    "spec" | "pages" => ($steps | where name == $what)
-    _ => (error make --unspanned { msg: $"unknown generator '($what)': use spec, pages or all" })
-  } | prepend $ts
-  if $watch {
-    if $what != "pages" or $check {
-      error make --unspanned { msg: "--watch requires gen pages and cannot be combined with --check" }
-    }
-    return (watch-pages $chosen)
-  }
+}
+
+# Runs STEPS, and with CHECK fails when they changed the checkout.
+def run-generate [steps: list, check: bool] {
   let before = if $check { tree-state (root) } else { null }
-  run-steps $chosen
+  run-steps $steps
   if $check and ((tree-state (root)) != $before) {
     error make --unspanned { msg: "generated files are out of date: run `looprail-dev gen` and commit the result" }
   }
+}
+
+# Regenerate every file of nix/dev/generated-files.toml, which lists each with
+# its source. `gen pages` writes only docs/looprail.html.
+export def "main gen" [
+  --check # fail if generating changes any file
+] {
+  run-generate (generator-steps "generate") $check
+}
+
+# Regenerate only docs/looprail.html, which Git ignores.
+export def "main gen pages" [
+  --watch (-w) # regenerate the page when a source changes
+  --check # fail if generating changes any file
+] {
+  let steps = generator-steps "pages" "--pages"
+  if $watch {
+    if $check {
+      error make --unspanned { msg: "--watch cannot be combined with --check" }
+    }
+    return (watch-pages $steps)
+  }
+  run-generate $steps $check
 }

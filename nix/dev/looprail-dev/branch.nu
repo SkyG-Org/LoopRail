@@ -1,6 +1,8 @@
+use cli.nu [no-command]
 use shared.nu [root git-locked work-branch push-branch commit-message]
 
-export def "main branch" [] { help main branch }
+# Commands that update main, start a review base, or commit and push the work.
+export def --wrapped "main branch" [...words: string] { no-command branch $words }
 
 # Bring the local main branch up to origin/main, fast-forward only.
 #

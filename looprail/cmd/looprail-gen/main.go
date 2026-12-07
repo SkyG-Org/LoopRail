@@ -2,17 +2,19 @@
 // looprail.schema.json, looprail-std.schema.json for the --std protocol's
 // lines, the reference pages in docs/reference, for the MCP
 // tools, the --std protocol and telemetry, and docs/looprail.html from the
-// code. It removes any other file of those two folders. With -pages it
-// writes only docs/looprail.html, which Git ignores: the site's Nix build
-// runs it too. nix/dev/generated-files.toml lists what it writes, and a test
+// code. It removes any other file of those two folders. With --pages it
+// writes only docs/looprail.html, which Git ignores.
+// nix/dev/generated-files.toml lists what it writes, and a test
 // keeps the two in step.
 // Run it from looprail/: go run ./cmd/looprail-gen
 package main
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -24,13 +26,47 @@ import (
 
 const dir = "."
 
+const usage = `looprail-gen writes looprail's generated docs, schemas and pages from its code.
+
+Usage:
+  looprail-gen [--pages]
+
+Run it from looprail/, as looprail-dev gen does: go run ./cmd/looprail-gen
+
+Flags:
+  -h, --help  print this help
+  --pages     write only docs/looprail.html
+`
+
 func main() {
-	pages := flag.Bool("pages", false, "write only docs/looprail.html")
-	flag.Parse()
-	if err := run(*pages); err != nil {
+	pages, err := parseArgs(os.Args[1:])
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Print(usage)
+		return
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "looprail-gen: %v\nRun looprail-gen --help for its flags.\n", err)
+		os.Exit(2)
+	}
+	if err := run(pages); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+// parseArgs reads the command line, which is --pages or nothing. It returns
+// flag.ErrHelp for -h or --help.
+func parseArgs(args []string) (pages bool, err error) {
+	set := flag.NewFlagSet("looprail-gen", flag.ContinueOnError)
+	set.SetOutput(io.Discard)
+	set.BoolVar(&pages, "pages", false, "write only docs/looprail.html")
+	if err := set.Parse(args); err != nil {
+		return false, err
+	}
+	if set.NArg() > 0 {
+		return false, fmt.Errorf("%q is not a flag: the only flag is --pages", set.Arg(0))
+	}
+	return pages, nil
 }
 
 func run(pages bool) error {

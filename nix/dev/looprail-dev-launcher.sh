@@ -78,10 +78,28 @@ value() {
   esac
 }
 
-quote "$dir/main.nu"
-line="source $q; main"
+# With -h or --help, nushell would print its own help, which names `main`:
+# cli.nu's looprail-dev-help prints looprail-dev's instead, from the
+# arguments, each as a string.
+help=
 for a do
-  word "$a"
-  line="$line $q"
+  case $a in
+    -h | --help) help=1 ;;
+  esac
 done
+
+quote "$dir/main.nu"
+if [ -n "$help" ]; then
+  line="source $q; looprail-dev-help"
+  for a do
+    quote "$a"
+    line="$line $q"
+  done
+else
+  line="source $q; main"
+  for a do
+    word "$a"
+    line="$line $q"
+  done
+fi
 exec @nu@ --no-config-file -c "$line"

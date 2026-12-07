@@ -2,6 +2,7 @@
 # Roadmap project triaged, planned into waves and landed on main, each on its
 # own pull request, for .agents/looprails/planned-next-simple.toml and
 # .agents/looprails/ticket-batch.toml.
+use cli.nu [no-command]
 use looprail_state_handlers.nu *
 use followup.nu [project-status-issues project_owner project_number]
 use scope.nu [text-of is-list shared-files]
@@ -9,7 +10,7 @@ use wave.nu [parse-waves]
 use worktree.nu [add-detached-worktree]
 
 # Commands for triaging, planning and landing the Planned Next (Simple) tickets.
-export def "main planned" [] { help main planned }
+export def --wrapped "main planned" [...words: string] { no-command planned $words }
 
 # The Looprails: Roadmap project's id, its Status field and the options of it
 # the looprails set.
