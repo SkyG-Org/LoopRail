@@ -1,6 +1,6 @@
 # Configuration
 
-This page covers your own looprail settings: the one file that keeps them, `~/.looprail/config.toml`, which source wins for each setting, who may read and write the file, the `looprail config` command that reads and changes it, shell completion, and the move of the older settings files into it. A looprail file's own `[limits]` are no part of it; they are in [Run control](run-control.md).
+This page covers your own looprail settings: the one file that keeps them, `~/.looprail/config.toml`, which source wins for each setting, who may read and write the file, the `looprail config` command that reads and changes it, and the move of the older settings files into it. It also covers shell completion, how every command behaves, and the old names of renamed commands. A looprail file's own `[limits]` are no part of it; they are in [Run control](run-control.md).
 
 ## The file
 
@@ -101,11 +101,47 @@ looprail: ~/.looprail/config.toml has mode 0644, so other users can read it; fix
 
 ## Shell completion
 
-`looprail completion bash`, `zsh`, `fish` or `nushell`, also named `nu`, prints a completion script. The nix package installs the bash, zsh, fish and nushell scripts, nushell's into `share/nushell/vendor/autoload`, which nushell sources at startup. Without the nix package you source one, as `source <(looprail completion bash)`, and nushell's script has no install path: save it and source it from your `config.nu`.
+`looprail completion <shell>` prints a completion script for one of four shells: `bash`, `zsh`, `fish` or `nushell`, also named `nu`. The nix package installs all four, nushell's into `share/nushell/vendor/autoload`, which nushell sources at startup, so a shell that reads the profile's completions needs nothing more. Without the nix package, load one:
 
-- It completes looprail's commands, flags and values: looprails by name, run ids newest first, the setting keys, such as `looprail config get no<Tab>` to the four `notify.` keys, the values after `config set` (true and false for a boolean, the events for `notify.events`), spec pages and notify events.
+| Shell | Load it |
+| ----- | ------- |
+| bash | `source <(looprail completion bash)` in `~/.bashrc`, or save it as `share/bash-completion/completions/looprail`. |
+| zsh | `source <(looprail completion zsh)` in `~/.zshrc` after `compinit`, or save it as `_looprail` in a folder of `$fpath`. |
+| fish | `looprail completion fish \| source` in `config.fish`, or save it as `~/.config/fish/completions/looprail.fish`. |
+| nushell | Save it, as `looprail completion nushell \| save -f ~/.config/nushell/looprail.nu`, and `source` that file from your `config.nu`. Outside the nix package it has no install path. |
+
+- It completes the subcommands, the flags, and their values: looprails by name, run ids newest first, the setting keys, such as `looprail config get no<Tab>` to the four `notify.` keys, and the values after `config set`: `true` and `false` for a boolean, the events for `notify.events`. Spec pages and notify events complete too, and a flag that takes a folder completes folders.
+- An [old name](#old-names) is never offered, though it still runs.
 - The script asks looprail at each Tab, through a hidden command, so a new command, flag or setting needs no new script.
 - Inside `config edit`, Tab completes the key in the filter, and `true`, `false` or an event name in the value.
+
+## How the commands behave
+
+These hold for every command, `config` and `notify` among them:
+
+- `looprail <command> --help`, `-h` or `looprail help <command>` prints its help on stdout and exits 0, so it pipes to a pager.
+- A pipe gets the same layout as a terminal from `config list` and `doctor`, with no color. A script reads `--json` instead, whose fields stay put.
+- Under `--json`, an invocation error, such as an unknown flag or a missing argument, is still a line of text on stderr, exit 2, and stdout stays empty.
+- `config set notify.events ''` and `config set notify.command ''` are refused, exit 2: `config unset` gives the default events, or takes the command away.
+- `config set notify.detail` takes the same boolean spellings as every boolean setting: `true`, `on`, `yes` or `1`, and `false`, `off`, `no` or `0`, in any case. The file holds `true` or `false`.
+- No command has a short flag but `-h`.
+
+### Old names
+
+Some commands and flags were renamed. The old names still work for a time, and print a hint with the new name. A renamed command's hint shows at a terminal only, at most once a day, with the date its old name works until.
+
+| Old | New | Until |
+| --- | --- | ----- |
+| `looprail status [--dir <run>]` | `looprail runs status <run>` | 2027-06-04 |
+| `looprail answer` | `looprail runs answer` | 2027-06-04 |
+| `looprail ask` | `looprail runs ask` | 2027-03-06 |
+| `looprail reflect` | `looprail runs reflect` | 2027-03-06 |
+| `notify detail on\|off` | `config set notify.detail true\|false` | no date |
+| `notify command set\|clear\|show` | `config set\|unset\|get notify.command` | no date |
+| `--dir <path>` on `runs`, `runs resume`, `list`, `install` and `mcp` | `--project <path>` | no date |
+
+- `install` and `mcp` warn of `--dir` each time they get it, and the others take it silently.
+- `run --dir` is the run folder, and keeps its name.
 
 ## Moving the older files
 

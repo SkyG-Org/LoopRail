@@ -200,7 +200,7 @@ func (n Notification) BodyLines() []string {
 	case n.Resume != "":
 		lines = append(lines, n.Resume)
 	case n.RunID != "":
-		lines = append(lines, "looprail status "+n.RunID)
+		lines = append(lines, "looprail runs status "+n.RunID)
 	}
 	if n.Detail != "" {
 		lines = append(lines, n.Detail)

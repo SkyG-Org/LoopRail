@@ -124,7 +124,7 @@ looprail: warning: the looprail install in /work/app is outdated: 3 files differ
 -> looprail install --auto-update on  has looprail keep it updated
 ```
 
-- One scope keeps the sentence above, and both scopes say `The global looprail install in <home> (n files) and the looprail install in <project> (m files) are outdated: they differ from what this looprail writes.`
+- One scope keeps the sentence above. Both scopes say `the global looprail install in <home> (n files) and the looprail install in <project> (m files) are outdated: they differ from what this looprail writes.` Their hints are `updates the project install`, then `updates the global install`, then `has looprail keep them updated`.
 - The hints are one command per line, the project's before the global one's, and `looprail install --auto-update on` has looprail keep it, or them, updated.
 - The warning and its hints show only at a terminal, never with `--json` or `--std`, and never change an exit code. `statusline`, `hook`, `install` and the tool servers never print them.
 - `doctor` shows an `install` line, which never fails it. Under `mcp` the check starts with the session and names an outdated install every session, while a current install is checked at most once a day. Its line goes in the `update` field of the first `start_looprail` or `get_looprail_status` answer after it finishes, and no answer waits for it.

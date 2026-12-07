@@ -84,7 +84,7 @@ Checks change nothing. To fix what they find (review the result yourself):
 - The guide is built in memory, since `docs/looprail.html` is not committed. It splits the User guide from the Specification, lists the quickstart and glossary, and folds the load rules.
 - `quickstart_test.go`: each line of the quickstart's `--std` sample decodes as an event with no field its type lacks, and names a step of `tidy.toml` with one of the five statuses. The last is a `done` with exit 0.
 - `opener_test.go`: `README.md`'s opener equals the guide's `lead`.
-- `glossary_test.go`: every `docs/guide/glossary.md` anchor is linked from `README.md` or a page of `docs/`, and every such link names an anchor that exists.
+- `glossary_test.go`: every `docs/guide/glossary.md` anchor is linked from `README.md` or a page of `docs/`, and every such link names an anchor that exists. `TestRelativeLinksLeadToFiles` holds every relative link of `docs/`, `README.md` and `.agents/skills/` to a file that exists, links in code blocks and absolute, other-site and pure-anchor targets excepted.
 - `TestNoTrackedFileHoldsTheRetiredName` fails when a tracked file holds the project's former name, in any case. `TestSourceDrawsOnTheOutputPackage` fails on a non-test file of `internal/cli` that writes an ANSI escape, imports lipgloss or writes a usage line of its own outside `help.go`, so the commands draw on `internal/front/ui`.
 
 ### The web check
@@ -129,8 +129,7 @@ The web page and the TUI show the same run. The `parity` check covers element co
 The `internal/cli` tests hold every node of the command registry, as [Commands](development.md#commands) says. No check runs them: `looprail-dev test` does, and CI's race job of `internal/cli`.
 
 - The registry tests: `TestEveryNodeIsComplete` fails on a node that lacks what every node declares, or on two top-level commands at one position of a group. `TestDispatchAcceptsOnlyNodes` checks that each node's path calls it, and that any other word exits 2 with `"<word>" is not a command`. `TestCompleteEveryNode` completes each command, flag and argument kind.
-- The behaviour test, `TestEveryNodeHelpBehaves`: `<command> --help` and `-h` print on stdout what `help <command>` prints and exit 0, with no escape code written to a buffer, and an unknown flag exits 2 with a line on stderr.
-- The help goldens test, `TestHelpMatchesTheGoldens`: it pins the help of the overview and of every command that is not hidden, plain and coloured, against the goldens in `internal/cli/testdata/help/`, and the test's `-update` flag rewrites them.
+- The behaviour test, `TestEveryNodeHelpBehaves`: `<command> --help` and `-h` print on stdout what `help <command>` prints and exit 0, with no escape code written to a buffer, and an unknown flag exits 2 with a line on stderr. The help goldens test, `TestHelpMatchesTheGoldens`, pins the help of the overview and of every command that is not hidden, plain and coloured, against the goldens in `internal/cli/testdata/help/`, and the test's `-update` flag rewrites them.
 - The `generated` check runs the `internal/docgen/guidedoc` tests, which hold each command's page to its node's flags and exit codes.
 - `TestBashCompletionShell`, `TestZshCompletionShell`, `TestFishCompletionShell` and `TestNushellCompletionShell` in `looprail/internal/cli/completion_shell_test.go` source the script `looprail completion` prints in each shell and compare its candidates with the engine's, and `TestOldBashCompletionShell` runs the pre-protocol bash script `testdata/completion/looprail-v1.bash` against this binary. A missing shell skips its test; `nix develop` provides bash, zsh, fish and nushell. The nushell test pins nushell 0.116.1, because its completion API changes between releases.
 

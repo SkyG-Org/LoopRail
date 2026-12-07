@@ -105,7 +105,7 @@ func TestRunNotifiesTheDesktop(t *testing.T) {
 		if q.Started != notify.StartedDetached || q.RunID != id || q.Step != "ask" || q.Action != "" {
 			t.Errorf("got %+v", q)
 		}
-		for _, want := range []string{"step ask", "started with --detach, run " + id, dir, "looprail status " + id} {
+		for _, want := range []string{"step ask", "started with --detach, run " + id, dir, "looprail runs status " + id} {
 			if !strings.Contains(q.Body, want) {
 				t.Errorf("body %q lacks %q", q.Body, want)
 			}

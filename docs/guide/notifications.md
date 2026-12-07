@@ -21,9 +21,9 @@ The title names the run and what happened, such as `Looprail: fix-login needs an
 - the step, with its full path in a looprail step's run, such as `step ticket[1]/checks/lint`;
 - how the run was started and its id, such as `started with --web, run change-ab12cd34`: `--detach`, `--web`, `--web2`, `--tui` or `--std`, which a run the MCP server started says too; `--web2` says `--web`;
 - the run folder, such as `/work/.tmp/agents/looprail/runs/change-ab12cd34`;
-- how to respond: `looprail status change-ab12cd34`.
+- how to respond: `looprail runs status change-ab12cd34`.
 
-A run's end names the failed step when it failed, the changes its agents made when it passed (`+1231 -123, 17 files`), and the command that continues the run in place of `status` when it kept its checkpoint.
+A run's end names the failed step when it failed, the changes its agents made when it passed (`+1231 -123, 17 files`), and the command that continues the run in place of `runs status` when it kept its checkpoint.
 
 - `looprail config set notify.detail true` adds one more line: the first line of the question or the error, cut to 300 characters. That line can hold paths, command output and secrets, and a notification shows on a lock screen and stays in the server's history, so detail is off by default.
 - The run's title already hides the values of `{{ env.<NAME> }}`, but it, the looprail's name, the step and the folder do show.
@@ -36,7 +36,7 @@ A run started with `looprail run --web` or `--web2` opens its page in the browse
 
 - No other run has a click: `--tui`, `--std`, `--detach`, an MCP server's run, and a run `runs status --web` or `runs status --web2` attached to later.
 - A run's end has no click, since the runner that would hear it ends with the run.
-- After looprail stopped following a run, as [Leaving a run](running.md#leaving-a-run) says, its page is gone and a click opens a dead address. Once the run ended, a click on a notification still shown does nothing. The body still names `looprail status <run id>`.
+- After looprail stopped following a run, as [Leaving a run](running.md#leaving-a-run) says, its page is gone and a click opens a dead address. Once the run ended, a click on a notification still shown does nothing. The body still names `looprail runs status <run id>`.
 - The page's address holds its token. The runner keeps it in memory and passes it only to the browser: no notification's text, event or log holds it.
 
 ## Running a command for each notification
@@ -132,10 +132,10 @@ A run with nowhere to send them sends nothing, and its events, exit code and tim
 | ------- | ---- |
 | `looprail notify on [<events>]` | Turns them on, with the events named, or the default events. |
 | `looprail notify off` | Turns them off: no run sends one, or opens a connection to the bus. |
-| `looprail config set notify.detail true|false` | Adds the first line of a question or an error, or takes it away again. |
+| `looprail config set notify.detail true\|false` | Adds the first line of a question or an error, or takes it away again. |
 | `looprail config set notify.command <command>` | Sets the [notify command](#running-a-command-for-each-notification) every run runs, and says when `LOOPRAIL_NOTIFY_COMMAND` still wins. |
 | `looprail config unset notify.command` | Takes the command away. |
-| `looprail config get [--json] notify.command` | Prints the command in force; `--json` adds its source: `LOOPRAIL_NOTIFY_COMMAND` or `config`. |
+| `looprail config get [--json] notify.command` | Prints the command in force, or `none`; `--json` adds its source, `{"kind": "env", "name": "LOOPRAIL_NOTIFY_COMMAND"}`, `{"kind": "file"}` or `{"kind": "default"}`. |
 | `looprail notify status [--json]` | Prints whether they are on, which switch decided (`default`, `config`, `LOOPRAIL_NOTIFY` or `test_binary`), the events and detail. It prints whether a session bus and a notification server were found, with its name, version and capabilities, and the command with its source. |
 | `looprail notify test` | Sends one sample notification, and says what took it, or why none was sent. It runs the command once with a sample event, whose `event` is `test`, and prints its exit status. |
 
