@@ -24,7 +24,7 @@ looprail 2026.12.6
   \e[32m✓\e[0m claude  \e[2manswered in 1.2s\e[0m
   \e[31m✗\e[0m codex   \e[2mnot on PATH\e[0m
 \e[?25h\e[?25l\e[H\e[J\e[2Ka frame of status --watch
-\e[J== color 80 ==
+\e[J\e[?25h== color 80 ==
 \e[?25l\e[2K\e[1mlooprail 2026.12.6\e[0m\e[2m · checking 2 harnesses\e[0m
 \e[2K
 \e[2K  \e[36m⠋\e[0m claude  \e[2mstarting…\e[0m
@@ -35,7 +35,7 @@ looprail 2026.12.6
   \e[32m✓\e[0m claude  \e[2manswered in 1.2s\e[0m
   \e[31m✗\e[0m codex   \e[2mnot on PATH\e[0m
 \e[?25h\e[?25l\e[H\e[J\e[2Ka frame of status --watch
-\e[J== color 120 ==
+\e[J\e[?25h== color 120 ==
 \e[?25l\e[2K\e[1mlooprail 2026.12.6\e[0m\e[2m · checking 2 harnesses\e[0m
 \e[2K
 \e[2K  \e[36m⠋\e[0m claude  \e[2mstarting…\e[0m
@@ -46,4 +46,4 @@ looprail 2026.12.6
   \e[32m✓\e[0m claude  \e[2manswered in 1.2s\e[0m
   \e[31m✗\e[0m codex   \e[2mnot on PATH\e[0m
 \e[?25h\e[?25l\e[H\e[J\e[2Ka frame of status --watch
-\e[J
+\e[J\e[?25h
