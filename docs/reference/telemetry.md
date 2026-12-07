@@ -80,10 +80,11 @@ A command exits.
 
 | Field | Type | What |
 | --- | --- | --- |
-| `command` | string | The command, such as run, validate or spec. |
+| `command` | string | The first word of the command's current name, such as run, validate or spec, even when an old name called it. |
 | `exit` | integer | Its exit code. |
 | `ms` | integer | How long it ran, in milliseconds. |
 | `page` | string | The spec page it printed, only for spec. |
+| `alias` | string | The old name it was called by, such as ask for runs ask, from the alias table, only when it was called by one. |
 
 ### `run_end`
 
