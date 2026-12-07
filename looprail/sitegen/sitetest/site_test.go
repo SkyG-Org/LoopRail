@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/sitegen/build"
 )
 
 func TestTheBuildWritesTheFourPagesAndNothingElse(t *testing.T) {
@@ -44,6 +46,21 @@ var (
 	// its URL.
 	resource = regexp.MustCompile(`<([a-z]+)\b[^>]*?\s(?:src|href)\s*=\s*"([^"]*)"`)
 )
+
+// The GitHub release Home downloads from, and the page that lists every
+// release: with the repository and the built release's page, which the
+// header links, the only other site a page may link, and never load from.
+const (
+	releaseDownloads = build.Repo + "/releases/latest/download/"
+	releasesPage     = build.Repo + "/releases"
+	releaseTag       = build.Repo + "/releases/tag/looprail-"
+)
+
+// mayLink reports whether a page may link url on another site.
+func mayLink(url string) bool {
+	return url == build.Repo || url == releasesPage ||
+		strings.HasPrefix(url, releaseDownloads) || strings.HasPrefix(url, releaseTag)
+}
 
 func TestEveryPageHasTheLayout(t *testing.T) {
 	t.Parallel()
@@ -90,9 +107,14 @@ func TestEveryPageHasTheLayout(t *testing.T) {
 			}
 			// What a page loads is the src or href of any element but <a>.
 			// A link a person follows loads nothing, so it may go to
-			// another site, as linkcheck allows.
+			// another site, as linkcheck allows. mayLink limits those
+			// links, but on the spec, whose guides link the agents' and
+			// tools' own docs.
 			for _, m := range resource.FindAllStringSubmatch(page, -1) {
-				if m[1] != "a" && (strings.Contains(m[2], "://") || strings.HasPrefix(m[2], "//")) {
+				if !strings.Contains(m[2], "://") && !strings.HasPrefix(m[2], "//") {
+					continue
+				}
+				if m[1] != "a" || (name != "guide/index.html" && !mayLink(m[2])) {
 					t.Errorf("the page loads %s from another site", m[2])
 				}
 			}
