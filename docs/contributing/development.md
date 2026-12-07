@@ -110,7 +110,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 - `looprail-dev` reads it from the checkout on every command. A change that moves a package updates that file and needs no re-entry of the shell.
 - Never write a package path into the `.nu` sources.
 - `looprail-dev`'s bash, zsh, fish and nu completions are generated at package build: `nix/dev/looprail-dev.nix` writes them with `cli.nu`'s `looprail-dev-completions`, read from the commands' signatures, and `cli.nu` builds the help from them too. A new command or flag completes with no other change.
-- `looprail`'s own completions come from `looprail completion bash|zsh|fish` in `internal/cli/completion.go`, which ask the binary for the setting keys, and the flake's package installs them.
+- `looprail`'s own completions come from `looprail completion bash|zsh|fish|nushell` in `internal/cli/completion.go`, whose scripts ask the binary and walk its registry to complete commands, flags and values; the flake's package installs the bash, zsh and fish scripts.
 
 ## Code style
 
