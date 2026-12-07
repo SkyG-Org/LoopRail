@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 )
 
 func press(p picker, keys ...tea.KeyType) picker {
@@ -23,8 +25,8 @@ func TestPickerMovesAndPicks(t *testing.T) {
 	}
 	p := newPicker(runs, ".", false)
 	view := p.View()
-	header, _ := runsTable(runs, ".", false)
-	if !strings.Contains(view, "  "+header) || !strings.Contains(view, "> x-aa") || !strings.Contains(view, "> ") {
+	header, _ := runsTable(runs, ".", &ui.Out{})
+	if !strings.Contains(view, "  "+header.text()) || !strings.Contains(view, "> x-aa") || !strings.Contains(view, "> ") {
 		t.Errorf("view:\n%s", view)
 	}
 	p = press(p, tea.KeyDown, tea.KeyDown, tea.KeyDown, tea.KeyUp)
