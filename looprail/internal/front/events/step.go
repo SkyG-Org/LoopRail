@@ -93,7 +93,7 @@ func init() {
 		full: Step{
 			Event: "step", Step: "check", LoopPath: "l", Status: "failed", Loops: 2, Accepted: &accepted,
 			Error: "boom", Outcome: "limited", Item: &item, Started: &exampleSaved, Finished: &exampleLater,
-			Model: "m", Brief: "b", Input: "i", Output: "o", Tokens: &Tokens{In: 1, Out: 2, Context: 3}, Waiting: "w", Retry: 1,
+			Model: "m", Brief: "b", Input: "i", Output: "o", Tokens: &Tokens{In: 1, Out: 2, Context: 3, Unknown: true}, Waiting: "w", Retry: 1,
 			Feedback: "Run the tests with -count=1.", Session: "a new coder session: the step's cwd differs from the live session's",
 			Changes: &Changes{Added: 1, Removed: 2, FilesRead: 3}, Run: &Changes{Added: 4, Removed: 5, FilesRead: 6},
 			Files: &Files{Read: []string{"a"}, ReadDropped: 1, Edited: []string{"b"}, EditedDropped: 2, Commands: []string{"c"}, CommandsDropped: 3},
@@ -119,6 +119,7 @@ func init() {
 			"tokens.in":                {Type: "integer", What: "Input tokens of the turns that ended, cached tokens included."},
 			"tokens.out":               {Type: "integer", What: "Output tokens of the turns that ended."},
 			"tokens.context":           {Type: "integer", What: "The context size of a turn still running."},
+			"tokens.unknown":           {Type: "boolean", What: "Present and true when a turn was cut off, such as by a stop, and its harness did not report what it spent: in and out then leave that turn out."},
 			"changes":                  {Type: "object", What: "What the step's agents changed and read over every loop so far, counted from their finished tool calls, not from git. Absent before they changed or read anything."},
 			"changes.added":            {Type: "integer", What: "Lines the step's edits added: the lines of a diff's newText outside its common lines with oldText, every line of a new file."},
 			"changes.removed":          {Type: "integer", What: "Lines the step's edits removed: the lines of a diff's oldText outside its common lines with newText."},

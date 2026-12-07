@@ -1145,6 +1145,7 @@ func (r *run) spend(n *node, unit string, s Spend) {
 	switch {
 	case s.Ended:
 		u.In, u.Out, u.Context, u.ended = u.In+s.In, u.Out+s.Out, 0, true
+		u.Unknown = u.Unknown || s.Unknown
 	case u.ended:
 		// A context the harness reports after its turn ended is stale.
 		return

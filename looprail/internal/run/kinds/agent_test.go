@@ -740,3 +740,34 @@ func TestRetryPrompt(t *testing.T) {
 		}
 	}
 }
+
+// TestATimedOutAgentStepRecordsUnknownTokens hangs an agent step until its
+// context's deadline passes, as a stop of the run cuts a turn off: the
+// harness reports nothing of the cancelled turn, so the step's usage.json,
+// its result's usage and the run's tokens say they are unknown.
+func TestATimedOutAgentStepRecordsUnknownTokens(t *testing.T) {
+	play := filepath.Join(t.TempDir(), "play.json")
+	acptest.WritePlays(t, play, acptest.Plays{Plays: []acptest.Play{{When: "Fix issue", Context: 4321, Hang: true}}})
+	runners := Runners()
+	agent := runners[spec.KindAgent]
+	runners[spec.KindAgent] = runnerFunc(func(ctx context.Context, tk *engine.Task) engine.Result {
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		return agent.Run(ctx, tk)
+	})
+	r := runAgentsWith(t, runners, codeStep, map[string][]string{"CODE": {"-models", "small,big", "-play", play}})
+	st := r.st.get("code")
+	if r.code == 0 || st.Status != engine.Failed {
+		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+	}
+	b, err := os.ReadFile(filepath.Join(r.runDir, "steps", "code", "1", "usage.json"))
+	if err != nil || !strings.Contains(string(b), `"unknown": true`) {
+		t.Errorf("usage.json %s, %v", b, err)
+	}
+	if u, ok := st.Usage.(harness.Usage); !ok || !u.Unknown {
+		t.Errorf("the step's usage %#v", st.Usage)
+	}
+	if total := engine.TotalTokens(r.st.last); total == nil || !total.Unknown || total.String() != "unknown (cut off)" {
+		t.Errorf("the run's tokens %+v", total)
+	}
+}

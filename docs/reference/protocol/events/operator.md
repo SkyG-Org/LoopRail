@@ -37,6 +37,7 @@ An event: looprail writes it to stdout.
 | `tokens.context` | integer | The context size of the turn. |
 | `tokens.in` | integer | Input tokens of the turn, cached tokens included. |
 | `tokens.out` | integer | Output tokens of the turn. |
+| `tokens.unknown` | boolean | Present and true when the turn was cut off, by its time limit, its token budget or a stop, and its harness did not report what it spent: in and out then leave it out. |
 | `verdict` | string | How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer, stopped when a person stopped it from the web page. |
 | `worries` | array | For status: what worries the operator, at most 5 lines of at most 300 characters each. Absent when nothing does. |
 

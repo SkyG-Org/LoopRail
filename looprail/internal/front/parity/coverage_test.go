@@ -93,7 +93,7 @@ var modelConsumer = Consumer{
 
 		"step", "step.event", "step.step", "step.loop_path", "step.item", "step.status", "step.loops", "step.accepted", "step.error",
 		"step.outcome", "step.started_at", "step.finished_at", "step.model", "step.brief", "step.input", "step.output",
-		"step.tokens", "step.tokens.in", "step.tokens.out", "step.tokens.context",
+		"step.tokens", "step.tokens.in", "step.tokens.out", "step.tokens.context", "step.tokens.unknown",
 		"step.changes", "step.changes.added", "step.changes.removed", "step.changes.files_read",
 		"step.run_changes", "step.run_changes.added", "step.run_changes.removed", "step.run_changes.files_read",
 		"step.files", "step.files.read", "step.files.read_dropped", "step.files.edited", "step.files.edited_dropped",
@@ -127,7 +127,7 @@ var modelConsumer = Consumer{
 		"closed", "closed.event", "closed.id",
 
 		"operator", "operator.event", "operator.kind", "operator.step", "operator.item", "operator.text",
-		"operator.tokens", "operator.tokens.in", "operator.tokens.out", "operator.tokens.context",
+		"operator.tokens", "operator.tokens.in", "operator.tokens.out", "operator.tokens.context", "operator.tokens.unknown",
 		"operator.seconds", "operator.verdict", "operator.edited",
 		"operator.headline", "operator.detail", "operator.worries", "operator.eta", "operator.eta.from", "operator.eta.to",
 		"operator.eta.basis", "operator.confidence",

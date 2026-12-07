@@ -116,30 +116,50 @@ type StepState struct {
 // Tokens is what agents spent. In and Out count the turns that ended: In
 // holds every input token, cached ones included. Context is the size of the
 // context of the turns still running, the only figure a harness reports
-// before a turn ends.
+// before a turn ends. Unknown is set when a turn was cut off and its harness
+// did not report what it spent: In and Out then leave that turn out.
 type Tokens struct {
-	In      int `json:"in"`
-	Out     int `json:"out"`
-	Context int `json:"context,omitempty"`
+	In      int  `json:"in"`
+	Out     int  `json:"out"`
+	Context int  `json:"context,omitempty"`
+	Unknown bool `json:"unknown,omitempty"`
 }
 
 // Add returns the sum of t and o.
 func (t Tokens) Add(o Tokens) Tokens {
-	return Tokens{In: t.In + o.In, Out: t.Out + o.Out, Context: t.Context + o.Context}
+	return Tokens{In: t.In + o.In, Out: t.Out + o.Out, Context: t.Context + o.Context, Unknown: t.Unknown || o.Unknown}
 }
 
 // String is the tokens as a table shows them: "120.4k in / 6.1k out", with
-// ", 45.2k context" while a turn runs, or "-" for none.
+// ", 45.2k context" while a turn runs, or "-" for none. A cut-off turn's
+// unknown spend reads "unknown (cut off)" alone, or " + unknown" after the
+// figures.
 func (t *Tokens) String() string {
-	if t == nil || *t == (Tokens{}) {
+	if t == nil {
 		return "-"
 	}
+	return FormatTokens(t.In, t.Out, t.Context, t.Unknown)
+}
+
+// FormatTokens writes tokens as Tokens.String does, for the front ends that
+// keep tokens in a type of their own.
+func FormatTokens(in, out, context int, unknown bool) string {
 	var parts []string
-	if t.In > 0 || t.Out > 0 {
-		parts = append(parts, CountTokens(t.In)+" in / "+CountTokens(t.Out)+" out")
+	switch {
+	case in > 0 || out > 0:
+		spent := CountTokens(in) + " in / " + CountTokens(out) + " out"
+		if unknown {
+			spent += " + unknown"
+		}
+		parts = append(parts, spent)
+	case unknown:
+		parts = append(parts, "unknown (cut off)")
 	}
-	if t.Context > 0 {
-		parts = append(parts, CountTokens(t.Context)+" context")
+	if context > 0 {
+		parts = append(parts, CountTokens(context)+" context")
+	}
+	if len(parts) == 0 {
+		return "-"
 	}
 	return strings.Join(parts, ", ")
 }
@@ -172,10 +192,13 @@ func TotalTokens(steps []StepState) *Tokens {
 // Spend is what one agent session reports: the context of its running turn
 // and Window, the size of the model's whole context window when the harness
 // says it, or, with Ended set, the input and output of a turn that ended.
+// Unknown marks an ended turn that was cut off with its spend unreported, so
+// In and Out leave it out.
 type Spend struct {
 	In, Out, Context int
 	Window           int
 	Ended            bool
+	Unknown          bool
 }
 
 // Event is one change of a step's state, or of one of its items when Item

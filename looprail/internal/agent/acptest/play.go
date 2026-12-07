@@ -33,19 +33,22 @@ type Plays struct {
 // does not find that file makes it and fails so; then its tool calls, then
 // the message Say, then the context size it reports,
 // with the window size Window, twice Context by default, then its reply,
-// or with Hang a wait to be cancelled. A prompt no play
+// or with Hang a wait to be cancelled. Hang, or Cancelled alone, ends the turn
+// with the stop reason cancelled, and with no usage, or usage all 0 when
+// Cancelled is "zero", as a harness answers session/cancel. A prompt no play
 // matches gets an empty reply.
 type Play struct {
-	When     string     `json:"when"`
-	Wait     string     `json:"wait,omitempty"`
-	Fail     bool       `json:"fail,omitempty"`
-	FailOnce string     `json:"fail_once,omitempty"`
-	Calls    []PlayCall `json:"calls,omitempty"`
-	Say      string     `json:"say,omitempty"`
-	Context  int        `json:"context,omitempty"`
-	Window   int        `json:"window,omitempty"`
-	Hang     bool       `json:"hang,omitempty"`
-	Reply    string     `json:"reply,omitempty"`
+	When      string     `json:"when"`
+	Wait      string     `json:"wait,omitempty"`
+	Fail      bool       `json:"fail,omitempty"`
+	FailOnce  string     `json:"fail_once,omitempty"`
+	Calls     []PlayCall `json:"calls,omitempty"`
+	Say       string     `json:"say,omitempty"`
+	Context   int        `json:"context,omitempty"`
+	Window    int        `json:"window,omitempty"`
+	Hang      bool       `json:"hang,omitempty"`
+	Cancelled string     `json:"cancelled,omitempty"`
+	Reply     string     `json:"reply,omitempty"`
 }
 
 // PlayCall is one tool call, announced and asked for as Claude Code does,
@@ -121,7 +124,13 @@ func (a *agent) playPrompt(ctx context.Context, id acp.SessionId, text string) (
 	}
 	if play.Hang {
 		<-ctx.Done()
-		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
+	}
+	if play.Hang || play.Cancelled != "" {
+		resp := acp.PromptResponse{StopReason: acp.StopReasonCancelled}
+		if play.Cancelled == "zero" {
+			resp.Usage = &acp.Usage{CachedReadTokens: new(0)}
+		}
+		return resp, nil
 	}
 	if play.Reply != "" {
 		if err := a.say(ctx, id, play.Reply); err != nil {

@@ -257,7 +257,7 @@ type RunOutput struct {
 	Done       int                         `json:"done" jsonschema:"the steps that passed or were skipped"`
 	Total      int                         `json:"total"`
 	Steps      []StepOutput                `json:"steps" jsonschema:"every step in the looprail's order, or while a brief or since answer or a listing gives the run in short only the steps that run or failed and the step named by step"`
-	Tokens     *supervisor.Tokens          `json:"tokens,omitempty" jsonschema:"what the steps' agents spent so far, summed: input with cached tokens, output, and the context of the turns still running"`
+	Tokens     *supervisor.Tokens          `json:"tokens,omitempty" jsonschema:"what the steps' agents spent so far, summed: input with cached tokens, output, the context of running turns; unknown: a cut-off turn went unreported"`
 	Changes    *engine.Changes             `json:"changes,omitempty" jsonschema:"the lines the run's agents added and removed, and the files they edited and read"`
 	Outputs    map[string]any              `json:"outputs,omitempty" jsonschema:"the looprail's outputs by name, each value whole, once the run ended"`
 	Pending    []RequestOutput             `json:"pending" jsonschema:"what the run waits for, each with the call that answers it"`
@@ -286,7 +286,7 @@ type StepOutput struct {
 	Elapsed  string     `json:"elapsed,omitempty" jsonschema:"how long the step has run, as 3m07s, until the answer for a running step; absent before it starts"`
 	Model    string     `json:"model,omitempty" jsonschema:"the harness and model of an agent step"`
 	// Tokens is a pointer so a step that spent none leaves it out.
-	Tokens       *supervisor.Tokens `json:"tokens,omitempty" jsonschema:"what the step's agents spent over all its loops: input with cached tokens and output of the turns that ended, and the context of a turn still running"`
+	Tokens       *supervisor.Tokens `json:"tokens,omitempty" jsonschema:"what the step's agents spent over all its loops: input with cached tokens and output of the turns that ended, and the context of a running turn; unknown: a cut-off turn went unreported"`
 	Brief        string             `json:"brief,omitempty" jsonschema:"the path of the step's brief file"`
 	Input        string             `json:"input,omitempty" jsonschema:"a one-line summary of what the step is given"`
 	Output       string             `json:"output,omitempty" jsonschema:"a one-line summary of what the step produced"`
@@ -408,6 +408,7 @@ func runOutput(st supervisor.Status, v view, now time.Time) RunOutput {
 				out.Tokens = &supervisor.Tokens{}
 			}
 			out.Tokens.In, out.Tokens.Out, out.Tokens.Context = out.Tokens.In+t.In, out.Tokens.Out+t.Out, out.Tokens.Context+t.Context
+			out.Tokens.Unknown = out.Tokens.Unknown || t.Unknown
 		}
 		if !whole && s.Status != "running" && s.Status != "failed" && (v.step == "" || s.Name != v.step) {
 			continue

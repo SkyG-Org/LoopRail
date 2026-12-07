@@ -178,6 +178,7 @@ func barParts(run *runmodel.Run) []string {
 			tokens.In += s.Tokens.In
 			tokens.Out += s.Tokens.Out
 			tokens.Context += s.Tokens.Context
+			tokens.Unknown = tokens.Unknown || s.Tokens.Unknown
 		}
 	}
 	for _, status := range []string{runmodel.Running, runmodel.Passed, runmodel.Failed, runmodel.Skipped} {
@@ -217,26 +218,8 @@ func barParts(run *runmodel.Run) []string {
 	return parts
 }
 
-// count is n as the page shows it: 950, 12.3k, 1.20M.
-func count(n int) string {
-	switch {
-	case n < 1000:
-		return fmt.Sprint(n)
-	case n < 1e6:
-		return fmt.Sprintf("%.1fk", float64(n)/1000)
-	}
-	return fmt.Sprintf("%.2fM", float64(n)/1e6)
-}
-
 func tokensText(t events.Tokens) string {
-	var parts []string
-	if t.In > 0 || t.Out > 0 {
-		parts = append(parts, count(t.In)+" in / "+count(t.Out)+" out")
-	}
-	if t.Context > 0 {
-		parts = append(parts, count(t.Context)+" context")
-	}
-	return strings.Join(parts, ", ")
+	return term.TokensText(t)
 }
 
 func changesText(c *events.Changes) string {

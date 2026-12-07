@@ -467,7 +467,7 @@ func turns(ctx context.Context, t *engine.Task, s conversation, prompt string, a
 	for fix := 0; ; {
 		turn, err := send(ctx, text)
 		usage := turn.Usage
-		spend(t, engine.Spend{In: usage.InputTokens + usage.CachedRead + usage.CachedWrite, Out: usage.OutputTokens, Ended: true})
+		spend(t, engine.Spend{In: usage.InputTokens + usage.CachedRead + usage.CachedWrite, Out: usage.OutputTokens, Ended: true, Unknown: usage.Unknown})
 		used = used.Add(usage)
 		res.Usage = used
 		os.WriteFile(filepath.Join(t.Dir, "reply.md"), []byte(turn.Text), 0o644)

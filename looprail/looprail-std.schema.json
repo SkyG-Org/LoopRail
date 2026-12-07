@@ -1390,6 +1390,10 @@
             "context": {
               "type": "integer",
               "description": "The context size of the turn."
+            },
+            "unknown": {
+              "type": "boolean",
+              "description": "Present and true when the turn was cut off, by its time limit, its token budget or a stop, and its harness did not report what it spent: in and out then leave it out."
             }
           },
           "description": "What the operator's turn spent. Absent for an event that is not a turn's.",
@@ -2416,6 +2420,10 @@
             "context": {
               "type": "integer",
               "description": "The context size of a turn still running."
+            },
+            "unknown": {
+              "type": "boolean",
+              "description": "Present and true when a turn was cut off, such as by a stop, and its harness did not report what it spent: in and out then leave that turn out."
             }
           },
           "description": "What the step's agents spent over every loop so far.",

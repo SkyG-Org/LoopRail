@@ -69,14 +69,32 @@ func count(n int, one, many string) string {
 }
 
 // tokensText is what agents spent as the table shows it: "120.4k in / 6.1k
-// out", with ", 45.2k context" while a turn runs, or "-" for none.
+// out", with ", 45.2k context" while a turn runs, or "-" for none. A cut-off
+// turn's unknown spend reads "unknown (cut off)" alone, or " + unknown" after
+// the figures.
 func tokensText(t *events.Tokens) string {
-	if t == nil || *t == (events.Tokens{}) {
+	if t == nil {
 		return "-"
 	}
+	if s := TokensText(*t); s != "" {
+		return s
+	}
+	return "-"
+}
+
+// TokensText is what agents spent on one line, as tokensText writes it, and
+// empty for none.
+func TokensText(t events.Tokens) string {
 	var parts []string
-	if t.In > 0 || t.Out > 0 {
-		parts = append(parts, countTokens(t.In)+" in / "+countTokens(t.Out)+" out")
+	switch {
+	case t.In > 0 || t.Out > 0:
+		spent := countTokens(t.In) + " in / " + countTokens(t.Out) + " out"
+		if t.Unknown {
+			spent += " + unknown"
+		}
+		parts = append(parts, spent)
+	case t.Unknown:
+		parts = append(parts, "unknown (cut off)")
 	}
 	if t.Context > 0 {
 		parts = append(parts, countTokens(t.Context)+" context")

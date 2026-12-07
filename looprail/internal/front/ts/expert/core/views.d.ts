@@ -7,6 +7,7 @@ interface LooprailTokens {
   in: number;
   out: number;
   context?: number;
+  unknown?: boolean;
 }
 
 interface LooprailChanges {

@@ -21,7 +21,7 @@ func summariseOwn(ctx context.Context, t *engine.Task, s conversation, failure e
 	defer cancel()
 	turn, err := s.Prompt(ctx, ownSummaryPrompt(failure))
 	u := turn.Usage
-	spend(t, engine.Spend{In: u.InputTokens + u.CachedRead + u.CachedWrite, Out: u.OutputTokens, Ended: true})
+	spend(t, engine.Spend{In: u.InputTokens + u.CachedRead + u.CachedWrite, Out: u.OutputTokens, Ended: true, Unknown: u.Unknown})
 	text := strings.TrimSpace(turn.Text)
 	if err == nil && text == "" {
 		err = errors.New("the agent wrote nothing")
@@ -100,7 +100,7 @@ func (l *live) ask(ctx context.Context, t *engine.Task, prompt string) (string, 
 	defer l.b.bind(nil)
 	turn, err := l.Prompt(ctx, prompt)
 	u := turn.Usage
-	spend(t, engine.Spend{In: u.InputTokens + u.CachedRead + u.CachedWrite, Out: u.OutputTokens, Ended: true})
+	spend(t, engine.Spend{In: u.InputTokens + u.CachedRead + u.CachedWrite, Out: u.OutputTokens, Ended: true, Unknown: u.Unknown})
 	os.WriteFile(filepath.Join(t.Dir, "reply.md"), []byte(turn.Text), 0o644)
 	if err != nil {
 		return "", err

@@ -120,7 +120,7 @@ func cutNote(text string) string {
 func operatorEntry(ev engine.OperatorEvent) logs.Entry {
 	d := logs.OperatorData{Event: ev.Kind, Seconds: ev.Seconds, Verdict: ev.Verdict, Edited: ev.Edited}
 	if ev.Tokens != nil {
-		d.Tokens = &logs.Tokens{In: ev.Tokens.In, Out: ev.Tokens.Out, Context: ev.Tokens.Context}
+		d.Tokens = &logs.Tokens{In: ev.Tokens.In, Out: ev.Tokens.Out, Context: ev.Tokens.Context, Unknown: ev.Tokens.Unknown}
 	}
 	text := ev.Text
 	if ev.Kind == engine.OperatorStatus && ev.Status != nil {

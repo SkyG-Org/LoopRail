@@ -297,7 +297,7 @@ func stepData(ev engine.Event) logs.StepData {
 		d.Accepted = &ev.Accepted
 	}
 	if ev.Tokens != nil {
-		d.Tokens = &logs.Tokens{In: ev.Tokens.In, Out: ev.Tokens.Out, Context: ev.Tokens.Context}
+		d.Tokens = &logs.Tokens{In: ev.Tokens.In, Out: ev.Tokens.Out, Context: ev.Tokens.Context, Unknown: ev.Tokens.Unknown}
 	}
 	return d
 }

@@ -186,17 +186,21 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	o.setCurrent(s, j, t)
 	defer s.setCurrent(nil)
 	limit := time.AfterFunc(j.limit, func() { cancel(errTurnTime) })
+	nearLimit := time.AfterFunc(j.limit*3/4, t.timeWindUp)
 	start := time.Now()
 	s.briefed = true
 	s.turns++
 	reply, err := s.out.Prompt(tctx, prompt)
 	limit.Stop()
+	nearLimit.Stop()
+	t.finish()
 	for _, r := range reply.Refused {
 		tr.add("looprail", "refused "+r.Tool+": "+r.Why, false)
 	}
 	t.read()
 	res := turnResult{text: s.out.Hide(reply.Text), entries: t.all(), seconds: time.Since(start).Seconds(), turn: &rec,
-		tokens: engine.Tokens{In: reply.Usage.InputTokens, Out: reply.Usage.OutputTokens, Context: reply.Usage.ContextUsed}, refused: reply.Refused}
+		tokens:  engine.Tokens{In: reply.Usage.InputTokens, Out: reply.Usage.OutputTokens, Context: reply.Usage.ContextUsed, Unknown: reply.Usage.Unknown},
+		refused: reply.Refused}
 	cause := context.Cause(tctx)
 	budget := errors.Is(cause, errTurnTime) || errors.Is(cause, errTurnTokens)
 	switch {
@@ -531,9 +535,15 @@ type turnState struct {
 	mu      sync.Mutex
 	offset  int64
 	entries []operator.Entry
-	// wrapUp says the turn passed 3/4 of its token budget and its marker
-	// says so.
-	wrapUp bool
+	// wrapUp says the turn passed 3/4 of its time or token budget and its
+	// marker says so. marking is set while one call writes the marker, so
+	// the context hook and the timer do not write it at once, and writing
+	// counts those writes. due is the reason of a write that failed, for the
+	// next context report to try again. done is set once the turn's prompt
+	// returned: the marker is no longer the turn's to write.
+	wrapUp, marking, done bool
+	due                   string
+	writing               sync.WaitGroup
 }
 
 // context hears the size of the session's context, used, in a window of
@@ -541,7 +551,16 @@ type turnState struct {
 // concluded is asked to respond once what it spent reaches 3/4 of its
 // limit, and is cancelled once it passes it.
 func (t *turnState) context(used, size int) {
-	if t.tokens <= 0 || concluded(t.all()) {
+	if concluded(t.all()) {
+		return
+	}
+	t.mu.Lock()
+	due := t.due
+	t.mu.Unlock()
+	if due != "" {
+		t.windUp(due)
+	}
+	if t.tokens <= 0 {
 		return
 	}
 	spent, limit := t.spent(used, size)
@@ -549,8 +568,23 @@ func (t *turnState) context(used, size int) {
 	case spent > limit:
 		t.cancel(errTurnTokens)
 	case spent >= limit*3/4:
-		t.windUp(spent, limit)
+		t.windUp(fmt.Sprintf("token budget (%d of %d)", spent, limit))
 	}
+}
+
+// timeWindUp asks a turn that has not concluded to respond once it passed
+// 3/4 of its time limit.
+func (t *turnState) timeWindUp() {
+	if concluded(t.all()) {
+		return
+	}
+	limit := t.j.limit
+	t.windUp(fmt.Sprintf("time limit (%s of %s)", seconds(limit*3/4), seconds(limit)))
+}
+
+// seconds writes d in seconds, as "225s" or "1.5s".
+func seconds(d time.Duration) string {
+	return fmt.Sprintf("%gs", d.Seconds())
 }
 
 // spent is what the turn spent of its token budget at a context of used,
@@ -569,22 +603,43 @@ func (t *turnState) over(used, size int) bool {
 }
 
 // windUp marks the turn wrap_up in its session's marker, once, so its tools
-// that read close and ask it to respond, and says so in its transcript.
-func (t *turnState) windUp(used, limit int) {
+// that read close and ask it to respond, and says in its transcript which
+// budget, reason, it passed 3/4 of. A write that fails leaves the turn
+// unmarked, for the next context report or the timer to try again.
+func (t *turnState) windUp(reason string) {
 	t.mu.Lock()
-	if t.wrapUp {
+	if t.wrapUp || t.marking || t.done {
 		t.mu.Unlock()
 		return
 	}
-	t.wrapUp = true
+	t.marking = true
+	t.writing.Add(1)
 	t.mu.Unlock()
+	defer t.writing.Done()
 	marked := t.turn
 	marked.WrapUp = true
-	if err := t.o.folder.SetCurrent(t.session, marked); err != nil {
+	err := t.o.folder.SetCurrent(t.session, marked)
+	t.mu.Lock()
+	t.marking, t.wrapUp, t.due = false, err == nil, ""
+	if err != nil {
+		t.due = reason
+	}
+	t.mu.Unlock()
+	if err != nil {
 		t.tr.add("looprail", "marking the turn wrap_up: "+err.Error(), false)
 		return
 	}
-	t.tr.add("looprail", fmt.Sprintf("the turn passed 3/4 of its token budget (%d of %d): its tools now ask it to respond", used, limit), false)
+	t.tr.add("looprail", "the turn passed 3/4 of its "+reason+": its tools now ask it to respond", false)
+}
+
+// finish ends the turn's writes of its marker, once its prompt returned,
+// and waits for one still in progress, so a late timer never marks the
+// session's next turn.
+func (t *turnState) finish() {
+	t.mu.Lock()
+	t.done = true
+	t.mu.Unlock()
+	t.writing.Wait()
 }
 
 // read records the entries the tools journalled since the last read.

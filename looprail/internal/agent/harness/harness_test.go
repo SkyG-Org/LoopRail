@@ -263,6 +263,52 @@ func TestOnContextHearsTheContextSize(t *testing.T) {
 	}
 }
 
+func TestACancelledPromptHasUnknownUsage(t *testing.T) {
+	play := filepath.Join(t.TempDir(), "play.json")
+	acptest.WritePlays(t, play, acptest.Plays{Plays: []acptest.Play{
+		{When: "hang-none", Context: 4321, Hang: true, Cancelled: "none"},
+		{When: "hang-zero", Context: 4321, Hang: true, Cancelled: "zero"},
+		{When: "replies-none", Context: 4321, Cancelled: "none"},
+		{When: "replies-zero", Context: 4321, Cancelled: "zero"},
+		{When: "ends", Context: 4321, Reply: "done"},
+	}})
+	heard := make(chan struct{}, 8)
+	s, _, err := startSpec(t, Spec{OnContext: func(int, int) { heard <- struct{}{} }}, "-play", play)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		prompt  string
+		cancel  bool
+		unknown bool
+	}{
+		{"hang-none", true, true},
+		{"hang-zero", true, true},
+		{"replies-none", false, true},
+		{"replies-zero", false, true},
+		{"ends", false, false},
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		if c.cancel {
+			go func() {
+				<-heard
+				cancel()
+			}()
+		}
+		turn, _ := s.Prompt(ctx, c.prompt)
+		cancel()
+		if !c.cancel {
+			<-heard
+		}
+		if turn.Usage.Unknown != c.unknown || turn.Usage.ContextUsed != 4321 {
+			t.Errorf("%s: usage %+v, want unknown %v and context 4321", c.prompt, turn.Usage, c.unknown)
+		}
+		if !c.unknown && turn.Usage.InputTokens != 10 {
+			t.Errorf("%s: usage %+v, want the reported tokens", c.prompt, turn.Usage)
+		}
+	}
+}
+
 func TestOnThoughtHearsTheThinking(t *testing.T) {
 	var mu sync.Mutex
 	var heard strings.Builder

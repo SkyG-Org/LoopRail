@@ -43,7 +43,8 @@ namespace looprail.detail {
   function tokens(t: LooprailTokens | undefined): string {
     if (!t) return '';
     const parts: string[] = [];
-    if (t.in || t.out) parts.push(count(t.in || 0) + ' in / ' + count(t.out || 0) + ' out');
+    if (t.in || t.out) parts.push(count(t.in || 0) + ' in / ' + count(t.out || 0) + ' out' + (t.unknown ? ' + unknown' : ''));
+    else if (t.unknown) parts.push('unknown (cut off)');
     if (t.context) parts.push(count(t.context) + ' context');
     return parts.join(', ');
   }

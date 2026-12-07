@@ -61,6 +61,7 @@ func init() {
 			"tokens.in":      {Type: "integer", What: "Input tokens of the turn, cached tokens included."},
 			"tokens.out":     {Type: "integer", What: "Output tokens of the turn."},
 			"tokens.context": {Type: "integer", What: "The context size of the turn."},
+			"tokens.unknown": {Type: "boolean", What: "Present and true when the turn was cut off, by its time limit, its token budget or a stop, and its harness did not report what it spent: in and out then leave it out."},
 			"seconds":        {Type: "number", What: "How long the turn took. Absent for an event that is not a turn's."},
 			"verdict":        {Type: "string", What: "How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer, stopped when a person stopped it from the web page."},
 			"edited":         {Type: "boolean", What: "Set on a fix event when a person replaced the proposed command or brief with an answer's text."},

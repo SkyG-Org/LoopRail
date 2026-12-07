@@ -156,7 +156,7 @@ answer, cancel or resume anything.
 `, headStatus, int(statusTurn.Seconds()), statusTokens)
 }
 
-func investigationPrompt(q engine.Question, tokens int) string {
+func investigationPrompt(q engine.Question, seconds, tokens int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s%s\n\nThe run asks a person about the failure of step %s:\n\n%s\n\nChoices: %s\n",
 		headInvestigation, q.Step, q.Step, q.Ask, strings.Join(q.Choices, ", "))
@@ -179,10 +179,10 @@ likely cause, and how sure you are. Mark the answer you recommend with
 propose.answer, and propose a fix step with propose.fix_step: a shell step
 with exact commands, else an agent step with a brief, else say in respond
 why no step can fix it. End with respond, in its sections, or with give_up
-when you find no answer. You have %d tokens of context for this. When a
-tool says the budget is nearly spent, stop reading and call respond with
-what you found.
-`, tokens)
+when you find no answer. You have %d seconds and %d tokens of context for
+this. When a tool says the budget is nearly spent, respond now: stop reading
+and call respond with what you found.
+`, seconds, tokens)
 	return b.String()
 }
 
@@ -225,7 +225,7 @@ var shapes = map[askhuman.Kind]string{
 
 // proposalPrompt is the prompt of a proposal turn on q, the question a
 // step's agent asks a person, as req has it.
-func proposalPrompt(q engine.Question, req askhuman.Request, tokens int) string {
+func proposalPrompt(q engine.Question, req askhuman.Request, seconds, tokens int) string {
 	step := stepKey(q.Step, q.Item)
 	kind := req.EffectiveKind()
 	var b strings.Builder
@@ -257,10 +257,11 @@ log.search, the run with run.status, run.inputs and run.outputs, your notes
 with notes.read and the working folder with the fs and git tools. End with
 propose.value: the value, %s, a note to answer with when one helps, and the
 evidence. A value that does not fit the question is the tool's error: fix it
-and call again. End with give_up when you cannot tell. You have %d tokens
-of context for this. When a tool says the budget is nearly spent, stop
-reading and call propose.value with what you found, or give_up.
-`, shapes[kind], tokens)
+and call again. End with give_up when you cannot tell. You have %d seconds
+and %d tokens of context for this. When a tool says the budget is nearly
+spent, respond now: stop reading and call propose.value with what you found,
+or give_up.
+`, shapes[kind], seconds, tokens)
 	return b.String()
 }
 

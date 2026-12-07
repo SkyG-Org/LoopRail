@@ -159,9 +159,10 @@ type StepData struct {
 
 // Tokens is what a step's agents spent.
 type Tokens struct {
-	In      int `json:"in"`
-	Out     int `json:"out"`
-	Context int `json:"context,omitempty"`
+	In      int  `json:"in"`
+	Out     int  `json:"out"`
+	Context int  `json:"context,omitempty"`
+	Unknown bool `json:"unknown,omitempty"`
 }
 
 // Changes is what a step's agents changed and read.

@@ -208,7 +208,7 @@ The header and the run bar:
 
 - A header chip shows its path relative to the folder the run started in while you point at it or it has the focus. A click copies the absolute path.
 - A meter shows its limit's name without `agent.`, its [slots](glossary.md#slot) in use out of its cap, and `+N` while N steps wait. A limit that is full or has steps waiting is amber and comes first, and an idle one is dimmed.
-- Under the meters, STEPS counts the steps by state and TOKENS the tokens in, out and in context. CODE counts the lines the agents added and removed and the files they edited and read.
+- Under the meters, STEPS counts the steps by state and TOKENS the tokens in, out and in context. A turn that was cut off, by a stop or a time limit, has tokens its harness never reported: they show as `unknown (cut off)`, or `+ unknown` after the counts, there and wherever status shows tokens. CODE counts the lines the agents added and removed and the files they edited and read.
 - Once the run is over, the header takes the colour of how it ended, the done event's `end`, with a strip across its top. The pill becomes a badge that names the end with an icon of its own: `passed` green, `failed` red, `cancelled` brown and `interrupted` amber. A run that recorded no `end` is passed or failed by its exit.
 - The words say how it ended, its exit and why, naming the step that failed or was stopped, and the command that continues it, with a Copy button. The clock says how long it took, and the groups stay.
 - STEPS then counts a step still running as `stopped` and one still waiting as `not run`, as the steps say too. A run looprail stopped following keeps the quiet `not followed`.

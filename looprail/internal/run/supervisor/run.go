@@ -120,9 +120,10 @@ type Step struct {
 // Tokens is a step's tokens: In and Out of its ended turns, and the
 // Context of the one running.
 type Tokens struct {
-	In      int `json:"in"`
-	Out     int `json:"out"`
-	Context int `json:"context,omitempty"`
+	In      int  `json:"in"`
+	Out     int  `json:"out"`
+	Context int  `json:"context,omitempty"`
+	Unknown bool `json:"unknown,omitempty"`
 }
 
 // Limit is one limit key's slots in one run. Max is 0 for a key with no
@@ -714,7 +715,7 @@ func (r *run) handleStep(ev *events.Step) {
 		step.Files = &engine.Files{Read: f.Read, ReadDropped: f.ReadDropped, Edited: f.Edited, EditedDropped: f.EditedDropped, Commands: f.Commands, CommandsDropped: f.CommandsDropped}
 	}
 	if t := ev.Tokens; t != nil {
-		step.Tokens = &Tokens{In: t.In, Out: t.Out, Context: t.Context}
+		step.Tokens = &Tokens{In: t.In, Out: t.Out, Context: t.Context, Unknown: t.Unknown}
 	}
 }
 

@@ -170,3 +170,155 @@ func TestARanOutInvestigationKeepsItsLastWords(t *testing.T) {
 		t.Errorf("gave up %+v", gave)
 	}
 }
+
+// TestARanOutTurnRecordsUnknownTokens hangs an investigation past
+// max_turn_seconds: the harness reports nothing of a cancelled turn, so its
+// give-up and investigation events say its tokens are unknown.
+func TestARanOutTurnRecordsUnknownTokens(t *testing.T) {
+	r := newFakeRun(t)
+	r.play(acptest.Play{When: "## Failure: ci", Hang: true})
+	resp, inv := investigateWith(t, r, Config{TurnLimit: 2 * time.Second})
+	if resp == nil || resp.Verdict != engine.VerdictGiveUp || inv.Outcome != operator.OutcomeRanOut {
+		t.Fatalf("the investigation answered %+v, its turn %+v", resp, inv)
+	}
+	for _, kind := range []string{engine.OperatorGaveUp, engine.OperatorInvestigation} {
+		evs := r.kinds(kind)
+		if len(evs) != 1 || evs[0].Tokens == nil || !evs[0].Tokens.Unknown {
+			t.Errorf("%s events %+v", kind, evs)
+			continue
+		}
+		if got := evs[0].Tokens.String(); got != "unknown (cut off)" {
+			t.Errorf("%s tokens read %q", kind, got)
+		}
+	}
+}
+
+const timeWrapUpLine = "the turn passed 3/4 of its time limit"
+
+// wrappedUp says a marker of the run's operator says wrap_up.
+func (r *fakeRun) wrappedUp() bool {
+	markers, _ := filepath.Glob(filepath.Join(r.dir, operator.Dir, "turns", "current-*.json"))
+	for _, m := range markers {
+		if b, err := os.ReadFile(m); err == nil && strings.Contains(string(b), `"wrap_up":true`) {
+			return true
+		}
+	}
+	return false
+}
+
+// investigation is the run's investigation turn.
+func (r *fakeRun) investigation() operator.TurnRecord {
+	r.t.Helper()
+	for _, turn := range r.turns() {
+		if turn.Kind == operator.TurnInvestigation {
+			return turn
+		}
+	}
+	r.t.Fatal("no investigation turn")
+	return operator.TurnRecord{}
+}
+
+// TestATurnPastThreeQuartersOfItsTimeIsAskedToRespond hangs an
+// investigation with a max_turn_seconds of 2: at 1.5s its marker says
+// wrap_up and its transcript says why. One that responded at once gets
+// neither.
+func TestATurnPastThreeQuartersOfItsTimeIsAskedToRespond(t *testing.T) {
+	r := newFakeRun(t)
+	r.play(acptest.Play{When: "## Failure: ci", Hang: true})
+	o := r.start(Config{TurnLimit: 2 * time.Second})
+	ctx := context.Background()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		o.Investigate(ctx, engine.Question{Step: "ci", Ask: "ci failed", Choices: engine.FailureChoices, Failure: &engine.Failure{Error: "exit 1"}})
+	}()
+	waitfor.WaitFor(t, "the turn's marker to say wrap_up", r.wrappedUp)
+	<-done
+	o.End(ctx, 1)
+	if text := r.transcript(r.investigation().N); !strings.Contains(text, timeWrapUpLine+" (1.5s of 2s): its tools now ask it to respond") {
+		t.Errorf("the transcript:\n%s", text)
+	}
+
+	r = newFakeRun(t)
+	r.play(acptest.Play{When: "## Failure: ci", Calls: []acptest.PlayCall{r.respond("ci could not find its fixture.")}, Hang: true})
+	o = r.start(Config{TurnLimit: 2 * time.Second})
+	o.Investigate(ctx, engine.Question{Step: "ci", Ask: "ci failed", Choices: engine.FailureChoices, Failure: &engine.Failure{Error: "exit 1"}})
+	if r.wrappedUp() {
+		t.Error("a concluded turn's marker says wrap_up")
+	}
+	o.End(ctx, 1)
+	if text := r.transcript(r.investigation().N); strings.Contains(text, timeWrapUpLine) {
+		t.Errorf("a concluded turn wrapped up:\n%s", text)
+	}
+}
+
+// TestATurnThatRespondsAfterTheTimeWrapUpKeepsItsTokens waits for the time
+// wrap-up and then responds: the turn ends done, with the tokens its
+// harness reported.
+func TestATurnThatRespondsAfterTheTimeWrapUpKeepsItsTokens(t *testing.T) {
+	r := newFakeRun(t)
+	r.play(acptest.Play{When: "## Failure: ci", Wait: r.gate, Calls: []acptest.PlayCall{r.respond("ci could not find its fixture.")}, Reply: "Found it."})
+	o := r.start(Config{TurnLimit: 6 * time.Second})
+	ctx := context.Background()
+	responses := make(chan *engine.OperatorResponse, 1)
+	go func() {
+		resp, _ := o.Investigate(ctx, engine.Question{Step: "ci", Ask: "ci failed", Choices: engine.FailureChoices, Failure: &engine.Failure{Error: "exit 1"}})
+		responses <- resp
+	}()
+	waitfor.WaitFor(t, "the turn's marker to say wrap_up", r.wrappedUp)
+	r.open()
+	resp := <-responses
+	o.End(ctx, 1)
+	if resp == nil || resp.Verdict != engine.VerdictAnswer {
+		t.Errorf("the investigation answered %+v", resp)
+	}
+	if inv := r.investigation(); inv.Outcome != operator.OutcomeDone {
+		t.Errorf("the turn %+v", inv)
+	}
+	evs := r.kinds(engine.OperatorInvestigation)
+	if len(evs) != 1 || evs[0].Tokens == nil || evs[0].Tokens.Unknown || evs[0].Tokens.In != 10 || evs[0].Tokens.Out != 5 {
+		t.Errorf("investigations %+v", evs)
+	}
+}
+
+// TestAFailedWrapUpMarkerWriteIsRetried fails the time wrap-up's write of
+// the marker once, by moving the turn's folder away: the next context
+// report writes it, and the tools then close.
+func TestAFailedWrapUpMarkerWriteIsRetried(t *testing.T) {
+	dir := t.TempDir()
+	f, err := operator.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn, err := f.NewTurn(operator.TurnInvestigation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := newTranscript(filepath.Join(t.TempDir(), "transcript.md"), func(s string) string { return s }, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.close()
+	st := &turnState{o: &Operator{folder: f}, j: &job{limit: 4 * time.Second}, tr: tr, tokens: 1000, session: "s1", turn: turn}
+	away := f.TurnDir(turn.N) + ".away"
+	if err := os.Rename(f.TurnDir(turn.N), away); err != nil {
+		t.Fatal(err)
+	}
+	st.timeWindUp()
+	if cur, err := f.Current("s1"); err == nil && cur.WrapUp {
+		t.Fatal("a failed write marked the turn")
+	}
+	if err := os.Rename(away, f.TurnDir(turn.N)); err != nil {
+		t.Fatal(err)
+	}
+	st.context(100, 0)
+	cur, err := f.Current("s1")
+	if err != nil || !cur.WrapUp {
+		t.Fatalf("the marker after the next report: %+v, %v", cur, err)
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if !st.wrapUp || st.due != "" {
+		t.Errorf("wrapUp %v, due %q", st.wrapUp, st.due)
+	}
+}

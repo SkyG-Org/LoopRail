@@ -160,7 +160,7 @@ func tokens(t *engine.Tokens) *events.Tokens {
 	if t == nil {
 		return nil
 	}
-	return &events.Tokens{In: t.In, Out: t.Out, Context: t.Context}
+	return &events.Tokens{In: t.In, Out: t.Out, Context: t.Context, Unknown: t.Unknown}
 }
 
 func changes(c *engine.Changes) *events.Changes {
