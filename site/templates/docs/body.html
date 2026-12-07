@@ -1227,6 +1227,7 @@ looprail install --global   # every project
                         <div
                             class="player"
                             id="life-player"
+                            role="group"
                             data-pace="3200"
                             aria-label="A run's life, step by step"
                         >
@@ -1245,6 +1246,7 @@ looprail install --global   # every project
                         <div
                             class="player"
                             id="stop-player"
+                            role="group"
                             aria-label="Stop a run, then resume it, step by step"
                         >
                             <div class="pl-bar"></div>
@@ -1253,6 +1255,7 @@ looprail install --global   # every project
                                 <pre
                                     class="term"
                                     id="stop-term"
+                                    role="region"
                                     tabindex="0"
                                     aria-label="Terminal"
                                 ></pre>
@@ -1430,6 +1433,7 @@ looprail runs resume --detach a-028a</code></pre>
                         <div
                             class="player lanesbox"
                             id="par-player"
+                            role="group"
                             aria-label="Six ready steps filling the slots of a limit"
                         >
                             <div class="parbar">
@@ -1437,8 +1441,8 @@ looprail runs resume --detach a-028a</code></pre>
                                     >This run's limit:
                                     <code
                                         >max_parallel =
-                                        <output id="par-out" for="par-n"
-                                            >2</output
+                                        <span id="par-out"
+                                            >2</span
                                         ></code
                                     ></label
                                 >

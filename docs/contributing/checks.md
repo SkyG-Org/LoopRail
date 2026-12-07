@@ -56,7 +56,7 @@ Checks change nothing. To fix what they find (review the result yourself):
 | `web`         | Every test in `internal/front/render`, `internal/front/progress` and `internal/front/web2`, and `TestRender*`, `TestWebServesAWaitingRun` and `TestStatusWeb*` in `internal/cli`. [The web check](#the-web-check) has the detail                                         |
 | `tooling`     | Runs every `*_test.nu` in `nix/dev/looprail-dev/`, which check the developer commands, the launcher's choice of scripts and its quoting of arguments, failure files, staged checks, Git hooks, completions, auto-fixes, package selection and LRP checks                                                                                 |
 | `looprails`   | Builds `looprail` from the checkout, then runs `looprail validate` from the root on every `*.toml` in `.agents/looprails/` and below `docs/examples/`, with the looprails each one runs. It names each file that does not load                                                                              |
-| `nix-build`   | `nix build --no-link --no-update-lock-file` of `…#looprail`, `…#looprail-release` and `…#looprail-site`, when what they are built from changed: the packages, the vendorHash, the cross-compiled release targets and the site                                                                           |
+| `nix-build`   | `nix build --no-link --no-update-lock-file` of `…#looprail`, `…#looprail-release` and `…#looprail-site`, when what they are built from changed: the packages, the vendorHash, the cross-compiled release targets and the site, whose build reads `docs/` and `assets/` whole for the generator |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy                                                                                                                                                                                     |
 
 - The Go checks' packages and `-run` and `-skip` filters come from `nix/dev/go-packages.toml`, read from the checkout every time. A change that moves a Go package updates that file, with no need to re-enter `nix develop`. The `tooling` check fails when a path it lists is missing.
@@ -286,7 +286,7 @@ looprail-dev check tidy --staged
 **The Nix build.**
 
 - **What.** `nix-build` builds the packages `nix_build` names in `nix/dev/go-packages.toml`: `looprail`, `looprail-release` and `looprail-site`.
-- **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/` and `site/`, what the flake and the packages' filesets read.
+- **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/`, `site/`, `docs/` and `assets/`, what the flake, the packages' filesets and the site generator's build read.
 - **Compared to.** `--staged` compares what is staged to HEAD. Without it, as at pre-push, checks compare to the merge-base with origin/main plus local and untracked changes, falling back to HEAD.
 - **Staged.** The build uses a path flake of the export, with HEAD's commit timestamp as `lastModified` and the revision `dirty`.
 - **Standalone.** The check refuses an untracked file under those sources, because a Git-flake build would leave them out. Stage the inputs you have reviewed. Checks never stage for you.

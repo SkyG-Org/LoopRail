@@ -1,23 +1,39 @@
-{ pkgs, version }:
+# The website, as the site generator writes it: looprail/sitegen is built as
+# the looprail package builds its binary, and run on the site folder with the
+# release's YYYY.M.D, which flake.nix sets as version and which each page shows
+# under the wordmark. It writes index.html, docs/index.html,
+# cheatsheet/index.html and guide/index.html; install.sh and the schema, under
+# the name its $id gives, go beside them. The downloads are not here: the
+# landing page and install.sh fetch them from the latest GitHub release.
+{ pkgs, version, vendorHash }:
 let
+  lib = pkgs.lib;
   schema = ../../looprail/looprail.schema.json;
   schemaName = baseNameOf (builtins.fromJSON (builtins.readFile schema))."$id";
+  # The generator reads the site folder and, beside it, the examples and
+  # guides of docs/ and the diagrams of assets/, so the build gets the whole
+  # of each folder.
+  tree = lib.fileset.toSource {
+    root = ../..;
+    fileset = lib.fileset.unions [ ../../site ../../docs ../../assets ];
+  };
+  sitegen = pkgs.buildGoModule.override { go = import ./go.nix { inherit pkgs; }; } {
+    pname = "looprail-sitegen";
+    inherit version vendorHash;
+    src = ../../looprail;
+    subPackages = [ "sitegen" ];
+    env.CGO_ENABLED = "0";
+    doCheck = false;
+    # The Go the generator draws on embeds the pages' compiled TypeScript,
+    # which Git does not track.
+    postConfigure = ''
+      go generate ./...
+    '';
+    nativeBuildInputs = [ pkgs.typescript ];
+  };
 in
-# The pages are static files under site/: nothing is generated or compiled
-  # here. The landing page is the site's index, and the docs and the frozen
-  # guide it links into are served beside it. The build changes only the
-  # version: the docs and the guide each hold @@LOOPRAIL_VERSION@@ once, and
-  # version, which flake.nix sets, replaces it. The downloads are not here: the
-  # page and install.sh fetch them from the latest GitHub release.
 pkgs.runCommandLocal "looprail-site" { } ''
-  mkdir -p "$out/docs" "$out/guide"
-  cp ${../../site/index.html} "$out/index.html"
-  substitute ${../../site/docs.html} "$out/docs/index.html" --replace-fail @@LOOPRAIL_VERSION@@ "${version}"
-  substitute ${../../site/guide.html} "$out/guide/index.html" --replace-fail @@LOOPRAIL_VERSION@@ "${version}"
+  ${sitegen}/bin/sitegen --version "${version}" --site ${tree}/site --out "$out"
   cp ${./install.sh} "$out/install.sh"
   cp ${schema} "$out/${schemaName}"
-  if grep -rlF @@LOOPRAIL_VERSION@@ "$out"; then
-    echo "The site still holds @@LOOPRAIL_VERSION@@ in the files above" >&2
-    exit 1
-  fi
 ''
