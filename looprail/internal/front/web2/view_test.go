@@ -1,6 +1,7 @@
 package web2
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -439,25 +440,33 @@ func TestTheHeaderEscapesNamesAndPaths(t *testing.T) {
 	}
 }
 
-// The header shows a path as looprail.chips.relative in
-// ../ts/common/live-chips.ts does, whose tests hold the same cases, and the run
-// id as the Expert page does.
+// The header shows a path and the run id as looprail.chips.relative and
+// looprail.chips.runId in ../ts/common/live-chips.ts do: both follow the
+// cases of ../ts/common/head.cases.json, which live-chips.test.js holds the
+// script to.
 func TestTheHeaderShowsPathsAsTheExpertPageDoes(t *testing.T) {
-	for _, c := range []struct{ path, root, want string }{
-		{"/home/a/proj/.looprail/runs/x-0123456789ab", "/home/a/proj", ".looprail/runs/x-0123456789ab"},
-		{"/home/a/proj/ship.toml", "/home/a/proj/", "ship.toml"},
-		{"/home/a/proj", "/home/a/proj", "."},
-		{"/home/a/project2/ship.toml", "/home/a/proj", "…/project2/ship.toml"},
-		{"/srv/looprails/ship.toml", "", "…/looprails/ship.toml"},
-		{"a/b", "", "a/b"},
-	} {
-		if got := relative(c.path, c.root); got != c.want {
-			t.Errorf("relative(%q, %q) = %q, want %q", c.path, c.root, got, c.want)
+	b, err := os.ReadFile("../ts/common/head.cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases struct {
+		Relative []struct{ Name, Path, Root, Rel string }
+		RunID    []struct{ Name, Dir, ID string } `json:"runId"`
+	}
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases.Relative) == 0 || len(cases.RunID) == 0 {
+		t.Fatal("head.cases.json holds no cases")
+	}
+	for _, c := range cases.Relative {
+		if got := relative(c.Path, c.Root); got != c.Rel {
+			t.Errorf("%s: relative(%q, %q) = %q, want %q", c.Name, c.Path, c.Root, got, c.Rel)
 		}
 	}
-	for dir, want := range map[string]string{"/r/20261206-0123456789ab/": "0123456789ab", `C:\r\plain`: "plain", "": ""} {
-		if got := runID(dir); got != want {
-			t.Errorf("runID(%q) = %q, want %q", dir, got, want)
+	for _, c := range cases.RunID {
+		if got := runID(c.Dir); got != c.ID {
+			t.Errorf("%s: runID(%q) = %q, want %q", c.Name, c.Dir, got, c.ID)
 		}
 	}
 }

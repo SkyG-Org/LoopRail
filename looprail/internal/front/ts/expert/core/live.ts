@@ -946,18 +946,6 @@ namespace looprail.live {
     return looprail.format.elapsed(from, store.over ? Math.max(from, to) : null);
   }
 
-  // runId is the run's id, from its folder: the hash a run folder's name
-  // ends with, else the whole name.
-  function runId(dir: string | undefined): string {
-    const name =
-      String(dir || '')
-        .replace(/[\\/]+$/, '')
-        .split(/[\\/]/)
-        .pop() || '';
-    const m = /-([0-9a-f]{12})$/.exec(name);
-    return m ? m[1] : name;
-  }
-
   // paintWhere paints the header's identity line: the short run id beside
   // the looprail's name, the run's title, once a person or its operator
   // set one, after them and in the tab in place of the name, and the path
@@ -967,7 +955,7 @@ namespace looprail.live {
   function paintWhere(): void {
     const run = store.run;
     if (looprail.page) looprail.page.tabTitle(run.title || '');
-    const id = runId(run.dir);
+    const id = looprail.chips.runId(run.dir);
     const paths: Record<string, string | undefined> = { toml: store.drawn ? store.drawn.path : '', run: run.dir, checkpoint: run.checkpoint };
     document.querySelectorAll('.vtitle').forEach((head) => {
       const t = head.querySelector<HTMLElement>('.runtitle');
