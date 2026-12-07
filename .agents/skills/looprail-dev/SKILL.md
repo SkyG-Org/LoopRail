@@ -9,7 +9,7 @@ description: Use when you need to format, lint, vet, staticcheck, test or regene
 
 Run `looprail-dev --help` for its commands, and `looprail-dev <command> --help`, such as `looprail-dev test --help` or `looprail-dev merge start --help`, for what one does and its flags. The help is the reference: read it before you call a command you have not used. A bare `looprail-dev`, or a group such as `looprail-dev merge` with no action, prints the help on stderr and exits 2, and an unknown word prints one `is not a command` line and exits 2.
 
-Run `looprail-dev gen`, with no word after it, to regenerate every generated file, and `looprail-dev gen pages` to build only `docs/looprail.html`.
+Run `looprail-dev gen`, with no word after it, to regenerate every generated file, `looprail-dev gen pages` to build only `docs/looprail.html`, and `looprail-dev gen site` to build the website from `site/` into `site/out/` (Git ignores it), which `--version` makes a release build of and none a dev build.
 
 The day-to-day commands are `check`, `hook`, `auto-fix`, `lint`, `test`, `gen`, `diff`, `scratch`, `run` and `demo`. The rest are the shell steps of the looprails in `.agents/looprails/`. "Environment" in `docs/contributing/development.md` says how the commands are laid out.
 

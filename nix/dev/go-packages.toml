@@ -6,6 +6,9 @@
 # looprail-dev gen runs this package.
 generator = "./cmd/looprail-gen"
 
+# looprail-dev gen site runs this package, which builds site/ into site/out/.
+site_generator = "./sitegen"
+
 # Inputs of the HTML guide, relative to the checkout. A directory includes its descendants.
 page_sources = [
   "README.md",
@@ -158,7 +161,11 @@ web = [
   "looprail/internal/docgen/guidedoc",
   "looprail/internal/front/render"
 ]
-"site/" = ["looprail/internal/front/render"]
+"site/" = [
+  "looprail/internal/front/render",
+  "looprail/sitegen",
+  "looprail/sitegen/sitetest"
+]
 "assets/favicon.svg" = ["looprail/internal/front/render"]
 "looprail/internal/docgen/" = ["looprail/internal/front/render"]
 "nix/packages/install.sh" = ["looprail/internal/front/render"]

@@ -1,0 +1,312 @@
+/* The site's one look, on every page: the docs page's autumn palette, the
+   code and token colours, the header, the footer and the rails behind the
+   page. Each colour is light-dark(light, dark): the page follows the device
+   until the theme button sets data-theme, which pins color-scheme and so
+   every colour. --k-* is a kind's text colour, --f-* the solid fill of its
+   shape, the same in both themes. */
+:root {
+    color-scheme: light dark;
+    --bg: light-dark(#fffaf0, #1f1611);
+    --panel: light-dark(#fdf1dc, #261b14);
+    --fg: light-dark(#2a1a10, #f3e6d2);
+    --muted: light-dark(#7a5c44, #b89f86);
+    --line: light-dark(#f0dcb8, #3d2c20);
+    --card: light-dark(#fffdf7, #2c2018);
+    --code: light-dark(#fbeed6, #35271d);
+    --edge: light-dark(#8a5a2b, #c9a17e);
+    --fail: light-dark(#d42a20, #ff7a66);
+    --accent: light-dark(#8f2d56, #f2a0b8);
+    --on-accent: light-dark(#ffffff, #33101f);
+    --hover: light-dark(rgba(143, 45, 86, 0.1), rgba(242, 160, 184, 0.14));
+    --rails: light-dark(rgba(176, 72, 8, 0.25), rgba(245, 145, 42, 0.16));
+    --ink: #1f130c;
+    --wheel: light-dark(#4a2c17, #f3e6d2);
+    --love: light-dark(#e8384f, #ff6b81);
+    --k-shell: light-dark(#9a6700, #f5c34a);
+    --k-shell-gate: light-dark(#b3541e, #f7b08a);
+    --k-agent: light-dark(#c9400c, #ff9552);
+    --k-agent-gate: light-dark(#b83a6b, #f08fb0);
+    --k-decision-model: light-dark(#7b4bb0, #cfa8ea);
+    --k-human: light-dark(#c4302b, #ff7f7a);
+    --k-api: light-dark(#5f6b1e, #c5d16a);
+    --k-mcp: light-dark(#6d5a2a, #d9c58a);
+    --k-looprail: light-dark(#3b7d2a, #93cf7a);
+    --k-inputs: light-dark(#8a5a2b, #dba56b);
+    --f-shell: #f5b82e;
+    --f-shell-gate: #f7a875;
+    --f-agent: #f2742b;
+    --f-agent-gate: #ee86a6;
+    --f-decision-model: #c9a0e6;
+    --f-human: #ee5f55;
+    --f-api: #b5c24a;
+    --f-mcp: #cdb36a;
+    --f-looprail: #7cc05f;
+    --f-inputs: #cf9153;
+    --f-cap: #a9a7ab;
+    --f-knob: #f5b82e;
+    --f-eye: #fffdf7;
+    --f-pupil: #14100c;
+    --mono:
+        ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono",
+        monospace;
+    --sans:
+        "Avenir Next", Avenir, Nunito, system-ui, -apple-system, "Segoe UI",
+        Roboto, Helvetica, Arial, sans-serif;
+}
+:root[data-theme="light"] {
+    color-scheme: light;
+}
+:root[data-theme="dark"] {
+    color-scheme: dark;
+}
+
+* {
+    box-sizing: border-box;
+}
+html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 4.5rem;
+    -webkit-text-size-adjust: 100%;
+}
+body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--fg);
+    font: 15px/1.55 var(--sans);
+    overflow-x: hidden;
+}
+body > main {
+    flex: 1;
+}
+a {
+    color: var(--accent);
+}
+::selection {
+    background: var(--hover);
+}
+.vh {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* Two faint, blurred railway tracks behind the page, each two rails over
+   sleepers. The SVG is a mask, so --rails colours them in either theme. */
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--rails);
+    -webkit-mask: var(--rails-mask) center / cover no-repeat;
+    mask: var(--rails-mask) center / cover no-repeat;
+    --rails-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3Cfilter id='f'%3E%3CfeGaussianBlur stdDeviation='1.3'/%3E%3C/filter%3E%3Cpath id='a' d='M-100 950C400 900 700 700 1000 560S1500 420 1700 380'/%3E%3Cpath id='b' d='M-100 120C400 180 800 60 1100 140S1500 280 1700 240'/%3E%3Cmask id='g' maskUnits='userSpaceOnUse' x='-200' y='-200' width='2000' height='1400'%3E%3Crect x='-200' y='-200' width='2000' height='1400' fill='white'/%3E%3Cg fill='none' stroke='black' stroke-width='14'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3C/mask%3E%3C/defs%3E%3Cg fill='none' stroke='white' filter='url(%23f)'%3E%3Cg stroke-width='30' stroke-dasharray='3 17' opacity='0.6'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3Cg stroke-width='18' mask='url(%23g)'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Code, and the tokens the build colours in the theme's kind colours. */
+code {
+    font: 0.86em var(--mono);
+    color: var(--fg);
+    background: var(--code);
+    border-radius: 3px;
+    padding: 1px 5px;
+    overflow-wrap: anywhere;
+}
+pre {
+    margin: 0;
+    padding: 0.6rem 0.75rem;
+    background: var(--code);
+    border-radius: 3px;
+    font: 12.5px/1.5 var(--mono);
+    white-space: pre;
+    overflow-x: auto;
+}
+pre code {
+    color: inherit;
+    background: none;
+    padding: 0;
+    font-size: 1em;
+    overflow-wrap: normal;
+}
+figure.code {
+    margin: 0.6rem 0;
+}
+.tk-h {
+    color: var(--k-decision-model);
+    font-weight: 700;
+}
+.tk-k {
+    color: var(--k-inputs);
+}
+.tk-s {
+    color: var(--k-api);
+}
+.tk-t {
+    color: var(--accent);
+    font-weight: 700;
+}
+.tk-n {
+    color: var(--k-human);
+}
+.tk-b {
+    color: var(--k-mcp);
+}
+.tk-c {
+    color: var(--muted);
+}
+
+/* The header: the brand, the pages and the group of buttons. */
+.top {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.7rem;
+    padding: 0.7rem 1.25rem;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+}
+.top .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: 1.3rem;
+    font-weight: 750;
+    color: var(--k-agent);
+    letter-spacing: -0.01em;
+    text-decoration: none;
+}
+.top .brand svg {
+    width: 30px;
+    height: 30px;
+}
+.top .sp {
+    flex: 1;
+}
+.top .pages,
+.top .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+.btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font: 500 0.88rem/1.4 var(--sans);
+    color: var(--fg);
+    text-decoration: none;
+    cursor: pointer;
+    padding: 0.4rem 0.85rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    transition:
+        background 0.12s,
+        border-color 0.12s,
+        transform 0.12s;
+}
+.btn:hover {
+    border-color: var(--accent);
+    background: var(--hover);
+    transform: rotate(-2deg) scale(1.04);
+}
+.btn:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.btn.primary,
+.btn[aria-current="page"],
+.btn[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+}
+.btn.primary:hover {
+    filter: brightness(1.08);
+}
+
+/* The sun shows in the dark theme, to switch to light, and the moon in the light. */
+.theme-toggle {
+    flex: none;
+    justify-content: center;
+    min-width: 44px;
+    padding: 0.5rem 0.65rem;
+}
+.theme-toggle svg {
+    width: 1.15rem;
+    height: 1.15rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.theme-toggle .sun,
+:root[data-theme="dark"] .theme-toggle .moon {
+    display: none;
+}
+:root[data-theme="dark"] .theme-toggle .sun {
+    display: block;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) .theme-toggle .sun {
+        display: block;
+    }
+    :root:not([data-theme]) .theme-toggle .moon {
+        display: none;
+    }
+}
+
+/* The footer repeats the header's pages. */
+.foot {
+    margin-top: 3rem;
+    padding: 1.2rem 1.25rem;
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 0.88rem;
+}
+.foot .pages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.2rem;
+}
+.foot a[aria-current="page"] {
+    color: var(--fg);
+    font-weight: 650;
+    text-decoration: none;
+}
+
+/* A placeholder body, until a page's own fills it. */
+.stub {
+    max-width: 46rem;
+    margin: 2.5rem auto;
+    padding: 0 1.25rem;
+}
+
+@media (max-width: 640px) {
+    .top {
+        position: static;
+        padding: 0.6rem 0.8rem;
+    }
+}
+@media print {
+    body::before,
+    .top .tools {
+        display: none;
+    }
+}

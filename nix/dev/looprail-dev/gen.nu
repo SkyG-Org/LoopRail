@@ -56,6 +56,18 @@ export def "main gen" [
   run-generate (generator-steps "generate") $check
 }
 
+# Build the website from site/ into site/out/, which Git ignores.
+export def "main gen site" [
+  --version: string # a release's YYYY.M.D; with none, a dev build
+] {
+  let sitegen = go-packages (root) site_generator
+  let flags = if $version == null { [] } else { [--version $version] }
+  run-steps [
+    { name: "go generate", run: { go-generate (root) } }
+    { name: "site", run: { cd (go-dir); ^go run $sitegen ...$flags } }
+  ]
+}
+
 # Regenerate only docs/looprail.html, which Git ignores.
 export def "main gen pages" [
   --watch (-w) # regenerate the page when a source changes
