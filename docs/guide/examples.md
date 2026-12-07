@@ -214,7 +214,7 @@ looprail run --unattended docs/examples/hello-providers/hello-providers.toml
 
 - **What it prints.** `report` prints a table of each backend's `passed`, `failed` or `skipped`, and why.
 - **Skipped.** A backend `looprail doctor` cannot start, as it is not on `PATH` or not signed in, is `skipped`, with the error `doctor --json` gives for its row, such as that its harness is not found on `PATH`. It does not fail the run.
-- **Failed.** A backend that starts but whose run fails, such as one with no credits left, or whose agent's file did not match, is `failed`, with the error and the run folder of its run, which `looprail status --dir <folder>` reads.
+- **Failed.** A backend that starts but whose run fails, such as one with no credits left, or whose agent's file did not match, is `failed`, with the error and the run folder of its run, which `looprail runs status <folder>` reads.
 - **A broken check.** When the check itself breaks, as `looprail` or `jq` is not on `PATH`, `hello-provider.toml` does not load or `--set` is rejected, every backend is `failed`, with doctor's exit code, its error output and the errors of its report, never `skipped`.
 - **The exit code.** 0 when every backend passed or was skipped. Otherwise `report` fails and the run exits 1.
 - **Checking again.** After you fix a backend, run the command again with `--fresh`, or check that backend alone with `--continue --redo <backend>`. Each check of a backend starts its run over in the same folder, so an earlier check's checkpoint never stands in for the new result.

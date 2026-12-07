@@ -411,7 +411,7 @@ func TestHelloProvidersLooprail(t *testing.T) {
 		`1) echo '{"ok":false,"exit":1,"steps":[{"step":"hello","ok":false,"error":"agent hello: no llm row starts"}],"named_agents":[{"name":"hello","llm":[{"index":0,"checked":false},{"index":1,"checked":true,"ok":false,"error":"not installed"}],"ok":false}]}' ;;` + "\n" +
 		"2) echo 'looprail: unknown agent @hello' >&2 ;;\n" +
 		`3) echo '{"ok":false,"exit":1,"harnesses":[{"command":["nix"],"ok":false,"error":"nix: not on PATH"}],"named_agents":[]}'; exit 1 ;;` + "\nesac\nexit $DOCTOR ;;\n" +
-		"run) case \" $* \" in *\" --fresh \"*) exit $RUN ;; esac; exit 2 ;;\nstatus) echo '    error: the files differ' ;;\nesac\n"
+		"run) case \" $* \" in *\" --fresh \"*) exit $RUN ;; esac; exit 2 ;;\nruns) [ \"$2\" = status ] && echo '    error: the files differ' ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(bin, "looprail"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
 	}

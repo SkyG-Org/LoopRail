@@ -4,7 +4,7 @@
 
 This page lists every `looprail` command by group. Each has a page of its own with its usage, details, arguments, flags, exit codes and an example, all from what `looprail help --json` prints. What a run looks like is in [Running a looprail](../../guide/running.md).
 
-`run` starts a [runner](../../guide/glossary.md#runner) and attaches a front end to it. `status` attaches one to a run that exists: the terminal UI, or with `--watch` or `--web` a stream or a page. `answer`, `ask`, `reflect` and the controls of a front end write replies to the run, as [the runner](../../guide/run-folder.md#the-runner) takes them.
+`run` starts a [runner](../../guide/glossary.md#runner) and attaches a front end to it. `runs status` attaches one to a run that exists: the terminal UI, or with `--watch` or `--web` a stream or a page. `runs answer`, `runs ask`, `runs reflect` and the controls of a front end write replies to the run, as [the runner](../../guide/run-folder.md#the-runner) takes them.
 
 ## Run
 
@@ -13,10 +13,10 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 | [`run`](run.md) | Run a looprail. |
 | [`runs`](runs.md) | List the project's runs, and at a terminal act on one. |
 | [`runs resume`](runs-resume.md) | Continue a run from its checkpoint. |
-| [`status`](status.md) | Show a run's state, or follow it live. |
-| [`answer`](answer.md) | Answer a question a running run waits on. |
-| [`ask`](ask.md) | Ask a run's operator a question. |
-| [`reflect`](reflect.md) | Have a run's operator look back at the run. |
+| [`runs status`](runs-status.md) | Show a run's state, or follow it live. |
+| [`runs answer`](runs-answer.md) | Answer a question a running run waits on. |
+| [`runs ask`](runs-ask.md) | Ask a run's operator a question. |
+| [`runs reflect`](runs-reflect.md) | Have a run's operator look back at the run. |
 
 ## Looprails
 
@@ -45,8 +45,14 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 | [`config path`](config-path.md) | Print where the config file is. |
 | [`config edit`](config-edit.md) | Open the settings at a terminal, to change them in place. |
 | [`completion`](completion.md) | Print a shell completion script for looprail. |
-| [`telemetry`](telemetry.md) | Turn anonymous usage data off or on, or see what it sends. |
-| [`notify`](notify.md) | Turn notifications off or on, set the notify command, or see where they go. |
+| [`telemetry off`](telemetry-off.md) | Turn anonymous usage data off. |
+| [`telemetry on`](telemetry-on.md) | Turn anonymous usage data back on. |
+| [`telemetry status`](telemetry-status.md) | Say whether anonymous usage data is on, and why. |
+| [`telemetry show`](telemetry-show.md) | Print the queued events as they would be sent. |
+| [`notify on`](notify-on.md) | Turn notifications on, for the default events or the ones named. |
+| [`notify off`](notify-off.md) | Turn notifications off. |
+| [`notify status`](notify-status.md) | Say whether notifications are on, and where they go. |
+| [`notify test`](notify-test.md) | Send a sample notification, and run the notify command once. |
 | [`version`](version.md) | Print the version. |
 | [`help`](help.md) | Print the overview, or a command's help. |
 

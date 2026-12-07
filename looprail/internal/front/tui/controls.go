@@ -68,7 +68,7 @@ func (p *controlsPane) send(st *State, action string) {
 	}
 }
 
-var refusedStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
+var refusedStyle = lipgloss.NewStyle().Foreground(badColor)
 
 func (p *controlsPane) View(st *State, _, _ int) string {
 	if p.failed != "" {

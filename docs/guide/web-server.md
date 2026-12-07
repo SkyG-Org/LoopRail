@@ -1,6 +1,6 @@
 # The `--web` server
 
-This page covers the routes the server of `run --web` and `status --web` answers, and of `--web2`, which serves the simple page beside it, the replies and content its page sends and reads, and the page a run shows before its file loads. What the page shows, and how to run it, is in [In a browser](running.md#in-a-browser).
+This page covers the routes the server of `run --web` and `runs status --web` answers, and of `--web2`, which serves the simple page beside it, the replies and content its page sends and reads, and the page a run shows before its file loads. What the page shows, and how to run it, is in [In a browser](running.md#in-a-browser).
 
 ## Routes
 
@@ -79,7 +79,7 @@ A `run --web` on a looprail of an older spec major, or one that runs such a loop
 - The run has no design yet, so the page shows no Line, only the offer, as a modal over the run page. It names the version the files go to, and lists each file with its counts and the step that runs it. A file shows a note when git tracks it with changes not committed, when it gets a copy first, or when it cannot be written. Each file also lists every place left by hand, with its guide's step, and its diff, which opens and closes. Below the files, the offer names each file that will still not load once updated, and why.
 - Its buttons are those of the terminal UI, in its words: the update, then Cancel, which ends the run with nothing written. U, D and C press the update, open or close every diff and Cancel when no text box has focus. Esc or Answer later closes the modal and leaves a card in the panel of questions that opens it again.
 - The page posts the answer as [Routes](#routes) says. After an update the run refuses, such as a file that cannot be written, the offer waits again.
-- Once the files are updated the run loads them, and the page draws the Line and shows the confirmation. A run that ends at the offer leaves a note in the panel that says why, and a page opened after the run ended, as a reload or `status --web` on the run, shows the same note.
+- Once the files are updated the run loads them, and the page draws the Line and shows the confirmation. A run that ends at the offer leaves a note in the panel that says why, and a page opened after the run ended, as a reload or `runs status --web` on the run, shows the same note.
 
 ## The operator's replies and content
 
@@ -90,5 +90,5 @@ Each reply is refused from elsewhere as an answer is.
 - Both also answer with `turn`, the record of the turn that answered, as `operator/turns/<n>/turn.json` holds it, also when they fail. Once the run ended no event names the operator's turns, so the page shows a question or reflection asked after the end from the reply.
 - `GET <address>content?of=note&step=<name>` answers the operator's latest note on the step, the run's with no step, as `{"note": "...", "issues": [...]}`, read from `operator/notes.md`. It is status 404 when there is none.
 - `{"reply": "operator", "operator": "stop", "id": "..."}`, the id the page has for a turn running or queued, stops it. It is status 400 with no id, and 409 for a turn that neither runs nor waits, or when no runner runs the run.
-- `{"reply": "title", "title": "..."}` sets the run's [title](operator.md#the-runs-title), or clears a person's with an empty title, and answers `{"ok": true}`. It goes through the runner while the run goes. Once the run ended, `status --web` writes it to the run folder itself. It is status 400 with no `title` field, and 409 when it is refused or when no runner runs the run and the page cannot write the folder (503 when the request is cancelled).
+- `{"reply": "title", "title": "..."}` sets the run's [title](operator.md#the-runs-title), or clears a person's with an empty title, and answers `{"ok": true}`. It goes through the runner while the run goes. Once the run ended, `runs status --web` writes it to the run folder itself. It is status 400 with no `title` field, and 409 when it is refused or when no runner runs the run and the page cannot write the folder (503 when the request is cancelled).
 - `GET <address>content?of=transcript&n=<n>` answers the transcript of the operator's turn `n` as `{"transcript": "..."}`, read from `operator/turns/<n>/transcript.md`, and `content?of=lines&n=<n>` its lines as `{"lines": [...]}`. Each is status 404 when there is none.

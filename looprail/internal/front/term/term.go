@@ -9,6 +9,7 @@ import (
 	xterm "golang.org/x/term"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 )
 
 // lineWidth is how many characters Cut keeps of a line.
@@ -21,9 +22,10 @@ func IsTerminal(f *os.File) bool {
 	return xterm.IsTerminal(int(f.Fd()))
 }
 
-// Marks is the two-character mark of each step status.
+// Marks is the two-character mark of each step status, a passed step's the
+// plain form of the output package's Pass.
 var Marks = map[string]string{
-	model.Pending: "  ", model.Running: "..", model.Passed: "ok",
+	model.Pending: "  ", model.Running: "..", model.Passed: ui.Pass.Plain,
 	model.Failed: "!!", model.Skipped: "--",
 }
 

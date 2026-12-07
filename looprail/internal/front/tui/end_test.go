@@ -65,3 +65,31 @@ func TestTheEndShowsALongValueWhole(t *testing.T) {
 		}
 	}
 }
+
+// The end of a run is painted only when the output package decides so, as
+// the screen is: CLICOLOR=0 leaves it plain, FORCE_COLOR paints it off a
+// terminal, and a caller that asks for no colour gets none.
+func TestTheOutputPackageDecidesTheEndsColour(t *testing.T) {
+	m := runmodel.New()
+	m.Apply(built())
+	m.Apply(events.Done{Event: "done"})
+	for _, tc := range []struct {
+		env     map[string]string
+		color   bool
+		painted bool
+	}{
+		{map[string]string{"FORCE_COLOR": "1"}, true, true},
+		{map[string]string{"FORCE_COLOR": "1"}, false, false},
+		{map[string]string{"CLICOLOR": "0"}, true, false},
+		{map[string]string{"NO_COLOR": "1", "FORCE_COLOR": "1"}, true, false},
+	} {
+		for _, k := range []string{"NO_COLOR", "FORCE_COLOR", "CLICOLOR"} {
+			t.Setenv(k, tc.env[k])
+		}
+		var out bytes.Buffer
+		End(&out, m, 0, tc.color)
+		if got := strings.Contains(out.String(), "\x1b["); got != tc.painted {
+			t.Errorf("under %v with color %v the end is painted: %v, want %v:\n%q", tc.env, tc.color, got, tc.painted, out.String())
+		}
+	}
+}

@@ -40,6 +40,7 @@ type Attacher func(ctx context.Context, dir string, front attach.Front) error
 // goes on.
 func Follow(ctx context.Context, dir string, in io.Reader, out io.Writer, version string, through Attacher) (Followed, error) {
 	detectBackground(out)
+	decideColour(out)
 	return follow(ctx, dir, panes, version, through, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen())
 }
 
@@ -50,6 +51,7 @@ func Follow(ctx context.Context, dir string, in io.Reader, out io.Writer, versio
 // caller hands them to the runner.
 func Run(ctx context.Context, dir string, in io.Reader, out io.Writer, version string, through Attacher) (Followed, error) {
 	detectBackground(out)
+	decideColour(out)
 	a := newApp(panes, version)
 	a.untilOver = true
 	return followIn(ctx, dir, a, through, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen(), tea.WithoutSignalHandler())

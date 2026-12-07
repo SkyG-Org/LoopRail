@@ -267,8 +267,8 @@ func placeText(pl events.MigratePlace) string {
 }
 
 var (
-	diffAdd  = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	diffHunk = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
+	diffAdd  = lipgloss.NewStyle().Foreground(goodColor)
+	diffHunk = lipgloss.NewStyle().Foreground(commandColor)
 )
 
 // diffBody is the diff of the file shown, from its line top, in at most

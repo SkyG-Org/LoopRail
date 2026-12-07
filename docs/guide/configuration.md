@@ -81,7 +81,7 @@ looprail: ~/.looprail/config.toml has mode 0644, so other users can read it; fix
 - A file that does not parse is the same kind of error, with its line and column. Telemetry and notifications are then off, never on by default.
 - The commands that load settings stop on it: `run`, `runs resume`, `mcp`, which fails at its start, `config`, `notify` and `telemetry`. `validate`, `spec`, `list` and `render` load no settings and are not affected. `looprail doctor` shows it on its `config` line.
 - A write takes a lock on `~/.looprail/config.lock`, writes a temp file at mode `0600` in the folder of the file a link leads to, syncs it and renames it over that file, so the link stays. Two writes at once both land. A write never replaces a file that fails the check, and never makes the file in a folder that fails it.
-- A managed file refuses every write, from `config set`, `unset` and `edit`, `telemetry on` or `off`, and `notify on`, `off`, `detail` or `command`, with exit 2 and a line that says to change it where it is managed.
+- A managed file refuses every write, from `config set`, `unset` and `edit`, `telemetry on` or `off`, and `notify on` or `off`, with exit 2 and a line that says to change it where it is managed.
 
 ## looprail config
 
@@ -96,7 +96,7 @@ looprail: ~/.looprail/config.toml has mode 0644, so other users can read it; fix
 
 - `--json` on `list` and `get` prints the file, whether it exists and is managed, and each setting with its `value`, `source`, the file's own value under `file`, and its `default`.
 - An unknown key, a wrong value, or a setting only the environment sets, such as `LOOPRAIL_MODELS`, exits 2 and names what to use.
-- `looprail telemetry on` or `off` and `looprail notify on`, `off`, `detail` and `command` write the same file as `config set` does, and their `status` names it.
+- `looprail telemetry on` or `off` and `looprail notify on` or `off` write the same file as `config set` does, and their `status` names it.
 - [The command's page](../reference/cli/config.md) lists its flags and exit codes.
 
 ## Shell completion

@@ -8,7 +8,7 @@ import (
 // The commands an error event names in where.
 const (
 	whereRun    = runner.WhereRun
-	whereStatus = "status"
+	whereStatus = "runs_status"
 )
 
 // via is how the run is driven: mcp for a --std run the MCP server's

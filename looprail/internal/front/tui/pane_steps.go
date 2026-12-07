@@ -14,6 +14,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 )
 
 // The steps pane is the page's line, rows, outline and margin notes: the
@@ -42,7 +43,7 @@ type SelectedMsg struct {
 
 // stepMarks are the marks of each state a step's path shows.
 var stepMarks = map[string]string{
-	"": "  ", runmodel.Pending: "  ", runmodel.Running: "..", runmodel.Passed: "ok",
+	"": "  ", runmodel.Pending: "  ", runmodel.Running: "..", runmodel.Passed: ui.Pass.Plain,
 	runmodel.Failed: "!!", runmodel.Skipped: "--", runmodel.Asking: "??",
 }
 

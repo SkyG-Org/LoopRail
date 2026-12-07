@@ -16,30 +16,31 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
-// whereAnswer is the command an error event of looprail answer names.
-const whereAnswer = "answer"
+// whereAnswer is the command an error event of looprail runs answer names.
+const whereAnswer = "runs_answer"
 
-// answerTimeout is how long looprail answer waits for the run to take an
+// answerTimeout is how long looprail runs answer waits for the run to take an
 // answer and record it.
 const answerTimeout = 30 * time.Second
 
-// answerPoll is how often looprail answer rereads the run folder while it
+// answerPoll is how often looprail runs answer rereads the run folder while it
 // waits.
 const answerPoll = 50 * time.Millisecond
 
 func init() {
 	register(&node{
-		name: "answer", group: "Run", position: 40, usage: "<run folder | run id> <action> [text]",
-		summary: "Answer a question a running run waits on", example: "looprail answer --id 1-1 a-028aac4ddb2f retry 'Run the tests first.'",
+		name: "answer", parent: "runs", position: 30, usage: "<run folder | run id> <action> [text]",
+		summary: "Answer a question a running run waits on", example: "looprail runs answer --id 1-1 a-028aac4ddb2f retry 'Run the tests first.'",
 		details: []string{
 			"Answers from another terminal a question a run waits on, with no MCP server, through the run folder, which the process running the run reads. Any front end may have started it, run --std included.",
 			"The action is one of the question's choices, such as retry, skip, stop, feedback or fix. Text goes with it: a retry's or feedback's text, or the edited command or brief of a fix the operator proposed.",
-			"--text alone gives a text answer. A step's agent's question also takes decline, which leaves the answer to the agent, and an answer of its kind, as looprail status shows it.",
+			"--text alone gives a text answer. A step's agent's question also takes decline, which leaves the answer to the agent, and an answer of its kind, as looprail runs status shows it.",
 			"An agent's text question takes --text, a confirm yes or no, a choice an option id, and a multi_choice or form --value with a JSON list of option ids or a JSON object of its fields.",
 			"--value takes any kind's JSON value, with --text beside it as a note, and each --file copies a file into the run folder for the agent.",
 			"With one open question --id may be left out. It waits until the run records the answer, and exits 1, changing nothing, when the run takes none, saying why; the question then still waits.",
@@ -55,8 +56,9 @@ func init() {
 			{1, "Nothing was answered: no process runs the run, nothing waits, the id is not open, or more than one question waits and --id was left out. Or the question does not offer the action, --value is null or not JSON, or the run refused the answer, such as a value of the wrong kind; it still waits."},
 			{2, "The invocation was wrong, or the run folder could not be found or read."},
 		},
-		flags: func(fs *flag.FlagSet) { answerFlags(fs) },
-		run:   func(c *call) int { return answerCmd(c.ctx, c.args, c.stdout, c.stderr) },
+		aliases: []alias{{path: "answer", until: "2027-06-04"}},
+		flags:   func(fs *flag.FlagSet) { answerFlags(fs) },
+		run:     func(c *call) int { return answerCmd(c.ctx, c.env, c.args, c.stdout, c.stderr) },
 	})
 }
 
@@ -70,7 +72,7 @@ type answerOptions struct {
 func answerFlags(fs *flag.FlagSet) *answerOptions {
 	o := &answerOptions{}
 	fs.StringVar(&o.project, "project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
-	fs.StringVar(&o.id, "id", "", "`question` the id of the open question to answer, as looprail status prints it; needed only when more than one waits")
+	fs.StringVar(&o.id, "id", "", "`question` the id of the open question to answer, as looprail runs status prints it; needed only when more than one waits")
 	fs.StringVar(&o.text, "text", "", "`text` the answer's text: alone, a text answer; with an action, the note, feedback or edited fix that goes with it; with --value, a note beside it")
 	fs.StringVar(&o.value, "value", "", "`json` the answer to a step's agent's question as a JSON value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the fields for form")
 	fs.Func("file", "`path` a file to give a step's agent's question with the answer, copied into the run folder (repeatable)", func(s string) error {
@@ -94,8 +96,9 @@ type answerRequest struct {
 // already, and the command exits 1.
 var errNotAnswered = errors.New("not answered")
 
-func answerCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	fs := newFlags("answer", stderr)
+func answerCmd(ctx context.Context, env environ, args []string, stdout, stderr io.Writer) int {
+	errs := ui.New(stderr, env.get)
+	fs := newFlags("runs answer", stderr)
 	o := answerFlags(fs)
 	pos, err := parseFlags(fs, args)
 	if err != nil {
@@ -120,32 +123,32 @@ func answerCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	}
 	if len(pos) < 1 || len(pos) > 3 || len(pos) == 3 && action == "" || action == "" && !textSet && !valueSet || valueSet && action != "" {
 		recordError(telemetry.ClassInvalidInvocation, whereAnswer)
-		return usageError(stderr, "answer")
+		return usageTo(errs, "runs answer")
 	}
 	a := answerRequest{ID: o.id, Action: action, Text: o.text, HasValue: valueSet, Files: o.files}
 	if valueSet {
 		if err := json.Unmarshal([]byte(o.value), &a.Value); err != nil {
-			fmt.Fprintf(stderr, "looprail: --value is not JSON: %v\n", err)
+			errs.Error("--value is not JSON: " + err.Error())
 			return 1
 		}
 	}
 	dir, err := rundir.Find(o.project, pos[0])
 	if err != nil {
 		recordError(telemetry.ClassRunDirUnreadable, whereAnswer)
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
-	q, err := pickQuestion(dir, &a, stderr)
+	q, err := pickQuestionOn(dir, &a, errs)
 	if errors.Is(err, errNotAnswered) {
 		return 1
 	}
 	if err != nil {
 		recordError(telemetry.ClassRunDirUnreadable, whereAnswer)
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	if err := sendAnswer(ctx, dir, q, a); err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 1
 	}
 	fmt.Fprintf(stdout, "answered question %s of %s with %s\n", q.ID, questionOf(q), answerText(a))
@@ -158,8 +161,13 @@ func answerCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 // question it answers, and an action a question with no choices cannot take
 // becomes its text. Each refusal is printed, and is errNotAnswered.
 func pickQuestion(dir string, a *answerRequest, stderr io.Writer) (rundir.Question, error) {
+	return pickQuestionOn(dir, a, ui.New(stderr, processEnviron().get))
+}
+
+// pickQuestionOn is pickQuestion printing each refusal on errs.
+func pickQuestionOn(dir string, a *answerRequest, errs *ui.Out) (rundir.Question, error) {
 	refuse := func(format string, args ...any) (rundir.Question, error) {
-		fmt.Fprintf(stderr, "looprail: "+format+"\n", args...)
+		errs.Error(fmt.Sprintf(format, args...))
 		return rundir.Question{}, errNotAnswered
 	}
 	st, err := rundir.Read(dir)
@@ -369,7 +377,7 @@ func removeAll(paths []string) {
 	}
 }
 
-// replyMode is the mode the replies of looprail answer name.
+// replyMode is the mode the replies of looprail runs answer name.
 const replyMode = "cli"
 
 // stdQuestion is the id the events of the run in dir give q, the open

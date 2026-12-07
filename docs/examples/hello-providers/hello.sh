@@ -40,7 +40,7 @@ fi
 looprail run --unattended --std --fresh --dir "$dir" --set @hello llm="$row" "$file" </dev/null >/dev/null 2>"$dir.log"
 case $? in
 0) result passed "wrote, read back and matched a file under \$TMPDIR" ;;
-1) reason=$(looprail status --dir "$dir" 2>/dev/null | sed -n 's/^ *error: //p' | head -n 1) ;;
+1) reason=$(looprail runs status "$dir" 2>/dev/null | sed -n 's/^ *error: //p' | head -n 1) ;;
 *) reason=$(tail -n 1 "$dir.log") ;;
 esac
 result failed "${reason:-the run failed} (run folder $dir)"

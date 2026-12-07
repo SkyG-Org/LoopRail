@@ -1,6 +1,6 @@
 # The State view
 
-This page covers what the live page, `run --web` and `status --web`, shows of a run's [run state](glossary.md#run-state): the State view, the chips on the Line and the State part of In and out. [`render`](../reference/cli/render.md)'s page shows the same of a file's state, as a run that has not changed it yet. The state itself is in [State](../LRPS/state.md), the page in [In a browser](running.md#in-a-browser), and the files and events that carry it in [The run folder](run-folder.md) and [the `state` event](../reference/protocol/events/state.md).
+This page covers what the live page, `run --web` and `runs status --web`, shows of a run's [run state](glossary.md#run-state): the State view, the chips on the Line and the State part of In and out. [`render`](../reference/cli/render.md)'s page shows the same of a file's state, as a run that has not changed it yet. The state itself is in [State](../LRPS/state.md), the page in [In a browser](running.md#in-a-browser), and the files and events that carry it in [The run folder](run-folder.md) and [the `state` event](../reference/protocol/events/state.md).
 
 ## Where it shows
 
