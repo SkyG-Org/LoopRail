@@ -614,7 +614,7 @@ looprail answer &lt;run-id&gt; skip
 looprail answer &lt;run-id&gt; stop</code></pre>
 <p class="lbl">Get pinged</p>
 <pre><code># Linux desktop: on by default. Anywhere else, set a command:
-looprail notify command set 'jq -r ".summary + \"\n\" + .body" | curl -s --data-binary @- https://ntfy.sh/my-topic'
+looprail config set notify.command 'jq -r ".summary + \"\n\" + .body" | curl -s --data-binary @- https://ntfy.sh/my-topic'
 looprail notify test                       # send a sample
 looprail notify on needs-input,error       # pick what pings you
 looprail run --no-notify my.toml           # quiet, this run only</code></pre>
@@ -859,8 +859,8 @@ looprail run --kind-limit agent=4 my.toml   # every run on this machine</pre>
 <dt><button type="button" class="cmd" title="Copy">looprail notify status | test</button></dt><dd>Where do they go? Send a sample.</dd>
 <dt><button type="button" class="cmd" title="Copy">looprail notify on needs-input,error</button></dt><dd>Groups: <code>needs-input</code> <code>error</code> <code>done</code>. <code>-key</code> removes.</dd>
 <dt><button type="button" class="cmd" title="Copy">looprail notify off</button></dt><dd>Off for every run.</dd>
-<dt><button type="button" class="cmd" title="Copy">looprail notify command set '&lt;cmd&gt;'</button></dt><dd>Run <code>&lt;cmd&gt;</code> per event, JSON on stdin. For Mac, SSH, CI, phone.</dd>
-<dt><button type="button" class="cmd" title="Copy">looprail notify detail on</button></dt><dd>Add the first line of the question or error.</dd>
+<dt><button type="button" class="cmd" title="Copy">looprail config set notify.command '&lt;cmd&gt;'</button></dt><dd>Run <code>&lt;cmd&gt;</code> per event, JSON on stdin. For Mac, SSH, CI, phone.</dd>
+<dt><button type="button" class="cmd" title="Copy">looprail config set notify.detail true</button></dt><dd>Add the first line of the question or error.</dd>
 <dt><button type="button" class="cmd" title="Copy">--no-notify · --notify &lt;events&gt; · --notify-command</button></dt><dd>Same, for one run.</dd>
 </dl>
 <p class="note">Desktop notifications: Linux only, on by default.</p></section>
