@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -228,17 +229,94 @@ func TestAQuestionTakesSoManyUploads(t *testing.T) {
 		t.Error("a refused upload left its file")
 	}
 
-	a.feed(t, agentQuestion("q2", askhuman.Request{Prompt: "Send the video.", Kind: askhuman.KindText}, nil, nil))
-	a.w.mu.Lock()
-	a.w.uploadBytes["q2"] = askhuman.MaxUploadTotal - 2
-	a.w.mu.Unlock()
-	big := func(r *http.Request) { r.URL.RawQuery = "id=q2&name=big.mp4" }
-	rec = a.upload("", "MP4", big)
-	if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "100 MiB") {
+	// The bytes a question takes in all are lowered, so its files add up
+	// to them with a few MiB.
+	a.w.uploadTotal = 2 << 20
+	a.feed(t, agentQuestion("q2", askhuman.Request{Prompt: "Send the videos.", Kind: askhuman.KindText}, nil, nil))
+	to := func(name string) func(*http.Request) {
+		return func(r *http.Request) { r.URL.RawQuery = "id=q2&name=" + name }
+	}
+	if rec := a.upload("", strings.Repeat("x", 3<<19), to("a.mp4")); rec.Code != http.StatusOK {
+		t.Fatalf("the first video: %d %s", rec.Code, rec.Body)
+	}
+	rec = a.upload("", strings.Repeat("x", 1<<20), to("b.mp4"))
+	if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "2 MiB") {
 		t.Errorf("an upload over the total: %d %s", rec.Code, rec.Body)
 	}
-	if entries, err := os.ReadDir(filepath.Join(dir, "questions", "q2")); err != nil || len(entries) != 0 {
-		t.Errorf("an upload over the total left %v (%v)", entries, err)
+	if rec := a.upload("", strings.Repeat("x", 1<<19), to("c.mp4")); rec.Code != http.StatusOK {
+		t.Errorf("an upload that fills the total: %d %s", rec.Code, rec.Body)
+	}
+	if names := stored(t, filepath.Join(dir, "questions", "q2")); fmt.Sprint(names) != "[a.mp4 c.mp4]" {
+		t.Errorf("the question's folder holds %v", names)
+	}
+}
+
+// stored are the names of the files in the folder dir.
+func stored(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// Uploads sent at once each hold their room before their file is stored,
+// so together they store no more files or bytes than the question takes,
+// and those past its files are refused before they send a byte.
+func TestUploadsSentAtOnceKeepToTheLimits(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	a.w.uploadTotal = 2 << 20
+	a.feed(t, agentQuestion("q1", askhuman.Request{Prompt: "Send the logos.", Kind: askhuman.KindText}, nil, nil))
+	n := askhuman.MaxUploads + 2
+	bodies := make([]*io.PipeWriter, n)
+	codes := make(chan int, n)
+	for i := range n {
+		r, w := io.Pipe()
+		bodies[i] = w
+		go func() {
+			defer r.Close()
+			codes <- a.upload(fmt.Sprintf("logo%d.png", i), "", func(req *http.Request) { req.Body = r }).Code
+		}()
+	}
+	for range n - askhuman.MaxUploads {
+		select {
+		case code := <-codes:
+			if code != http.StatusRequestEntityTooLarge {
+				t.Fatalf("an upload past the question's files, while the others are sent: %d", code)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatal("no upload past the question's files was refused while the others are sent")
+		}
+	}
+	for _, w := range bodies {
+		go func() {
+			w.Write([]byte(strings.Repeat("x", 1<<20)))
+			w.Close()
+		}()
+	}
+	ok := 0
+	for range askhuman.MaxUploads {
+		if <-codes == http.StatusOK {
+			ok++
+		}
+	}
+	var total int64
+	names := stored(t, filepath.Join(dir, "questions", "q1"))
+	for _, name := range names {
+		info, err := os.Stat(filepath.Join(dir, "questions", "q1", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		total += info.Size()
+	}
+	if ok == 0 || len(names) != ok || total > 2<<20 {
+		t.Errorf("%d uploads were taken, and the folder holds %d files of %d bytes", ok, len(names), total)
 	}
 }
 
@@ -297,20 +375,23 @@ func TestAPageThatLeavesKeepsTheQuestionFromUploadsUntilTheOutcome(t *testing.T)
 		t.Errorf("an upload after the run refused the answer: %d %s", rec.Code, rec.Body)
 	}
 
-	// A run that never settles the answer keeps the question locked for
-	// answerWait at most.
-	a.w.answerWait = time.Millisecond
+	// An answer the run has not settled keeps the question from uploads
+	// however long it waits, and lets go of it once the question closes.
 	ctx, cancel = context.WithCancel(t.Context())
 	got = a.post("answer", `{"id":"q1","values":"Here they are."}`, func(r *http.Request) { *r = *r.WithContext(ctx) })
-	a.reply(t, 2)
+	r = a.reply(t, 2)
 	cancel()
 	answer(t, got)
-	waitfor.WaitFor(t, "the unsettled answer to let go of the question", func() bool {
+	if rec := a.upload("later.png", "x", nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "already being sent") {
+		t.Errorf("an upload while the answer is unsettled: %d %s", rec.Code, rec.Body)
+	}
+	if files := fmt.Sprint(r["files"]); files != "["+filepath.Join(dir, "questions", "q1", "late.png")+"]" {
+		t.Errorf("the answer gives %s", files)
+	}
+	a.feed(t, events.Closed{Event: "closed", ID: "q1"})
+	waitfor.WaitFor(t, "the unsettled answer to let go of the closed question", func() bool {
 		a.w.mu.Lock()
 		defer a.w.mu.Unlock()
 		return a.w.answering["q1"] == "" && len(a.w.waiters) == 0
 	})
-	if rec := a.upload("later.png", "x", nil); rec.Code != http.StatusOK {
-		t.Errorf("an upload once the unsettled answer was given up: %d %s", rec.Code, rec.Body)
-	}
 }

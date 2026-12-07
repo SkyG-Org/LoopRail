@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
@@ -41,9 +42,6 @@ const (
 	// outcomeWait bounds how long a post waits for the outcome of the reply
 	// it appended when the run sends no event that names it.
 	outcomeWait = 3 * time.Second
-	// answerWait bounds how long an answer whose page left keeps waiting
-	// for its outcome, and keeps its question from taking uploads.
-	answerWait = time.Minute
 )
 
 // Mode is the mode the replies of the page name.
@@ -87,12 +85,13 @@ type Web struct {
 	url   string
 	// flushWait bounds how long the end waits for the pages to get the last
 	// event, reflectWait how long Linger waits for a page while none is
-	// open, answerWait how long an answer outlives the page that sent it,
-	// and tailEvery how often the logs are read.
+	// open, and tailEvery how often the logs are read.
 	flushWait   time.Duration
 	reflectWait time.Duration
-	answerWait  time.Duration
 	tailEvery   time.Duration
+	// uploadTotal is the most bytes of files a question takes,
+	// askhuman.MaxUploadTotal but in a test.
+	uploadTotal int64
 
 	// model applies the run's events, and hands what they changed to
 	// Changed.
@@ -128,9 +127,11 @@ type Web struct {
 	uploads map[string][]string
 	// uploadBytes are the bytes of the files in uploads, by the question's
 	// id, and answering the id of the answer being sent to each question,
-	// which takes no upload until the run refused that answer.
+	// which takes no upload until the run refused that answer. reserved is
+	// the room the uploads being stored for each question hold.
 	uploadBytes map[string]int64
 	answering   map[string]string
+	reserved    map[string]inFlight
 	limits      map[string]limitView
 	work        opWorkView
 	turns       []turnView
@@ -212,8 +213,8 @@ func New(addr, token string, ready func(url string)) *Web {
 		token: token, ready: ready, url: PageURL(addr, token), flushWait: 5 * time.Second,
 		hosts: allowedHosts(addr), steps: map[string]*stepView{}, clients: map[*client]bool{}, sent: map[string]string{},
 		live: map[string]*liveStep{}, times: map[string]stepTimes{}, outputLogs: map[string]string{}, uploads: map[string][]string{},
-		uploadBytes: map[string]int64{}, answering: map[string]string{},
-		states: map[string]*stateView{}, startStates: map[string]bool{}, finished: make(chan struct{}), reflectWait: reflectWait, answerWait: answerWait, tailEvery: tailEvery,
+		uploadBytes: map[string]int64{}, answering: map[string]string{}, reserved: map[string]inFlight{}, uploadTotal: askhuman.MaxUploadTotal,
+		states: map[string]*stateView{}, startStates: map[string]bool{}, finished: make(chan struct{}), reflectWait: reflectWait, tailEvery: tailEvery,
 		closing: make(chan struct{}), stirred: make(chan struct{}), attached: make(chan struct{}),
 		waits: web2.NewWaits(time.Now()), redrawn: make(chan struct{}),
 	}
