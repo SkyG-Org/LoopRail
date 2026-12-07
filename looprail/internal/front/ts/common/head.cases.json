@@ -1,0 +1,17 @@
+{
+  "relative": [
+    { "name": "a path in the folder the run started in", "path": "/home/a/proj/.looprail/runs/x-0123456789ab", "root": "/home/a/proj", "rel": ".looprail/runs/x-0123456789ab" },
+    { "name": "a folder named with a slash at its end", "path": "/home/a/proj/ship.toml", "root": "/home/a/proj/", "rel": "ship.toml" },
+    { "name": "the folder itself", "path": "/home/a/proj", "root": "/home/a/proj", "rel": "." },
+    { "name": "a Windows path in the folder", "path": "C:\\w\\proj\\ship.toml", "root": "C:\\w\\proj", "rel": "ship.toml" },
+    { "name": "a path beside the folder that starts with its name", "path": "/home/a/project2/ship.toml", "root": "/home/a/proj", "rel": "…/project2/ship.toml" },
+    { "name": "no folder", "path": "/srv/looprails/ship.toml", "root": "", "rel": "…/looprails/ship.toml" },
+    { "name": "a short path with no folder", "path": "a/b", "root": "", "rel": "a/b" }
+  ],
+  "runId": [
+    { "name": "a run folder ends with its hash", "dir": "/r/20261206-0123456789ab/", "id": "0123456789ab" },
+    { "name": "a Windows folder with no hash is its name", "dir": "C:\\r\\plain", "id": "plain" },
+    { "name": "a hash too short is no hash", "dir": "/r/x-0123", "id": "x-0123" },
+    { "name": "no folder", "dir": "", "id": "" }
+  ]
+}

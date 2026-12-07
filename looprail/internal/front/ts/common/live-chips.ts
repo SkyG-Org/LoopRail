@@ -7,10 +7,28 @@
 // data-chip and what it names in data-what. While the pointer is on it or
 // it has the focus, the box's .chiptip shows its relative path under it; a
 // click, or Enter or Space, copies its absolute path and flashes "copied",
-// and the box's .chipsaid tells a screen reader.
+// and the box's .chipsaid tells a screen reader. A page that draws its
+// header anew holds it while a chip flashes (flashing), and calls resync
+// once it drew it, so the tip stays under the chip the pointer is on.
+//
+// relative and runId are the header's paths and run id as web2/head.go
+// draws them for the Simple page, which sends them in its HTML: the two
+// follow the cases of head.cases.json.
 namespace looprail.chips {
   // FLASH is how long a chip says it copied, in milliseconds.
   const FLASH = 1200;
+
+  // runId is the run's id, from its folder dir: the hash a run folder's
+  // name ends with, else the whole name.
+  export function runId(dir: string | undefined): string {
+    const name =
+      String(dir || '')
+        .replace(/[\\/]+$/, '')
+        .split(/[\\/]/)
+        .pop() || '';
+    const m = /-([0-9a-f]{12})$/.exec(name);
+    return m ? m[1] : name;
+  }
 
   // relative is a path as the header shows it: relative to root, the
   // folder the run started in, or short, as looprail.kit.short says, when
@@ -35,6 +53,8 @@ namespace looprail.chips {
   // over is the chip the pointer is on, null when it is on none.
   let over: HTMLElement | null = null;
   let wired = false;
+  // settled is what wire was told to call once a chip's flash ends.
+  let settled: (() => void) | undefined;
 
   function chipOf(t: EventTarget | null): HTMLButtonElement | null {
     return t instanceof Element ? t.closest<HTMLButtonElement>('.top .runchips .pathchip') : null;
@@ -85,8 +105,27 @@ namespace looprail.chips {
         c.classList.remove('copied', 'uncopied');
         c.style.minWidth = '';
         if (sr) sr.textContent = '';
+        if (settled) settled();
       }, FLASH),
     );
+  }
+
+  // flashing says a chip in root says it copied, or did not, now.
+  export function flashing(root: ParentNode): boolean {
+    return root.querySelector('.pathchip.copied, .pathchip.uncopied') !== null;
+  }
+
+  // resync shows the tips of root's chips again once root was drawn anew:
+  // the chip the pointer was on is now the one drawn in its place, by its
+  // name, and none when root draws no chip of that name.
+  export function resync(root: ParentNode): void {
+    if (over && !over.isConnected) {
+      const name = over.dataset.chip;
+      over = Array.from(root.querySelectorAll<HTMLElement>('.runchips .pathchip')).find((c) => c.dataset.chip === name) ?? null;
+    }
+    root.querySelectorAll<HTMLElement>('.runchips').forEach((box) => {
+      sync(box);
+    });
   }
 
   function copy(c: HTMLElement): void {
@@ -98,8 +137,10 @@ namespace looprail.chips {
   }
 
   // wire makes the page's path chips work, as they are now and as they
-  // are drawn again: once, however often it is called.
-  export function wire(): void {
+  // are drawn again: once, however often it is called. It calls onSettled,
+  // when given, each time a chip's flash ends.
+  export function wire(onSettled?: () => void): void {
+    if (onSettled) settled = onSettled;
     if (wired || typeof document === 'undefined') return;
     wired = true;
     document.addEventListener('click', (e) => {
