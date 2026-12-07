@@ -6,13 +6,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
+	"github.com/SkyG-Org/Looprail/looprail/lrp"
 )
 
 const (
 	proposalsName = "proposals"
 	changelogName = "changelog"
-	lrpSource     = "looprail/internal/spec/lrp/"
+	lrpSource     = "looprail/lrp/"
 )
 
 func proposalTitle(p lrp.Proposal) string { return lrp.ID(p.Number) + ": " + p.Title }

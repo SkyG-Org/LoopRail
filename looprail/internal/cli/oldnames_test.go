@@ -17,7 +17,7 @@ var oldNameFiles = []string{
 	"looprail/internal/cli/oldnames_test.go",
 	"looprail/internal/install/pi/index.ts",
 	"docs/LRPS/",
-	"looprail/internal/spec/lrp/",
+	"looprail/lrp/",
 }
 
 // oldNameLines are the lines that may: the guide's table of the old names.

@@ -15,9 +15,9 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
+	"github.com/SkyG-Org/Looprail/looprail/lrp"
 )
 
 type migrationIn struct {

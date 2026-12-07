@@ -12,7 +12,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
+	"github.com/SkyG-Org/Looprail/looprail/lrp"
 )
 
 // TestMigrateCorpus migrates every file of the corpus, the repo's looprails

@@ -20,7 +20,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
+	"github.com/SkyG-Org/Looprail/looprail/lrp"
 )
 
 // Migrator moves a file of From, or any version below To, to To.

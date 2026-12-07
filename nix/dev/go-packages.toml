@@ -30,6 +30,7 @@ page_sources = [
   "looprail/internal/front/render/favicon.go",
   "looprail/internal/front/render/assets/favicon.svg",
   "looprail/lrinfo",
+  "looprail/lrp",
 ]
 
 # looprail-dev run and demo build the looprail binary from this target.
@@ -66,7 +67,7 @@ format = [
       "./internal/spec/rules",
       "./internal/spec",
       "./internal/spec/tmpl",
-      "./internal/spec/lrp",
+      "./lrp",
       "./internal/spec/schema"
     ]
   },
