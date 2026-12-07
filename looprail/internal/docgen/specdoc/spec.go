@@ -12,11 +12,13 @@ import (
 const Generator = "go run ./cmd/looprail-gen"
 
 const (
-	// Dir and SchemaFile are where the generator writes, relative to the
-	// module root, looprail/. DirFromRoot is Dir from the repo's root.
-	Dir         = "../docs/LRPS"
+	// DirFromRoot is the folder the spec's pages are keyed under, from the
+	// repo's root. They are no files: looprail spec serves them, and a link
+	// of docs/guide/ into this folder resolves to the guide page's anchor.
 	DirFromRoot = "docs/LRPS"
-	SchemaFile  = "looprail.schema.json"
+	// SchemaFile is where the generator writes the JSON Schema, relative to
+	// the module root, looprail/.
+	SchemaFile = "looprail.schema.json"
 )
 
 // ResourceURI is the MCP resource of the index; each other page is the

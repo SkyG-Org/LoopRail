@@ -1,6 +1,6 @@
 # Migration guides
 
-Each file here is the guide to one breaking spec version, `<version>.md`, which the binary embeds and the generator writes into `docs/LRPS/migrations/`. [LRP-0000](../proposals/0000-spec-proposals.md) sets out what a guide holds.
+Each file here is the guide to one breaking spec version, `<version>.md`, which the binary embeds, and `looprail spec` and the site serve from there. [LRP-0000](../proposals/0000-spec-proposals.md) sets out what a guide holds.
 
 Every guide has a `## Steps` section, a numbered list. Each line of it holds, in this order:
 

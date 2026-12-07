@@ -33,10 +33,10 @@ These rules the check does not enforce:
 | Folder | Holds | Written |
 | ------ | ----- | ------- |
 | `docs/guide/` | The user guide: installing, running and watching looprails, the glossary and the examples page | By hand |
-| `docs/reference/` | The command line, the `--std` protocol, the MCP tools and telemetry | Generated |
-| `docs/LRPS/` | The looprail file format: its pages, load rules, proposals (LRPs), migration guides and changelog | Generated |
 | `docs/contributing/` | Working on this repo: development, checks, the website and this page | By hand |
 | `docs/examples/` | Example looprails, which `README.md` and `docs/guide/examples.md` copy between markers | By hand |
+
+- The spec and reference pages are no files in `docs/`: `looprail spec` serves the spec pages and the site builds both from the code, with the templates of `looprail/internal/docgen/guidedoc/pages/` and `looprail/internal/docgen/specdoc/` their prose's source.
 
 ## 1. Find the file to edit
 
@@ -44,7 +44,7 @@ A doc is either hand-written, and you edit it, or generated, and you edit its so
 
 | The file | Is | Edit |
 | -------- | -- | ---- |
-| Under a `[[generated]]` path, such as any page of `docs/LRPS/` or `docs/reference/` | Generated | The `source` that entry names. `looprail-dev gen` overwrites the file, and `looprail-dev gen --check` fails on a hand edit |
+| Under a `[[generated]]` path, such as `looprail/looprail.schema.json` | Generated | The `source` that entry names. `looprail-dev gen` overwrites the file, and `looprail-dev gen --check` fails on a hand edit |
 | A `[[marked]]` path: `README.md` or `docs/guide/examples.md` | Hand-written, except its marked blocks | The file itself, outside each block between the BEGIN and END `generated` comments. Edit the file of `docs/examples/` a block copies to change it |
 | Any other file | Hand-written | The file itself |
 

@@ -1,21 +1,14 @@
 # The files `looprail-dev gen` writes, each with its path from the repo root
 # and the source to change in its place. A path ending in / is a folder, and
-# counts as every file in it: the generator removes any file of it that it did
-# not write. Never edit one of these by hand.
+# counts as every file in it. Never edit one of these by hand. The spec and
+# reference pages are no files: `looprail spec` serves the one, and the guide
+# page and the site are built from both.
 #
 # `looprail-dev scope` reads this file from the checkout on every call, and
 # refuses a plan that names a generated file. A test in
 # looprail/cmd/looprail-gen/ checks that every file the generator writes is
 # under an entry here, generated or marked, and that every entry covers a file
 # it writes.
-
-[[generated]]
-path = "docs/LRPS/"
-source = "looprail/internal/spec/, the LRPs in looprail/lrp/ and looprail/internal/docgen/specdoc/"
-
-[[generated]]
-path = "docs/reference/"
-source = "the code each page documents, such as the types in looprail/internal/front/events/ for the --std protocol, looprail/internal/front/mcpserver/catalog.go for the MCP tools and looprail/internal/telemetry/events.go for telemetry, and the templates in looprail/internal/docgen/guidedoc/pages/"
 
 [[generated]]
 path = "looprail/looprail.schema.json"

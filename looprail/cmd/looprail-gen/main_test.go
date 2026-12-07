@@ -75,6 +75,11 @@ func TestTheManifestListsWhatTheGeneratorWrites(t *testing.T) {
 	for path := range files {
 		written = append(written, filepath.ToSlash(filepath.Join("looprail", path)))
 	}
+	for _, f := range written {
+		if strings.HasPrefix(f, "docs/LRPS/") || strings.HasPrefix(f, "docs/reference/") {
+			t.Errorf("the generator writes %s: the spec and reference pages are no files", f)
+		}
+	}
 	for _, p := range manifestProblems(m, written) {
 		t.Error(p)
 	}

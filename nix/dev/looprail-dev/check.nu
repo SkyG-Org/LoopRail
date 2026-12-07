@@ -244,17 +244,16 @@ def looprails [c: record] {
 }
 
 # The files only a change to the file format changes, as LRP-0000 defines it:
-# the schema, the since table and the pages of the load-rule groups, each
-# compared by what wording alone cannot change. The rule pages are one set,
-# compared by their rule ids, so a page may move, be renamed or split. The
-# check reads rule pages only under rule_dir, and at the merge-base under
-# base_rule_dirs, which adds the folder they moved from while main holds it.
-# TODO(#586): once origin/main holds docs/LRPS/rules/, delete base_rule_dirs,
-# use rule_dir at the merge-base too, and delete its test in check_test.nu.
+# the schema, the since table and the load rules, each compared by what
+# wording alone cannot change. The load rules are compared by their ids: the
+# id of each rules.New call in rule_files, read from the Go source at the
+# merge-base and in the checkout, as one set, so a rule may move from one file
+# to the other. An id given as a constant, such as schema.RuleTable, is read
+# from its declaration in rule_const_file.
 const schema_file = "looprail/looprail.schema.json"
 const since_file = "looprail/internal/spec/since.go"
-const rule_dir = "docs/LRPS/rules/"
-const base_rule_dirs = [$rule_dir "docs/spec/rules/"]
+const rule_files = ["looprail/internal/spec/rules.go" "looprail/internal/spec/tmpl/rules.go"]
+const rule_const_file = "looprail/internal/spec/schema/load.go"
 const lrp_dir = "looprail/lrp/proposals/"
 const version_file = "looprail/internal/spec/version.go"
 
@@ -287,40 +286,36 @@ def format-file [file: string] {
   $file in [$schema_file $since_file]
 }
 
-# Whether FILE is a rule page: a Markdown page, but README.md, under one of DIRS.
-def rule-page [file: string, dirs: list<string>] {
-  ($dirs | any {|d| $file | str starts-with $d }) and ($file | str ends-with ".md") and ($file | path basename) != "README.md"
+# Whether FILE is one the rule ids are read from.
+def rule-source [file: string] {
+  $file in [...$rule_files $rule_const_file]
 }
 
-# The ids of the rules on a rule page's TEXT.
-def rule-ids [text: string] {
-  $text | parse --regex '<a id="(?<id>[^"]+)"></a>\*\*`' | get id
+# The ids of the rules.New calls of a Go file's TEXT, in order. An id that is
+# a constant, such as schema.RuleTable, is the value CONSTS, the text of
+# rule_const_file, declares for it, or the constant's name when it declares
+# none.
+export def rule-ids [text: string, consts: string] {
+  $text | parse --regex 'rules\.New\(\s*rules\.\w+\s*,\s*(?:"(?<id>[^"]+)"|(?<ref>[\w.]+))' | each {|m|
+    if ($m.id | is-not-empty) { return $m.id }
+    let name = $m.ref | split row "." | last
+    $consts | parse --regex ('\b' + $name + '\s*=\s*"(?<v>[^"]+)"') | get v.0? | default $m.ref
+  }
 }
 
-# Every rule id of the PAGES under DIRS, each as {id, page}, with TEXT reading a page.
-def rule-set [pages: list<string>, dirs: list<string>, text: closure] {
-  $pages | where {|p| rule-page $p $dirs } | each {|p| rule-ids (do $text $p) | each {|id| { id: $id, page: $p } } } | flatten
+# Every rule id of rule_files, each as {id, file}, with TEXT reading a file,
+# which gives null for a missing one.
+def rule-set [text: closure] {
+  let consts = do $text $rule_const_file | default ""
+  $rule_files | each {|f| rule-ids (do $text $f | default "") $consts | each {|id| { id: $id, file: $f } } } | flatten
 }
 
-# The rule pages of the merge-base BASE in TOP.
-def rule-pages-at-base [top: path, base: string] {
-  let listed = ^git -C $top ls-tree -r --name-only $base -- ...$base_rule_dirs | complete
-  if $listed.exit_code != 0 { error make --unspanned { msg: $listed.stderr } }
-  $listed.stdout | lines
-}
-
-# The rule pages of ROOT, tracked or not, sorted, since glob's order is the
-# file system's.
-def rule-pages-in-root [root: path] {
-  glob ($root | path join $rule_dir "**/*.md") | path relative-to $root | sort
-}
-
-# How the rule ids of every rule page changed since BASE, each as a line
-# naming the id and its page: none when only pages moved, were renamed or
-# split. An id on two pages counts as added.
+# How the rule ids of rule_files changed since BASE, each as a line naming the
+# id and its file: none when only a rule's wording changed or a rule moved
+# from one file to the other. An id declared twice counts as added.
 def rule-changes [top: path, root: path, base: string] {
-  let before = rule-set (rule-pages-at-base $top $base) $base_rule_dirs {|p| at-base $top $base $p }
-  let after = rule-set (rule-pages-in-root $root) [$rule_dir] {|p| in-root $root $p }
+  let before = rule-set {|f| at-base $top $base $f }
+  let after = rule-set {|f| in-root $root $f }
   if ($before.id? | default [] | sort) == ($after.id? | default [] | sort) { return [] }
   let ids = $before | append $after | get id | uniq | sort
   $ids | each {|id|
@@ -328,11 +323,11 @@ def rule-changes [top: path, root: path, base: string] {
     let now = $after | where id == $id
     if ($was | length) == ($now | length) { return null }
     if ($now | is-empty) {
-      $"($was.page | str join ', '): rule ($id) removed"
+      $"($was.file | uniq | str join ', '): rule ($id) removed"
     } else if ($was | is-empty) and ($now | length) == 1 {
-      $"($now.page.0): rule ($id) added"
+      $"($now.file.0): rule ($id) added"
     } else {
-      $"($now.page | str join ', '): rule ($id) on ($now | length) pages, was on ($was | length)"
+      $"($now.file | uniq | str join ', '): rule ($id) declared ($now | length) times, was ($was | length)"
     }
   } | compact
 }
@@ -386,7 +381,7 @@ export def lrp-problems [top: path, root: path, staged: bool] {
   let files = $changes | where {|f| format-file $f } | where {|f|
     (format-part $f (at-base $top $base $f)) != (format-part $f (in-root $root $f))
   }
-  let rules = if ($changes | any {|f| rule-page $f $base_rule_dirs }) { rule-changes $top $root $base } else { [] }
+  let rules = if ($changes | any {|f| rule-source $f }) { rule-changes $top $root $base } else { [] }
   let format = $files | append $rules
   let old = spec-version (at-base $top $base $version_file)
   let new = spec-version (in-root $root $version_file)

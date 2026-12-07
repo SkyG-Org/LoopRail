@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -15,10 +16,13 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	gmtext "github.com/yuin/goldmark/text"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
 )
 
 // linkRoots are the Markdown files and folders, relative to the repository,
-// whose relative links must lead to a file that exists.
+// whose relative links must lead to a file that exists, or to a page of
+// pageDirs.
 var linkRoots = []string{"docs", "README.md", ".agents/skills"}
 
 // htmlLink is a src or href attribute of raw HTML, such as an <img>.
@@ -61,13 +65,33 @@ func linksOf(src []byte) []string {
 	return links
 }
 
+// pageDirs are the folders, from the repository root, whose pages are built
+// in memory and never written: a link into one leads to a page the
+// generator has, not to a file.
+var pageDirs = []string{specdoc.DirFromRoot + "/", strings.TrimPrefix(ReferenceDir, "../") + "/"}
+
+// generatedPages are the pages of pageDirs the generator has, by their path
+// from the repository root: each page of the spec and each reference page.
+func generatedPages(t *testing.T) map[string]bool {
+	t.Helper()
+	pages := map[string]bool{}
+	for _, p := range specdoc.List() {
+		pages[path.Join(specdoc.DirFromRoot, p.Path)] = true
+	}
+	for p := range commandReference(t, helpCommands(t)) {
+		pages[strings.TrimPrefix(filepath.ToSlash(p), "../")] = true
+	}
+	return pages
+}
+
 // deadLinks lists each relative link, of each Markdown file under the
-// roots in dir, that leads to no file. It reads the files on disk, so it
-// needs no .git.
-func deadLinks(dir string, roots []string) ([]string, error) {
+// roots in dir, that leads to no file: a link into one of pageDirs leads to
+// one of pages, the generator's pages by their path from the repository
+// root, and any other link to a file on disk. It needs no .git.
+func deadLinks(dir string, roots []string, pages map[string]bool) ([]string, error) {
 	var dead []string
-	check := func(path string) error {
-		src, err := os.ReadFile(path)
+	check := func(file string) error {
+		src, err := os.ReadFile(file)
 		if err != nil {
 			return err
 		}
@@ -80,8 +104,21 @@ func deadLinks(dir string, roots []string) ([]string, error) {
 			if t, err := url.PathUnescape(target); err == nil {
 				target = t
 			}
-			if _, err := os.Stat(filepath.Join(filepath.Dir(path), target)); err != nil {
-				rel, _ := filepath.Rel(dir, path)
+			to := filepath.Join(filepath.Dir(file), target)
+			fromRoot, err := filepath.Rel(dir, to)
+			if err != nil {
+				return err
+			}
+			fromRoot = filepath.ToSlash(fromRoot)
+			found := false
+			if slices.ContainsFunc(pageDirs, func(d string) bool { return strings.HasPrefix(fromRoot, d) }) {
+				found = pages[fromRoot]
+			} else {
+				_, err := os.Stat(to)
+				found = err == nil
+			}
+			if !found {
+				rel, _ := filepath.Rel(dir, file)
 				dead = append(dead, fmt.Sprintf("%s: %s", filepath.ToSlash(rel), link))
 			}
 		}
@@ -103,9 +140,11 @@ func deadLinks(dir string, roots []string) ([]string, error) {
 }
 
 // Every relative link of the docs, the README and the skills leads to a
-// file that exists, and one that leads to a page that is gone is found.
+// file that exists, or into the spec and reference folders to a page the
+// generator has, and one that leads to a page that is gone is found.
 func TestRelativeLinksLeadToFiles(t *testing.T) {
-	dead, err := deadLinks("../../../..", linkRoots)
+	pages := generatedPages(t)
+	dead, err := deadLinks("../../../..", linkRoots, pages)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,15 +163,27 @@ func TestRelativeLinksLeadToFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("docs/reference/cli/runs-ask.md", "# runs ask\n")
+	write("docs/guide/notes.md", "# Notes\n")
+	write("docs/reference/cli/gone.md", "# A stray file of a page folder\n")
 	write("docs/guide/operator.md", "See [runs ask](../reference/cli/ask.md#flags), [it](../reference/cli/runs-ask.md),\n"+
+		"[steps](../LRPS/steps.md), [no page](../LRPS/nope.md), [a stray](../reference/cli/gone.md), [notes](notes.md),\n"+
 		"[a section](#top), [the web](https://example.com/a.md) and `[code](gone.md)`.\n\n"+
 		"<img src=\"../../assets/gone.svg\">\n\n```\n[block](gone.md)\n```\n")
-	dead, err = deadLinks(dir, []string{"docs"})
+	for _, p := range []string{"docs/reference/cli/runs-ask.md", "docs/LRPS/steps.md"} {
+		if !pages[p] {
+			t.Fatalf("the generator has no page %s", p)
+		}
+	}
+	dead, err = deadLinks(dir, []string{"docs/guide"}, pages)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"docs/guide/operator.md: ../../assets/gone.svg", "docs/guide/operator.md: ../reference/cli/ask.md#flags"}
+	want := []string{
+		"docs/guide/operator.md: ../../assets/gone.svg",
+		"docs/guide/operator.md: ../LRPS/nope.md",
+		"docs/guide/operator.md: ../reference/cli/ask.md#flags",
+		"docs/guide/operator.md: ../reference/cli/gone.md",
+	}
 	if !slices.Equal(dead, want) {
 		t.Errorf("dead links %q, want %q", dead, want)
 	}

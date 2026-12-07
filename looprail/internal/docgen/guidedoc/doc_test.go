@@ -2,7 +2,6 @@ package guidedoc
 
 import (
 	"bytes"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,19 +12,19 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 )
 
-// The committed generated files are current, and docs/reference holds no
-// other file. The guide, docs/looprail.html, is not committed, so it is not
-// among them.
+// The marked copies of the examples are current. The reference pages are
+// never written, and the guide, docs/looprail.html, is not committed, so
+// neither is among the files.
 func TestGeneratedGuideIsCurrent(t *testing.T) {
 	t.Chdir("../../..")
 	files, err := Files()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := files[PageFile]; ok {
-		t.Errorf("Files holds %s, which is not committed", PageFile)
-	}
 	for path, want := range files {
+		if strings.HasPrefix(path, ReferenceDir+"/") || path == PageFile {
+			t.Errorf("Files holds %s, which is not committed", path)
+		}
 		got, err := os.ReadFile(path)
 		if err != nil {
 			t.Errorf("%s: %v; run go run ./cmd/looprail-gen from looprail/", path, err)
@@ -34,18 +33,6 @@ func TestGeneratedGuideIsCurrent(t *testing.T) {
 		if !bytes.Equal(got, want) {
 			t.Errorf("%s is out of date: run go run ./cmd/looprail-gen from looprail/", path)
 		}
-	}
-	err = filepath.WalkDir(ReferenceDir, func(path string, e fs.DirEntry, err error) error {
-		if err != nil || e.IsDir() {
-			return err
-		}
-		if _, ok := files[path]; !ok {
-			t.Errorf("%s is not a page the generator writes: run go run ./cmd/looprail-gen from looprail/", path)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -94,6 +81,33 @@ func TestAMadeUpItemGrowsNoPagePastALimit(t *testing.T) {
 		if !changed[path] && !bytes.Equal(text, after[path]) {
 			t.Errorf("%s changed", path)
 		}
+	}
+}
+
+// Every reference page has a place on the guide page, so a link to it
+// resolves to an anchor, and one with none fails the build, as the
+// telemetry page once did, which the first-run notice links to.
+func TestEveryReferencePageHasAPlaceOnThePage(t *testing.T) {
+	proto, err := events.Protocol()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools, err := mcpserver.Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmds := helpCommands(t)
+	pages, err := referencePages(tools, mcpserver.States(), proto, cmds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := pageFiles(tools, proto, cmds)
+	if err := checkPlaced(pages, files); err != nil {
+		t.Fatal(err)
+	}
+	delete(files, telemetryPage)
+	if err := checkPlaced(pages, files); err == nil || !strings.Contains(err.Error(), "telemetry.md") {
+		t.Errorf("with no place for the telemetry page, want an error naming it, got %v", err)
 	}
 }
 

@@ -10,14 +10,27 @@ def error-of [run: closure] {
   try { do $run; "" } catch {|e| $e.msg }
 }
 
-def "test a path in a generated folder is refused, naming its source" [] {
+def "test a generated file is refused, naming its source" [] {
   let generated = generated-files $top
-  for f in ["docs/reference/mcp/README.md" "./docs/LRPS/file.md"] {
+  for f in ["looprail/looprail.schema.json" "./looprail/looprail-std.schema.json"] {
     let problems = generated-problems [$f] "task 1" $generated
     assert equal ($problems | length) 1 $"($f) is not refused"
     assert str contains $problems.0 "name the source it is generated from instead"
   }
-  assert str contains (generated-problems ["docs/LRPS/file.md"] "task 1" $generated).0 "looprail/internal/spec/"
+  assert str contains (generated-problems ["looprail/looprail.schema.json"] "task 1" $generated).0 "looprail/internal/spec/"
+}
+
+def "test a path in a generated folder is refused" [] {
+  let generated = [{ path: "docs/gen/", source: "the source" }]
+  for f in ["docs/gen/a.md" "./docs/gen/sub/b.md"] {
+    assert equal (generated-problems [$f] "task 1" $generated | length) 1 $"($f) is not refused"
+  }
+  assert equal (generated-problems ["docs/general.md"] "task 1" $generated) [] "a file beside the folder is not in it"
+}
+
+def "test a path under the spec or reference pages, which are no files, is allowed" [] {
+  let generated = generated-files $top
+  assert equal (generated-problems ["docs/LRPS/file.md" "docs/reference/mcp/README.md" "docs/LRPS/"] "task 1" $generated) []
 }
 
 def "test a generated file named by its bare name is refused" [] {
@@ -44,7 +57,9 @@ def "test a missing or broken manifest fails, naming the file" [] {
 
 def main [] {
   let tests = [
-    { name: "a path in a generated folder is refused, naming its source", run: { test a path in a generated folder is refused, naming its source } }
+    { name: "a generated file is refused, naming its source", run: { test a generated file is refused, naming its source } }
+    { name: "a path in a generated folder is refused", run: { test a path in a generated folder is refused } }
+    { name: "a path under the spec or reference pages, which are no files, is allowed", run: { test a path under the spec or reference pages, which are no files, is allowed } }
     { name: "a generated file named by its bare name is refused", run: { test a generated file named by its bare name is refused } }
     { name: "a hand-written file holding a marked copy is allowed", run: { test a hand-written file holding a marked copy is allowed } }
     { name: "a missing or broken manifest fails, naming the file", run: { test a missing or broken manifest fails, naming the file } }
