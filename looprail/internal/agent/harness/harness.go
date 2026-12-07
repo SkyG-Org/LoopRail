@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -198,12 +199,15 @@ const (
 	AllowKind
 )
 
-// LimitedError is a usage or rate limit refusal, which is its own outcome.
+// LimitedError is a usage or rate limit refusal, or a 4xx or 5xx API error,
+// which is its own outcome.
 type LimitedError struct {
 	Msg string
 }
 
-func (e *LimitedError) Error() string { return "the harness hit a usage limit: " + e.Msg }
+func (e *LimitedError) Error() string {
+	return "the harness hit a usage limit or an API error: " + e.Msg
+}
 
 // PermissionError is a permission the session asked for and did not get, once
 // it asked for more calls it may not make than a turn lets it go on after.
@@ -608,28 +612,47 @@ var limitKinds = []string{"rate_limit", "overloaded", "billing_error", "account_
 // quota is still a crash.
 var limitText = regexp.MustCompile(`(?i)^(internal error: )?(you've hit your|you've reached your|you're out of usage|your org is out of usage|(claude ai )?usage limit (reached|exceeded)|rate limit(ed| reached| exceeded)|too many requests|api error: (429|529) )`)
 
-// statusText matches Claude Code's message for an API error it gave up
-// retrying with a 429 or a 529. claude-agent-acp sends a 529 with the kind
-// server_error, so the status in the message is the only sign of it.
-var statusText = regexp.MustCompile(`(?i)^(internal error: )?api error: (429|529) `)
-
 // isLimitText reports whether text, a reply or the message of an error,
 // starts its last line as a usage or rate limit refusal does.
 func isLimitText(text string) bool {
 	return limitText.MatchString(strings.TrimSpace(lastLine(text)))
 }
 
-// isLimitError reports whether a prompt's error is a usage limit refusal.
-// Only an error the harness sent counts: its errorKind when it has one, with
-// the API status in the message, and otherwise its message.
+// apiStatusText matches the API status at the start of Claude Code's message
+// for an API error, as in API Error: 500.
+var apiStatusText = regexp.MustCompile(`(?i)^(internal error: )?api error: (\d{3})\b`)
+
+// apiStatus returns the provider's HTTP status that a harness error carries:
+// the status in its data, as cmd acp sends it, or else the one at the start
+// of its message, as Claude Code writes it. It is 0 when there is none.
+func apiStatus(re *acp.RequestError) int {
+	if data, ok := re.Data.(map[string]any); ok {
+		if s, ok := data["status"].(float64); ok && s == float64(int(s)) {
+			return int(s)
+		}
+	}
+	if m := apiStatusText.FindStringSubmatch(strings.TrimSpace(re.Message)); m != nil {
+		n, _ := strconv.Atoi(m[2])
+		return n
+	}
+	return 0
+}
+
+// isLimitError reports whether a prompt's error means the row's provider
+// refused it: a 4xx or 5xx API status, whatever the message says, or a usage
+// limit refusal. Only an error the harness sent counts. With no status, its
+// errorKind decides when it has one, and otherwise its message.
 func isLimitError(err error) bool {
 	var re *acp.RequestError
 	if !errors.As(err, &re) {
 		return false
 	}
+	if s := apiStatus(re); s >= 400 && s <= 599 {
+		return true
+	}
 	if data, ok := re.Data.(map[string]any); ok {
 		if kind, ok := data["errorKind"].(string); ok {
-			return slices.Contains(limitKinds, kind) || statusText.MatchString(re.Message)
+			return slices.Contains(limitKinds, kind)
 		}
 	}
 	return isLimitText(re.Message)

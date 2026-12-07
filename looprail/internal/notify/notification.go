@@ -107,7 +107,7 @@ func whatText(key string) string {
 	case "step.failed":
 		return "has a failed step"
 	case "step.limited":
-		return "hit a usage limit"
+		return "hit a usage limit or an API error"
 	case "step.rejected":
 		return "has a gate that did not accept"
 	case "step.item-failed":
