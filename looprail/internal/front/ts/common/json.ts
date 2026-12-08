@@ -304,6 +304,10 @@ namespace looprail.json {
     // chip in place of the line: for a place that has no room for the
     // line, as a Trail row's raw value, {…}. render.Value has none.
     chip?: string;
+    // press makes the value a chip whatever its line, unless it is empty,
+    // which shows the line: for a place too narrow to show a whole line, which cuts it, as
+    // a Trail header's input. render.Value has none.
+    press?: boolean;
   }
 
   // LINE is how long a value's line may be, TEXT how much of a string the
@@ -471,14 +475,15 @@ namespace looprail.json {
     if (v === undefined) v = null;
     const o = opts || {};
     const line = lineOf(v, o.name, o.schema);
-    if (o.chip === undefined && !long(line, v, o.name)) return '<span class="jv jv-line">' + E(line) + '</span>';
+    const press = !!o.press && !isEmpty(v);
+    if (o.chip === undefined && !press && !long(line, v, o.name)) return '<span class="jv jv-line">' + E(line) + '</span>';
     const label = o.label || o.name || '';
     let h = '<button type="button" class="jv jv-chip" data-v="' + E(viewed(v)) + '"';
     if (o.name) h += ' data-name="' + E(o.name) + '"';
     if (label !== (o.name || '')) h += ' data-label="' + E(label) + '"';
     if (bounds(v)) h += ' data-open="1"';
     h += ' aria-haspopup="dialog" aria-label="View ' + (label ? 'all of ' + E(label) : 'the whole value') + '"';
-    if (o.chip !== undefined) h += ' title="' + E(line) + '"';
+    if (o.chip !== undefined || press) h += ' title="' + E(line) + '"';
     return h + '>' + E(o.chip ?? line) + '</button>';
   }
 

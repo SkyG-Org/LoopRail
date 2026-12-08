@@ -152,7 +152,7 @@ namespace looprail.trailFlat {
         id(e, true) +
         '</span>' +
         '<span class="fl-in" role="cell">' +
-        (e.input ? looprail.json.value(e.given, { label: 'what ' + e.title + ' was given' }) : '') +
+        (e.input ? looprail.json.value(e.given, { label: 'what ' + e.title + ' was given', press: true }) : '') +
         '</span>' +
         '<span class="fl-x" role="cell"><span class="fl-xt">' +
         o.text +

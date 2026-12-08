@@ -67,7 +67,7 @@ namespace looprail.trailEpisodes {
           ? '<button type="button" class="tr-tw" data-act="fold" aria-expanded="' + e.open + '" aria-label="' + (e.open ? 'Fold' : 'Open') + ' ' + E(e.title) + '">' + (e.open ? '▾' : '▸') + '</button>'
           : '<span class="tr-tw"></span>';
       let said =
-        (e.input ? '<span class="tr-in">' + looprail.json.value(e.given, { label: 'what ' + e.title + ' was given' }) + '</span>' : '') +
+        (e.input ? '<span class="tr-in">' + looprail.json.value(e.given, { label: 'what ' + e.title + ' was given', press: true }) + '</span>' : '') +
         (e.summary ? '<span class="tr-sum" title="' + E(e.summary) + '">' + E(e.summary) + '</span>' : '');
       if (!said) said = '<span class="tr-in"></span>';
       return (

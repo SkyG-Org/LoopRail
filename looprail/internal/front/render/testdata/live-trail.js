@@ -132,6 +132,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(kids('region', 1).join() === 'region[0]~1,region[1]~1' && kids('region[0]', 1).sort().join() === ['region[0]/zone~1', 'region[0]/zones~1'].sort().join(), 'region nests ' + kids('region', 1) + ' and ' + kids('region[0]', 1));
  check(kids('region[0]/zone[1]', 1).join() === 'region[0]/zone[1]/canary~1,region[0]/zone[1]/probe~1,region[0]/zone[1]/canary~2', 'zone b nests ' + kids('region[0]/zone[1]', 1));
  check(ep('check[1]', 1) && $('.tr-name', ep('check[1]', 1)).textContent === 'tls' && $('.tr-in', ep('check[1]', 1)).textContent === '{"each":"tls"}', 'the item tls says ' + (ep('check[1]', 1) || {}).textContent);
+ // The header's one line cuts what an episode was given, so even a value
+ // its line holds is a chip that opens it whole.
+ check($('.tr-in .jv-chip', ep('check[1]', 1)) && !$('.tr-in .jv-line', ep('check[1]', 1)), 'the item tls\'s input is no chip: ' + $('.tr-in', ep('check[1]', 1)).innerHTML);
  check(getComputedStyle(h).position === 'sticky' && getComputedStyle(ep('region[0]/zone[1]/canary', 2)).position !== 'sticky', 'the top three levels do not stick, or the fourth does');
 
  // Folded when quiet, open while running or failed.

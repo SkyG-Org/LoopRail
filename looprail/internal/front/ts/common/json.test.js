@@ -119,3 +119,11 @@ test('the viewer gets a string cut to TEXT, and a value over MOST bounded, one l
   assert.equal(J.compact(v(h)).length <= J.MOST, true);
   assert.equal(J.value([1, 2]).includes('data-open'), false);
 });
+
+test('press makes a value its line holds a chip that shows the line, but not an empty one', () => {
+  assert.equal(J.value({ a: 1 }), '<span class="jv jv-line">{&quot;a&quot;:1}</span>');
+  const h = J.value({ a: 1 }, { label: 'x', press: true });
+  assert.equal(h.startsWith('<button type="button" class="jv jv-chip"'), true);
+  assert.equal(h.includes('title="{&quot;a&quot;:1}"') && h.endsWith('>{&quot;a&quot;:1}</button>'), true);
+  assert.equal(J.value(null, { press: true }).startsWith('<span class="jv jv-line">'), true);
+});
