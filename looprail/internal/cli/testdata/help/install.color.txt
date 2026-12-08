@@ -1,14 +1,16 @@
-\e[1mlooprail install\e[0m\e[2m · Add the skill and MCP server to your agents\e[0m
+\e[1mlooprail install\e[0m\e[2m · Add looprail to your agents, and its schema to your editor\e[0m
 
 Registers looprail mcp for Claude Code, Codex, Grok and goose, in the project
-or, with --global, in your home.
+or, with --global, in your home, and for Claude Code the progress hook and, when
+none is set, the status line.
 
-For Claude Code it also adds the progress hook and, when none is set, the status
-line to .claude/settings.json.
+In a project at a terminal it offers to add the JSON Schema to tombi.toml, for
+completion, field docs on hover and checks as you type; --tombi answers without
+asking.
 
-Each file carries a looprail-install marker with its checksum, or for JSON an
-entry in ~/.looprail/install/manifest.json. A marked file this build no longer
-writes is removed.
+Each file carries a looprail-install marker with its checksum, or for JSON and
+tombi.toml an entry in ~/.looprail/install/manifest.json. A marked file this
+build no longer writes is removed.
 
 --check writes nothing: it lists the files that differ, exits 1 when the install
 is outdated, and names a config an older build wrote that this one no longer
@@ -39,6 +41,10 @@ LOOPRAIL_UPDATE_CHECK=off or DO_NOT_TRACK=1 stops the check.
   \e[36m--global\e[0m              install into your home instead
   \e[36m--json\e[0m                print what was written as JSON
   \e[36m--project\e[0m \e[2mpath\e[0m        the project to install into \e[2m(default\e[0m \e[2m.)\e[0m
+  \e[36m--tombi\e[0m \e[2myes|no\e[0m        add, or not, the JSON Schema's entry to the project's
+                        tombi.toml, without asking. With neither, no terminal or
+                        --json, install asks nothing and keeps only an entry you
+                        said yes to. Not with --global, --check or --auto-update
 
 \e[1mExit codes\e[0m
   0  Every file was written or already right; with --check, the install is

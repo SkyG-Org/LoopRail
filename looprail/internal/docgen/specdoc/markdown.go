@@ -8,6 +8,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/install"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/rules"
@@ -84,6 +85,9 @@ func (m *model) renderer(exs []example, set lrp.Set) (*renderer, error) {
 		"Common":           r.commonFields(),
 		"Denied":           spec.KindDenies[spec.KindLooprail],
 		"SpecVersion":      spec.Version,
+		"SchemaID":         schemaID,
+		"SchemaURL":        install.SchemaURL,
+		"SchemaGlob":       install.TombiGlob,
 	}
 	return r, nil
 }

@@ -34,7 +34,7 @@ func telemetryInstall(t *testing.T) installFixture {
 func runInstallOut(t *testing.T, f installFixture, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
 	var out, errOut lockedBuffer
-	code = runInstall(append([]string{"--project", f.project}, args...), &out, &errOut, selfCommand(t), selfCommand(t))
+	code = runInstall(append([]string{"--project", f.project}, args...), nil, &out, &errOut, selfCommand(t), selfCommand(t))
 	return code, out.String(), errOut.String()
 }
 

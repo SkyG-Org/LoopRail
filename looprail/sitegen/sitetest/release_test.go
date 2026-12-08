@@ -6,12 +6,14 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/install"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -134,6 +136,7 @@ func TestHomesInstallCommandIsOnTheSite(t *testing.T) {
 
 // The schema's $id is a file at the root of an https site, named for the
 // spec's major version, which is where looprail-site.nix puts the schema.
+// The address install writes into tombi.toml is the same file on Pages.
 func TestTheSiteServesTheSchemasID(t *testing.T) {
 	t.Parallel()
 	id := schemaID(t)
@@ -142,5 +145,8 @@ func TestTheSiteServesTheSchemasID(t *testing.T) {
 	}
 	if want := fmt.Sprintf("/looprail-%d.schema.json", spec.Current().Major); id.Path != want {
 		t.Errorf("the schema's $id %s is not at %s on the site", id, want)
+	}
+	if path.Base(install.SchemaURL) != path.Base(id.Path) || !strings.HasPrefix(install.SchemaURL, "https://skyg-org.github.io/LoopRail/") {
+		t.Errorf("tombi.toml's schema %s is not the file the site serves at %s on its Pages", install.SchemaURL, path.Base(id.Path))
 	}
 }

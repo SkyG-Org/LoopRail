@@ -24,6 +24,7 @@ site_sources = [
   "looprail/internal/cli",
   "looprail/internal/docgen",
   "looprail/internal/spec",
+  "looprail/internal/install/tombi.go",
   "looprail/internal/agent/harness/recipes.go",
   "looprail/internal/run/kinds/shell.go",
   "looprail/internal/run/engine/engine.go",

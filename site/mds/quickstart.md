@@ -84,4 +84,5 @@ looprail run --tui tidy.toml "{\"target\": \"$dir\"}"
 | Stop a run today and resume it tomorrow | [Stop now, resume later](#stop) |
 | Name agents and fall back on a usage limit | [Named agents](../guide/#format-named-agents) in the spec |
 | Read bigger looprails | [Worked examples](../guide/#examples) in the spec |
+| Get completion and checks in your editor | [Set up your editor](#set-up-your-editor) |
 | Look a word up | [Glossary](../guide/#glossary) |

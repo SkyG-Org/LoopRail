@@ -113,7 +113,7 @@ func TestInstallNoticeCurrentOncePerDay(t *testing.T) {
 		}
 		var out, errOut bytes.Buffer
 		for _, args := range [][]string{{"--project", f.project}, {"--global"}} {
-			if code := runInstall(args, &out, &errOut, global, project); code != 0 {
+			if code := runInstall(args, nil, &out, &errOut, global, project); code != 0 {
 				t.Fatalf("install %v: exit %d: %s", args, code, errOut.String())
 			}
 		}
@@ -196,7 +196,7 @@ func TestInstallAutoUpdate(t *testing.T) {
 	}
 
 	var out, errOut bytes.Buffer
-	if code := runInstall([]string{"--auto-update", "on", "--project", f.project}, &out, &errOut, []string{"/new/looprail"}, []string{"looprail"}); code != 0 {
+	if code := runInstall([]string{"--auto-update", "on", "--project", f.project}, nil, &out, &errOut, []string{"/new/looprail"}, []string{"looprail"}); code != 0 {
 		t.Fatalf("exit %d: %s %s", code, out.String(), errOut.String())
 	}
 	if !install.LoadSettings(f.home).AutoUpdate || !strings.Contains(out.String(), "Auto-update is on") || strings.Count(out.String(), "Updated the") != 2 {
@@ -245,10 +245,10 @@ func TestInstallAutoUpdate(t *testing.T) {
 	}
 
 	out.Reset()
-	if code := runInstall([]string{"--auto-update", "off"}, &out, &errOut, selfCommand(t), selfCommand(t)); code != 0 || install.LoadSettings(f.home).AutoUpdate {
+	if code := runInstall([]string{"--auto-update", "off"}, nil, &out, &errOut, selfCommand(t), selfCommand(t)); code != 0 || install.LoadSettings(f.home).AutoUpdate {
 		t.Errorf("--auto-update off: exit %d: %s", code, out.String())
 	}
-	if code := runInstall([]string{"--auto-update", "on", "--check"}, &out, &errOut, selfCommand(t), selfCommand(t)); code != 2 {
+	if code := runInstall([]string{"--auto-update", "on", "--check"}, nil, &out, &errOut, selfCommand(t), selfCommand(t)); code != 2 {
 		t.Errorf("--auto-update with --check: exit %d", code)
 	}
 }
@@ -258,7 +258,7 @@ func TestInstallCheckCommand(t *testing.T) {
 	f := newNoticeFixture(t)
 	check := func(args ...string) (int, string) {
 		var out, errOut bytes.Buffer
-		code := runInstall(append([]string{"--check", "--project", f.project}, args...), &out, &errOut, selfCommand(t), selfCommand(t))
+		code := runInstall(append([]string{"--check", "--project", f.project}, args...), nil, &out, &errOut, selfCommand(t), selfCommand(t))
 		return code, out.String()
 	}
 	code, out := check()
@@ -296,7 +296,7 @@ func TestInstallCheckCommand(t *testing.T) {
 	}
 	elsewhere := installFixture{project: t.TempDir(), home: f.home}
 	var out2, errOut bytes.Buffer
-	if code := runInstall([]string{"--check", "--project", elsewhere.project}, &out2, &errOut, selfCommand(t), selfCommand(t)); code != 0 || !strings.Contains(out2.String(), "\n  install  not installed\n") || !strings.Contains(out2.String(), "\n-> looprail install  installs it\n") {
+	if code := runInstall([]string{"--check", "--project", elsewhere.project}, nil, &out2, &errOut, selfCommand(t), selfCommand(t)); code != 0 || !strings.Contains(out2.String(), "\n  install  not installed\n") || !strings.Contains(out2.String(), "\n-> looprail install  installs it\n") {
 		t.Errorf("no install: exit %d:\n%s", code, out2.String())
 	}
 }
@@ -347,7 +347,7 @@ func TestInstallMCPNoticeCurrentOncePerDay(t *testing.T) {
 	}
 	var out, errOut bytes.Buffer
 	for _, args := range [][]string{{"--project", f.project}, {"--global"}} {
-		if code := runInstall(args, &out, &errOut, global, project); code != 0 {
+		if code := runInstall(args, nil, &out, &errOut, global, project); code != 0 {
 			t.Fatalf("install %v: exit %d: %s", args, code, errOut.String())
 		}
 	}
@@ -382,7 +382,7 @@ func TestInstallMCPCheckRecordsOnlyWithAKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errOut bytes.Buffer
-	if code := runInstall([]string{"--global"}, &out, &errOut, global, project); code != 0 {
+	if code := runInstall([]string{"--global"}, nil, &out, &errOut, global, project); code != 0 {
 		t.Fatalf("install --global: exit %d: %s", code, errOut.String())
 	}
 	home, scopes, err := installScopes(environ{vars: os.Environ(), wd: f.project}, f.project)

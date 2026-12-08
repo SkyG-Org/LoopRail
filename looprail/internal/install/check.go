@@ -116,13 +116,14 @@ func (p *plan) planned() map[string]bool {
 // retired is the manifest's entries for this scope that this build no
 // longer writes. An entry of a harness install does not find is kept, as
 // that harness's files are; one of a harness this build no longer knows is
-// retired.
+// retired. The tombi.toml entry is never one: whether install writes it is
+// the project's choice, which --tombi=no drops.
 func (p *plan) retired(m Manifest) map[string]ManifestEntry {
 	planned := p.planned()
 	found := func(h string) bool { return !slices.Contains(p.report.Skipped, h) }
 	out := map[string]ManifestEntry{}
 	for path, e := range m.Files {
-		if e.Scope != p.scope || planned[filepath.Clean(path)] {
+		if e.Scope != p.scope || planned[filepath.Clean(path)] || e.Kind == KindTombi {
 			continue
 		}
 		if len(e.Harnesses) > 0 && !slices.ContainsFunc(e.Harnesses, found) {
