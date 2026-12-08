@@ -73,7 +73,7 @@ Under the cards, a Run details card, closed until you open it, shows the run's i
 - A value the line does not hold whole has View all, which opens it in a dialog: a list or an object as a tree, as the Expert page draws a [JSON value](looprail-page.md#json-values), with its Copy and Expand all, and text as it is. A live change leaves the dialog open and as it was.
 - Without the page's script, Show all, under the line, shows the whole value in place of View all.
 - The value of an input or entry whose name holds `token`, `secret`, `password` or `key`, in any case, shows as `••••` until you open its reveal, in the card and in the dialog. So does the value under such a key, at any depth, in a line and in a tree.
-- The card, its Show all, view default and reveals, and the folds and reveals of a tree, stay open or closed as the page swaps in each change.
+- The card, its view default and reveals, and the folds and reveals of a tree in it, stay open or closed as the page swaps in each change.
 
 ## The time line
 
