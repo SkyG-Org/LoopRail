@@ -409,7 +409,9 @@ func (p *requestsPane) boxKey(k tea.KeyMsg, st *State) (tea.Cmd, bool) {
 		return p.send(st, r, func(m events.ReplyMeta) any { return events.AnswerReply{ReplyMeta: m, Answer: r.ID, Text: text} }), false
 	case runmodel.KindCheckpoint, runmodel.KindProceed:
 		yes := move.pick == 0
-		return p.send(st, r, func(m events.ReplyMeta) any { return events.ContinueReply{ReplyMeta: m, Continue: &yes} }), false
+		return p.send(st, r, func(m events.ReplyMeta) any {
+			return events.ContinueReply{ReplyMeta: m, Continue: &yes, Question: r.Kind}
+		}), false
 	}
 	return nil, false
 }

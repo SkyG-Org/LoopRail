@@ -94,6 +94,7 @@ The checks that come before the run stay in `run` itself, as with `--std`: the p
 
 - What the run waits for opens in a box above the footer, and takes the keys by itself. Its border is bright while it has the keys. The tab line counts what waits, as `● 2 need you`, and Ctrl-N shows the next.
 - The box holds the offer to [update an older file](#updating-an-older-file), then the [confirmation](#confirming-a-new-run) of a new run. It also holds the form of each [static input](glossary.md#static-input) that is missing or wrong, a step's question, a failed step's question, and whether to continue from a [checkpoint](glossary.md#checkpoint).
+- The offer, the confirmation, the inputs form, the checkpoint question and whether to proceed from a checkpoint that no longer matches come one at a time, before the first step. In every front end, the next one replaces the one you answered, and the questions open beside it stay.
 - The offer is a screen of its own with `u`, `d` and `c`. Its `d` shows each file's diff, `<` and `>` move between files, and Esc goes back to the offer.
 - The inputs form never asks for a [derived input](glossary.md#derived-input), which looprail works out from the static ones. The checkpoint question shows when the run folder holds one and you passed neither `--continue` nor `--fresh`.
 - For 800 ms after the box opens by itself it drops every key but `q` and Ctrl-C, so a key meant for the screen never answers it. It never takes the keys while you type on a line of a view or have `?` or Ctrl-P open: it takes them once you are done.

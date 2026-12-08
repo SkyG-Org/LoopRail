@@ -62,6 +62,10 @@ type Request struct {
 	Default      any                 `json:"default,omitempty"`
 	Attachments  []engine.Attachment `json:"attachments,omitempty"`
 	Proposal     *engine.Proposal    `json:"proposal,omitempty"`
+
+	// asks is the event a checkpoint request answers, checkpoint or
+	// proceed, which its continue reply names.
+	asks string
 }
 
 // Agent says the request is a question a step's agent asks.
@@ -509,10 +513,10 @@ func (r *run) handle(ev any, line []byte) {
 			finished = strings.Join(v.Finished, ", ")
 		}
 		ask := fmt.Sprintf("The run folder has a checkpoint saved %s, with %s finished. Continue from it (true), or start from the first step (false)?", v.Saved.Format(time.RFC3339), finished)
-		r.pending = append(r.pending, Request{ID: KindCheckpoint, Kind: KindCheckpoint, Ask: ask})
+		r.askCheckpoint(Request{ID: KindCheckpoint, Kind: KindCheckpoint, Ask: ask, asks: events.QuestionCheckpoint})
 	case *events.Proceed:
 		ask := fmt.Sprintf("The checkpoint no longer matches: %s. Continue from it anyway (true), or stop (false)?", v.Why)
-		r.pending = append(r.pending, Request{ID: KindCheckpoint, Kind: KindCheckpoint, Ask: ask})
+		r.askCheckpoint(Request{ID: KindCheckpoint, Kind: KindCheckpoint, Ask: ask, asks: events.QuestionProceed})
 	case *events.Closed:
 		r.pending = slices.DeleteFunc(r.pending, func(q Request) bool { return q.Kind == KindQuestion && q.ID == v.ID })
 		r.answered(v.Reply, "")
@@ -539,6 +543,14 @@ func (r *run) handle(ev any, line []byte) {
 		r.outputs = v.Outputs
 	}
 	r.settleState()
+}
+
+// askCheckpoint opens q, the checkpoint or proceed question. The run asks
+// it once the inputs and any checkpoint question before it were answered,
+// so those close.
+func (r *run) askCheckpoint(q Request) {
+	r.pending = slices.DeleteFunc(r.pending, func(o Request) bool { return o.Kind == KindCheckpoint || o.Kind == KindInputs })
+	r.pending = append(r.pending, q)
 }
 
 func (r *run) dropInputs() {

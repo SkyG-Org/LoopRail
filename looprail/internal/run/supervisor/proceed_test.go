@@ -18,6 +18,18 @@ func TestRunFollowsProceedAndClosed(t *testing.T) {
 		!strings.Contains(r.pending[0].Ask, "the looprail file changed since the checkpoint") {
 		t.Fatalf("after proceed: %s %+v", r.state, r.pending)
 	}
+	if r.pending[0].asks != "proceed" {
+		t.Errorf("the proceed question's reply names %q", r.pending[0].asks)
+	}
+	r.pending = nil
+	feed(t, r,
+		`{"event":"inputs","fields":[{"name":"slug","type":"string"}]}`,
+		`{"event":"checkpoint","dir":"/r","saved":"2026-11-09T10:00:00Z","finished":[]}`,
+		`{"event":"proceed","dir":"/r","why":"the inputs changed"}`,
+	)
+	if len(r.pending) != 1 || r.pending[0].asks != "proceed" || !strings.Contains(r.pending[0].Ask, "the inputs changed") {
+		t.Errorf("the proceed question leaves the requests before it open: %+v", r.pending)
+	}
 	r.pending = nil
 	feed(t, r,
 		`{"event":"question","id":"q1","step":"approve","ask":"ok?"}`,

@@ -10,10 +10,12 @@ import (
 )
 
 // checkpointState is where a continue reply goes while Resume or Proceed
-// waits for one, nil otherwise.
+// waits for one, nil otherwise, and asks the event that asked it:
+// checkpoint or proceed.
 type checkpointState struct {
-	mu sync.Mutex
-	ch chan bool
+	mu   sync.Mutex
+	ch   chan bool
+	asks string
 }
 
 // Resume sends the checkpoint event and waits for {"continue": true} or
@@ -23,28 +25,32 @@ func (s *Std) Resume(ctx context.Context, cp flow.CheckpointInfo) (bool, error) 
 	if finished == nil {
 		finished = []string{}
 	}
-	return s.waitContinue(ctx, events.Checkpoint{Event: "checkpoint", Dir: cp.Dir, Saved: cp.Saved, Finished: finished})
+	return s.waitContinue(ctx, events.QuestionCheckpoint, events.Checkpoint{Event: "checkpoint", Dir: cp.Dir, Saved: cp.Saved, Finished: finished})
 }
 
 // Proceed sends the proceed event, which asks whether to continue from the
 // checkpoint in dir although it no longer matches, for the reason why, and
 // waits for the continue reply. It makes Std a flow.Cautious.
 func (s *Std) Proceed(ctx context.Context, dir, why string) (bool, error) {
-	return s.waitContinue(ctx, events.Proceed{Event: "proceed", Dir: dir, Why: why})
+	return s.waitContinue(ctx, events.QuestionProceed, events.Proceed{Event: "proceed", Dir: dir, Why: why})
 }
 
-// waitContinue sends ev and waits for the continue reply that answers it.
-func (s *Std) waitContinue(ctx context.Context, ev any) (bool, error) {
+// waitContinue sends ev, the event asks names, and waits for the continue
+// reply that answers it. The event goes out while the reply's place is
+// held, so no reply read before it answers it.
+func (s *Std) waitContinue(ctx context.Context, asks string, ev any) (bool, error) {
 	ch := make(chan bool, 1)
 	s.checkpoint.mu.Lock()
-	s.checkpoint.ch = ch
+	s.checkpoint.ch, s.checkpoint.asks = ch, asks
+	s.emit(ev)
 	s.checkpoint.mu.Unlock()
 	defer func() {
 		s.checkpoint.mu.Lock()
-		s.checkpoint.ch = nil
+		if s.checkpoint.ch == ch {
+			s.checkpoint.ch, s.checkpoint.asks = nil, ""
+		}
 		s.checkpoint.mu.Unlock()
 	}()
-	s.emit(ev)
 	select {
 	case cont := <-ch:
 		return cont, nil
@@ -55,19 +61,36 @@ func (s *Std) waitContinue(ctx context.Context, ev any) (bool, error) {
 	}
 }
 
-// continueReply hands a continue reply to Resume or Proceed.
+// continueReply hands a continue reply to Resume or Proceed. The first
+// reply answers the open question, and closes it: a later one, or one
+// whose question names another event, is not waited for. A reply with no
+// question, as older producers send, answers whichever one is open.
 func (s *Std) continueReply(raw json.RawMessage, line []byte) {
 	var cont bool
 	if err := json.Unmarshal(raw, &cont); err != nil {
 		s.refuseReply(line, badInput("continue", "continue is true or false"))
 		return
 	}
+	var r struct {
+		Question *string `json:"question"`
+	}
+	if json.Unmarshal(line, &r) != nil || r.Question != nil && *r.Question != events.QuestionCheckpoint && *r.Question != events.QuestionProceed {
+		s.refuseReply(line, badInput("question", "question is checkpoint or proceed"))
+		return
+	}
 	s.checkpoint.mu.Lock()
-	ch := s.checkpoint.ch
+	ch, asks := s.checkpoint.ch, s.checkpoint.asks
+	took := ch != nil && (r.Question == nil || *r.Question == asks)
+	if took {
+		ch <- cont
+		s.checkpoint.ch, s.checkpoint.asks = nil, ""
+	}
 	s.checkpoint.mu.Unlock()
-	select {
-	case ch <- cont:
-	default:
+	switch {
+	case took:
+	case ch == nil:
 		s.refuseReply(line, notWaiting("no checkpoint question is open"))
+	default:
+		s.refuseReply(line, notWaiting("the "+*r.Question+" question is not open: the "+asks+" question waits"))
 	}
 }

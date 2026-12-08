@@ -17,9 +17,10 @@ The Simple page is for a person who wants to know what the run does now and how 
 
 - The Now strip, in the header's status bar, says the step the run is at, with the counts that exist, as `item 3 of 6 · eu-west/b`, `round 2` or `sent back once`, and the step's description cut to a line. While one step holds over nine tenths of the run's time, it says `in <step> for <time>` in place of `step n of m`. When no step runs, asks or failed, as between two steps or while a `for_each` list is not known yet, it says `Between steps` and names none.
 - With an [operator](glossary.md#operator), its latest [status update](glossary.md#status-update) shows in the operator's control in the title row, as [The operator](#the-operator) says, not in the strip.
-- The status bar also holds the run's icon, the estimate with its confidence, and Pause and Stop…, which asks first. Its bar has a segment per step of the run, a cell per item of a `for_each` step whose list is known. A list not known yet is hatched, and says the step that sets it.
+- The status bar also holds the run's icon, the estimate with its confidence, and Pause and Stop…, which asks first. Only Stop the run stops the run: Keep running, Escape and every later opening of the question leave it going. Its bar has a segment per step of the run, a cell per item of a `for_each` step whose list is known. A list not known yet is hatched, and says the step that sets it.
 - Below, at most three cards: the run's steps, the items of the outermost `for_each` step the run is in, and the steps of the run the focus is in, with the way down to it. The focus is a step that asks you, else a failure that asks, else the step running longest. Every stop and every item is a link that pins it and opens its [Steps panel](#the-steps-panel), and `auto` releases it.
 - The open request the focus has, or the first, shows with its buttons or fields, and a pager through the others. Each is answered through the reply route, as on the Expert page. See … on the Line opens the Expert page at that step, as `expert?node=<loop path>`.
+- A form sends every field it shows. Cancel, Decline and Leave it to the agent go with a required field blank, and Send and Start the run wait until it is filled.
 - Red marks only a failure that asks a person. A gate that sends the run back is amber, `sent back n times`, with `(max m)` only when `run --web` loaded the looprail file.
 - The page's panel takes the window's width, less a small margin, at a desktop's width as at a phone's. Its prose, as a question, a description or a note, keeps to about 80 characters a line.
 
@@ -43,6 +44,8 @@ The sheet's parts come in this order, and a part with nothing to show is left ou
 | Time left | The operator's estimate, its confidence, who made it, `operator's own` or `computed` from the run's timings, what it rests on, and the check when the middles of the two ranges are over 3 times apart. Beside it, the page's own estimate from [the time line](#the-time-line), or `unknown` and why. |
 | Worries | What worries the operator, one per line. |
 | Ask the operator | `What is happening?`, `How long left?`, `Why is this slow?` and a box, each posted as [the operator's `ask` reply](web-server.md#the-operators-replies-and-content). The answer shows under it, marked as the operator's, and Stop stops the turn while it answers. A failed operator is asked nothing. |
+
+- While you answer a card of Needs you, the sheet holds the run's changes. A card whose request was answered elsewhere or withdrawn still goes at once, and what you typed in the others stays.
 
 ## The Steps panel
 

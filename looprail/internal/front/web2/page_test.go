@@ -18,15 +18,19 @@ func TestMain(m *testing.M) { os.Exit(browsertest.Run(m)) }
 // pageCheck is what the test script does on a page: fill fields, click
 // the button value of the form, and compare what the page posted to post;
 // with reply, the server answers that instead of ok, and errs are the
-// texts the page shows then, by data-err.
+// texts the page shows then, by data-err. With blocked, the browser holds
+// the click, and the page posts nothing; with stop, the page confirms
+// Stop, then opens the dialog again and dismisses it.
 type pageCheck struct {
-	Fill   map[string]string `json:"fill,omitempty"`
-	Tick   []string          `json:"tick,omitempty"`
-	Click  string            `json:"click,omitempty"`
-	Post   any               `json:"post,omitempty"`
-	Reply  any               `json:"reply,omitempty"`
-	Errs   map[string]string `json:"errs,omitempty"`
-	Update any               `json:"update,omitempty"`
+	Blocked bool              `json:"blocked,omitempty"`
+	Stop    bool              `json:"stop,omitempty"`
+	Fill    map[string]string `json:"fill,omitempty"`
+	Tick    []string          `json:"tick,omitempty"`
+	Click   string            `json:"click,omitempty"`
+	Post    any               `json:"post,omitempty"`
+	Reply   any               `json:"reply,omitempty"`
+	Errs    map[string]string `json:"errs,omitempty"`
+	Update  any               `json:"update,omitempty"`
 }
 
 // checkScript runs before the page's own: it stands in for the server's
@@ -38,9 +42,9 @@ window.fetch = function (url, init) {
   window.posts.push({ url: url, body: JSON.parse(init.body) });
   return Promise.resolve({ json: function () { return Promise.resolve(window.check.reply || { ok: true }); } });
 };
-function canon(v) {
-  if (Array.isArray(v)) return v.map(canon);
-  if (v && typeof v === 'object') { var o = {}; Object.keys(v).sort().forEach(function (k) { o[k] = canon(v[k]); }); return o; }
+function sorted(v) {
+  if (Array.isArray(v)) return v.map(sorted);
+  if (v && typeof v === 'object') { var o = {}; Object.keys(v).sort().forEach(function (k) { o[k] = sorted(v[k]); }); return o; }
   return v;
 }
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -54,6 +58,18 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
       document.body.dataset.test = 'passed';
       return;
     }
+    if (c.stop) {
+      var dlg = document.querySelector('[data-stop-dialog]');
+      document.querySelector('[data-stop]').click();
+      if (!dlg.open) return fail('the dialog did not open');
+      dlg.querySelector('button[value="kill"]').click();
+      await wait(50);
+      if (dlg.open) return fail('Stop the run left the dialog open');
+      document.querySelector('[data-stop]').click();
+      if (!dlg.open) return fail('the dialog did not open again');
+      dlg.close();
+      await wait(200);
+    } else {
     var form = document.querySelector('form[data-reply-form]');
     Object.keys(c.fill || {}).forEach(function (n) { var f = form.elements.namedItem(n); f.value = c.fill[n]; f.dispatchEvent(new Event('input', { bubbles: true })); });
     (c.tick || []).forEach(function (v) { form.querySelector('input[value="' + v + '"]').checked = true; });
@@ -61,11 +77,18 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
     if (!b) return fail('no button ' + c.click);
     if (b.dataset.control) b.click(); else form.requestSubmit(b);
     await wait(50);
+    if (c.blocked) {
+      if (window.posts.length !== 0) return fail('the page posted ' + JSON.stringify(window.posts[0].body) + ' past a blank required field');
+      document.body.dataset.test = 'passed';
+      return;
+    }
+    }
     if (window.posts.length !== 1) return fail(window.posts.length + ' posts');
-    var got = JSON.stringify(canon(window.posts[0].body)), want = JSON.stringify(canon(c.post));
+    var got = JSON.stringify(sorted(window.posts[0].body)), want = JSON.stringify(sorted(c.post));
     if (window.posts[0].url !== 'reply' || got !== want) return fail('posted ' + window.posts[0].url + ' ' + got + ', want ' + want);
     var errs = c.errs || {};
     for (var k in errs) {
+      var form = document.querySelector('form[data-reply-form]');
       var e = form.querySelector('[data-err="' + k + '"]');
       if (!e || e.textContent !== errs[k]) return fail('error ' + k + ': ' + (e && e.textContent));
     }
@@ -101,6 +124,10 @@ func TestTheScriptAnswersEachRequest(t *testing.T) {
 		}
 		return []any{running, q}
 	}
+	required := func(q *events.Question) {
+		q.Options = nil
+		q.Schema = json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}`)
+	}
 	for _, c := range []struct {
 		name  string
 		evs   []any
@@ -118,6 +145,16 @@ func TestTheScriptAnswersEachRequest(t *testing.T) {
 		}), pageCheck{Fill: map[string]string{"n": "x"}, Click: "send", Post: map[string]any{"reply": "answer", "id": "q1", "values": map[string]any{"n": "x"}},
 			Reply: map[string]any{"errors": []any{map[string]any{"field": "n", "msg": "is not a whole number"}}}, Errs: map[string]string{"n": "is not a whole number"}}},
 		{"left to the agent", agent("choice", nil), pageCheck{Click: "decline", Post: map[string]any{"reply": "answer", "id": "q1", "action": "decline"}}},
+		{"an agent's form left to the agent, blank", agent("form", required), pageCheck{Click: "decline", Post: map[string]any{"reply": "answer", "id": "q1", "action": "decline"}}},
+		{"an agent's form sent blank", agent("form", required), pageCheck{Click: "send", Blocked: true}},
+		{"an agent's form of text and option", agent("form", func(q *events.Question) {
+			q.Options = nil
+			q.Schema = json.RawMessage(`{"type":"object","properties":{"text":{"type":"string"},"option":{"type":"string"}}}`)
+		}), pageCheck{Fill: map[string]string{"text": "a", "option": "b"}, Click: "send",
+			Post: map[string]any{"reply": "answer", "id": "q1", "values": map[string]any{"text": "a", "option": "b"}}}},
+		{"the confirmation, cancelled", []any{&events.Confirm{Event: "confirm", Inputs: []events.ConfirmInput{{Name: "slug"}}}},
+			pageCheck{Click: "cancel", Post: map[string]any{"reply": "answer", "id": "confirm", "confirm": map[string]any{"start": false}}}},
+		{"stop once", []any{running}, pageCheck{Stop: true, Post: map[string]any{"reply": "control", "action": "kill"}}},
 		{"a human step's text", []any{running, &events.Question{Event: "question", ID: "q2", Step: "ask", Ask: "Why?"}},
 			pageCheck{Fill: map[string]string{"text": "because"}, Click: "send", Post: map[string]any{"reply": "answer", "id": "q2", "text": "because"}}},
 		{"a failure's retry", []any{&events.Step{Event: "step", Step: "build", Status: "failed", Loops: 1, Started: &started},
