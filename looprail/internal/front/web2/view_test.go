@@ -39,8 +39,8 @@ func TestTheNowStripOfRealRuns(t *testing.T) {
 		{"cancelled at the failure's question", "release", nil, "Cancelled", "", "cancelled", icons.Cancelled, 1},
 		{"a step that holds the run, in a round a gate sent back", "single_ticket", atLine(400), "code", "round 2 · sent back once · in code for 26 min", "", icons.Running, 2},
 		{"nested looprails, two steps at once", "single_ticket", atLine(1500), "tests", "implement round 4 · in code for 51 min", "", icons.Running, 2},
-		{"an agent asks while other items run", "wave_tickets", atQuestion("q1"), "code is asking you", "item 3 of 3 · in single-ticket for 4 min", "partly", icons.Running, 3},
-		{"the second round of a for_each", "wave_tickets", atLine(2000), "code", "item 3 of 3 · single-ticket round 2 · step 2 of 5", "", icons.Running, 3},
+		{"an agent asks while other items run", "wave_tickets", atQuestion("q1"), "code is asking you", "item 3 of 3 · 900 · in single-ticket for 4 min", "partly", icons.Running, 3},
+		{"the second round of a for_each", "wave_tickets", atLine(2000), "code", "item 3 of 3 · 897 · single-ticket round 2 · step 2 of 5", "", icons.Running, 3},
 		{"the operator's queue, about no step", "wave_tickets", atQuestion("q2"), "The run is asking you", "", "blocked", icons.Waiting, 1},
 		{"a long run with a long person wait, passed", "wave_tickets", nil, "Finished: passed", "", "passed", icons.Passed, 1},
 	} {

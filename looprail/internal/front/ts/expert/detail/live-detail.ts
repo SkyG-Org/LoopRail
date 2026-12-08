@@ -55,19 +55,17 @@ namespace looprail.detail {
     return '+' + (c.added || 0) + ' -' + (c.removed || 0) + ', ' + edited + (c.files_read || 0) + (c.files_read === 1 ? ' file read' : ' files read');
   }
 
-  function clip(text: string, n: number): string {
-    const chars = Array.from(String(text));
-    return chars.length > n ? chars.slice(0, n - 1).join('') + '…' : chars.join('');
-  }
-
   // attemptNumber counts the attempts the server no longer keeps, which
   // come after the first.
   function attemptNumber(i: number, dropped: number | undefined): number {
     return i === 0 ? 1 : i + 1 + (dropped || 0);
   }
 
-  function itemName(it: LooprailItemView): string {
-    return it.label || 'item ' + (it.index + 1);
+  // itemName names an item as the other rows do: by the step's label of
+  // it, else its own, never by JSON the run cut short.
+  function itemName(v: LooprailStepView, it: LooprailItemView): string {
+    const l = v.labels ? v.labels[it.index] : undefined;
+    return looprail.items.label(l || it.label || null, it.index);
   }
 
   function requestFor(v: LooprailStepView): LooprailRequestView | null {
@@ -262,7 +260,7 @@ namespace looprail.detail {
       // An item is timed from its first line to its end, as the page heard
       // them; the engine reports neither.
       const from = v.begun ? v.begun[it.index] : undefined;
-      line.append(stateWords(it.status), el('strong', 'lv-name', clip(itemName(it), 60)));
+      line.append(stateWords(it.status), el('strong', 'lv-name', itemName(v, it)));
       if (from) line.append(time(from, it.ended || (it.status === 'pending' || it.status === 'running' ? null : from)));
       if (it.model) line.append(el('code', 'lv-model', it.model));
       if (it.outcome) line.append(el('span', 'lv-note', it.outcome));

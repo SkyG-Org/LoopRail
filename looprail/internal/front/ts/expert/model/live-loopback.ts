@@ -12,12 +12,13 @@
 //                       task) by it, shortened, as #863 follow-ups; title
 //                       is set for either. Any other object or list is
 //                       named by its short words, as eu/b; one with none,
-//                       null and text that is not JSON, which is a value
-//                       the run cut short, as item N, N being i, counted
-//                       from 0, plus 1, with bare set, so its JSON never
-//                       shows; any other value by itself. A name is cut
-//                       at WIDE; full is the name whole, or the JSON of a
-//                       whole value, for a hover, never a value cut short.
+//                       a blank string, null and text that is not JSON,
+//                       which is a value the run cut short, as item N, N
+//                       being i, counted from 0, plus 1, with bare set,
+//                       so its JSON never shows; any other value by
+//                       itself. A name is cut at WIDE characters; full is
+//                       the name whole, or the JSON of a whole value, for
+//                       a hover, never a value cut short.
 //   cutShort(text)      Whether a text that does not parse is an object
 //                       or a list the run cut short, not a plain name in
 //                       brackets; live-trail-names asks it too.
@@ -68,10 +69,11 @@ namespace looprail.loopback {
     return x !== undefined && x !== null;
   }
 
-  // clip is s on one line, cut to n, as model.Short's labels are.
+  // clip is s on one line, cut to n characters, not UTF-16 units, as
+  // model.Short's labels are.
   function clip(s: string, n: number): string {
-    s = s.replace(/\s+/g, ' ').trim();
-    return s.length > n ? s.slice(0, n - 1).replace(/\s+$/, '') + '…' : s;
+    const c = Array.from(s.replace(/\s+/g, ' ').trim());
+    return c.length > n ? c.slice(0, n - 1).join('').replace(/\s+$/, '') + '…' : c.join('');
   }
 
   // line is the first line of a text, with no heading marks and no
@@ -89,7 +91,7 @@ namespace looprail.loopback {
     if (!r) return clip(t, WIDE);
     const head = t
       .split(':')[0]
-      .replace(/\s*(?:\b(?:for|of|on|in)\s+)?#\d+\s*/i, ' ')
+      .replace(/\s*(?:\b(?:for|of|on|in)\s+)?#\d+\s*/gi, ' ')
       .replace(/\s+/g, ' ')
       .trim();
     return clip(r[0] + (head ? ' ' + head.toLowerCase() : ''), WIDE);
@@ -175,6 +177,8 @@ namespace looprail.loopback {
     // JSON kept for the hover.
     if (typeof v === 'object') return { text: item, full: s, title: false, bare: true };
     const plain = typeof v === 'string' ? v : s;
+    // A blank string has no name of its own, so it is item N, as in Go.
+    if (!plain.trim()) return { text: item, full: item, title: false, bare: true };
     return { text: clip(plain, WIDE), full: plain, title: false };
   }
 
