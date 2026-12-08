@@ -42,13 +42,15 @@ func (p Problem) String() string {
 }
 
 // Check returns every problem of the site's pages, in the order of the
-// pages' paths and of the links in each page, then those of its served
-// stylesheets and scripts, in the order of their paths.
+// pages' paths, then those of its served stylesheets and scripts, in the
+// order of their paths. A page's links, loads and styles come in the order
+// they appear in it, and its scripts after them all, since a script may go to
+// a link the page shows further down.
 //
 // A script may hold the URLs of fetches and of the links its page shows, and
-// no other http URL. A page's scripts are its <script> elements, its on*
-// attributes and its javascript: URLs. The links a served script's page
-// shows are those of the pages that load it.
+// no other http or protocol-relative URL. A page's scripts are its <script>
+// elements, its on* attributes and its javascript: URLs. The links a served
+// script's page shows are those of the pages that load it.
 func Check(site Site, fetches []string) []Problem {
 	c := checker{
 		site:    site,
@@ -131,7 +133,6 @@ func attr(n *html.Node, key string) (string, bool) {
 	return "", false
 }
 
-// page checks one page's links, what it loads and its scripts.
 func (c *checker) page(page string, doc *html.Node) {
 	var scripts []string
 	shown := map[string]bool{}
@@ -162,7 +163,6 @@ func (c *checker) page(page string, doc *html.Node) {
 	}
 }
 
-// loadsScript notes that page loads the served script at src.
 func (c *checker) loadsScript(page, src string) {
 	u, err := url.Parse(strings.TrimSpace(src))
 	if err != nil || u.Scheme != "" || u.Host != "" {
@@ -173,12 +173,12 @@ func (c *checker) loadsScript(page, src string) {
 	}
 }
 
-// script checks the http URLs a script of page holds against the allowed
-// fetches and the links shown.
+// script checks the URLs of other sites a script of page holds against the
+// allowed fetches and the links shown.
 func (c *checker) script(page, script string, shown map[string]bool) {
 	for _, u := range scriptURLs(script) {
 		switch {
-		case u == "http://" || u == "https://":
+		case u == "http://" || u == "https://" || u == "//":
 			c.report(page, u, "a script builds a URL from parts, which cannot be checked")
 		case !slices.Contains(c.fetches, u) && !shown[u]:
 			c.report(page, u, "a script holds it, and it is neither an allowed fetch nor a link the page shows")
@@ -219,7 +219,6 @@ func (c *checker) attrs(page string, n *html.Node, shown map[string]bool) []stri
 	return scripts
 }
 
-// javascript gives the code of a javascript: URL.
 func javascript(v string) (string, bool) {
 	const scheme = "javascript:"
 	v = strings.TrimLeft(v, " \t\n\f\r")
@@ -325,7 +324,6 @@ func text(n *html.Node) string {
 	return b.String()
 }
 
-// srcset gives the URLs of a srcset's candidates.
 func srcset(s string) []string {
 	var urls []string
 	for {
@@ -358,7 +356,6 @@ var (
 	cssImport  = regexp.MustCompile(`(?i)@import\s+(?:"([^"]*)"|'([^']*)'|())`)
 )
 
-// css checks what CSS loads, with url() and @import.
 func (c *checker) css(page, css string) {
 	css = cssComment.ReplaceAllString(css, "")
 	for _, re := range []*regexp.Regexp{cssURL, cssImport} {
@@ -375,19 +372,25 @@ func (c *checker) css(page, css string) {
 const slash = `(?:/|\\/|\\u002[fF]|\\x2[fF])`
 
 var (
-	scriptURL    = regexp.MustCompile(`(?i)https?:` + slash + slash + `(?:[^\s"'` + "`" + `<>\\]|` + slash + `)*`)
+	scriptURL    = regexp.MustCompile(`(?i)(?:https?:|["'` + "`" + `])` + slash + slash + `(?:[^\s"'` + "`" + `<>\\]|` + slash + `)*`)
 	escapedSlash = regexp.MustCompile(`(?i)` + slash)
 )
 
-// scriptURLs gives the http URLs a script holds, in any case of the scheme
-// and with escaped slashes, as plain URLs with a lower-case scheme. A URL the
-// script builds from parts, such as "https://" + host, gives just "https://".
+// scriptURLs gives the http URLs a script holds, in any case of the scheme,
+// and the protocol-relative URLs that start a string, such as
+// fetch("//api.example.com/x"). It gives them with plain slashes and a
+// lower-case scheme. A URL the script builds from parts, such as
+// "https://" + host or "//" + host, gives just "https://" or "//".
 func scriptURLs(script string) []string {
 	var urls []string
 	for _, u := range scriptURL.FindAllString(script, -1) {
+		u = strings.TrimLeft(u, "\"'`")
 		u = escapedSlash.ReplaceAllString(strings.TrimRight(u, ".,;:!?)]}"), "/")
-		scheme, rest, _ := strings.Cut(u, ":")
-		urls = append(urls, strings.ToLower(scheme)+":"+rest)
+		if !strings.HasPrefix(u, "//") {
+			scheme, rest, _ := strings.Cut(u, ":")
+			u = strings.ToLower(scheme) + ":" + rest
+		}
+		urls = append(urls, u)
 	}
 	return urls
 }
