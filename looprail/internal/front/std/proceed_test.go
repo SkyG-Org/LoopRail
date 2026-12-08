@@ -18,15 +18,19 @@ func TestProceedWaitsForContinue(t *testing.T) {
 		if ev := out.next(); ev["event"] != "proceed" || ev["dir"] != "/r" || ev["why"] != "the looprail file changed since the checkpoint" {
 			t.Fatalf("event %v", ev)
 		}
+		io.WriteString(in, `{"id":"r0","continue":true}`+"\n")
+		if ev := out.next(); ev["error"] != "not waiting" || ev["reply"] != "r0" {
+			t.Errorf("a reply naming no question at the proceed question: %v", ev)
+		}
 		if cont {
-			io.WriteString(in, `{"continue":true}`+"\n")
+			io.WriteString(in, `{"continue":true,"question":"proceed"}`+"\n")
 		} else {
-			io.WriteString(in, `{"continue":false}`+"\n")
+			io.WriteString(in, `{"continue":false,"question":"proceed"}`+"\n")
 		}
 		if yes := <-got; yes != cont {
 			t.Errorf("continue %v: Proceed said %v", cont, yes)
 		}
-		io.WriteString(in, `{"continue":true}`+"\n")
+		io.WriteString(in, `{"continue":true,"question":"proceed"}`+"\n")
 		if ev := out.next(); ev["error"] != "not waiting" {
 			t.Errorf("a continue once Proceed was answered: %v", ev)
 		}

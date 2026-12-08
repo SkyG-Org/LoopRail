@@ -84,12 +84,56 @@ let drawnFor = pinOf();
 // or as null when there is none, so a redrawn panel shows it again.
 const logs = new Map<string, string | null>();
 
-// keepOpen opens or closes each <details data-keep> in el as a person left
-// it.
+// tipOpen says a click or a tap opened the estimate's tip, and tipHush that
+// Escape hid it while the pointer or the focus stays on the estimate. Both
+// outlive a redraw of the time part, and end when it is drawn with no tip.
+let tipOpen = false;
+let tipHush = false;
+
+// redrawing says a part is being drawn again, so the focus it loses with
+// its old nodes is no person's leaving the estimate.
+let redrawing = false;
+
+// keepOpen opens or closes each <details data-keep> in el, and the
+// estimate's tip, as a person left it.
 function keepOpen(el: HTMLElement): void {
   el.querySelectorAll<HTMLDetailsElement>('details[data-keep]').forEach((d) => {
     const open = opened[d.dataset.keep ?? ''];
     if (open !== undefined && d.open !== open) d.open = open;
+  });
+  if (el.dataset.part !== 'time') return;
+  const tips = el.querySelectorAll<HTMLElement>('[data-eta-tip]');
+  if (tips.length === 0) tipOpen = tipHush = false;
+  tips.forEach(drawTip);
+}
+
+// drawTip puts the tip's open and hush state on the estimate b.
+function drawTip(b: HTMLElement): void {
+  b.setAttribute('aria-expanded', String(tipOpen));
+  const wrap = b.closest<HTMLElement>('.etawrap');
+  if (wrap && tipHush) wrap.dataset.hush = '';
+  else if (wrap) delete wrap.dataset.hush;
+}
+
+// showTip opens or closes the estimate's tip. Escape, hush, hides it even
+// while the pointer is on the estimate or it has the focus, until either
+// leaves it.
+function showTip(open: boolean, hush = false): void {
+  tipOpen = open;
+  tipHush = hush;
+  document.querySelectorAll<HTMLElement>('[data-eta-tip]').forEach(drawTip);
+}
+
+// unhush lets the tip show again once the pointer or the focus left the
+// estimate that Escape hid it on.
+function unhush(e: Event): void {
+  if (!tipHush || redrawing) return;
+  const t = e.target instanceof Node ? e.target : null;
+  document.querySelectorAll<HTMLElement>('.etawrap[data-hush]').forEach((w) => {
+    if (e.type === 'focusout' || !t || !w.contains(t)) {
+      delete w.dataset.hush;
+      tipHush = false;
+    }
   });
 }
 
@@ -227,6 +271,67 @@ function answering(el: HTMLElement): boolean {
   return el.querySelector('form[data-reply-form][data-dirty]') !== null;
 }
 
+// replyIDs are the ids of the requests the reply forms under root answer.
+function replyIDs(root: ParentNode): string[] {
+  return Array.from(root.querySelectorAll<HTMLFormElement>('form[data-reply-form]')).map((f) => f.dataset.id ?? '');
+}
+
+// closes says html leaves out a request a reply form in el answers: it was
+// answered elsewhere, or withdrawn.
+function closes(el: HTMLElement, html: string): boolean {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  const open = new Set(replyIDs(t.content));
+  return replyIDs(el).some((id) => !open.has(id));
+}
+
+// Draft is what a person typed in a reply form: each named field's value,
+// and whether it is checked, by its name and its place among those of the
+// name.
+type Draft = { name: string; i: number; value: string; checked: boolean }[];
+
+function controls(form: HTMLFormElement): (HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement)[] {
+  return Array.from(form.elements).filter(
+    (c): c is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement =>
+      (c instanceof HTMLInputElement || c instanceof HTMLTextAreaElement || c instanceof HTMLSelectElement) && c.name !== '',
+  );
+}
+
+// keepDrafts keeps what a person typed in each reply form under el, by the
+// id of the request it answers.
+function keepDrafts(el: HTMLElement): Map<string, Draft> {
+  const out = new Map<string, Draft>();
+  el.querySelectorAll<HTMLFormElement>('form[data-reply-form][data-dirty]').forEach((f) => {
+    const seen: Record<string, number> = {};
+    out.set(
+      f.dataset.id ?? '',
+      controls(f).map((c) => {
+        const i = seen[c.name] ?? 0;
+        seen[c.name] = i + 1;
+        return { name: c.name, i, value: c.value, checked: c instanceof HTMLInputElement && c.checked };
+      }),
+    );
+  });
+  return out;
+}
+
+// restoreDrafts puts what a person typed back in the reply forms drawn anew
+// for the requests still open.
+function restoreDrafts(el: HTMLElement, drafts: Map<string, Draft>): void {
+  el.querySelectorAll<HTMLFormElement>('form[data-reply-form]').forEach((f) => {
+    const d = drafts.get(f.dataset.id ?? '');
+    if (!d) return;
+    const all = controls(f);
+    d.forEach((v) => {
+      const c = all.filter((x) => x.name === v.name)[v.i];
+      if (!c) return;
+      if (c instanceof HTMLInputElement && (c.type === 'checkbox' || c.type === 'radio')) c.checked = v.checked;
+      else c.value = v.value;
+    });
+    f.dataset.dirty = '';
+  });
+}
+
 // Question is what a person typed in the sheet's Ask box, and where in it.
 interface Question {
   value: string;
@@ -360,7 +465,9 @@ function swap(name: PartName, html: string): void {
     held[name] = html;
     return;
   }
-  if (name === 'sheet' && answering(el)) {
+  // The sheet waits while a person answers in it, until a question it
+  // shows closes: it goes, and what they typed in the others stays.
+  if (name === 'sheet' && answering(el) && !closes(el, html)) {
     held[name] = html;
     return;
   }
@@ -384,14 +491,18 @@ function swap(name: PartName, html: string): void {
   // box, as it is drawn again.
   const inSheet = name === 'sheet' && el.contains(document.activeElement);
   const question = name === 'sheet' ? keepQuestion(el) : null;
+  const drafts = name === 'sheet' ? keepDrafts(el) : null;
   // The Steps panel of another pin keeps nothing of the last one's place.
   const samePanel = name !== 'detail' || drawnFor === pinOf();
   if (name === 'detail') drawnFor = pinOf();
   const tree = looprail.json.held(el);
+  redrawing = true;
   el.innerHTML = html;
+  redrawing = false;
   keepOpen(el);
   looprail.json.restore(el);
   restoreQuestion(el, question);
+  if (drafts) restoreDrafts(el, drafts);
   if (name === 'detail') {
     showLogs(el);
     stamps(el);
@@ -661,11 +772,13 @@ function text(v: FormDataEntryValue | null): string {
   return typeof v === 'string' ? v : '';
 }
 
-// fields are a form's typed fields, by name, but the answer's own.
+// fields are a form's typed fields, by name: each the form, the inputs or
+// the confirmation names, text and option as well, as FormData holds no
+// button.
 function fields(data: FormData): Record<string, string> {
   const out: Record<string, string> = {};
   data.forEach((v, k) => {
-    if (k !== 'text' && k !== 'option' && typeof v === 'string') out[k] = v;
+    if (typeof v === 'string') out[k] = v;
   });
   return out;
 }
@@ -730,6 +843,15 @@ async function answer(form: HTMLFormElement, pick: string): Promise<void> {
     if (document.activeElement instanceof HTMLElement && form.contains(document.activeElement)) document.activeElement.blur();
     releaseHeld();
   }
+}
+
+// openStop opens the dialog that asks whether to stop the run, with no
+// choice made yet: what the last opening chose is gone.
+function openStop(): void {
+  const dlg = document.querySelector<HTMLDialogElement>('[data-stop-dialog]');
+  if (!dlg || dlg.open) return;
+  dlg.returnValue = '';
+  dlg.showModal();
 }
 
 async function control(action: Std.Control): Promise<void> {
@@ -858,6 +980,12 @@ function start(): void {
     const form = e.target;
     if (!(form instanceof HTMLFormElement)) return;
     const pick = e.submitter instanceof HTMLButtonElement ? e.submitter.value : '';
+    // Only a press on Stop the run stops the run, as the dialog closes: a
+    // closing by Escape keeps the value of the press before it.
+    if (form.closest('[data-stop-dialog]')) {
+      if (pick === 'kill') void control('kill');
+      return;
+    }
     if (form.matches('[data-op-ask]')) {
       e.preventDefault();
       void askOperator(form, pick);
@@ -877,7 +1005,7 @@ function start(): void {
     const t = e.target instanceof Element ? e.target : null;
     const ctl = t?.closest<HTMLElement>('[data-control]');
     if (ctl) void control(ctl.dataset.control as Std.Control);
-    if (t?.closest('[data-stop]')) document.querySelector<HTMLDialogElement>('[data-stop-dialog]')?.showModal();
+    if (t?.closest('[data-stop]')) openStop();
     const theme = t?.closest<HTMLElement>('[data-theme-toggle]');
     if (theme) toggleTheme(theme);
     if (t?.closest('[data-open-details]')) openDetails();
@@ -900,9 +1028,17 @@ function start(): void {
     if (log) void readLog(log);
     const a = t?.closest<HTMLAnchorElement>('a[data-pin]');
     if (a && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && pin(a)) e.preventDefault();
+    // A click or a tap on the estimate opens or closes its tip, and one
+    // outside the tip closes it.
+    const eta = t?.closest<HTMLElement>('[data-eta-tip]');
+    if (eta) showTip(eta.getAttribute('aria-expanded') !== 'true');
+    else if (tipOpen && !t?.closest('.etatip')) showTip(false);
   });
+  document.addEventListener('mouseover', unhush);
+  document.addEventListener('focusout', unhush);
   document.addEventListener('keydown', (e: KeyboardEvent) => {
     const t = e.target instanceof HTMLElement ? e.target : null;
+    if (e.key === 'Escape' && (tipOpen || document.querySelector('.etawrap:hover, .etatrig:focus-visible'))) showTip(false, true);
     if (t?.matches('.runtitle[data-retitle]') && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       retitle();
@@ -916,10 +1052,6 @@ function start(): void {
   window.addEventListener('popstate', () => follow());
   // The Expert page links to every input in Run details.
   if (location.hash === '#run-details') openDetails();
-  const dialog = document.querySelector<HTMLDialogElement>('[data-stop-dialog]');
-  dialog?.addEventListener('close', () => {
-    if (dialog.returnValue === 'kill') void control('kill');
-  });
   // Escape closes the sheet too.
   document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.addEventListener('close', sheetClosed);
   document.querySelector<HTMLDialogElement>('[data-value-dialog]')?.addEventListener('close', valueClosed);

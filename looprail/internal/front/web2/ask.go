@@ -66,11 +66,14 @@ type Card struct {
 	OpLines []string
 }
 
-// Button is one answer a button gives.
+// Button is one answer a button gives. NoValidate is set on one that
+// answers with none of the form's fields, as Cancel and Decline do, so a
+// required field left blank does not hold it.
 type Button struct {
 	Value, Label string
 	Primary      bool
 	Danger       bool
+	NoValidate   bool
 }
 
 // Field is one field of a form.
@@ -159,13 +162,13 @@ func (b *builder) card(r *model.Request) *Card {
 				c.Fields = append(c.Fields, inputField(in.Name, in.Description, in.Schema, firstOf(in.Value, in.Default), fieldErr(in.Name)))
 			}
 		}
-		c.Buttons = []Button{{Value: "start", Label: "Start the run", Primary: true}, {Value: "cancel", Label: "Cancel", Danger: true}}
+		c.Buttons = []Button{{Value: "start", Label: "Start the run", Primary: true}, {Value: "cancel", Label: "Cancel", Danger: true, NoValidate: true}}
 	case model.KindInputs:
 		c.Shape, c.Where, c.Ask = shapeInputs, "The run, before its first step", "The run needs its inputs."
 		for _, f := range r.Fields {
 			c.Fields = append(c.Fields, inputField(f.Name, f.Description, f.Schema, f.Default, fieldErr(f.Name)))
 		}
-		c.Buttons = []Button{{Value: "start", Label: "Start the run", Primary: true}, {Value: "cancel", Label: "Cancel the run", Danger: true}}
+		c.Buttons = []Button{{Value: "start", Label: "Start the run", Primary: true}, {Value: "cancel", Label: "Cancel the run", Danger: true, NoValidate: true}}
 	case model.KindCheckpoint:
 		c.Shape, c.Where = shapeContinue, "The run, before its first step"
 		c.Ask = fmt.Sprintf("This run folder has a checkpoint, with %s finished. Continue from it?", plural(len(r.Finished), "step", "steps"))
@@ -254,7 +257,7 @@ func commandCard(c *Card, r *model.Request) {
 		c.TextValue = r.Command.Run
 		c.Cwd = r.Command.Cwd
 	}
-	c.Buttons = []Button{{Value: "run", Label: "Run it", Primary: true}, {Value: "run_edited", Label: "Run edited"}, {Value: "decline", Label: "Decline"}}
+	c.Buttons = []Button{{Value: "run", Label: "Run it", Primary: true}, {Value: "run_edited", Label: "Run edited"}, {Value: "decline", Label: "Decline", NoValidate: true}}
 }
 
 // agentCard is the form of an agent's question, in its kind's shape.
@@ -302,7 +305,7 @@ func (b *builder) agentCard(c *Card, r *model.Request) {
 	default:
 		c.Text, c.Buttons = true, []Button{{Value: "send", Label: "Send", Primary: true}}
 	}
-	c.Buttons = append(c.Buttons, Button{Value: "decline", Label: "Leave it to the agent"})
+	c.Buttons = append(c.Buttons, Button{Value: "decline", Label: "Leave it to the agent", NoValidate: true})
 	if p := r.Proposal; p != nil {
 		c.Proposal = strings.TrimSpace(textIf(p.Value) + " " + p.Text)
 	}

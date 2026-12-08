@@ -38,7 +38,7 @@ A run waits on a pending request of one of three kinds:
 | --- | --- | --- |
 | `inputs` | the form's schema | `inputs` |
 | `question` | the question id, its choices and, for a failure, what failed; a step's agent's question with its kind, its options or its form's schema, its default, its attachments and the operator's proposal | `action`, `text` or both; an agent's question also takes `values` in its kind's shape, `files`, or the action `decline`, and `action` or `text` alone answers only a `text`, `confirm` or `choice` one |
-| `checkpoint` | | `continue`, true or false |
+| `checkpoint` | the request id, `checkpoint` or `proceed`; the mismatch is the request `proceed`, which takes a `continue` answer only when the call's `id` names it | `continue`, true or false |
 
 - A question leaves the pending requests when its step, or its item of a `for_each` step, stops running without an answer, as when the step times out.
 - An answer that cannot be written to the run leaves its request pending.

@@ -18,15 +18,19 @@ func TestMain(m *testing.M) { os.Exit(browsertest.Run(m)) }
 // pageCheck is what the test script does on a page: fill fields, click
 // the button value of the form, and compare what the page posted to post;
 // with reply, the server answers that instead of ok, and errs are the
-// texts the page shows then, by data-err.
+// texts the page shows then, by data-err. With blocked, the browser holds
+// the click, and the page posts nothing; with stop, the page confirms
+// Stop, then opens the dialog again and dismisses it.
 type pageCheck struct {
-	Fill   map[string]string `json:"fill,omitempty"`
-	Tick   []string          `json:"tick,omitempty"`
-	Click  string            `json:"click,omitempty"`
-	Post   any               `json:"post,omitempty"`
-	Reply  any               `json:"reply,omitempty"`
-	Errs   map[string]string `json:"errs,omitempty"`
-	Update any               `json:"update,omitempty"`
+	Blocked bool              `json:"blocked,omitempty"`
+	Stop    bool              `json:"stop,omitempty"`
+	Fill    map[string]string `json:"fill,omitempty"`
+	Tick    []string          `json:"tick,omitempty"`
+	Click   string            `json:"click,omitempty"`
+	Post    any               `json:"post,omitempty"`
+	Reply   any               `json:"reply,omitempty"`
+	Errs    map[string]string `json:"errs,omitempty"`
+	Update  any               `json:"update,omitempty"`
 }
 
 // checkScript runs before the page's own: it stands in for the server's
@@ -38,9 +42,9 @@ window.fetch = function (url, init) {
   window.posts.push({ url: url, body: JSON.parse(init.body) });
   return Promise.resolve({ json: function () { return Promise.resolve(window.check.reply || { ok: true }); } });
 };
-function canon(v) {
-  if (Array.isArray(v)) return v.map(canon);
-  if (v && typeof v === 'object') { var o = {}; Object.keys(v).sort().forEach(function (k) { o[k] = canon(v[k]); }); return o; }
+function sorted(v) {
+  if (Array.isArray(v)) return v.map(sorted);
+  if (v && typeof v === 'object') { var o = {}; Object.keys(v).sort().forEach(function (k) { o[k] = sorted(v[k]); }); return o; }
   return v;
 }
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -54,6 +58,18 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
       document.body.dataset.test = 'passed';
       return;
     }
+    if (c.stop) {
+      var dlg = document.querySelector('[data-stop-dialog]');
+      document.querySelector('[data-stop]').click();
+      if (!dlg.open) return fail('the dialog did not open');
+      dlg.querySelector('button[value="kill"]').click();
+      await wait(50);
+      if (dlg.open) return fail('Stop the run left the dialog open');
+      document.querySelector('[data-stop]').click();
+      if (!dlg.open) return fail('the dialog did not open again');
+      dlg.close();
+      await wait(200);
+    } else {
     var form = document.querySelector('form[data-reply-form]');
     Object.keys(c.fill || {}).forEach(function (n) { var f = form.elements.namedItem(n); f.value = c.fill[n]; f.dispatchEvent(new Event('input', { bubbles: true })); });
     (c.tick || []).forEach(function (v) { form.querySelector('input[value="' + v + '"]').checked = true; });
@@ -61,11 +77,18 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
     if (!b) return fail('no button ' + c.click);
     if (b.dataset.control) b.click(); else form.requestSubmit(b);
     await wait(50);
+    if (c.blocked) {
+      if (window.posts.length !== 0) return fail('the page posted ' + JSON.stringify(window.posts[0].body) + ' past a blank required field');
+      document.body.dataset.test = 'passed';
+      return;
+    }
+    }
     if (window.posts.length !== 1) return fail(window.posts.length + ' posts');
-    var got = JSON.stringify(canon(window.posts[0].body)), want = JSON.stringify(canon(c.post));
+    var got = JSON.stringify(sorted(window.posts[0].body)), want = JSON.stringify(sorted(c.post));
     if (window.posts[0].url !== 'reply' || got !== want) return fail('posted ' + window.posts[0].url + ' ' + got + ', want ' + want);
     var errs = c.errs || {};
     for (var k in errs) {
+      var form = document.querySelector('form[data-reply-form]');
       var e = form.querySelector('[data-err="' + k + '"]');
       if (!e || e.textContent !== errs[k]) return fail('error ' + k + ': ' + (e && e.textContent));
     }
@@ -101,6 +124,10 @@ func TestTheScriptAnswersEachRequest(t *testing.T) {
 		}
 		return []any{running, q}
 	}
+	required := func(q *events.Question) {
+		q.Options = nil
+		q.Schema = json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}`)
+	}
 	for _, c := range []struct {
 		name  string
 		evs   []any
@@ -118,6 +145,16 @@ func TestTheScriptAnswersEachRequest(t *testing.T) {
 		}), pageCheck{Fill: map[string]string{"n": "x"}, Click: "send", Post: map[string]any{"reply": "answer", "id": "q1", "values": map[string]any{"n": "x"}},
 			Reply: map[string]any{"errors": []any{map[string]any{"field": "n", "msg": "is not a whole number"}}}, Errs: map[string]string{"n": "is not a whole number"}}},
 		{"left to the agent", agent("choice", nil), pageCheck{Click: "decline", Post: map[string]any{"reply": "answer", "id": "q1", "action": "decline"}}},
+		{"an agent's form left to the agent, blank", agent("form", required), pageCheck{Click: "decline", Post: map[string]any{"reply": "answer", "id": "q1", "action": "decline"}}},
+		{"an agent's form sent blank", agent("form", required), pageCheck{Click: "send", Blocked: true}},
+		{"an agent's form of text and option", agent("form", func(q *events.Question) {
+			q.Options = nil
+			q.Schema = json.RawMessage(`{"type":"object","properties":{"text":{"type":"string"},"option":{"type":"string"}}}`)
+		}), pageCheck{Fill: map[string]string{"text": "a", "option": "b"}, Click: "send",
+			Post: map[string]any{"reply": "answer", "id": "q1", "values": map[string]any{"text": "a", "option": "b"}}}},
+		{"the confirmation, cancelled", []any{&events.Confirm{Event: "confirm", Inputs: []events.ConfirmInput{{Name: "slug"}}}},
+			pageCheck{Click: "cancel", Post: map[string]any{"reply": "answer", "id": "confirm", "confirm": map[string]any{"start": false}}}},
+		{"stop once", []any{running}, pageCheck{Stop: true, Post: map[string]any{"reply": "control", "action": "kill"}}},
 		{"a human step's text", []any{running, &events.Question{Event: "question", ID: "q2", Step: "ask", Ask: "Why?"}},
 			pageCheck{Fill: map[string]string{"text": "because"}, Click: "send", Post: map[string]any{"reply": "answer", "id": "q2", "text": "because"}}},
 		{"a failure's retry", []any{&events.Step{Event: "step", Step: "build", Status: "failed", Loops: 1, Started: &started},
@@ -313,6 +350,79 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
   window.stream.onmessage({ data: JSON.stringify(changed) });
   await wait(50);
   if (document.querySelector('[data-part="now"]').firstElementChild === first || swapped.join() !== 'now') return fail('the change swapped ' + swapped.join(', '));
+  document.body.dataset.test = 'passed';
+}, 0); });</script>`
+	browseProbe(t, page, probe, 2*time.Second)
+}
+
+// The time card shows the estimate with no text under it: what it is
+// drawn from and leaves out shows in its tip while the estimate has the
+// keyboard's focus, until Escape, which holds as the part is drawn anew,
+// and once a click or a tap opens it, as the part is drawn anew, until a
+// click outside closes it; drawn with no tip, it forgets it was open.
+func TestTheEstimateExplainsItselfOnlyInItsTip(t *testing.T) {
+	browsertest.Chromium(t)
+	v := replayRun(t, "single_ticket", atLine(400)).view(Input{})
+	page, err := Page(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := UpdateOf(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, err := json.Marshal(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := `<script>window.EventSource = class { constructor() { window.stream = this; } close() {} };
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
+  var fail = function (why) { document.body.dataset.failure = why; };
+  var eta = function () { return document.querySelector('.time1 [data-eta-tip]'); };
+  var tip = function () { return document.getElementById(eta().getAttribute('aria-describedby')); };
+  var shown = function () { return tip().getClientRects().length > 0; };
+  if (!eta() || !tip() || !tip().textContent.includes('Repeat of code')) return fail('the estimate has no tip that says where it comes from');
+  if (shown()) return fail('the tip shows before anything asks for it');
+  eta().focus();
+  await wait(20);
+  if (!shown()) return fail('the keyboard focus does not show the tip');
+  eta().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await wait(20);
+  if (shown()) return fail('Escape does not hide the tip');
+  var hushed = ` + string(same) + `;
+  hushed.parts.time = hushed.parts.time.replace('Excludes', 'Omits');
+  window.stream.onmessage({ data: JSON.stringify(hushed) });
+  await wait(20);
+  if (!tip().textContent.includes('Omits')) return fail('the time part was not drawn anew while hushed');
+  if (eta().closest('.etawrap').dataset.hush === undefined || shown()) return fail('the tip Escape hid shows again as the part is drawn anew');
+  eta().blur();
+  eta().click();
+  await wait(20);
+  if (!shown() || eta().getAttribute('aria-expanded') !== 'true') return fail('a click does not open the tip');
+  var plain = ` + string(same) + `;
+  plain.parts.time = '<section class="time1" aria-label="Time"><p class="eta1">Can’t tell yet</p></section>';
+  window.stream.onmessage({ data: JSON.stringify(plain) });
+  await wait(20);
+  window.stream.onmessage({ data: JSON.stringify(hushed) });
+  await wait(20);
+  if (!eta() || shown()) return fail('a tip drawn away and back opens by itself');
+  eta().click();
+  await wait(20);
+  if (!shown()) return fail('a click does not open the tip again');
+  var changed = ` + string(same) + `;
+  changed.parts.time = changed.parts.time.replace('Excludes', 'Leaves out');
+  window.stream.onmessage({ data: JSON.stringify(changed) });
+  await wait(20);
+  if (!tip().textContent.includes('Leaves out')) return fail('the time part was not drawn anew');
+  if (!shown()) return fail('the tip closed as the part was drawn anew');
+  document.querySelector('.clockrow').click();
+  await wait(20);
+  if (shown() || eta().getAttribute('aria-expanded') !== 'false') return fail('a click outside does not close the tip');
+  eta().click();
+  eta().click();
+  await wait(20);
+  if (shown()) return fail('a second click does not close the tip');
   document.body.dataset.test = 'passed';
 }, 0); });</script>`
 	browseProbe(t, page, probe, 2*time.Second)

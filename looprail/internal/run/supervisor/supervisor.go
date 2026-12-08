@@ -912,7 +912,8 @@ func (s *Supervisor) send(ctx context.Context, r *run, kind, id string, a Answer
 	case KindInputs:
 		line = events.InputsReply{ReplyMeta: meta, Inputs: a.Inputs}
 	case KindCheckpoint:
-		line = events.ContinueReply{ReplyMeta: meta, Continue: a.Continue}
+		// The request's id is the question it asks, checkpoint or proceed.
+		line = events.ContinueReply{ReplyMeta: meta, Continue: a.Continue, Question: taken.ID}
 	default:
 		answer := map[string]any{"id": meta.ID, "answer": taken.ID}
 		if a.Text != nil {

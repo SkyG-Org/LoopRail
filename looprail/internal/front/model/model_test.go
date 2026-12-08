@@ -332,8 +332,9 @@ func TestARunInterruptedInAnEarlierSessionIsKept(t *testing.T) {
 	}
 }
 
-// The inputs form holds what was wrong with the latest inputs it got, and
-// the checkpoint and proceed questions close once the run's steps start.
+// The inputs form holds what was wrong with the latest inputs it got, each
+// request before the steps closes the one before it, and the checkpoint and
+// proceed questions close once the run's steps start.
 func TestTheRunsOwnRequests(t *testing.T) {
 	m, _ := replay(t,
 		`{"event":"run","state":"starting"}`,
@@ -366,6 +367,23 @@ func TestTheRunsOwnRequests(t *testing.T) {
 	m.Apply(&events.Run{Event: "run", State: events.RunRunning})
 	if len(m.Requests) != 0 {
 		t.Errorf("open once running %v", ids(m.Requests))
+	}
+	m, _ = replay(t,
+		`{"event":"run","state":"starting"}`,
+		`{"event":"confirm","inputs":[{"name":"slug","type":"string","source":"required"}]}`,
+		`{"event":"question","id":"q1","ask":"Why?","about":"operator_queue"}`,
+		`{"event":"checkpoint","dir":"/w/runs/x","saved":`+at(0)+`,"finished":["code"]}`,
+	)
+	if got := ids(m.Requests); !slices.Equal(got, []string{"q1", KindCheckpoint}) {
+		t.Errorf("open once the checkpoint question follows the confirmation %v", got)
+	}
+	m, _ = replay(t,
+		`{"event":"run","state":"starting"}`,
+		`{"event":"inputs","fields":[{"name":"slug","type":"string"}]}`,
+		`{"event":"proceed","dir":"/w/runs/x","why":"the looprail file changed"}`,
+	)
+	if got := ids(m.Requests); !slices.Equal(got, []string{KindProceed}) {
+		t.Errorf("open once the proceed question follows the inputs form %v", got)
 	}
 }
 

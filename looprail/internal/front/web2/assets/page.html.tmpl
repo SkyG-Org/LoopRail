@@ -90,7 +90,7 @@
 {{- define "ctl" }}{{ if .Controls.Live }}<span class="runcontrols">{{ if .Controls.Paused }}<button type="button" class="btn runpause" data-control="resume" title="Start new steps again">Resume</button>{{ else }}<button type="button" class="btn runpause" data-control="pause" title="Let the running steps finish, and start no new one">Pause</button>{{ end }}<button type="button" class="btn runkill" data-stop title="End the run now, its running steps with it">Stop…</button></span>{{ end }}{{ end }}
 {{- define "now" }}
 <div class="now {{ .Now.Class }}">
-<div class="nowmini"><span class="nowstep"><b>{{ .Now.Name }}</b>{{ with .Now.Verb }} <span class="mut">{{ . }}</span>{{ end }}{{ with .Now.Pause }} <span class="nowchip">{{ . }}</span>{{ end }}</span><span class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}{{ with .Time.Confidence }} <span class="conf op">{{ . }}</span>{{ end }}</span>{{ template "bar" .Bar }}</div>
+<div class="nowmini"><span class="nowstep"><b>{{ .Now.Name }}</b>{{ with .Now.Verb }} <span class="mut">{{ . }}</span>{{ end }}{{ with .Now.Pause }} <span class="nowchip">{{ . }}</span>{{ end }}</span><span class="eta1">{{ template "etahead" .Time }}</span>{{ template "bar" .Bar }}</div>
 <div class="sline">
 <span class="sico">{{ .Now.Icon }}<span class="sr">{{ .Icon }}</span></span>
 <div class="smain">
@@ -101,8 +101,7 @@
 {{ with .Now.Note }}<p class="ssub note">{{ . }}</p>{{ end }}
 </div>
 <div class="seta">
-<p class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}{{ with .Time.Confidence }} <span class="conf op">{{ . }}</span>{{ end }}</p>
-{{ with .Time.Source }}<p class="eta2">{{ . }}</p>{{ end }}
+<p class="eta1">{{ template "etahead" .Time }}</p>
 </div>
 </div>
 <div class="barrow">{{ template "bar" .Bar }}{{ if .Needs }}<a class="needs" href="#ask">needs you · {{ .Needs }}</a>{{ end }}</div>
@@ -125,14 +124,12 @@
 {{- end }}{{ end }}
 {{- define "time" }}
 <section class="time1" aria-label="Time">
-<p class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}{{ with .Time.Confidence }} <span class="conf op">{{ . }}</span>{{ end }}</p>
-{{ with .Time.Source }}<p class="eta2">{{ . }}</p>{{ end }}
-{{ with .Time.NotCounted }}<p class="eta3">{{ . }}</p>{{ end }}
+{{ if or .Time.Source .Time.Compare .Time.NotCounted .Time.Late }}<div class="etawrap"><button type="button" class="eta1 etatrig" data-eta-tip aria-expanded="false" aria-controls="eta-why" aria-describedby="eta-why">{{ template "etahead" .Time }}</button><div class="etatip" id="eta-why" role="tooltip">{{ with .Time.Source }}<p>{{ . }}</p>{{ end }}{{ with .Time.Compare }}<p>{{ . }}</p>{{ end }}{{ with .Time.NotCounted }}<p>{{ . }}</p>{{ end }}{{ with .Time.Late }}<p class="late">{{ . }}</p>{{ end }}</div></div>{{ else }}<p class="eta1">{{ template "etahead" .Time }}</p>{{ end }}
 <p class="clockrow"><span>Run time {{ template "clock" .Time.Elapsed }}</span>{{ with .Time.Waited }} <span>Waited for you {{ template "clock" . }} <span class="mut">({{ $.Time.WaitedNote }})</span></span>{{ end }}{{ if .Time.Stopped }} <span class="stopped">Nothing runs now: the clock waits on you</span>{{ end }}</p>
 {{ with .Time.Queue }}<p class="eta3"><span class="chip">{{ . }}</span></p>{{ end }}
-{{ with .Time.Late }}<p class="eta3 late">{{ . }}</p>{{ end }}
 </section>
 {{- end }}
+{{- define "etahead" }}{{ .Head }}{{ with .Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}{{ with .Confidence }} <span class="conf op">{{ . }}</span>{{ end }}{{ end }}
 {{- define "stack" }}
 <div class="stack">{{ range .Layers }}
 <section class="layer l{{ .Level }} {{ .Class }}" aria-label="{{ .Head }}: {{ .Title }}">
@@ -223,7 +220,7 @@
 {{ end }}{{ if .Options }}<fieldset class="opts"><legend class="sr">Pick any</legend>{{ range .Options }}<label><input type="checkbox" name="option" value="{{ .Value }}"> {{ .Label }}</label>{{ end }}</fieldset>{{ end }}
 {{ if .Text }}<label class="fld"><span class="fl">{{ or .TextLabel "Your answer" }}</span><textarea name="text" rows="3">{{ .TextValue }}</textarea></label>{{ end }}{{ with .Cwd }}<p class="qcons">Runs in <span class="opcwd">{{ . }}</span></p>{{ end }}
 <p class="err" data-err="" role="alert">{{ range .Errors }}{{ . }} {{ end }}</p>
-<div class="qacts">{{ range .Buttons }}<button type="submit" name="pick" value="{{ .Value }}"{{ if .Danger }} class="kill"{{ else if .Primary }} class="primary"{{ end }}>{{ .Label }}</button>{{ end }}{{ if .Node }}<span class="sp"></span><a class="linkish" href="expert?node={{ .Node }}">See {{ .NodeName }} on the Line</a>{{ end }}</div>
+<div class="qacts">{{ range .Buttons }}<button type="submit" name="pick" value="{{ .Value }}"{{ if .NoValidate }} formnovalidate{{ end }}{{ if .Danger }} class="kill"{{ else if .Primary }} class="primary"{{ end }}>{{ .Label }}</button>{{ end }}{{ if .Node }}<span class="sp"></span><a class="linkish" href="expert?node={{ .Node }}">See {{ .NodeName }} on the Line</a>{{ end }}</div>
 {{ with .Note }}<p class="qcons">{{ . }}</p>{{ end }}
 </form>
 {{- end }}

@@ -150,7 +150,7 @@ A step whose harness hit a usage or rate limit, or a 4xx or 5xx API error from i
 
 ## Answer a run
 
-A run that waits for its inputs or for an answer does not move on until `provide_looprail_input` answers it. Each pending request has an `id` and a `kind`, and its `answer` holds the arguments of the call that answers it. Give one kind of answer per call, and leave `id` out only when one request of that kind is open.
+A run that waits for its inputs or for an answer does not move on until `provide_looprail_input` answers it. Each pending request has an `id` and a `kind`, and its `answer` holds the arguments of the call that answers it. Give one kind of answer per call, and leave `id` out only when one request of that kind is open. The mismatch, the request `proceed`, is the exception: it is answered only by its id.
 
 The inputs, for a request of kind `inputs`. A value still wrong comes back in the request's `errors`, naming the field, and the run waits again:
 
@@ -188,11 +188,13 @@ Answer an agent's question with `values` in its kind's shape. `text` beside `val
 
 An answer the run refuses, such as `values` of the wrong shape, is an error that says why, and the question still waits. `text` or `action` alone still answers an agent's question that takes a single value: its text, yes or no, or an option id. The operator's proposal is the user's to give: give it only when the user takes it, with the request's `proposed` call.
 
-A checkpoint, of kind `checkpoint`, is answered with `continue`:
+A checkpoint, of kind `checkpoint`, is answered with `continue` and its own `id`:
 
 ```json
-{"run_id": "release-3f9a01c2", "continue": true}
+{"run_id": "release-3f9a01c2", "id": "checkpoint", "continue": true}
 ```
+
+To the checkpoint question, true continues from the checkpoint and false starts from the first step. The mismatch is the request `proceed`, answered only by its id, so a late or repeated answer to the checkpoint question never approves it: true continues from a checkpoint that no longer matches, and false ends the run.
 
 ## Ask the operator
 
