@@ -144,11 +144,12 @@ working, write nothing. Never cancel anything. End the turn.
 `, headStuck, step, step, quiet.Round(time.Second))
 }
 
-// statusPrompt is the prompt of a status turn, queued because why, or
-// routinely when why is empty.
-func statusPrompt(why string) string {
-	if why != "" {
-		why = "\n" + why + " Revise your estimate with what it took.\n"
+// statusPrompt is the prompt of a status turn, wanted for the ends of units
+// whys name, or routine when they name none.
+func statusPrompt(whys ...string) string {
+	why := ""
+	if len(whys) > 0 {
+		why = "\n" + strings.Join(whys, "\n") + "\nRevise your estimate with what each took.\n"
 	}
 	return fmt.Sprintf(`%s
 %s

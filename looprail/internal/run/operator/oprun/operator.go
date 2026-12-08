@@ -64,6 +64,11 @@ const (
 // which revises the estimate without waiting for status_every.
 const longStep = 2 * time.Minute
 
+// statusGap is the least time from the start of a status turn to the one
+// a unit's end queues: a later end waits for it, and the status turn
+// queued then names both.
+const statusGap = 5 * time.Minute
+
 // Config is what an operator runs with.
 type Config struct {
 	// Dir is the run folder, and File the looprail, whose operator table
@@ -91,6 +96,8 @@ type Config struct {
 	// still posts no status update.
 	StatusEvery time.Duration
 	StatusLimit time.Duration
+	// StatusGap replaces statusGap when set.
+	StatusGap time.Duration
 	// Ask asks a person whether to finish the turns still queued once the
 	// run ended, or close the run. Nil asks no one, and closes.
 	Ask engine.Attention
@@ -212,6 +219,23 @@ type Operator struct {
 	// last update started.
 	statusTimer     *time.Timer
 	changes, posted int
+	// revise are the ends of units a status turn is wanted for that no
+	// status turn started since took, lastStatus when the latest status
+	// turn started, and reviseTimer queues the one revise waits for once
+	// statusGap passed since then. passed says a unit of the run passed in
+	// this process.
+	revise      []string
+	lastStatus  time.Time
+	reviseTimer *time.Timer
+	statusGap   time.Duration
+	passed      bool
+	// waited is how long each unit, by stepKey, waited for a person since
+	// it started, a question of a unit under it included, as waitUnits
+	// says; openWaits counts its questions open now, and waitFrom is when
+	// the first of them opened.
+	waited    map[string]time.Duration
+	openWaits map[string]int
+	waitFrom  map[string]time.Time
 	// seq numbers the jobs, for their ids, and sessions the sessions.
 	seq, sessions int
 	// startFails counts the sessions that failed to start in a row, the
@@ -326,6 +350,7 @@ func newOperator(cfg Config) (*Operator, error) {
 		o.statusEvery = cmp.Or(cfg.StatusEvery, every)
 	}
 	o.statusLimit = cmp.Or(cfg.StatusLimit, statusTurn)
+	o.statusGap = cmp.Or(cfg.StatusGap, statusGap)
 	return o, nil
 }
 
@@ -357,8 +382,10 @@ type job struct {
 	request *askhuman.Request
 	// stuck names the running unit a stuck check is for.
 	stuck string
-	// seen is what o.changes was as a status turn started.
+	// seen is what o.changes was as a status turn started, and whys the
+	// ends of units it was wanted for, which it took as it started.
 	seen int
+	whys []string
 	done chan turnResult
 	// halt ends the job once it left the queue, as halted says: a person's
 	// stop, until its turn is current and the turn's own cancel takes over,
@@ -988,9 +1015,11 @@ func (o *Operator) Waits(ctx context.Context, q engine.Question) {
 // until ctx ends, and then arms its stuck timer again while it runs.
 func (o *Operator) waitsForPerson(ctx context.Context, step string, item *int) {
 	key := stepKey(step, item)
+	units := waitUnits(key)
 	o.mu.Lock()
 	o.asking[key]++
 	o.changes++
+	o.waitOpens(units, time.Now())
 	o.mu.Unlock()
 	context.AfterFunc(ctx, func() {
 		o.mu.Lock()
@@ -998,6 +1027,8 @@ func (o *Operator) waitsForPerson(ctx context.Context, step string, item *int) {
 		if o.asking[key]--; o.asking[key] <= 0 {
 			delete(o.asking, key)
 		}
+		o.waitCloses(units, time.Now())
+		o.queueRevision()
 		if o.state == live && o.status[key] == engine.Running {
 			o.arm(key, step)
 		}
@@ -1057,7 +1088,8 @@ func stepKey(step string, item *int) string {
 // with no retry and no error, gets a plain note with no turn, as does one
 // skipped by its when before it started; one limited by its provider a turn
 // of its own; any other waits for a notes worker to take it with the others
-// that ended. A step that ran longStep or more also queues a status turn.
+// that ended. A step or item that passed may want a status turn, as
+// unitEnded says.
 func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 	key := stepKey(ev.Step, ev.Item)
 	o.mu.Lock()
@@ -1073,11 +1105,18 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 	o.status[key] = ev.Status
 	if ev.Status == engine.Running {
 		o.arm(key, ev.Step)
+		if prev != engine.Running {
+			o.startedWork(key)
+		}
 	} else if t := o.timers[key]; t != nil {
 		t.Stop()
 		delete(o.timers, key)
 	}
-	if ev.Item != nil || prev == ev.Status {
+	if prev == ev.Status {
+		return
+	}
+	if ev.Item != nil {
+		o.unitEnded(ev, key)
 		return
 	}
 	if ev.Started == nil {
@@ -1095,7 +1134,7 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 		ended := ev
 		o.push(&job{kind: operator.TurnNote, step: ev.Step, ended: &ended}, false)
 	}
-	o.longStepEnded(ev)
+	o.unitEnded(ev, key)
 }
 
 // clean says ev is a step that passed on its first loop, with no retry and
@@ -1185,8 +1224,8 @@ func (o *Operator) stuck(key, step string) {
 	o.push(&job{kind: operator.TurnStuckCheck, prompt: stuckPrompt(key, o.stuckAfter), step: step, limit: o.noteLimit, stuck: key}, false)
 }
 
-// stopTimers stops every stuck timer and the status timer. o.mu must be
-// held.
+// stopTimers stops every stuck timer, the status timer and the revision
+// timer. o.mu must be held.
 func (o *Operator) stopTimers() {
 	for k, t := range o.timers {
 		t.Stop()
@@ -1195,6 +1234,10 @@ func (o *Operator) stopTimers() {
 	if o.statusTimer != nil {
 		o.statusTimer.Stop()
 		o.statusTimer = nil
+	}
+	if o.reviseTimer != nil {
+		o.reviseTimer.Stop()
+		o.reviseTimer = nil
 	}
 }
 
@@ -1332,7 +1375,8 @@ func blank(cfg Config) *Operator {
 	o := &Operator{cfg: cfg, hide: func(s string) string { return s },
 		stuckAfter: cfg.StuckAfter, turnLimit: cfg.TurnLimit, tokenCap: cfg.TokenCap, startBackoff: cmp.Or(cfg.StartBackoff, startBackoff),
 		plainWake: make(chan struct{}, 1), changed: make(chan struct{}),
-		loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}, asking: map[string]int{}}
+		loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}, asking: map[string]int{},
+		waited: map[string]time.Duration{}, openWaits: map[string]int{}, waitFrom: map[string]time.Time{}}
 	o.lanes = [3]*lane{
 		laneQuestions:      {workers: questionWorkers, fresh: true},
 		laneInvestigations: {workers: investigationWorkers, fresh: true},

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
@@ -271,7 +272,8 @@ func TestTheOperatorsCommandQuestionSaysRunEditedTakesTheCommand(t *testing.T) {
 }
 
 // The operator's latest status update carries its estimate in words, and
-// unknown with no estimate.
+// unknown with no estimate or once its latest end passed, which keeps the
+// times it gave.
 func TestStatusCarriesTheOperatorsStatusUpdate(t *testing.T) {
 	now := time.Now()
 	st := operatorStatus()
@@ -280,6 +282,11 @@ func TestStatusCarriesTheOperatorsStatusUpdate(t *testing.T) {
 	op := runOutput(st, view{}, now).Operator
 	if u := op.Status; u == nil || u.Headline != "Fixing the fixture" || u.Estimate != "about 12 to 20 min more" || u.Confidence != "medium" || u.ETA.Basis != "2 steps left" {
 		t.Errorf("status update %+v", op.Status)
+	}
+	st.Operator.Status = &engine.StatusUpdate{Posted: now.Add(-time.Hour), Headline: "Fixing the fixture", Confidence: "medium",
+		ETA: &engine.ETA{From: now.Add(-30 * time.Minute), To: now.Add(-time.Minute), Basis: "2 steps left", Source: events.ETAOperator}}
+	if u := runOutput(st, view{}, now).Operator.Status; u.Estimate != "unknown" || u.ETA == nil || u.ETA.Source != events.ETAOperator {
+		t.Errorf("an update whose estimate ran out %+v", u)
 	}
 	st.Operator.Status = &engine.StatusUpdate{Posted: now, Headline: "Unsure", Confidence: "low"}
 	if u := runOutput(st, view{}, now).Operator.Status; u.Estimate != "unknown" || u.ETA != nil {

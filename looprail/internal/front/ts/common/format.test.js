@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { pad, timeOfDay, dayTime, stopwatch, duration, elapsed, etaWords, etaSource } = require('../load.js').load('common/format').format;
+const { pad, timeOfDay, dayTime, stopwatch, duration, elapsed, etaWords, etaSource, etaLive } = require('../load.js').load('common/format').format;
 
 test('pad gives two digits at least', () => {
   assert.deepEqual([0, 7, 10, 59, 123].map(pad), ['00', '07', '10', '59', '123']);
@@ -51,7 +51,8 @@ test('an estimate says the time left as of now, as model.ETAWords does', () => {
     [eta(12, 20), 'about 12 to 20 min more'],
     [eta(15, 15), 'about 15 min more'],
     [eta(-1, 20), 'up to 20 min more'],
-    [eta(-60, -1), 'any time now'],
+    [eta(-60, -1), 'unknown'],
+    [eta(-60, 0), 'unknown'],
     [eta(90, 200), 'about 90 min to 3.5 h more'],
     [eta(120, 180), 'about 2 to 3 h more'],
   ];
@@ -62,4 +63,18 @@ test('an estimate says the time left as of now, as model.ETAWords does', () => {
 test("an estimate's source is said as model.ETASource does", () => {
   const cases = [[undefined, ''], [{}, ''], [{ source: 'operator' }, "operator's own"], [{ source: 'computed' }, 'computed'], [{ source: 'other' }, '']];
   for (const [e, want] of cases) assert.equal(etaSource(e), want, JSON.stringify(e));
+});
+
+test('an estimate whose latest time passed ran out, as model.LiveETA says', () => {
+  const now = Date.parse('2026-12-06T10:00:00Z');
+  const eta = (from, to) => ({ from: new Date(now + from * 60e3).toISOString(), to: new Date(now + to * 60e3).toISOString() });
+  const cases = [
+    [undefined, false],
+    [eta(12, 20), true],
+    [eta(-5, 1), true],
+    [eta(-5, 0), false],
+    [eta(-60, -1), false],
+    [{ from: 'never', to: 'never' }, false],
+  ];
+  for (const [e, want] of cases) assert.equal(etaLive(e, now), want, JSON.stringify(e));
 });

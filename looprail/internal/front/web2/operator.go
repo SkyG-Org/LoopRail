@@ -243,9 +243,10 @@ func (b *builder) updateAt(back int) string {
 }
 
 // ring is the ring of the update s: the run's time so far against the
-// latest end it estimates, and the span from its earliest end.
+// latest end it estimates, and the span from its earliest end; plain once
+// that end passed, as model.LiveETA says.
 func (b *builder) ring(s *events.Operator) Ring {
-	if s == nil || s.ETA == nil {
+	if s == nil || model.LiveETA(s.ETA, b.now) == nil {
 		return Ring{}
 	}
 	elapsed := b.elapsed
@@ -266,8 +267,8 @@ func (b *builder) sheetTime(s *events.Operator) *SheetTime {
 	t := &SheetTime{Operator: "unknown"}
 	if s != nil {
 		t.Operator, t.Confidence = model.ETAWords(*s, b.now), s.Confidence
-		if s.ETA != nil {
-			t.By, t.Basis, t.Check = model.ETASource(s.ETA), plain(s.ETA.Basis), plain(s.ETA.Check)
+		if eta := model.LiveETA(s.ETA, b.now); eta != nil {
+			t.By, t.Basis, t.Check = model.ETASource(eta), plain(eta.Basis), plain(eta.Check)
 		}
 	}
 	e := b.snap.Estimate()

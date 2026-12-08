@@ -2,6 +2,7 @@ package optools
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -295,7 +296,9 @@ func TestStepActivityAndRunLimits(t *testing.T) {
 // run's estimate as run.eta gives it at that time, unknown while the run's
 // is, even when the running step's is known, in the operator's folder and
 // the turn's journal, its secrets hidden. A call that fails to save uses the
-// turn's one post, so a retry never saves a second update.
+// turn's one post, so a retry never saves a second update. An estimate
+// whose eta_from is past, or whose eta_to is more than 7 days off, is
+// refused without using it.
 func TestStatusPost(t *testing.T) {
 	t.Setenv("OPTOOLS_TOKEN", "s3cret-value")
 	t.Setenv(operator.SecretsEnv, "OPTOOLS_TOKEN")
@@ -336,6 +339,17 @@ func TestStatusPost(t *testing.T) {
 			t.Errorf("a failed post journaled %+v", entries)
 		}
 		turn := startTurn(t, dir, operator.TurnStatus)
+		withETA := func(from, to string) map[string]any {
+			m := maps.Clone(args)
+			m["eta_from"], m["eta_to"], m["eta_basis"] = from, to, "build took 10m"
+			return m
+		}
+		if msg := c.fails("status.post", withETA("20m", "169h")); !strings.Contains(msg, "eta_to, 169h, is more than 7 days from now") {
+			t.Errorf("status.post with eta_to past the bound: %s", msg)
+		}
+		if msg := c.fails("status.post", withETA(now.Add(-time.Minute).Format(time.RFC3339), "40m")); !strings.Contains(msg, "eta_from") || !strings.Contains(msg, "is before now") {
+			t.Errorf("status.post with eta_from past: %s", msg)
+		}
 		var out statusPostOut
 		c.call("status.post", args, &out)
 		if msg := c.fails("status.post", args); !strings.Contains(msg, "already posted") {
@@ -411,6 +425,7 @@ func TestStatusOfSavesTheOperatorsOwnEstimate(t *testing.T) {
 		{"4 times run.eta, the ranges close", "50m", "70m", known, true},
 		{"3 times run.eta", "40m", "50m", known, false},
 		{"absolute times", now.Add(12 * time.Minute).Format(time.RFC3339), now.Add(18 * time.Minute).Format(time.RFC3339), known, false},
+		{"7 days at most", "144h", "168h", unknown, false},
 	} {
 		in := statusPostIn{Headline: "Testing", Confidence: operator.ConfidenceMedium, ETAFrom: tc.from, ETATo: tc.to, ETABasis: "build took 10m; 4 steps left"}
 		own, err := ownEstimate(in, now)
@@ -430,6 +445,9 @@ func TestStatusOfSavesTheOperatorsOwnEstimate(t *testing.T) {
 		{ETAFrom: "-5m", ETATo: "20m", ETABasis: "x"},
 		{ETAFrom: "soon", ETATo: "20m", ETABasis: "x"},
 		{ETAFrom: now.Add(-time.Hour).Format(time.RFC3339), ETATo: now.Add(-time.Minute).Format(time.RFC3339), ETABasis: "x"},
+		{ETAFrom: now.Add(-time.Minute).Format(time.RFC3339), ETATo: "40m", ETABasis: "x"},
+		{ETAFrom: "20m", ETATo: "169h", ETABasis: "x"},
+		{ETAFrom: "20m", ETATo: now.Add(8 * 24 * time.Hour).Format(time.RFC3339), ETABasis: "x"},
 	} {
 		if _, err := ownEstimate(in, now); err == nil {
 			t.Errorf("ownEstimate(%+v) took it", in)

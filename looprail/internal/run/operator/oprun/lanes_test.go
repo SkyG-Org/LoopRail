@@ -164,8 +164,9 @@ func (r *fakeRun) journalOf(n int) []operator.Entry {
 // TestTwentyStepsTakeTwoNoteTurnsAndEachSessionOneBrief ends twenty steps
 // at once while the run's start holds the notes lane, and three that
 // passed cleanly. The notes lane takes the twenty in two turns of ten, the
-// clean ones get their notes with no turn, and the brief is in the first
-// prompt of each session and in no other.
+// clean ones get their notes with no turn, the first to pass wants the one
+// status turn, and the brief is in the first prompt of each session and in
+// no other.
 func TestTwentyStepsTakeTwoNoteTurnsAndEachSessionOneBrief(t *testing.T) {
 	r := newFakeRun(t)
 	var first, second []acptest.PlayCall
@@ -205,8 +206,12 @@ func TestTwentyStepsTakeTwoNoteTurnsAndEachSessionOneBrief(t *testing.T) {
 	o.End(context.Background(), 0)
 
 	var batches [][]string
-	notes := 0
+	notes, status := 0, 0
 	for _, turn := range r.turns() {
+		if turn.Kind == operator.TurnStatus {
+			status++
+			continue
+		}
 		if turn.Kind != operator.TurnNote {
 			t.Errorf("a turn of kind %s", turn.Kind)
 			continue
@@ -218,6 +223,9 @@ func TestTwentyStepsTakeTwoNoteTurnsAndEachSessionOneBrief(t *testing.T) {
 		if len(turn.Steps) > 0 {
 			batches = append(batches, turn.Steps)
 		}
+	}
+	if status != 1 {
+		t.Errorf("%d status turns, want the one the first step to pass wants", status)
 	}
 	if notes != 4 || len(batches) != 2 || len(batches[0]) != batchSteps || len(batches[1]) != batchSteps {
 		t.Errorf("%d note turns, the steps of each batch %q", notes, batches)
@@ -257,7 +265,7 @@ func TestTwentyStepsTakeTwoNoteTurnsAndEachSessionOneBrief(t *testing.T) {
 			sessions++
 		}
 	}
-	if len(sent) != 4 || briefs != sessions || sessions >= len(sent) {
+	if len(sent) != 5 || briefs != sessions || sessions >= len(sent) {
 		t.Errorf("%d prompts, %d of them with the brief, in %d sessions", len(sent), briefs, sessions)
 	}
 }

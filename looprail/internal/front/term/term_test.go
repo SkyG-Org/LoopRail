@@ -152,6 +152,10 @@ func TestAStatusLineIsTheOperatorsCutToTheWidth(t *testing.T) {
 			t.Errorf("the %s estimate is %q, want %q", source, got, want)
 		}
 	}
+	s.ETA = &events.ETA{From: now.Add(-20 * time.Minute), To: now, Source: events.ETAOperator}
+	if got := StatusLine(s, now, 0, plain); got != "operator: Review is next. · unknown" {
+		t.Errorf("with an estimate whose latest end passed the line is %q", got)
+	}
 	s.ETA = nil
 	if got := StatusLine(s, now, 0, plain); got != "operator: Review is next. · unknown" {
 		t.Errorf("with no estimate the line is %q", got)

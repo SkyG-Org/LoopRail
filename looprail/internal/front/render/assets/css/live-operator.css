@@ -49,6 +49,8 @@
 .lop-eta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .4rem; font-size: .86rem }
 .lop-etal { font-size: .78rem; font-weight: 650; color: var(--muted) }
 .lop-etaw { font-weight: 600; font-variant-numeric: tabular-nums }
+.lop-etamore { display: contents }
+.lop-etamore[hidden] { display: none }
 .lop-conf { padding: 0 .4rem; font-size: .7rem; letter-spacing: .04em; border: 1px solid var(--muted); border-radius: 3px }
 .lop-conf.is-high { border-color: var(--st-running) }
 .lop-conf.is-medium { border-color: var(--st-asking) }

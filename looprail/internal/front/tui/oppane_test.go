@@ -407,6 +407,15 @@ func TestTheOperatorViewShowsTheLatestStatusUpdateAndTheEarlierOnes(t *testing.T
 	}
 }
 
+func TestTheOperatorViewOfAnExpiredEstimateSaysUnknownWithoutItsBasis(t *testing.T) {
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	st := &State{Run: statusRun(now), Now: now.Add(21 * time.Minute)}
+	got := escapes.ReplaceAllString(newOpPane().View(st, 120, 0), "")
+	if !strings.Contains(got, "Estimate: unknown\n") || strings.Contains(got, "two reviews took 15 min") {
+		t.Errorf("the Operator view of an expired estimate:\n%s", got)
+	}
+}
+
 func TestAStatusUpdateWithNoEstimateOrWorriesSaysUnknown(t *testing.T) {
 	run := runmodel.New()
 	run.Apply(&events.Operator{Event: "operator", Kind: "status", Headline: "Coding.", Confidence: "low"})

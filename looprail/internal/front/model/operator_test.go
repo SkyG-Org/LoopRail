@@ -45,7 +45,8 @@ func TestETAWords(t *testing.T) {
 		{eta(12*time.Minute, 20*time.Minute), "about 12 to 20 min more"},
 		{eta(15*time.Minute, 15*time.Minute), "about 15 min more"},
 		{eta(-time.Minute, 20*time.Minute), "up to 20 min more"},
-		{eta(-time.Hour, -time.Minute), "any time now"},
+		{eta(-time.Hour, -time.Minute), "unknown"},
+		{eta(-time.Hour, 0), "unknown"},
 		{eta(90*time.Minute, 3*time.Hour+20*time.Minute), "about 90 min to 3.5 h more"},
 		{eta(2*time.Hour, 3*time.Hour), "about 2 to 3 h more"},
 	} {

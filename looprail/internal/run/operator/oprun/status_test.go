@@ -202,12 +202,13 @@ func TestATickQueuesAStatusTurnOnlyWhenTheRunMoved(t *testing.T) {
 	}
 }
 
-// TestALongStepsEndQueuesAStatusTurn holds the notes lane on the run's
-// start and ends steps: a short step queues no status turn, an item none,
-// a step of a looprail step's child run none, and a step that ran longStep
-// or more one whose prompt names it, a slash in its name or not, without
-// waiting for status_every.
-func TestALongStepsEndQueuesAStatusTurn(t *testing.T) {
+// TestAUnitsEndWantsAStatusTurn holds the notes lane on the run's start and
+// ends units: the run's first to pass queues a status turn, a short step,
+// a failed one or a looprail step child's step after it wants none, and a
+// step or an item of a for_each step that worked longStep or more is named
+// to the status turn queued, without a second one, a slash in its name or
+// not, all without waiting for status_every.
+func TestAUnitsEndWantsAStatusTurn(t *testing.T) {
 	r := newFakeRun(t)
 	r.play(acptest.Play{When: headRunStarted, Wait: r.gate})
 	o := r.start(Config{StatusEvery: time.Hour})
@@ -216,24 +217,31 @@ func TestALongStepsEndQueuesAStatusTurn(t *testing.T) {
 		o.End(context.Background(), 0)
 	}()
 	now := time.Now()
-	end := func(step string, item *int, took time.Duration) {
+	end := func(step string, item *int, status string, took time.Duration) {
 		t.Helper()
 		started := now.Add(-took)
 		o.Changed(engine.Event{Step: step, Item: item, Status: engine.Running, Loops: 1, Started: &started}, nil)
-		o.Changed(engine.Event{Step: step, Item: item, Status: engine.Passed, Loops: 1, Started: &started, Finished: &now}, nil)
+		o.Changed(engine.Event{Step: step, Item: item, Status: status, Loops: 1, Started: &started, Finished: &now}, nil)
 	}
-	end("short", nil, time.Minute)
-	zero := 0
-	end("each", &zero, 2*longStep)
-	o.Changed(engine.Event{Step: "child", Item: &zero, Status: engine.Running, Loops: 1, Started: &now}, nil)
-	end("child[0]/inner", nil, 2*longStep)
-	if q, _ := o.statusJobs(); q != 0 {
-		t.Fatalf("%d status turns queued for a short step, an item and a child run's step", q)
+	wanted := func(want ...string) {
+		t.Helper()
+		if q, _ := o.statusJobs(); q != 1 {
+			t.Fatalf("%d status turns queued, want 1", q)
+		}
+		o.mu.Lock()
+		got := slices.Clone(o.revise)
+		o.mu.Unlock()
+		if len(got) != len(want) {
+			t.Fatalf("wanted for %q, want %d ends", got, len(want))
+		}
+		for i, w := range want {
+			if !strings.HasPrefix(got[i], w+" just passed") {
+				t.Errorf("wanted for %q, want %q", got[i], w)
+			}
+		}
 	}
-	end("ci/build", nil, longStep)
-	if q, _ := o.statusJobs(); q != 1 {
-		t.Fatalf("%d status turns queued once a long step ended, want 1", q)
-	}
+	end("short", nil, engine.Passed, time.Minute)
+	wanted("Step short")
 	o.mu.Lock()
 	var prompt string
 	for _, j := range o.lanes[laneNotes].queue {
@@ -242,12 +250,146 @@ func TestALongStepsEndQueuesAStatusTurn(t *testing.T) {
 		}
 	}
 	o.mu.Unlock()
-	if !strings.Contains(prompt, "Step ci/build just ended") {
+	if !strings.Contains(prompt, "Step short just passed, after working 1m0s.") {
 		t.Errorf("status prompt %q", prompt)
 	}
-	end("test", nil, longStep)
-	if q, _ := o.statusJobs(); q != 1 {
-		t.Errorf("%d status turns queued with one queued already, want 1", q)
+	zero, one := 0, 1
+	end("again", nil, engine.Passed, time.Minute)
+	end("broke", nil, engine.Failed, 2*longStep)
+	end("each", &zero, engine.Passed, time.Minute)
+	o.Changed(engine.Event{Step: "child", Status: engine.Running, Loops: 1, Started: &now}, nil)
+	end("child/inner", nil, engine.Passed, 2*longStep)
+	wanted("Step short")
+	end("ci/build", nil, engine.Passed, longStep)
+	end("each", &one, engine.Passed, 2*longStep)
+	wanted("Step short", "Step ci/build", "Item each[1]")
+}
+
+// TestAUnitsWorkLeavesOutItsWaitsForAPerson finds how long a unit worked:
+// from its start to its end, less the time any question under it was open,
+// each span counted once however many were open, and from a start again.
+func TestAUnitsWorkLeavesOutItsWaitsForAPerson(t *testing.T) {
+	at := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	o := blank(Config{})
+	ask := func(key string, from, to time.Duration) {
+		units := waitUnits(key)
+		o.waitOpens(units, at.Add(from))
+		if to >= 0 {
+			o.waitCloses(units, at.Add(to))
+		}
+	}
+	ended := func(step string, item *int, started, finished time.Duration) engine.Event {
+		s, f := at.Add(started), at.Add(finished)
+		return engine.Event{Step: step, Item: item, Status: engine.Passed, Started: &s, Finished: &f}
+	}
+	if got := waitUnits("run[1]/code[2]"); !slices.Equal(got, []string{"run[1]/code[2]", "run", "run[1]", "run[1]/code"}) {
+		t.Errorf("units %q", got)
+	}
+	// A human step that waited 3 of its 4 minutes worked 1.
+	ask("human", 0, 3*time.Minute)
+	if got := o.worked("human", ended("human", nil, -time.Minute, 3*time.Minute)); got != time.Minute {
+		t.Errorf("the human step worked %s, want 1m", got)
+	}
+	if got := o.worked("human", ended("human", nil, 0, 5*time.Minute)); got != 5*time.Minute {
+		t.Errorf("the human step's wait counted twice: it worked %s, want 5m", got)
+	}
+	// Two items asked over minutes 0 to 2 and 1 to 3: the for_each step
+	// waited 3 minutes, and each item its own.
+	zero, one := 0, 1
+	first, second := waitUnits("each[0]"), waitUnits("each[1]")
+	o.waitOpens(first, at)
+	o.waitOpens(second, at.Add(time.Minute))
+	o.waitCloses(first, at.Add(2*time.Minute))
+	o.waitCloses(second, at.Add(3*time.Minute))
+	if got := o.worked("each[1]", ended("each", &one, 0, 4*time.Minute)); got != 2*time.Minute {
+		t.Errorf("item 1 worked %s, want 2m", got)
+	}
+	if got := o.worked("each", ended("each", nil, 0, 10*time.Minute)); got != 7*time.Minute {
+		t.Errorf("the for_each step worked %s, want 7m", got)
+	}
+	// A question still open as the unit ends counts to its end.
+	ask("each[0]", 3*time.Minute, -1)
+	if got := o.worked("each[0]", ended("each", &zero, 0, 4*time.Minute)); got != time.Minute {
+		t.Errorf("item 0 worked %s, want 1m", got)
+	}
+	// A step started again forgets its earlier waits.
+	ask("loop", 0, 3*time.Minute)
+	o.startedWork("loop")
+	if got := o.worked("loop", ended("loop", nil, 3*time.Minute, 5*time.Minute)); got != 2*time.Minute {
+		t.Errorf("the step started again worked %s, want 2m", got)
+	}
+}
+
+// TestALongEndWaitsForTheRunningStatusTurnAndTheGap ends long steps while
+// a status turn runs and finds neither dropped nor a turn of its own: once
+// the running turn ends, the revision waits for statusGap from its start,
+// and then one status turn names both.
+func TestALongEndWaitsForTheRunningStatusTurnAndTheGap(t *testing.T) {
+	r := newFakeRun(t)
+	gate := filepath.Join(r.work, "status-gate")
+	r.play(acptest.Play{When: headStatus, Wait: gate})
+	o := r.start(Config{StatusEvery: time.Hour, StatusGap: time.Hour})
+	defer o.End(context.Background(), 0)
+	now := time.Now()
+	end := func(step string, took time.Duration) {
+		t.Helper()
+		started := now.Add(-took)
+		o.Changed(engine.Event{Step: step, Status: engine.Running, Loops: 1, Started: &started}, nil)
+		o.Changed(engine.Event{Step: step, Status: engine.Passed, Loops: 1, Started: &started, Finished: &now}, nil)
+	}
+	end("first", time.Minute)
+	waitfor.WaitFor(t, "the first status turn to run", func() bool {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		return slices.ContainsFunc(o.running, func(j *job) bool { return j.kind == operator.TurnStatus && j.turn != nil })
+	})
+	end("build", 2*longStep)
+	end("test", 2*longStep)
+	if q, running := o.statusJobs(); q != 0 || running != 1 {
+		t.Fatalf("%d status turns queued and %d running while one runs, want 0 and 1", q, running)
+	}
+	if err := os.WriteFile(gate, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	waitfor.WaitFor(t, "the revision to wait for the gap", func() bool {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		return o.reviseTimer != nil && !slices.ContainsFunc(o.running, func(j *job) bool { return j.kind == operator.TurnStatus })
+	})
+	if q, _ := o.statusJobs(); q != 0 {
+		t.Fatalf("%d status turns queued inside the gap", q)
+	}
+	o.mu.Lock()
+	o.reviseTimer.Stop()
+	o.lastStatus = o.lastStatus.Add(-o.statusGap)
+	o.mu.Unlock()
+	o.reviseDue()
+	waitfor.WaitFor(t, "two status turns done", func() bool {
+		done := 0
+		for _, turn := range r.turns() {
+			if turn.Kind == operator.TurnStatus && turn.Ended != nil {
+				done++
+			}
+		}
+		return done == 2
+	})
+	f, err := operator.Open(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prompts []string
+	for _, turn := range r.turns() {
+		if turn.Kind == operator.TurnStatus {
+			b, err := os.ReadFile(filepath.Join(f.TurnDir(turn.N), "prompt.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			prompts = append(prompts, string(b))
+		}
+	}
+	if len(prompts) != 2 || !strings.Contains(prompts[0], "Step first just passed") ||
+		!strings.Contains(prompts[1], "Step build just passed, after working 4m0s.\nStep test just passed") {
+		t.Errorf("status prompts %q", prompts)
 	}
 }
 
@@ -510,7 +652,8 @@ func TestAStatusTurnPastItsCapPostsNothing(t *testing.T) {
 }
 
 // TestTheOperatorPageSaysLongStep ties how long site/mds/operator.md says
-// a step runs for its end to queue a status turn to longStep.
+// a step runs for its end to queue a status turn to longStep, and how long
+// a status turn waits after the latest to statusGap.
 func TestTheOperatorPageSaysLongStep(t *testing.T) {
 	doc, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "site", "mds", "operator.md"))
 	if err != nil {
@@ -525,5 +668,9 @@ func TestTheOperatorPageSaysLongStep(t *testing.T) {
 		if m[1] != want {
 			t.Errorf("operator.md says %q, but longStep is %s", m[0], longStep)
 		}
+	}
+	gap := regexp.MustCompile(`less than (\d+) minutes ago`).FindStringSubmatch(string(doc))
+	if gap == nil || gap[1] != strconv.Itoa(int(statusGap/time.Minute)) {
+		t.Errorf("operator.md says %q of the least time between status turns, but statusGap is %s", gap, statusGap)
 	}
 }

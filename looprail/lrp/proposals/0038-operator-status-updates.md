@@ -55,7 +55,7 @@ This row is added to the table of [LRP-0025](#lrp-0025-the-operator):
 | Event | What the operator does |
 | --- | --- |
 | every `status_every` | Posts a status update of the run, unless nothing changed since the last one, the run waits only for a person, or the run ended. |
-| a step that ran a long time ends | Posts a status update with its estimate revised, unless the run waits only for a person or an update is in progress. |
+| a step that ran a long time ends | Posts a status update with its estimate revised, unless the run waits only for a person. |
 
 ### Load rules
 

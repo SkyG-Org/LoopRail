@@ -126,19 +126,29 @@ func (m *Run) operatorTurn(ev *events.OperatorTurn, c *Change) {
 	c.Operator = true
 }
 
+// LiveETA is the estimate of a status update at now: nil when it has none,
+// and once its latest end passed, since it then no longer says when the
+// work ends, and a status turn that runs out or fails posts no newer one.
+// Every front treats an estimate that ran out as it treats none: it says
+// unknown, or shows its own estimate where it has one.
+func LiveETA(eta *events.ETA, now time.Time) *events.ETA {
+	if eta == nil || !now.Before(eta.To) {
+		return nil
+	}
+	return eta
+}
+
 // ETAWords says the estimate of a status update in words, relative to now,
 // so every front says it the same way: "about 12 to 20 min more", "about
-// 2 to 3.5 h more", "up to 20 min more" once its earliest time passed,
-// "any time now" once its latest did, and "unknown" with no estimate.
+// 2 to 3.5 h more", "up to 20 min more" once its earliest time passed, and
+// "unknown" with no estimate or once its latest time passed, as LiveETA
+// says.
 func ETAWords(status events.Operator, now time.Time) string {
-	eta := status.ETA
+	eta := LiveETA(status.ETA, now)
 	if eta == nil {
 		return "unknown"
 	}
 	from, to := eta.From.Sub(now), eta.To.Sub(now)
-	if to <= 0 {
-		return "any time now"
-	}
 	if from < time.Minute {
 		return "up to " + duration(to) + " more"
 	}
