@@ -337,6 +337,29 @@ func TestCutKeepsStyle(t *testing.T) {
 	}
 }
 
+// Width and Cut count the columns a terminal gives text: two for a wide
+// rune, and none for a combining mark, which Cut keeps with its letter.
+func TestCutCountsColumns(t *testing.T) {
+	if got := Width("界a" + "é"); got != 4 {
+		t.Errorf("Width = %d, want 4", got)
+	}
+	o := &Out{}
+	for _, c := range []struct {
+		s     string
+		width int
+		want  string
+	}{
+		{strings.Repeat("界", 4), 8, strings.Repeat("界", 4)},
+		{strings.Repeat("界", 4), 7, "界界..."},
+		{strings.Repeat("界", 4), 6, "界..."},
+		{"ééééé", 4, "é..."},
+	} {
+		if got := o.Cut(c.s, c.width); got != c.want || Width(got) > c.width {
+			t.Errorf("Cut(%q, %d) = %q, want %q", c.s, c.width, got, c.want)
+		}
+	}
+}
+
 func TestImportsNoCaller(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {

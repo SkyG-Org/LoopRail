@@ -320,18 +320,24 @@ func (w *watcher) draw(run *model.Run) {
 		w.region = w.screen.Region()
 	}
 	// The questions waiting are what a person acts on, so the screen keeps
-	// them whole: the records and then the steps give way first, and on a
-	// screen too small for the questions it keeps only their answers.
-	waiting := w.waitingLines(run)
+	// them whole: the records and then the steps give way first. On a screen
+	// too small for the questions it keeps their asks and answers, and on one
+	// too small for those, only their answers.
+	waiting := w.waitingLines(run, true)
+	if !w.region.Fits(waiting) {
+		waiting = w.waitingLines(run, false)
+	}
 	if !w.region.Fits(waiting) {
 		waiting = w.answerLines(run)
 	}
 	w.region.ScreenKeep(strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n"), waiting, records)
 }
 
-// waitingLines are the questions waiting on a live screen, each with what
-// it shows besides its ask and its answer command, none when none waits.
-func (w *watcher) waitingLines(run *model.Run) []string {
+// waitingLines are the questions waiting on a live screen, each with its ask
+// and its answer command, none when none waits. With full, each also has
+// what it shows besides them: the operator's response, and an agent's
+// question's kind, options and form.
+func (w *watcher) waitingLines(run *model.Run, full bool) []string {
 	qs := waitingQuestions(run)
 	if len(qs) == 0 {
 		return nil
@@ -339,12 +345,16 @@ func (w *watcher) waitingLines(run *model.Run) []string {
 	lines := []string{"", "Waiting for an answer (answer it in the harness):"}
 	for _, q := range qs {
 		lines = append(lines, strings.Split("  "+questionLabel(q)+": "+q.Ask, "\n")...)
-		for _, l := range term.ResponseLines(responseOf(q)) {
-			lines = append(lines, "    "+l)
+		if full {
+			for _, l := range term.ResponseLines(responseOf(q)) {
+				lines = append(lines, "    "+l)
+			}
 		}
 		if aq, ok := agentQuestionOf(q); ok {
-			for _, l := range aq.Lines() {
-				lines = append(lines, "    "+l)
+			if full {
+				for _, l := range aq.Lines() {
+					lines = append(lines, "    "+l)
+				}
 			}
 			lines = append(lines, "    answer: "+rundir.AnswerCommand(w.dir, q.ID, aq.Kind, q.Choices))
 		}
@@ -352,10 +362,11 @@ func (w *watcher) waitingLines(run *model.Run) []string {
 	return lines
 }
 
-// answerLines are the questions waiting on a screen too small for
-// waitingLines: a line for each. The answer commands come first, whole, and
-// then each question the harness asks, its ask's first line cut to the
-// width, so it never takes the rows an answer command needs.
+// answerLines are the questions waiting on a screen too small for even the
+// short waitingLines: a line for each. The answer commands come first,
+// whole, and then each question the harness asks, its ask's first line cut
+// to the width in columns, so it never takes the rows an answer command
+// needs.
 func (w *watcher) answerLines(run *model.Run) []string {
 	var answers, asks []string
 	for _, q := range waitingQuestions(run) {

@@ -4,8 +4,6 @@ import (
 	"io"
 	"strconv"
 	"strings"
-
-	"github.com/rivo/uniseg"
 )
 
 // Region is a block of lines a live Out redraws in place, such as doctor's
@@ -48,9 +46,9 @@ func (r *Region) Screen(lines []string) {
 
 // ScreenKeep draws a screen as Screen does, with keep under head and tail
 // under keep, and gives keep the screen first. head's and tail's lines are
-// cut to the width in columns, a wide rune two, so each takes one row.
-// keep's lines are never cut to the width: each is drawn whole, on as many
-// rows as the terminal wraps it to. When the three are taller than the screen, tail goes first, whole,
+// cut to the width, so each takes one row. keep's lines are never cut to the
+// width: each is drawn whole, on as many rows as the terminal wraps it to.
+// When the three are taller than the screen, tail goes first, whole,
 // then head keeps its first lines and ends with a note of how many it
 // leaves out. When keep alone is too tall, the screen holds keep's first
 // lines that fit and a note of how many it leaves out, and a first line
@@ -104,52 +102,20 @@ func (o *Out) Height(lines []string) int {
 	rows := 0
 	for _, l := range splitLines(lines) {
 		rows++
-		if n := columns(l); o.Width > 0 && n > o.Width {
+		if n := Width(l); o.Width > 0 && n > o.Width {
 			rows += (n - 1) / o.Width
 		}
 	}
 	return rows
 }
 
-// columns counts the columns a terminal gives s, unlike Width two for a
-// wide rune such as a CJK one or an emoji.
-func columns(s string) int {
-	return uniseg.StringWidth(strip(s))
-}
-
-// clip cuts s to cols columns, counted as columns counts them, and ends it
-// with an ellipsis. A cols of 0 or less leaves s whole.
+// clip cuts s to cols columns as Cut does, but leaves it whole when cols is
+// 0 or less, as it is when the screen's Width is unknown.
 func (o *Out) clip(s string, cols int) string {
-	if cols <= 0 || columns(s) <= cols {
+	if cols <= 0 {
 		return s
 	}
-	ellipsis := "..."
-	if o.Color {
-		ellipsis = "…"
-	}
-	room := max(cols-Width(ellipsis), 0)
-	var b strings.Builder
-	styled := false
-	state := -1
-	for n := 0; s != ""; {
-		if j := escapeEnd(s, 0); j > 0 {
-			b.WriteString(s[:j])
-			styled, s = true, s[j:]
-			continue
-		}
-		var cluster string
-		var w int
-		cluster, s, w, state = uniseg.FirstGraphemeClusterInString(s, state)
-		if n+w > room {
-			break
-		}
-		b.WriteString(cluster)
-		n += w
-	}
-	if styled {
-		b.WriteString(reset)
-	}
-	return b.String() + ellipsis
+	return o.Cut(s, cols)
 }
 
 // splitLines breaks lines at their newlines, so each is one line.

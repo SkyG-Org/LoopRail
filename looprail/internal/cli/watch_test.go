@@ -600,9 +600,10 @@ func TestWatchShowsAnAgentsQuestion(t *testing.T) {
 }
 
 // On a small screen the question waiting keeps its answer command whole:
-// the steps give way first, and a screen too small for the question shows
-// only its answer command, never cut to the width. A screen too small for
-// the command keeps its start, and what is drawn always fits the screen.
+// the steps give way first, a screen too small for the whole question shows
+// its ask and its answer command, and one too small for those shows only
+// its answer command, never cut to the width. A screen too small for the
+// command keeps its start, and what is drawn always fits the screen.
 func TestWatchKeepsTheAnswerOnASmallScreen(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "run")
 	run := startEvents(t, dir, "wf", "build", "code")
@@ -617,6 +618,7 @@ func TestWatchKeepsTheAnswerOnASmallScreen(t *testing.T) {
 		is          string
 	}{
 		{width: 1000, rows: 12, has: []string{"... ", " more lines\n", "  code: Which part?\n", "    answer: " + answer + "\n"}},
+		{width: 1000, rows: 6, has: []string{"Waiting for an answer", "  code: Which part?\n    answer: " + answer + "\n"}},
 		{width: len(line)/2 + 1, rows: 3, is: line + "\n"},
 		{width: 20, rows: 3, is: line[:37] + "...\n"},
 	} {
