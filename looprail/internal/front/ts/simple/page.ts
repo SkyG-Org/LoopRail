@@ -84,12 +84,56 @@ let drawnFor = pinOf();
 // or as null when there is none, so a redrawn panel shows it again.
 const logs = new Map<string, string | null>();
 
-// keepOpen opens or closes each <details data-keep> in el as a person left
-// it.
+// tipOpen says a click or a tap opened the estimate's tip, and tipHush that
+// Escape hid it while the pointer or the focus stays on the estimate. Both
+// outlive a redraw of the time part, and end when it is drawn with no tip.
+let tipOpen = false;
+let tipHush = false;
+
+// redrawing says a part is being drawn again, so the focus it loses with
+// its old nodes is no person's leaving the estimate.
+let redrawing = false;
+
+// keepOpen opens or closes each <details data-keep> in el, and the
+// estimate's tip, as a person left it.
 function keepOpen(el: HTMLElement): void {
   el.querySelectorAll<HTMLDetailsElement>('details[data-keep]').forEach((d) => {
     const open = opened[d.dataset.keep ?? ''];
     if (open !== undefined && d.open !== open) d.open = open;
+  });
+  if (el.dataset.part !== 'time') return;
+  const tips = el.querySelectorAll<HTMLElement>('[data-eta-tip]');
+  if (tips.length === 0) tipOpen = tipHush = false;
+  tips.forEach(drawTip);
+}
+
+// drawTip puts the tip's open and hush state on the estimate b.
+function drawTip(b: HTMLElement): void {
+  b.setAttribute('aria-expanded', String(tipOpen));
+  const wrap = b.closest<HTMLElement>('.etawrap');
+  if (wrap && tipHush) wrap.dataset.hush = '';
+  else if (wrap) delete wrap.dataset.hush;
+}
+
+// showTip opens or closes the estimate's tip. Escape, hush, hides it even
+// while the pointer is on the estimate or it has the focus, until either
+// leaves it.
+function showTip(open: boolean, hush = false): void {
+  tipOpen = open;
+  tipHush = hush;
+  document.querySelectorAll<HTMLElement>('[data-eta-tip]').forEach(drawTip);
+}
+
+// unhush lets the tip show again once the pointer or the focus left the
+// estimate that Escape hid it on.
+function unhush(e: Event): void {
+  if (!tipHush || redrawing) return;
+  const t = e.target instanceof Node ? e.target : null;
+  document.querySelectorAll<HTMLElement>('.etawrap[data-hush]').forEach((w) => {
+    if (e.type === 'focusout' || !t || !w.contains(t)) {
+      delete w.dataset.hush;
+      tipHush = false;
+    }
   });
 }
 
@@ -452,7 +496,9 @@ function swap(name: PartName, html: string): void {
   const samePanel = name !== 'detail' || drawnFor === pinOf();
   if (name === 'detail') drawnFor = pinOf();
   const tree = looprail.json.held(el);
+  redrawing = true;
   el.innerHTML = html;
+  redrawing = false;
   keepOpen(el);
   looprail.json.restore(el);
   restoreQuestion(el, question);
@@ -1010,9 +1056,17 @@ function start(): void {
     if (log) void readLog(log);
     const a = t?.closest<HTMLAnchorElement>('a[data-pin]');
     if (a && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && pin(a)) e.preventDefault();
+    // A click or a tap on the estimate opens or closes its tip, and one
+    // outside the tip closes it.
+    const eta = t?.closest<HTMLElement>('[data-eta-tip]');
+    if (eta) showTip(eta.getAttribute('aria-expanded') !== 'true');
+    else if (tipOpen && !t?.closest('.etatip')) showTip(false);
   });
+  document.addEventListener('mouseover', unhush);
+  document.addEventListener('focusout', unhush);
   document.addEventListener('keydown', (e: KeyboardEvent) => {
     const t = e.target instanceof HTMLElement ? e.target : null;
+    if (e.key === 'Escape' && (tipOpen || document.querySelector('.etawrap:hover, .etatrig:focus-visible'))) showTip(false, true);
     if (t?.matches('.runtitle[data-retitle]') && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       retitle();
