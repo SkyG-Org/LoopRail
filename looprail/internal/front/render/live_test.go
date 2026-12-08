@@ -91,6 +91,12 @@ func liveFile(t *testing.T, fixture string, scripts ...string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return livePageFile(t, page, fixture, scripts...)
+}
+
+// livePageFile writes page, a live page, as liveFile does.
+func livePageFile(t *testing.T, page []byte, fixture string, scripts ...string) string {
+	t.Helper()
 	ds := design.Of(loadFixture(t, fixture), fixtures)
 	briefs := map[string]string{}
 	for _, s := range ds.Steps {
@@ -202,6 +208,24 @@ func TestLiveEnd(t *testing.T) {
 func TestLiveControl(t *testing.T) {
 	browserTest(t)
 	liveScenario(t, "ship.toml", "live-control.js")
+}
+
+// The Expert page run --web serves shows Pause and Stop… in its status bar
+// while the view stream has delivered no Now strip, and its page switch
+// carries the open sections, as testdata/live-served.js checks.
+func TestLiveServedStatusBarHoldsTheControls(t *testing.T) {
+	browserTest(t)
+	page, err := LiveServed("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := livePageFile(t, page, "ship.toml", "live-served.js")
+	for _, size := range []string{"390,844", "1400,1000"} {
+		t.Run(size, func(t *testing.T) {
+			t.Parallel()
+			browse(t, size, "file://"+file)
+		})
+	}
 }
 
 // Every element of the web inventory on the live page is found by its

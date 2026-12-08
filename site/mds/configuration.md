@@ -23,7 +23,7 @@ agent = 2
 - `notify.events` is one comma-separated string, read as `run --notify` reads it, as [Notifications](notifications.md#turning-them-off-or-picking-the-events) says.
 - `[global_limits]` takes the keys `agent`, `shell`, `mcp` and `api`, each a whole number of at least 1. Each caps the steps of its kind running at once across every run of your home, as [Limits across runs](run-control.md#limits-across-runs) says.
 - `run.dir` may start with `~` for your home. A relative folder is read against the working directory, as `LOOPRAIL_RUN_DIR` is.
-- `web.first_page` is the page `run --web` and `runs status --web` open first: `simple`, the [Simple page](glossary.md#simple-page), or `expert`, the [Expert page](glossary.md#expert-page). Each page links to the other, as [The Simple and Expert pages](running.md#the-simple-and-expert-pages) says. Any other value is refused, in the file, in `config set` and in `LOOPRAIL_WEB_FIRST_PAGE`, with an error that names the two.
+- `web.first_page` is the page `run --web` and `runs status --web` open first: exactly `simple`, the [Simple page](glossary.md#simple-page), or `expert`, the [Expert page](glossary.md#expert-page). Each page links to the other, as [The Simple and Expert pages](running.md#the-simple-and-expert-pages) says. Any other value, `Expert` too, is refused, in the file, in `config set` and in `LOOPRAIL_WEB_FIRST_PAGE`, with an error that names the two.
 - If you ran `--web` before, you now land on the Simple page. `looprail config set web.first_page expert` keeps the Expert page first.
 
 ## Every setting

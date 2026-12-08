@@ -319,5 +319,5 @@ func FirstPage(home string, getenv func(string) string) (string, error) {
 		}
 		return "", err
 	}
-	return strings.ToLower(strings.TrimSpace(v)), nil
+	return v, nil
 }

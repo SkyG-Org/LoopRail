@@ -7,7 +7,8 @@
 // data-fold names it: slots, inputs and now. A folded section's name is
 // on the header as c-<name>. Every section starts folded; the address
 // names the open ones, as ?open=slots,inputs,now, and each toggle rewrites
-// it in place, so a reload or a shared link opens the same sections.
+// it in place, so a reload or a shared link opens the same sections. The
+// page switch carries the same open, so the other page opens them too.
 // Nothing else keeps them.
 //
 // The title row and the status bar stay pinned as the page scrolls: the
@@ -42,12 +43,18 @@ namespace looprail.header {
     return parts.length ? '?' + parts.join('&') : '';
   }
 
+  // switchTo is the page switch link href with open naming the sections
+  // open, so the other page opens the same ones.
+  export function switchTo(href: string, open: string[]): string {
+    return href.split(/[?#]/)[0] + withOpen('', open);
+  }
+
   function top(): HTMLElement | null {
     return document.querySelector<HTMLElement>('header.top.blend');
   }
 
-  // paint folds each section the address does not name open, and says so
-  // on its chevron.
+  // paint folds each section the address does not name open, says so on
+  // its chevron, and carries the open ones on the page switch.
   export function paint(): void {
     const h = top();
     if (!h) return;
@@ -55,6 +62,9 @@ namespace looprail.header {
     SECTIONS.forEach((s) => h.classList.toggle('c-' + s, open.indexOf(s) < 0));
     h.querySelectorAll<HTMLElement>('.fold[data-fold]').forEach((b) => {
       b.setAttribute('aria-expanded', String(open.indexOf(b.dataset.fold || '') >= 0));
+    });
+    h.querySelectorAll<HTMLAnchorElement>('.pageswitch a[href]').forEach((a) => {
+      a.setAttribute('href', switchTo(a.getAttribute('href') || '', open));
     });
   }
 

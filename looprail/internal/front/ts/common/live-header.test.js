@@ -1,9 +1,9 @@
 // Tests of live-header.ts: which sections of the header the address opens,
-// and the address a toggle writes.
+// the address a toggle writes, and the page switch's links.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { opened, withOpen } = require('../load.js').load('common/live-header').header;
+const { opened, withOpen, switchTo } = require('../load.js').load('common/live-header').header;
 
 test('no open in the address folds every section', () => {
   assert.deepEqual(opened(''), []);
@@ -23,4 +23,10 @@ test('a toggle keeps the rest of the address and writes its commas plainly', () 
   assert.equal(withOpen('?pin=a%2Fb&open=now', ['now', 'inputs']), '?pin=a%2Fb&open=now,inputs');
   assert.equal(withOpen('?open=now', []), '');
   assert.equal(withOpen('?pin=x&open=now', []), '?pin=x');
+});
+
+test('the page switch carries the open sections to the other page', () => {
+  assert.equal(switchTo('expert', ['slots', 'inputs', 'now']), 'expert?open=slots,inputs,now');
+  assert.equal(switchTo('simple?open=now', ['inputs']), 'simple?open=inputs');
+  assert.equal(switchTo('simple?open=now', []), 'simple');
 });

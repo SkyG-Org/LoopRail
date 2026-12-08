@@ -49,10 +49,10 @@ The two pages of `run --web` and `runs status --web`, the [Simple page](glossary
 - A click on the title or the pencil opens a field, on either page. Enter sets the title, and Escape cancels.
 - Ask Operator is the operator's control on the Simple page, which opens [its briefing sheet](simple-page.md#the-operator). On the Expert page it is the Line, Setup, State and Ask Operator view links.
 - Stop… asks first, "Stop the run?", with Keep running and Stop the run. The status bar stays in view, so a run can always be stopped.
-- On the Expert page the server draws the inputs and the status bar from the Simple page's changes, so the two pages show them alike.
+- On the Expert page the server draws the inputs and the status bar from the Simple page's changes, so the two pages show them alike. Until it first sends them, the status bar shows only Stop… and Pause.
 - Slots & totals, Inputs and the status bar each fold by a chevron, and each starts folded. Folded, Slots & totals shows the busy slots of all slots, the context tokens or the tokens in and out, and the code as `+added −removed`. Inputs shows how many are set, as `8 set`. The status bar shows the step and the estimate on one row, and the progress bar on a full row below.
 - Until the run has a limit slot, tokens or code changes, Slots & totals has nothing to show, and both pages hide its chevron.
-- The address names the open sections, as `?open=slots,inputs,now`. Each chevron click rewrites it in place, so a reload or a shared link opens the same sections. Nothing else stores it.
+- The address names the open sections, as `?open=slots,inputs,now`. Each chevron click rewrites it in place, so a reload or a shared link opens the same sections. The Simple/Expert switch carries it, so the other page opens them too. Nothing else stores it.
 - As the page scrolls, only the title row and the status bar stay pinned. On the Expert page's desktop layout, whose panes scroll in place of the page, a pane scrolled down drops the other parts until it is back at its top.
 - Under 700 px wide the button rows are centred and fill the width: Ask Operator, the switch and the theme button on one row, and Pause and Stop… as two equal buttons. An open status bar folds to its thin form once the page scrolls.
 
