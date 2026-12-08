@@ -16,8 +16,8 @@ const (
 	KindConfirm    = "confirm"
 	KindInputs     = "inputs"
 	KindQuestion   = "question"
-	KindCheckpoint = "checkpoint"
-	KindProceed    = "proceed"
+	KindCheckpoint = events.QuestionCheckpoint
+	KindProceed    = events.QuestionProceed
 )
 
 // Request is something the run waits for a person to answer: the offer to
@@ -118,12 +118,23 @@ func (m *Run) drop(c *Change, gone func(*Request) bool) {
 	}
 }
 
+// startup opens r, one of the requests a run asks before its steps start:
+// the offer to update the files, the confirmation, the inputs form, the
+// checkpoint question and the proceed question. The run asks them one
+// after another, so the next one opening means the one before was
+// answered, though no closed event says so: it closes, and the questions,
+// which several may be open at once, stay.
+func (m *Run) startup(r *Request, c *Change) {
+	m.drop(c, func(o *Request) bool { return o.Kind != KindQuestion && o.Kind != r.Kind })
+	m.open(r, c)
+}
+
 // migrate opens the offer to update the files. It closes once the files
-// are updated, the confirmation opens, the run's steps start or the run
-// ends. The run keeps the offer once it closes.
+// are updated, the next request before the steps opens, the run's steps
+// start or the run ends. The run keeps the offer once it closes.
 func (m *Run) migrate(ev *events.Migrate, c *Change) {
 	m.Offered = ev
-	m.open(&Request{ID: KindMigrate, Kind: KindMigrate, Migrate: ev}, c)
+	m.startup(&Request{ID: KindMigrate, Kind: KindMigrate, Migrate: ev}, c)
 }
 
 // migrated keeps what the update of the files wrote, and closes the offer.
@@ -136,27 +147,29 @@ func (m *Run) migrated(ev *events.Migrated, c *Change) {
 // confirm opens the confirmation, which comes once the offer to update the
 // files was taken.
 func (m *Run) confirm(ev *events.Confirm, c *Change) {
-	m.drop(c, func(r *Request) bool { return r.Kind == KindMigrate })
-	m.open(&Request{ID: KindConfirm, Kind: KindConfirm, Confirm: ev}, c)
+	m.startup(&Request{ID: KindConfirm, Kind: KindConfirm, Confirm: ev}, c)
 }
 
 func (m *Run) inputs(ev *events.Inputs, c *Change) {
-	m.open(&Request{ID: KindInputs, Kind: KindInputs, Fields: ev.Fields}, c)
+	m.startup(&Request{ID: KindInputs, Kind: KindInputs, Fields: ev.Fields}, c)
 }
 
+// checkpoint asks whether to continue from the checkpoint, after the
+// confirmation or the inputs form was answered.
 func (m *Run) checkpoint(ev *events.Checkpoint, c *Change) {
 	saved := ev.Saved
 	finished := ev.Finished
 	if finished == nil {
 		finished = []string{}
 	}
-	m.open(&Request{ID: KindCheckpoint, Kind: KindCheckpoint, Dir: ev.Dir, Saved: &saved, Finished: finished}, c)
+	m.startup(&Request{ID: KindCheckpoint, Kind: KindCheckpoint, Dir: ev.Dir, Saved: &saved, Finished: finished}, c)
 }
 
-// proceed asks after the checkpoint question was answered.
+// proceed asks after the checkpoint question was answered, or, on a run
+// that continues with no checkpoint question, the confirmation or the
+// inputs form.
 func (m *Run) proceed(ev *events.Proceed, c *Change) {
-	m.drop(c, func(r *Request) bool { return r.Kind == KindCheckpoint })
-	m.open(&Request{ID: KindProceed, Kind: KindProceed, Dir: ev.Dir, Why: ev.Why}, c)
+	m.startup(&Request{ID: KindProceed, Kind: KindProceed, Dir: ev.Dir, Why: ev.Why}, c)
 }
 
 // closeAsked closes the inputs form, the checkpoint question and the

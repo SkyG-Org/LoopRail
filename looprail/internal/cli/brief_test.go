@@ -74,7 +74,7 @@ func declineProceed(t *testing.T, s *session, why string) {
 	if ev["event"] != "proceed" || !strings.Contains(fmt.Sprint(ev["why"]), why) {
 		t.Fatalf("event %v, want proceed saying %q", ev, why)
 	}
-	s.send(`{"continue":false}`)
+	s.send(`{"continue":false,"question":"proceed"}`)
 }
 
 func wantContinued(t *testing.T, s *session, work string) {

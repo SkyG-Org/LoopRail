@@ -151,11 +151,18 @@ func TestTheTimeLineShowsTheOperatorsOwnEstimate(t *testing.T) {
 	r.run.Apply(status("Tests running", eta(events.ETAOperator), "medium"))
 	tl := r.view(Input{}).Time
 	if tl.Head != "About 20 to 35 min more" || tl.Kind != "Operator" || tl.Confidence != "medium confidence" ||
-		tl.Source != "The operator's own estimate, from lint took 6 min; 4 steps left." || tl.NotCounted == "" {
+		tl.Source != "Operator's estimate, from lint took 6 min; 4 steps left." || tl.NotCounted == "" {
 		t.Errorf("the operator's own estimate: %q [%s] %q %q", tl.Head, tl.Kind, tl.Confidence, tl.Source)
 	}
 	if op := r.view(Input{}).Operator; op == nil || op.Left != "about 20 to 35 min more" || !op.Ring.Known {
 		t.Errorf("the presence line: %+v", op)
+	}
+	long := eta(events.ETAOperator)
+	long.Basis, long.Check = strings.Repeat("lint took 6 min, ", 20), "Looprail's range is "+strings.Repeat("about 2 h more, ", 20)
+	r.run.Apply(status("Tests running", long, "medium"))
+	if tl := r.view(Input{}).Time; len([]rune(tl.Source)) > 120 || !strings.HasSuffix(tl.Source, "….") ||
+		!strings.HasPrefix(tl.Compare, "Looprail's check: Looprail's range is") || len([]rune(tl.Compare)) > 120 {
+		t.Errorf("an operator's long basis and check, each one short sentence: %q %q", tl.Source, tl.Compare)
 	}
 	passed := &events.ETA{From: r.now.Add(-10 * time.Minute), To: r.now.Add(-time.Minute), Basis: "lint took 6 min", Source: events.ETAOperator}
 	r.run.Apply(status("Tests running", passed, "medium"))
@@ -177,12 +184,12 @@ func TestTheTimeLineShowsTheOperatorsOwnEstimate(t *testing.T) {
 // is no range.
 func TestARepeatIsARange(t *testing.T) {
 	one := replayRun(t, "single_ticket", atLine(400)).view(Input{}).Time
-	if one.Kind != "Unknown" || !strings.Contains(one.Source, "the one earlier pass of code took 19 min") {
+	if one.Kind != "Unknown" || !strings.HasPrefix(one.Source, "Repeat of code: its one earlier pass took 19 min") {
 		t.Errorf("one earlier pass: %q [%s] %q", one.Head, one.Kind, one.Source)
 	}
 	tl := replayRun(t, "single_ticket", atLine(1500)).view(Input{}).Time
 	if tl.Kind != "Range" || !strings.HasPrefix(tl.Head, "tests: about ") || !strings.Contains(tl.Head, " to ") ||
-		!strings.HasPrefix(tl.Source, "Repeat: 4 earlier passes of tests took ") || !strings.Contains(tl.NotCounted, "waits for you") {
+		!strings.HasPrefix(tl.Source, "Repeat of tests: 4 earlier passes took ") || !strings.Contains(tl.NotCounted, "waiting on you") {
 		t.Errorf("four earlier passes: %q [%s] %q %q", tl.Head, tl.Kind, tl.Source, tl.NotCounted)
 	}
 }
@@ -310,15 +317,14 @@ func TestTheFocusRule(t *testing.T) {
 func TestALatePageSaysWhatItMayNotKnow(t *testing.T) {
 	r := replayRun(t, "single_ticket", atLine(1500))
 	seen := r.view(Input{}).Time
-	if seen.Late != "" || strings.Contains(seen.Source, "before this page") {
-		t.Errorf("a page that saw the run start: %q %q", seen.Late, seen.Source)
+	if seen.Late != "" || strings.Contains(seen.NotCounted, "before this page") {
+		t.Errorf("a page that saw the run start: %q %q", seen.Late, seen.NotCounted)
 	}
 	r.waits = NewWaits(r.now)
 	r.waits.Observe(r.run, r.now)
 	late := r.view(Input{}).Time
-	if late.Kind != "Range" || !strings.Contains(late.Source, "Some of these passes ran before this page began following the run") ||
-		!strings.Contains(late.NotCounted, "only the time the run waited for you while this page was open") ||
-		!strings.Contains(late.Late, "sent-back counts") {
+	if late.Kind != "Range" || !strings.Contains(late.NotCounted, "passes run before this page joined may include time waiting on you") ||
+		late.Late != "Page joined mid-run; earlier history may be incomplete." {
 		t.Errorf("a late page: %q [%s] %q %q %q", late.Head, late.Kind, late.Source, late.NotCounted, late.Late)
 	}
 }

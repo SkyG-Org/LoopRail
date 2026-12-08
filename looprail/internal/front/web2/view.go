@@ -757,11 +757,11 @@ func (b *builder) timeLine() TimeLine {
 		tl.Waited = &c
 		tl.WaitedNote = "measured while this page was open"
 		if b.late() {
-			tl.WaitedNote += ", which was after the run started: waits before that are not known"
+			tl.WaitedNote = "only since this page joined"
 		}
 	}
 	if b.late() {
-		tl.Late = "This page began following the run after it started, so it may know less of what came before: earlier passes and sent-back counts only as far as the run's record keeps them, and none of the time the run waited for you before then."
+		tl.Late = "Page joined mid-run; earlier history may be incomplete."
 	}
 	tl.Queue = b.queue()
 	if b.ended {

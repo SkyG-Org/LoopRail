@@ -462,7 +462,7 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 			return
 		}
 		id := attach.NewID()
-		w.answered(rw, r, id, req.ID, false, events.ContinueReply{ReplyMeta: events.ReplyMeta{ID: id}, Continue: p.Continue})
+		w.answered(rw, r, id, req.ID, false, events.ContinueReply{ReplyMeta: events.ReplyMeta{ID: id}, Continue: p.Continue, Question: req.Kind})
 	}
 }
 

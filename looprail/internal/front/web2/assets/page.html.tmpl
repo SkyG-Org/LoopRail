@@ -79,7 +79,7 @@
 {{- define "inputs" }}{{ with .Details }}{{ if .Chips }}<span class="foldsum inputs">{{ .Inputs }} <span class="sw">set</span></span><p class="inchips" role="group" aria-label="The run's inputs">{{ range .Chips }}<span class="inchip" title="{{ .Title }}"><b>{{ .Name }}</b>={{ .Value }}</span>{{ end }}{{ with .More }}<button type="button" class="inchip more" data-inputs-all-open aria-haspopup="dialog" title="See every input of the run">+{{ . }}</button>{{ end }}</p>{{ if .More }}<template data-inputs-all data-title="Inputs · {{ .Inputs }}"><dl class="jv-rows">{{ range .All }}<dt>{{ .Name }}</dt><dd>{{ .Value }}</dd>{{ end }}</dl></template>{{ end }}{{ end }}{{ end }}{{ end }}
 {{- define "now" }}
 <div class="now {{ .Now.Class }}">
-<div class="nowmini"><span class="nowstep"><b>{{ .Now.Name }}</b>{{ with .Now.Verb }} <span class="mut">{{ . }}</span>{{ end }}{{ with .Now.Pause }} <span class="nowchip">{{ . }}</span>{{ end }}</span><span class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}{{ with .Time.Confidence }} <span class="conf op">{{ . }}</span>{{ end }}</span>{{ template "bar" .Bar }}</div>
+<div class="nowmini"><span class="nowstep"><b>{{ .Now.Name }}</b>{{ with .Now.Verb }} <span class="mut">{{ . }}</span>{{ end }}{{ with .Now.Pause }} <span class="nowchip">{{ . }}</span>{{ end }}</span><span class="eta1">{{ template "etahead" .Time }}</span>{{ template "bar" .Bar }}</div>
 <div class="sline">
 <span class="sico">{{ .Now.Icon }}<span class="sr">{{ .Icon }}</span></span>
 <div class="smain">
@@ -90,8 +90,7 @@
 {{ with .Now.Note }}<p class="ssub note">{{ . }}</p>{{ end }}
 </div>
 <div class="seta">
-<p class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}{{ with .Time.Confidence }} <span class="conf op">{{ . }}</span>{{ end }}</p>
-{{ with .Time.Source }}<p class="eta2">{{ . }}</p>{{ end }}
+<p class="eta1">{{ template "etahead" .Time }}</p>
 </div>
 </div>
 <div class="barrow">{{ template "bar" .Bar }}{{ if .Needs }}<a class="needs" href="#requests">needs you · {{ .Needs }}</a>{{ end }}</div>
@@ -107,14 +106,12 @@
 {{- end }}
 {{- define "time" }}
 <section class="time1" aria-label="Time">
-<p class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}{{ with .Time.Confidence }} <span class="conf op">{{ . }}</span>{{ end }}</p>
-{{ with .Time.Source }}<p class="eta2">{{ . }}</p>{{ end }}
-{{ with .Time.NotCounted }}<p class="eta3">{{ . }}</p>{{ end }}
+{{ if or .Time.Source .Time.Compare .Time.NotCounted .Time.Late }}<div class="etawrap"><button type="button" class="eta1 etatrig" data-eta-tip aria-expanded="false" aria-controls="eta-why" aria-describedby="eta-why">{{ template "etahead" .Time }}</button><div class="etatip" id="eta-why" role="tooltip">{{ with .Time.Source }}<p>{{ . }}</p>{{ end }}{{ with .Time.Compare }}<p>{{ . }}</p>{{ end }}{{ with .Time.NotCounted }}<p>{{ . }}</p>{{ end }}{{ with .Time.Late }}<p class="late">{{ . }}</p>{{ end }}</div></div>{{ else }}<p class="eta1">{{ template "etahead" .Time }}</p>{{ end }}
 <p class="clockrow"><span>Run time {{ template "clock" .Time.Elapsed }}</span>{{ with .Time.Waited }} <span>Waited for you {{ template "clock" . }} <span class="mut">({{ $.Time.WaitedNote }})</span></span>{{ end }}{{ if .Time.Stopped }} <span class="stopped">Nothing runs now: the clock waits on you</span>{{ end }}</p>
 {{ with .Time.Queue }}<p class="eta3"><span class="chip">{{ . }}</span></p>{{ end }}
-{{ with .Time.Late }}<p class="eta3 late">{{ . }}</p>{{ end }}
 </section>
 {{- end }}
+{{- define "etahead" }}{{ .Head }}{{ with .Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}{{ with .Confidence }} <span class="conf op">{{ . }}</span>{{ end }}{{ end }}
 {{- define "stack" }}
 <div class="stack">{{ range .Layers }}
 <section class="layer l{{ .Level }} {{ .Class }}" aria-label="{{ .Head }}: {{ .Title }}">

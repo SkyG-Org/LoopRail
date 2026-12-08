@@ -28,6 +28,15 @@ const (
 	KindCheckpoint = "checkpoint"
 )
 
+// The ids of the two checkpoint requests: whether to continue from the
+// checkpoint, and whether to continue from one that no longer matches. A
+// continue answer names the proceed request by its id, so a late or
+// repeated answer to the checkpoint request never answers it.
+const (
+	CheckpointID = events.QuestionCheckpoint
+	ProceedID    = events.QuestionProceed
+)
+
 const (
 	keepEvents = 500
 	keepOutput = 40
@@ -359,7 +368,8 @@ func (r *run) stepAt(name string) *Step {
 }
 
 // request finds the open request of kind named id, or the only open one
-// of that kind when id is empty.
+// of that kind when id is empty. The proceed request is found only by its
+// id.
 func (r *run) request(kind, id string) (int, error) {
 	var of []int
 	for i, req := range r.pending {
@@ -368,6 +378,9 @@ func (r *run) request(kind, id string) (int, error) {
 		}
 		if id != "" && req.ID == id {
 			return i, nil
+		}
+		if id == "" && req.Kind == KindCheckpoint && req.ID == ProceedID {
+			return 0, fmt.Errorf("run %s asks whether to continue from a checkpoint that no longer matches; answer it with the id %q%s", r.id, ProceedID, r.openText())
 		}
 		of = append(of, i)
 	}
@@ -509,10 +522,10 @@ func (r *run) handle(ev any, line []byte) {
 			finished = strings.Join(v.Finished, ", ")
 		}
 		ask := fmt.Sprintf("The run folder has a checkpoint saved %s, with %s finished. Continue from it (true), or start from the first step (false)?", v.Saved.Format(time.RFC3339), finished)
-		r.pending = append(r.pending, Request{ID: KindCheckpoint, Kind: KindCheckpoint, Ask: ask})
+		r.askCheckpoint(Request{ID: CheckpointID, Kind: KindCheckpoint, Ask: ask})
 	case *events.Proceed:
 		ask := fmt.Sprintf("The checkpoint no longer matches: %s. Continue from it anyway (true), or stop (false)?", v.Why)
-		r.pending = append(r.pending, Request{ID: KindCheckpoint, Kind: KindCheckpoint, Ask: ask})
+		r.askCheckpoint(Request{ID: ProceedID, Kind: KindCheckpoint, Ask: ask})
 	case *events.Closed:
 		r.pending = slices.DeleteFunc(r.pending, func(q Request) bool { return q.Kind == KindQuestion && q.ID == v.ID })
 		r.answered(v.Reply, "")
@@ -539,6 +552,14 @@ func (r *run) handle(ev any, line []byte) {
 		r.outputs = v.Outputs
 	}
 	r.settleState()
+}
+
+// askCheckpoint opens q, the checkpoint or proceed question. The run asks
+// it once the inputs and any checkpoint question before it were answered,
+// so those close.
+func (r *run) askCheckpoint(q Request) {
+	r.pending = slices.DeleteFunc(r.pending, func(o Request) bool { return o.Kind == KindCheckpoint || o.Kind == KindInputs })
+	r.pending = append(r.pending, q)
 }
 
 func (r *run) dropInputs() {

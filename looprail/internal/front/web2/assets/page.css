@@ -45,15 +45,25 @@ pre { font-family: var(--mono) }
 
 /* the time line */
 .eta1 { font-size: 1rem; font-weight: 650 }
-.eta2, .eta3 { margin: .15rem 0 0; color: var(--muted); font-size: .84rem; line-height: 1.4 }
+.eta3 { margin: .15rem 0 0; color: var(--muted); font-size: .84rem; line-height: 1.4 }
+/* What an estimate is drawn from and leaves out shows only in its tip:
+   while the pointer is on the estimate, while it has the keyboard's focus,
+   or once a click or a tap opened it (aria-expanded), until Escape, a
+   click outside or another tap closes it. */
+.etawrap { position: relative; display: inline-block; max-width: 100% }
+button.etatrig { padding: 0; min-height: 0; border: 0; border-radius: 2px; background: none; text-align: left; cursor: help; text-decoration: underline dotted color-mix(in srgb, var(--muted) 70%, transparent); text-underline-offset: 4px }
+.etatip { display: none; position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: max-content; max-width: min(36rem, calc(100vw - 2rem)); padding: .5rem .7rem; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 3px; box-shadow: 0 4px 14px rgb(0 0 0 / .18); font-size: .84rem; font-weight: 500; line-height: 1.4 }
+.time1 .etatip p + p { margin-top: .3rem }
+.etatip .late { color: var(--muted) }
+@media (hover: hover) { .etawrap:hover .etatip { display: block } }
+.etatrig:focus-visible + .etatip, .etatrig[aria-expanded="true"] + .etatip { display: block }
+.etawrap[data-hush] .etatip { display: none }
 .clockrow { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .2rem .9rem; margin-top: .25rem }
 .time1 .clockrow { justify-content: flex-start }
 .tk { font-variant-numeric: tabular-nums; font-weight: 650 }
 .stopped { color: var(--st-asking); font-weight: 650 }
 
-/* the panel, as wide as the window less its padding; prose in it keeps
-   to about 80 characters a line */
-.simplewrap { padding: 14px 16px 30px }
+.simplewrap { width: 80%; margin-inline: auto; padding: 14px 0 30px }
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 1rem 1.2rem }
 .panel h2 { margin: 0; font-size: 1rem }
 .time1 { margin-top: .4rem; padding-top: .6rem; border-top: 1px solid var(--line) }
@@ -77,7 +87,7 @@ body[data-mode="operator"] .panel > .opview:not([hidden]) { display: block; padd
 details summary { cursor: pointer }
 /* the Markdown of an agent, a step or a question, rendered on the server */
 .md { overflow-wrap: anywhere }
-.md, .strow2, .sent2, .eta2, .eta3, .barnote, .dnote, .lv-more { max-width: 80ch }
+.md, .strow2, .sent2, .eta3, .barnote, .dnote, .lv-more { max-width: 80ch }
 .md > :first-child { margin-top: 0 } .md > :last-child { margin-bottom: 0 }
 .md p, .md ul, .md ol, .md pre, .md figure, .md blockquote, .md .tablewrap { margin: .35rem 0 0 }
 .md h3, .md h4, .md h5, .md h6 { margin: .6rem 0 0; font-size: 1rem; font-weight: 700; line-height: 1.3 }
@@ -230,7 +240,7 @@ a.hlink[aria-current] .hlab { color: var(--fg); font-weight: 700 }
   .seta { flex: 1 1 100%; text-align: left }
   .clockrow, .ctl { justify-content: flex-start }
   .ssub.mut { display: none }
-  .simplewrap { padding: 10px 8px 30px }
+  .simplewrap { width: auto; padding: 10px 8px 30px }
   .lead { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .runchips { flex: 1 1 100%; margin-left: 0 }
   .panel { padding: .8rem .75rem }
