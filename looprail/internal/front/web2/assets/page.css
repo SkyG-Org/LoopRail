@@ -75,11 +75,8 @@ button.etatrig { padding: 0; min-height: 0; border: 0; border-radius: 2px; backg
    in place of the run */
 .simplewrap .requests { margin: 0 0 .8rem; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 3px }
 .simplewrap .requests > * { max-width: none }
-.opback { display: none; margin: 0 0 .6rem }
-body[data-mode="operator"] .opback { display: block }
-body[data-mode="operator"] .panel > :not(.opback):not(.requests):not(.opview) { display: none }
+body[data-mode="operator"] .panel > :not(.requests):not(.opview) { display: none }
 body[data-mode="operator"] .panel > .opview:not([hidden]) { display: block; padding: 0 }
-.opctl[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset }
 .lv-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; margin: .4rem 0; padding: .35rem .55rem; border-left: 3px solid var(--st-asking); background: color-mix(in srgb, var(--st-asking) 9%, var(--card)); border-radius: 0 3px 3px 0 }
 .lv-feedback.fail { border-left-color: var(--fail); background: color-mix(in srgb, var(--fail) 7%, var(--card)) }
 .lv-feedback > span { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; font-size: .86rem }

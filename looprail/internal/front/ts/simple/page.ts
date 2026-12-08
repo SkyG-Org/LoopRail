@@ -28,9 +28,12 @@
 // failure and migrate modals they open, which the Steps panel's row of a
 // pinned step's request opens too; the run's Pause and Stop…, with its
 // modal; the Outputs modal once the run ended; and the Ask Operator view.
-// The operator's control shows that view in place of the run, as the
-// address's #operator says, and its badge counts the updates new to this
-// browser, which the view, once shown, counts as seen.
+// The operator's control, Ask Operator, shows that view in place of the
+// run, as the address's #operator says, and its badge counts the updates
+// new to this browser, which the view, once shown, counts as seen. While
+// the view shows, the control reads Close Operator, which returns to the
+// mode the view was opened from as looprail.opctl.closeTo says, and the
+// page switch's Simple shows the run and its Expert opens the Expert page.
 
 type PartName = 'head' | 'ident' | 'state' | 'slots' | 'runclock' | 'inputs' | 'now' | 'op' | 'time' | 'stack' | 'detail' | 'details' | 'end';
 
@@ -518,25 +521,36 @@ function operatorShown(): boolean {
   return document.body.dataset.mode === 'operator';
 }
 
-// fresh writes how many of the operator's updates are new to this browser
-// on the control's badge. While the Ask Operator view shows, what it
-// shows is seen.
-function fresh(): void {
-  looprail.opctl.fresh(operatorShown());
+// paintOperator says on the operator's control and the page switch
+// whether the view shows, and counts on the control's badge the updates
+// new to this browser, of which what the view shows is seen.
+function paintOperator(): void {
+  looprail.opctl.paint(operatorShown(), 'simple');
 }
 
-// paintOperator says on the operator's control whether the view shows,
-// and counts what the view shows as seen.
-function paintOperator(): void {
-  document.querySelector<HTMLElement>('[data-op-open]')?.setAttribute('aria-pressed', String(operatorShown()));
-  fresh();
+// ranHere says the page showed its run since it loaded, so Close Operator
+// returns to it; a page loaded at #operator did not.
+let ranHere = false;
+
+// closeOperator leaves the Operator view for the mode it was opened from,
+// as looprail.opctl.closeTo says: the run in this page, or the Expert page.
+function closeOperator(): void {
+  const to = looprail.opctl.closeTo(ranHere ? 'simple' : null, looprail.opctl.lastUsed(), 'simple');
+  const expert = looprail.opctl.switchLink('expert');
+  if (to === 'expert' && expert) location.assign(expert.href);
+  else showOperator(false, true);
 }
 
 // showOperator shows the Ask Operator view in place of the run, or the run
 // again, and keeps the address's #operator to match. A run with no
-// operator has no view to show.
+// operator has no view to show. The run shown makes Simple the mode last
+// used.
 function showOperator(on: boolean, focus = false): void {
   if (on && !document.querySelector('[data-op-open]')) on = false;
+  if (!on) {
+    ranHere = true;
+    looprail.opctl.used('simple');
+  }
   if (on === operatorShown()) return;
   if (on) document.body.dataset.mode = 'operator';
   else delete document.body.dataset.mode;
@@ -596,8 +610,16 @@ function start(): void {
     const theme = t?.closest<HTMLElement>('[data-theme-toggle]');
     if (theme) toggleTheme(theme);
     if (t?.closest('[data-retitle]')) retitle();
-    if (t?.closest('[data-op-open]')) showOperator(!operatorShown(), true);
-    if (t?.closest('[data-op-back]')) showOperator(false, true);
+    if (t?.closest('[data-op-open]')) {
+      if (operatorShown()) closeOperator();
+      else showOperator(true, true);
+    }
+    // The page switch's Simple is this page: from the Operator view it
+    // shows the run, and else it stays as it is.
+    if (t?.closest('.pageswitch a[data-switch="simple"]') && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      showOperator(false, true);
+    }
     const log = t?.closest<HTMLButtonElement>('button[data-log]');
     if (log) void readLog(log);
     const a = t?.closest<HTMLAnchorElement>('a[data-pin]');

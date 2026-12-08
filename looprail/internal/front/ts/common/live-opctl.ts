@@ -5,10 +5,81 @@
 // server marks each update it keeps by its content, so a mark stays the
 // same across servers that follow the same run. Its name starts with live,
 // so the Expert page carries it in its live set only, and the Simple page
-// names it in web2's scripts. A click on the control shows the Ask
-// Operator view on either page, each in its own way: the Simple page at
-// #operator, in place of the run, the Expert page as a view of its own.
+// names it in web2's scripts.
+//
+// The control works the same on both pages. Ask Operator opens the
+// Operator view: the Simple page shows it at #operator, in place of the
+// run, and the Expert page as a view of its own. While the view shows,
+// the control reads Close Operator and is the page current, and the page
+// switch's link to the page itself is no longer current, so both of its
+// links lead out of the view, each to its mode. Close Operator returns to
+// the mode the view was opened from: the page's own, once the page showed
+// its run since it loaded; else the mode last used in this browser, which
+// can be the other page's.
 namespace looprail.opctl {
+  // Mode is a page of the run a person works in: the Simple page or the
+  // Expert page.
+  export type Mode = 'simple' | 'expert';
+
+  // modeKey is where a browser keeps the mode last used.
+  export const modeKey = 'looprail-mode';
+
+  // label is what the control reads: Close Operator while the Operator
+  // view shows, else Ask Operator.
+  export function label(showing: boolean): string {
+    return showing ? 'Close Operator' : 'Ask Operator';
+  }
+
+  // closeTo is the mode Close Operator returns to: origin, the mode the
+  // view was opened from, when the page knows it; else last, the mode last
+  // used in this browser, when it is one; else here, the page's own.
+  export function closeTo(origin: Mode | null, last: string | null, here: Mode): Mode {
+    if (origin) return origin;
+    if (last === 'simple' || last === 'expert') return last;
+    return here;
+  }
+
+  // used keeps mode as the one last used in this browser.
+  export function used(mode: Mode): void {
+    try {
+      localStorage.setItem(modeKey, mode);
+    } catch {
+      // no storage: Close Operator returns to the page's own mode
+    }
+  }
+
+  // lastUsed is the mode last used in this browser, as it keeps it, or
+  // null for none.
+  export function lastUsed(): string | null {
+    return stored(modeKey);
+  }
+
+  // switchLink is the page switch's link to mode.
+  export function switchLink(mode: Mode): HTMLAnchorElement | null {
+    return document.querySelector<HTMLAnchorElement>('.pageswitch a[data-switch="' + mode + '"]');
+  }
+
+  // paint says, on the page of mode here, whether the Operator view
+  // shows: the control's label, the control current while it shows, and
+  // the page switch's link to here current only while it does not. What
+  // the view shows is seen.
+  export function paint(showing: boolean, here: Mode): void {
+    const ctl = control();
+    if (ctl) {
+      const cta = ctl.querySelector<HTMLElement>('.opcta');
+      if (cta && cta.textContent !== label(showing)) cta.textContent = label(showing);
+      if (showing) ctl.setAttribute('aria-current', 'page');
+      else ctl.removeAttribute('aria-current');
+    }
+    const self = switchLink(here);
+    if (self) {
+      self.classList.toggle('on', !showing);
+      if (showing) self.removeAttribute('aria-current');
+      else self.setAttribute('aria-current', 'page');
+    }
+    fresh(showing);
+  }
+
   // marks are the marks of the updates the server keeps, oldest first, as
   // the control's data-updates holds them.
   export function marks(attr: string): string[] {

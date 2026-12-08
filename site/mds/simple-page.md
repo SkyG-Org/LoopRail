@@ -7,7 +7,7 @@ This page covers the Simple page that `run --web`, `runs status --web` and `runs
 The Simple page is for a person who wants to know what the run does now and how long it will take. It shares its server with the Expert page: its address and token, `--addr`, `--yes`, the confirmation, the inputs, the offer to update, the replies, the exit codes and the five seconds for open pages at the end.
 
 - The page's address serves the page [`web.first_page`](configuration.md#every-setting) names, the Simple page by default. `<address>simple` and `<address>expert` serve each page whatever the setting. If you ran `--web` before and want the Expert page first, run `looprail config set web.first_page expert`.
-- Each page's header has a Simple/Expert switch that links to the other page's address. Expert opens the Expert page, and Simple leaves out the step `?node=` opened. Both keep the open header sections, `?open=`. Neither page remembers the choice: the address is the page.
+- Each page's header has a Simple/Expert switch that links to the other page's address. Expert opens the Expert page, and Simple leaves out the step `?node=` opened. Both keep the open header sections, `?open=`. The address still picks the page shown, and the browser opens no page from a choice. It does keep the mode last used, Simple or Expert, which only Close Operator reads, as [The operator](#the-operator) describes.
 - Both pages share one header, as [The header, live](looprail-page.md#the-header-live) says, and the run's [title](operator.md#the-runs-title) shows in the tab too. Each path chip shows once the run has that path. A change of the header waits while a chip says it copied, and swaps in once the flash ends, so the chip and what a screen reader hears stay.
 - With Follow live off, the page holds the run's changes until it is on again.
 - The server draws the run's progress, so a reload, or a client with no script, gets the header, the cards, the Steps panel, Run details and the time line. Each change comes as the HTML of the parts it changed, which the page swaps in. The first change, which draws each part as the server drew the page, swaps in a part only when it differs.
@@ -43,7 +43,10 @@ When the run has an operator, the page shows it as one control in the header's t
 - The line is the latest update's headline, else the operator's latest note on the run, else `Watching the run`. A failed operator's line says why it failed.
 - The ring's solid arc is the run's time so far, on a scale that ends at the latest end the estimate gives. Its lighter end arc spans the earliest end to the latest, so a wide arc is a loose estimate. With no estimate, or one whose latest end passed, the ring is plain.
 - `n new` counts the updates since the latest this browser saw in the Ask Operator view, on either page, kept in the browser for each run. The browser knows an update by what it says, so the count holds when another page server, as `runs status --web` or a resume starts, follows the same run. A browser that never showed the view counts the updates there when the page loaded as one. Once the update it saw is no longer among the kept ones, every kept update counts.
-- A click, Enter or Space shows the operator's view in place of the run, with Back to the run above it, and the address takes `#operator`. The control again, or Back to the run, shows the run. The "needs you" rows stay above the view.
+- Ask Operator works the same on both pages. A click, Enter or Space shows the operator's view, on this page in place of the run, and the address takes `#operator`. The "needs you" rows stay above the view.
+- While the view shows, the control reads Close Operator, and the Simple/Expert switch marks neither page. Close Operator returns to the page the view was opened from, at the view it showed.
+- When the page opened at the view, as from a link, Close Operator returns to the page this browser last showed, Simple or Expert, else to the run on this page.
+- From the view, the switch's Simple shows the run on this page, and its Expert opens the Expert page.
 
 ## The Steps panel
 

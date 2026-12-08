@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { marks, unread, firstSeen, seenKey } = require('../load.js').load('common/live-opctl').opctl;
+const { marks, unread, firstSeen, seenKey, label, closeTo } = require('../load.js').load('common/live-opctl').opctl;
 
 test('the control lists the marks of the updates', () => {
   assert.deepEqual(marks('a1 b2 c3'), ['a1', 'b2', 'c3']);
@@ -35,4 +35,24 @@ test('an update the server keeps no more counts every kept one as new', () => {
 
 test('each run keeps its own mark', () => {
   assert.notEqual(seenKey('a'), seenKey('b'));
+});
+
+test('the control reads Close Operator while the Operator view shows, and Ask Operator else', () => {
+  assert.equal(label(true), 'Close Operator');
+  assert.equal(label(false), 'Ask Operator');
+});
+
+test('Close Operator returns to the mode the view was opened from', () => {
+  assert.equal(closeTo('simple', 'expert', 'simple'), 'simple');
+  assert.equal(closeTo('expert', 'simple', 'expert'), 'expert');
+});
+
+test('with no mode it was opened from, Close Operator returns to the mode last used', () => {
+  assert.equal(closeTo(null, 'expert', 'simple'), 'expert');
+  assert.equal(closeTo(null, 'simple', 'expert'), 'simple');
+});
+
+test('with neither, Close Operator returns to the page\'s own mode', () => {
+  assert.equal(closeTo(null, null, 'simple'), 'simple');
+  assert.equal(closeTo(null, 'operator', 'expert'), 'expert');
 });

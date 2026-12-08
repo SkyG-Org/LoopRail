@@ -59,7 +59,7 @@ func TestLiveServedPageSwitchesToTheSimplePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	served := string(b)
-	const sw = `<nav class="pageswitch" aria-label="Pages of the run"><a class="simple-switch" data-el="simple-switch" href="simple" title="The Simple page of this run">Simple</a><span class="on" aria-current="page">Expert</span></nav>`
+	const sw = `<nav class="pageswitch" aria-label="Pages of the run"><a class="simple-switch" data-el="simple-switch" data-switch="simple" href="simple" title="The Simple page of this run">Simple</a><a class="on" href="expert" data-switch="expert" aria-current="page" title="The Expert page of this run">Expert</a></nav>`
 	if n := strings.Count(served, `data-el="simple-switch"`); n != 1 || !strings.Contains(served, sw) {
 		t.Fatalf("the served Expert page has %d switches, or not %s", n, sw)
 	}
@@ -222,7 +222,9 @@ func TestLiveServedStatusBarHoldsTheControls(t *testing.T) {
 // The Expert page run --web serves shows the Simple page's Ask Operator
 // control, which the Simple page's changes bring as the header's op part,
 // between its views and the page switch, as the Simple page shows it; its
-// badge counts the new updates, and a click opens the Ask Operator view,
+// badge counts the new updates; Ask Operator opens the Ask Operator view,
+// where it reads Close Operator, which returns to the view it was opened
+// from, and the page switch leads out of the view to either page,
 // as testdata/live-opctl.js checks.
 func TestLiveServedAskOperatorIsTheSimplePagesControl(t *testing.T) {
 	browserTest(t)
