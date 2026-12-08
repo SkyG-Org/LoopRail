@@ -72,17 +72,25 @@ type Group struct {
 }
 
 // Row is one input or state entry: its name, its value as a line, the
-// whole value when the line does not hold it, given or default when that
-// is known, and for an entry how it changed.
+// whole value when the line does not hold it, whether it is its default,
+// or the default it differs from, when that is known, and for an entry
+// how it changed.
 type Row struct {
-	// Keep names the row's Show all and reveal, which the page's script
-	// keeps open as it swaps the card.
+	// Keep names the row's Show all and reveal, and with ":default" its
+	// view default, which the page's script keeps open as it swaps the
+	// card.
 	Keep, Name, Value, Full string
 	// Tree is the whole value as a tree, in place of Full, when it is not
 	// text.
-	Tree         template.HTML
-	Secret       bool
-	Source, Note string
+	Tree   template.HTML
+	Secret bool
+	// AtDefault says the input holds its default, which the person left as
+	// it was. Default is the input's default, as view default shows it,
+	// when the person gave a value that differs from it.
+	AtDefault bool
+	Default   string
+	// Note is how a state entry changed.
+	Note string
 }
 
 // details is the Run details card, nil when there is nothing to show.
@@ -166,25 +174,28 @@ func (b *builder) inputOrder(inputs map[string]any) []string {
 func (b *builder) inputRow(group, name string, v any) Row {
 	r := valueRow(group, name, v, nil)
 	if group == "in" {
-		r.Source = b.source(name, v)
+		b.markDefault(&r, name, v)
 	}
 	return r
 }
 
-// source is given or default for the run's input name, as the
-// confirmation or the inputs form the page saw said it, when it saw one:
-// a value the person gave, or one they left at its default. Empty when
-// the page did not see it asked.
-func (b *builder) source(name string, v any) string {
+// markDefault marks the row r of the run's input name, its value v, by
+// the confirmation or the inputs form the page saw ask for it, when it
+// saw one: at its default when the person left it there, else with the
+// default when the input has one that v differs from. It marks nothing
+// when the page did not see it asked, and shows no secret's default.
+func (b *builder) markDefault(r *Row, name string, v any) {
 	i := slices.IndexFunc(b.waits.asked, func(a asked) bool { return a.name == name })
 	if i < 0 {
-		return ""
+		return
 	}
-	a := b.waits.asked[i]
-	if a.source != "given" && a.hasDefault && jsonText(a.def) == jsonText(v) {
-		return "default"
+	switch a := b.waits.asked[i]; {
+	case !a.hasDefault:
+	case jsonText(a.def) == jsonText(v):
+		r.AtDefault = a.source != "given"
+	case !r.Secret:
+		r.Default = clip(fullText(render.HideJSON(a.def)), fullWidth)
 	}
-	return "given"
 }
 
 // chipOf is the header's chip of the input name.

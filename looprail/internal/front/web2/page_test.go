@@ -454,3 +454,75 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
 	}
 	browsertest.Browse(t, 4*time.Second, "390,844", "file://"+file)
 }
+
+// At a desktop's width the panel takes at least 90% of the window, and at
+// a phone's it takes the window less its padding, as it always did. Prose,
+// a field's description among it, keeps to about 80 characters a line. Run details' inputs have no column
+// of their own for a default: an input left at its default is marked
+// default after its value, one given in place of its default has view
+// default, which shows it, and a state entry's note is under its value.
+func TestThePageAtADesktopsWidthAndAPhones(t *testing.T) {
+	browsertest.Chromium(t)
+	n := events.DesignState{Name: "n", Schema: map[string]any{"type": "integer"}, Default: 0.0}
+	run, w := runOf(demoDesign(n),
+		&events.Confirm{Event: "confirm", Inputs: []events.ConfirmInput{{Name: "issue", Default: 1.0, Value: 1.0, Source: "default"},
+			{Name: "draft", Default: false, Value: true, Source: "given"}}},
+		&events.Closed{Event: "closed", ID: "confirm"},
+		running(map[string]map[string]any{"": {"issue": 1.0, "draft": true}}),
+		&events.State{Event: "state", Values: map[string]any{"n": 0.0}},
+		&events.State{Event: "state", Values: map[string]any{"n": 1.0}, Change: &events.StateChange{Step: "build", Loop: 1, Op: "set", Name: "n"}},
+		&events.Question{Event: "question", ID: "q1", Step: "ask", Source: events.SourceAgent, Kind: "text",
+			Ask: strings.Repeat("Which of the two ways should the page take, now that it has the whole window to itself? ", 6)})
+	page, err := Page(Build(Input{Run: run, Now: time.Now(), Waits: w}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := `<script>window.EventSource = class { close() {} };
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
+  var fail = function (why) { if (!document.body.dataset.failure) document.body.dataset.failure = why; };
+  var $ = function (s) { return document.querySelector(s); }, box = function (e) { return e.getBoundingClientRect(); };
+  var w = document.documentElement.clientWidth, panel = box($('.panel'));
+  if (innerWidth >= 1000 && panel.width < 0.9 * w) fail('the panel is ' + panel.width + 'px of ' + w);
+  if (innerWidth < 700 && Math.abs(panel.width - (w - 16)) > 1) fail('on a phone the panel is ' + panel.width + 'px of ' + w);
+  var sum = $('details.qtxt > summary'), ruler = document.createElement('span');
+  if (!sum) return fail('a long question is not folded');
+  ruler.style.cssText = 'display:inline-block;white-space:nowrap';
+  ruler.textContent = '0'.repeat(80);
+  sum.append(ruler);
+  var most = box(ruler).width;
+  ruler.remove();
+  if (box(sum).width > most + 1) fail('the long question\'s summary runs ' + box(sum).width + 'px wide, past 80ch, ' + most + 'px');
+  var fld = document.createElement('label'), desc = document.createElement('small');
+  fld.className = 'fld';
+  desc.textContent = sum.textContent;
+  fld.append(desc);
+  $('.panel').append(fld);
+  if (box(desc).width > most + 1) fail('a field\'s description runs ' + box(desc).width + 'px wide, past 80ch, ' + most + 'px');
+  fld.remove();
+  $('details#run-details').open = true;
+  await wait(50);
+  var rows = Array.from(document.querySelectorAll('.dtab tr'));
+  if (rows.length !== 3 || rows.some(function (r) { return r.cells.length !== 2; })) return fail('the card\'s rows have ' + rows.map(function (r) { return r.cells.length; }) + ' cells');
+  var row = function (name) { return rows.filter(function (r) { return r.querySelector('.dname').textContent === name; })[0]; };
+  var tag = row('issue').querySelector('.dtag');
+  if (!tag || tag.textContent !== 'default' || box(tag).left < box(row('issue').querySelector('.dv')).right) return fail('issue has no default marker after its value');
+  if (row('draft').querySelector('.dtag')) return fail('a given value is marked default');
+  var def = row('draft').querySelector('details.ddef');
+  if (!def || def.querySelector('summary').textContent !== 'view default' || def.open) return fail('draft has no closed view default');
+  def.querySelector('summary').click();
+  await wait(50);
+  if (!def.open || def.querySelector('pre').innerText !== 'false') return fail('view default shows ' + def.innerText);
+  var note = row('n').querySelector('.dsub');
+  if (!note || note.textContent !== '1 change · last set by build' || box(note).top < box(row('n').querySelector('.dv')).bottom - 1) return fail('the state note is not under its value');
+  if (document.documentElement.scrollWidth > w) fail('the page is ' + document.documentElement.scrollWidth + 'px wide in ' + w);
+  if (!document.body.dataset.failure) document.body.dataset.test = 'passed';
+}, 0); });</script>`
+	file := filepath.Join(t.TempDir(), "page.html")
+	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+probe, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, size := range []string{"2000,1000", "390,844"} {
+		browsertest.Browse(t, 4*time.Second, size, "file://"+file)
+	}
+}
