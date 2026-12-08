@@ -75,6 +75,6 @@ Under the cards, a Run details card, closed until you open it, shows the run's i
 
 ## The time line
 
-- When the operator's latest [status update](glossary.md#status-update) gives its own estimate, the time line shows that, marked `Operator`, with its confidence and what it rests on. The page's own range, when it has one, and the update's check against it follow.
+- When the operator's latest [status update](glossary.md#status-update) gives its own estimate, the time line shows that, marked `Operator`, with its confidence and what it rests on. The page's own range for the whole run, when it has one, and the update's check against it follow, and what neither counts: more rounds if a gate sends the run back, unless the operator allowed for them, and any time the run waits for you.
 - Otherwise the time line never gives one number. It says `Can't tell yet` with what it knows, until the run did 5 minutes of work and a step ran twice or two items finished. Then it gives a range, from the fastest to the slowest of them, with where it comes from and what it leaves out.
 - The time the run waits for you is taken out of every estimate, and shows apart, as the page measured it while it was open, since no event carries the time of a question. A page that began following the run after it started, as `runs status --web` does, says so: it knows the earlier passes and send-backs only as far as the run's record keeps them, and none of the time the run waited for you before then. An estimate drawn from passes or items that ran before then says they may hold such time.

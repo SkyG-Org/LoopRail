@@ -138,8 +138,8 @@ func (b *builder) estimate(tl *TimeLine) {
 }
 
 // operatorEstimate puts the operator's own estimate on the time line, with
-// its confidence, what it rests on and the page's own range beside it, and
-// says it did. An update whose estimate is looprail's, or none, leaves the
+// its confidence, what it rests on and the page's own range for the whole
+// run beside it, when it has one, and says it did. An update whose estimate is looprail's, or none, leaves the
 // time line to the page's own.
 func (b *builder) operatorEstimate(tl *TimeLine) bool {
 	op := b.run.Operator
@@ -157,13 +157,13 @@ func (b *builder) operatorEstimate(tl *TimeLine) bool {
 		tl.Source += ", from " + strings.TrimSuffix(basis, ".")
 	}
 	tl.Source += "."
-	if e := b.snap.Estimate(); e.Kind != progress.Unknown {
+	if e := b.snap.RunEstimate(); e.Kind != progress.Unknown {
 		tl.Source += " From the run's timings alone: " + rangeWords(e) + "."
 	}
 	if c := plain(s.ETA.Check); c != "" {
 		tl.Source += " Check: " + strings.TrimSuffix(c, ".") + "."
 	}
-	tl.NotCounted = "Not counted: any time the run waits for you."
+	tl.NotCounted = "Not counted: more rounds if a gate sends the run back, unless the operator allowed for them, and any time the run waits for you."
 	return true
 }
 
