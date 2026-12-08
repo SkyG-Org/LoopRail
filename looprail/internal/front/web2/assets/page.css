@@ -45,7 +45,19 @@ pre { font-family: var(--mono) }
 
 /* the time line */
 .eta1 { font-size: 1rem; font-weight: 650 }
-.eta2, .eta3 { margin: .15rem 0 0; color: var(--muted); font-size: .84rem; line-height: 1.4 }
+.eta3 { margin: .15rem 0 0; color: var(--muted); font-size: .84rem; line-height: 1.4 }
+/* What an estimate is drawn from and leaves out shows only in its tip:
+   while the pointer is on the estimate, while it has the keyboard's focus,
+   or once a click or a tap opened it (aria-expanded), until Escape, a
+   click outside or another tap closes it. */
+.etawrap { position: relative; display: inline-block; max-width: 100% }
+button.etatrig { padding: 0; min-height: 0; border: 0; border-radius: 2px; background: none; text-align: left; cursor: help; text-decoration: underline dotted color-mix(in srgb, var(--muted) 70%, transparent); text-underline-offset: 4px }
+.etatip { display: none; position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: max-content; max-width: min(36rem, calc(100vw - 2rem)); padding: .5rem .7rem; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 3px; box-shadow: 0 4px 14px rgb(0 0 0 / .18); font-size: .84rem; font-weight: 500; line-height: 1.4 }
+.time1 .etatip p + p { margin-top: .3rem }
+.etatip .late { color: var(--muted) }
+@media (hover: hover) { .etawrap:hover .etatip { display: block } }
+.etatrig:focus-visible + .etatip, .etatrig[aria-expanded="true"] + .etatip { display: block }
+.etawrap[data-hush] .etatip { display: none }
 .clockrow { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .2rem .9rem; margin-top: .25rem }
 .time1 .clockrow { justify-content: flex-start }
 .tk { font-variant-numeric: tabular-nums; font-weight: 650 }
@@ -75,7 +87,7 @@ pre { font-family: var(--mono) }
 details summary { cursor: pointer }
 /* the Markdown of an agent, a step or a question, rendered on the server */
 .md { overflow-wrap: anywhere }
-.md, .qtxt, p.qcons, .fld > small, .ophead, .strow2, .qnote, .sent2, .eta2, .eta3, .barnote, .dnote, .lv-more { max-width: 80ch }
+.md, .qtxt, p.qcons, .fld > small, .ophead, .strow2, .qnote, .sent2, .eta3, .barnote, .dnote, .lv-more { max-width: 80ch }
 .md > :first-child { margin-top: 0 } .md > :last-child { margin-bottom: 0 }
 .md p, .md ul, .md ol, .md pre, .md figure, .md blockquote, .md .tablewrap { margin: .35rem 0 0 }
 .md h3, .md h4, .md h5, .md h6 { margin: .6rem 0 0; font-size: 1rem; font-weight: 700; line-height: 1.3 }

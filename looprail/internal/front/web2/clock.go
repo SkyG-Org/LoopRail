@@ -77,10 +77,12 @@ func inWords(d time.Duration) string {
 type TimeLine struct {
 	// Head is the estimate, Kind how it was made: Operator, Unknown,
 	// Range or Floor. Confidence is how sure the operator is of its own.
-	// Source says what it is drawn from, and NotCounted what it leaves
-	// out.
-	Head, Kind, Confidence, Source, NotCounted string
-	Elapsed                                    Clock
+	// Source says what it is drawn from, Compare, for the operator's own,
+	// how looprail's own range stands beside it, and NotCounted what it
+	// leaves out, in one short sentence each: the page shows them, with
+	// Late, only in the estimate's tip.
+	Head, Kind, Confidence, Source, Compare, NotCounted string
+	Elapsed                                             Clock
 	// Stopped says the run's clock waits on a person: nothing runs.
 	Stopped bool
 	// Waited is how long the run waited for a person, as the page saw it,
@@ -104,7 +106,7 @@ func (b *builder) estimate(tl *TimeLine) {
 		return
 	}
 	tl.Head, tl.Kind = "Can't tell yet", "Unknown"
-	tl.NotCounted = "Not counted: steps after this one, more rounds if a gate sends the run back, and any time the run waits for you."
+	tl.NotCounted = "Excludes later steps, extra rounds and time waiting on you."
 	if known := b.knownWords(); known != "" {
 		tl.Head += " · " + known
 	}
@@ -115,20 +117,17 @@ func (b *builder) estimate(tl *TimeLine) {
 		tl.Source, tl.NotCounted = "Under 5 minutes of work so far: too little to go on.", ""
 		return
 	case bs.From == progress.Passes && len(bs.Samples) == 1:
-		tl.Source = fmt.Sprintf("Repeat: the one earlier pass of %s took %s. One pass is not enough for a range. This pass is %s in.", e.Step, spanWords(bs.Fastest), inWords(bs.In))
+		tl.Source = fmt.Sprintf("Repeat of %s: its one earlier pass took %s, too few for a range; this one is %s in.", e.Step, spanWords(bs.Fastest), inWords(bs.In))
+	case bs.From == progress.Passes && e.Why == progress.Overran:
+		tl.Source = fmt.Sprintf("Repeat of %s: this pass already ran longer than its %d earlier ones.", e.Step, len(bs.Samples))
 	case bs.From == progress.Passes:
-		tl.Source = fmt.Sprintf("Repeat: %d earlier passes of %s took %s to %s. This pass is %s in.", len(bs.Samples), e.Step, spanWords(bs.Fastest), spanWords(bs.Slowest), inWords(bs.In))
-		if e.Why == progress.Overran {
-			tl.Source += " It already ran longer than every earlier pass, so there is no estimate."
-		}
+		tl.Source = fmt.Sprintf("Repeat of %s: %d earlier passes took %s to %s.", e.Step, len(bs.Samples), spanWords(bs.Fastest), spanWords(bs.Slowest))
+	case bs.From == progress.Items && e.Why == progress.Overran:
+		tl.Source = fmt.Sprintf("Items of %s: the ones left already ran longer than the %d finished.", e.Step, len(bs.Samples))
 	case bs.From == progress.Items:
-		tl.Source = fmt.Sprintf("Counted: %d of %d items of %s finished after %s to %s. The item running longest has no bound.",
-			len(bs.Samples), bs.Of, e.Step, spanWords(bs.Fastest), spanWords(bs.Slowest))
-		if e.Why == progress.Overran {
-			tl.Source += " The items left already ran longer than every finished one, so there is no estimate."
-		}
+		tl.Source = fmt.Sprintf("Items of %s: %d of %d finished, in %s to %s each.", e.Step, len(bs.Samples), bs.Of, spanWords(bs.Fastest), spanWords(bs.Slowest))
 	default:
-		tl.Source = "No step has run twice yet and fewer than 2 items have finished, so there is nothing to measure from."
+		tl.Source = "Nothing to measure yet: no step ran twice and under 2 items finished."
 		return
 	}
 	if e.Kind != progress.Unknown {
@@ -137,12 +136,19 @@ func (b *builder) estimate(tl *TimeLine) {
 	b.unseenNote(tl, bs)
 }
 
+// tipClip is how many runes of the operator's own words the estimate's tip
+// keeps.
+const tipClip = 90
+
 // operatorEstimate puts the operator's own estimate on the time line, with
 // its confidence, what it rests on and the page's own range for the whole
 // run beside it, when it has one, and says it did. An update whose
 // estimate is looprail's, or none, leaves the time line to the page's own,
 // as does the operator's own once its latest end passed, as model.LiveETA
 // says.
+//
+// Each point of the tip is one short sentence: the operator's own words,
+// its basis and a check, are clipped to tipClip runes.
 func (b *builder) operatorEstimate(tl *TimeLine) bool {
 	op := b.run.Operator
 	if op == nil || op.Status == nil {
@@ -157,22 +163,21 @@ func (b *builder) operatorEstimate(tl *TimeLine) bool {
 	if s.Confidence != "" {
 		tl.Confidence = s.Confidence + " confidence"
 	}
-	tl.Source = "The operator's own estimate"
+	tl.Source = "Operator's estimate"
 	if basis := plain(s.ETA.Basis); basis != "" {
-		tl.Source += ", from " + strings.TrimSuffix(basis, ".")
+		tl.Source += ", from " + clip(strings.TrimSuffix(basis, "."), tipClip)
 	}
 	tl.Source += "."
 	check := plain(s.ETA.Check)
 	switch e := b.snap.RunEstimate(); {
+	case e.Kind != progress.Unknown && check != "":
+		tl.Compare = "Looprail's own range is " + rangeWords(e) + "; when the operator posted, the two were over 3 times apart."
 	case e.Kind != progress.Unknown:
-		tl.Source += " From the run's timings alone: " + rangeWords(e) + "."
-		if check != "" {
-			tl.Source += " As the operator posted its own, looprail's was more than 3 times apart from it."
-		}
+		tl.Compare = "Looprail's own range: " + rangeWords(e) + "."
 	case check != "":
-		tl.Source += " Check: " + strings.TrimSuffix(check, ".") + "."
+		tl.Compare = "Looprail's check: " + clip(strings.TrimSuffix(check, "."), tipClip) + "."
 	}
-	tl.NotCounted = "Not counted: more rounds if a gate sends the run back, unless the operator allowed for them, and any time the run waits for you."
+	tl.NotCounted = "Excludes time waiting on you, and extra rounds unless the operator allowed for them."
 	return true
 }
 
@@ -210,7 +215,7 @@ func (b *builder) knownWords() string {
 // unseenNote warns, when the samples of an estimate began before the page
 // began following the run, that they may hold time the run waited for a
 // person: the page did not see those questions, so it took none of them
-// out.
+// out. It says so in what the estimate leaves out.
 func (b *builder) unseenNote(tl *TimeLine, bs progress.Basis) {
 	if !bs.Unseen {
 		return
@@ -219,8 +224,7 @@ func (b *builder) unseenNote(tl *TimeLine, bs progress.Basis) {
 	if bs.From == progress.Items {
 		what = "items"
 	}
-	tl.Source += fmt.Sprintf(" Some of these %s ran before this page began following the run: any time the run waited for you then is not known, and may be inside these times.", what)
-	tl.NotCounted = "Not counted: steps after this one and more rounds if a gate sends the run back. Taken out: only the time the run waited for you while this page was open."
+	tl.NotCounted = fmt.Sprintf("Excludes later steps and extra rounds; %s run before this page joined may include time waiting on you.", what)
 }
 
 // rangeWords is the headline of an estimate's range: a floor when its ends

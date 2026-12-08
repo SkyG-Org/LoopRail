@@ -318,6 +318,79 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
 	browseProbe(t, page, probe, 2*time.Second)
 }
 
+// The time card shows the estimate with no text under it: what it is
+// drawn from and leaves out shows in its tip while the estimate has the
+// keyboard's focus, until Escape, which holds as the part is drawn anew,
+// and once a click or a tap opens it, as the part is drawn anew, until a
+// click outside closes it; drawn with no tip, it forgets it was open.
+func TestTheEstimateExplainsItselfOnlyInItsTip(t *testing.T) {
+	browsertest.Chromium(t)
+	v := replayRun(t, "single_ticket", atLine(400)).view(Input{})
+	page, err := Page(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := UpdateOf(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, err := json.Marshal(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := `<script>window.EventSource = class { constructor() { window.stream = this; } close() {} };
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
+  var fail = function (why) { document.body.dataset.failure = why; };
+  var eta = function () { return document.querySelector('.time1 [data-eta-tip]'); };
+  var tip = function () { return document.getElementById(eta().getAttribute('aria-describedby')); };
+  var shown = function () { return tip().getClientRects().length > 0; };
+  if (!eta() || !tip() || !tip().textContent.includes('Repeat of code')) return fail('the estimate has no tip that says where it comes from');
+  if (shown()) return fail('the tip shows before anything asks for it');
+  eta().focus();
+  await wait(20);
+  if (!shown()) return fail('the keyboard focus does not show the tip');
+  eta().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await wait(20);
+  if (shown()) return fail('Escape does not hide the tip');
+  var hushed = ` + string(same) + `;
+  hushed.parts.time = hushed.parts.time.replace('Excludes', 'Omits');
+  window.stream.onmessage({ data: JSON.stringify(hushed) });
+  await wait(20);
+  if (!tip().textContent.includes('Omits')) return fail('the time part was not drawn anew while hushed');
+  if (eta().closest('.etawrap').dataset.hush === undefined || shown()) return fail('the tip Escape hid shows again as the part is drawn anew');
+  eta().blur();
+  eta().click();
+  await wait(20);
+  if (!shown() || eta().getAttribute('aria-expanded') !== 'true') return fail('a click does not open the tip');
+  var plain = ` + string(same) + `;
+  plain.parts.time = '<section class="time1" aria-label="Time"><p class="eta1">Can’t tell yet</p></section>';
+  window.stream.onmessage({ data: JSON.stringify(plain) });
+  await wait(20);
+  window.stream.onmessage({ data: JSON.stringify(hushed) });
+  await wait(20);
+  if (!eta() || shown()) return fail('a tip drawn away and back opens by itself');
+  eta().click();
+  await wait(20);
+  if (!shown()) return fail('a click does not open the tip again');
+  var changed = ` + string(same) + `;
+  changed.parts.time = changed.parts.time.replace('Excludes', 'Leaves out');
+  window.stream.onmessage({ data: JSON.stringify(changed) });
+  await wait(20);
+  if (!tip().textContent.includes('Leaves out')) return fail('the time part was not drawn anew');
+  if (!shown()) return fail('the tip closed as the part was drawn anew');
+  document.querySelector('.clockrow').click();
+  await wait(20);
+  if (shown() || eta().getAttribute('aria-expanded') !== 'false') return fail('a click outside does not close the tip');
+  eta().click();
+  eta().click();
+  await wait(20);
+  if (shown()) return fail('a second click does not close the tip');
+  document.body.dataset.test = 'passed';
+}, 0); });</script>`
+	browseProbe(t, page, probe, 2*time.Second)
+}
+
 // The header drawn anew keeps the tip under the chip the pointer is on;
 // while a chip flashes "copied", it waits, so the chip and what a screen
 // reader hears stay, and is drawn once the flash ends.
