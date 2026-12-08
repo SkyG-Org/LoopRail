@@ -105,20 +105,20 @@
 //     frame below the Out's Rows: a taller one keeps its first lines and
 //     ends with "… N more lines" ("... N more lines" plain). ScreenKeep
 //     draws a screen of three parts and keeps its middle one whole, never
-//     cut to the width, and cuts the others' lines to the width in
-//     columns, a wide rune two, so each takes one row: the last part goes
-//     first, then the first part's
-//     last lines. A middle part taller than the screen keeps its first
+//     cut to the width, and cuts the others' lines to the width, so each
+//     takes one row: the last part goes first, then the first part's last
+//     lines. A middle part taller than the screen keeps its first
 //     lines and a note of how many it leaves out, or the start of a first
 //     line that alone is too tall, so the screen never scrolls. Height
-//     counts the rows lines take whole, a wide rune two columns, and Fits
+//     counts the rows lines take whole, and Fits
 //     says whether lines drawn whole fit the screen. On
 //     an Out that is not live, Draw, Screen and ScreenKeep write nothing
 //     and Done writes the final lines.
 //
 // Wrap, Width and Out.Cut are the measures the helpers use: Wrap breaks
-// text at spaces, Width counts a line's columns without its escapes, and
-// Cut shortens a line to a width, ending it with … or, plain, "...".
+// text at spaces. Width counts the columns a terminal gives a line, without
+// its escapes and two for a wide rune, such as a CJK one or an emoji. Cut
+// shortens a line to that many columns, ending it with … or, plain, "...".
 // Check details and hint reasons take the backtick markup of Text; titles,
 // values and table cells are drawn as given.
 package ui

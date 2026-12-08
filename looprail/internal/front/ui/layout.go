@@ -2,26 +2,19 @@ package ui
 
 import (
 	"strings"
-	"unicode/utf8"
+
+	"github.com/rivo/uniseg"
 )
 
 // minColumn is the narrowest column text wraps beside a label in. Narrower,
 // the text goes on the lines under the label.
 const minColumn = 20
 
-// Width is how many columns s takes, without its escape sequences.
+// Width is how many columns a terminal gives s, without its escape
+// sequences: two for a wide rune, such as a CJK one or an emoji, and none for
+// a combining mark.
 func Width(s string) int {
-	n := 0
-	for i := 0; i < len(s); {
-		if j := escapeEnd(s, i); j > i {
-			i = j
-			continue
-		}
-		_, size := utf8.DecodeRuneInString(s[i:])
-		i += size
-		n++
-	}
-	return n
+	return uniseg.StringWidth(strip(s))
 }
 
 // escapeEnd is the end of the CSI sequence at i, or i when none starts
@@ -51,7 +44,9 @@ func strip(s string) string {
 	return b.String()
 }
 
-// Cut shortens s to width columns, ending it with an ellipsis.
+// Cut shortens s to width columns, counted as Width counts them, ending it
+// with an ellipsis. It never splits a grapheme cluster, and closes the
+// escape sequences it keeps with a reset.
 func (o *Out) Cut(s string, width int) string {
 	if Width(s) <= width {
 		return s
@@ -63,17 +58,23 @@ func (o *Out) Cut(s string, width int) string {
 	keep := max(width-Width(ellipsis), 0)
 	var b strings.Builder
 	styled := false
-	for i, n := 0, 0; i < len(s) && n < keep; {
-		if j := escapeEnd(s, i); j > i {
-			b.WriteString(s[i:j])
-			styled = true
-			i = j
+	state := -1
+	for n := 0; s != ""; {
+		if j := escapeEnd(s, 0); j > 0 {
+			b.WriteString(s[:j])
+			// The state read ahead into the escape, so the text after it
+			// starts afresh.
+			styled, s, state = true, s[j:], -1
 			continue
 		}
-		_, size := utf8.DecodeRuneInString(s[i:])
-		b.WriteString(s[i : i+size])
-		i += size
-		n++
+		var cluster string
+		var w int
+		cluster, s, w, state = uniseg.FirstGraphemeClusterInString(s, state)
+		if n+w > keep {
+			break
+		}
+		b.WriteString(cluster)
+		n += w
 	}
 	if styled {
 		b.WriteString(reset)
