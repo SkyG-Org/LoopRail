@@ -102,7 +102,10 @@
   position: sticky; top: var(--toph, 3.6rem); z-index: 5; display: flex; align-items: flex-start; gap: .3rem .8rem;
   padding: .55rem 1.25rem .55rem .6rem; background: var(--panel); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
 }
-.blend .nowbox:not(:has([data-part="now"] > *)) { display: none }
+/* an empty Now strip, as before the Expert page's view stream first
+   delivers, hides the bar only while no control shows in it */
+.blend .nowbox:not(:has([data-part="now"] > *)):not(:has(.runcontrols:not([hidden]))) { display: none }
+.blend .nowbox:not(:has([data-part="now"] > *)) .nowfold { visibility: hidden }
 .blend .nowfold { flex: none; margin-top: .3rem }
 .blend .nowbody { flex: 1 1 auto; min-width: 0 }
 .blend .nowbody [data-part="now"] { display: block }

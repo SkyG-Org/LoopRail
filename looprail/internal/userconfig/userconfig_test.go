@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -681,7 +682,7 @@ func TestUnknownKeyNamesWhatToUse(t *testing.T) {
 
 // web.first_page takes simple or expert, defaults to simple, and
 // LOOPRAIL_WEB_FIRST_PAGE outranks the file; config set refuses any other
-// value, naming the two.
+// value, in another letter case too, naming the two.
 func TestFirstPageIsSimpleOrExpert(t *testing.T) {
 	k, ok := Lookup("web.first_page")
 	if !ok || k.Default != FirstPageSimple || k.Env != EnvFirstPage {
@@ -692,8 +693,10 @@ func TestFirstPageIsSimpleOrExpert(t *testing.T) {
 			t.Errorf("%s: %v", v, err)
 		}
 	}
-	if _, err := k.Parse("fancy"); err == nil || !strings.Contains(err.Error(), `web.first_page: takes simple or expert, not "fancy"`) {
-		t.Errorf("fancy: %v", err)
+	for _, v := range []string{"fancy", "Expert", " simple"} {
+		if _, err := k.Parse(v); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("web.first_page: takes simple or expert, not %q", v)) {
+			t.Errorf("%q: %v", v, err)
+		}
 	}
 	home := t.TempDir()
 	none := func(string) string { return "" }

@@ -323,8 +323,10 @@ func checkDir(v any) error {
 	return nil
 }
 
+// checkFirstPage takes the two page names exactly as they are written, so
+// the file and config get never hold another spelling of either.
 func checkFirstPage(v any) error {
-	switch strings.ToLower(strings.TrimSpace(v.(string))) {
+	switch v.(string) {
 	case FirstPageSimple, FirstPageExpert:
 		return nil
 	}
