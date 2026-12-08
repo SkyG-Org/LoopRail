@@ -101,6 +101,7 @@ An object or a list the page shows whole, such as an output, a step's or an item
 
 - A value whose JSON fits a line, about 80 characters, shows on it. A longer one is a tree of folds: the first two levels start open, and a closed fold says how many keys or items it holds. Keys show sorted.
 - A fold shows its first 50 entries and Show more for the next 50. A tree has Copy, always in view, which copies the value whole as indented JSON.
+- On the [Simple page](simple-page.md), a value whose JSON is over 64 KB shows as a bounded tree, never as text. One level starts open, and each list and object keeps its first entries, the last of them saying how many more there are. Each long string and key is cut, and a deep value is said in words, as `[12 items]`. A secret's key cut short of the word that names it shows its value as `••••`, with no Reveal. Copy copies that bounded value.
 - The value of a key whose name holds `token`, `secret`, `password` or `key`, in any case and at any depth, shows as `••••` until you open its Reveal. So does an input, an output or a state entry with such a name. A line that says a value in words, such as a trail row's inputs, shows `••••` for it.
 - A fold you opened or closed, a value you revealed and the entries you showed stay so as the page draws the value again.
 - The folds are native disclosure widgets, so Tab reaches each one and Enter or Space opens it.

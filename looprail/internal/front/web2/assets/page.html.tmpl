@@ -51,6 +51,10 @@
 <p>Its running steps end at once, with no grace. The run keeps its checkpoint, so you can continue it later.</p>
 <div class="row"><button value="keep" class="primary">Keep running</button><button value="kill" class="kill">Stop the run</button></div>
 </form>
+</dialog>
+<dialog class="valdlg" data-value-dialog aria-labelledby="valdlg-h">
+<div class="vdhead"><h2 id="valdlg-h" data-value-name></h2><span class="sp"></span><button type="button" data-value-expand hidden>Expand all</button><button type="button" data-value-close>Close</button></div>
+<div class="vdbody" data-value-body></div>
 </dialog>{{ with .Operator }}
 <dialog class="opsheet" data-op-sheet aria-labelledby="opsheet-h"><div class="shbody" data-part="sheet">{{ template "sheet" $ }}</div></dialog>{{ end }}
 <div class="sr" aria-live="polite" data-live></div>
@@ -156,11 +160,12 @@
 {{ range .Groups }}<section class="dgroup" aria-labelledby="dg-{{ .ID }}">
 <h3 id="dg-{{ .ID }}">{{ .Head }}</h3>
 {{ with .Note }}<p class="dnote">{{ . }}</p>{{ end }}
-{{ if .Rows }}<table class="dtab"><tbody>{{ range .Rows }}<tr><th scope="row"><span class="dname">{{ .Name }}</span></th><td class="dval">{{ if .Secret }}<span class="dmask">••••</span>{{ template "dmark" . }}<details class="dmore" data-keep="{{ .Keep }}"><summary>reveal</summary>{{ if .Tree }}{{ .Tree }}{{ else }}<pre>{{ .Full }}</pre>{{ end }}</details>{{ else }}<span class="dv">{{ .Value }}</span>{{ template "dmark" . }}{{ if or .Full .Tree }}<details class="dmore" data-keep="{{ .Keep }}"><summary>Show all</summary>{{ if .Tree }}{{ .Tree }}{{ else }}<pre>{{ .Full }}</pre>{{ end }}</details>{{ end }}{{ end }}{{ with .Note }}<p class="dsub">{{ . }}</p>{{ end }}</td></tr>{{ end }}</tbody></table>{{ end }}
+{{ if .Rows }}<table class="dtab"><tbody>{{ range .Rows }}<tr><th scope="row"><span class="dname">{{ .Name }}</span></th><td class="dval">{{ if .Secret }}<span class="dmask">••••</span>{{ template "dmark" . }}{{ if .Long }}{{ template "dview" . }}{{ end }}<details class="dmore" data-keep="{{ .Keep }}"><summary>reveal</summary>{{ if .Tree }}{{ .Tree }}{{ else }}<pre>{{ .Full }}</pre>{{ end }}</details>{{ else }}<span class="dv">{{ .Value }}</span>{{ template "dmark" . }}{{ if or .Full .Tree }}{{ template "dview" . }}<details class="dmore dall" data-keep="{{ .Keep }}"><summary>Show all</summary>{{ if .Tree }}{{ .Tree }}{{ else }}<pre>{{ .Full }}</pre>{{ end }}</details>{{ end }}{{ end }}{{ with .Note }}<p class="dsub">{{ . }}</p>{{ end }}</td></tr>{{ end }}</tbody></table>{{ end }}
 {{ with .Cut }}<p class="dnote">and {{ . }} more not shown</p>{{ end }}
 </section>{{ end }}
 </details>
 {{- end }}{{ end }}
+{{- define "dview" }}<button type="button" class="dview" data-view-all="{{ .Keep }}" data-name="{{ .Name }}"{{ if .Secret }} data-secret{{ end }} aria-haspopup="dialog" aria-label="View all of {{ .Name }}">View all</button>{{ end }}
 {{- define "dmark" }}{{ if .AtDefault }} <span class="dtag" title="The input's default, left as it was">default</span>{{ end }}{{ if .Default }}<details class="dmore ddef" data-keep="{{ .Keep }}:default"><summary>view default</summary><pre>{{ .Default }}</pre></details>{{ end }}{{ end }}
 {{- define "end" }}{{ with .Summary }}
 <section class="endwrap" aria-labelledby="end-h">
@@ -237,7 +242,7 @@
 {{ if .Lines }}<div class="lv-part lv-output"><h4>Output</h4><div class="lv-feed" role="log" tabindex="0" aria-label="Output">{{ range .Lines }}<div class="lv-l lv-{{ .Kind }}">{{ with tag .Kind }}<span class="lv-tag">{{ . }}</span>{{ end }}<span>{{ .Text }}</span></div>{{ end }}</div></div>{{ end }}
 {{ with .Log }}<div class="lv-part lv-whole"><button type="button" class="lv-readall" data-log data-step="{{ .Step }}" data-item="{{ .Item }}">Show log</button><pre class="lv-block" data-log-text hidden></pre></div>{{ end }}
 {{ if .NoLog }}<div class="lv-part lv-whole"><p class="lv-more">no log for this step</p></div>{{ end }}
-{{ if or .Output .Outputs }}<div class="lv-part lv-outputs"><h4>Outputs</h4>{{ with .Output }}{{ if $d.Prose }}<div class="md lv-prose">{{ md . }}</div>{{ else }}<pre class="lv-block">{{ . }}</pre>{{ end }}{{ end }}{{ if .Outputs }}<dl class="lv-vals">{{ range .Outputs }}<dt>{{ .Name }}</dt><dd>{{ if .Tree }}{{ .Tree }}{{ else if .Block }}<pre class="lv-block">{{ .Value }}</pre>{{ else }}<samp>{{ .Value }}</samp>{{ end }}</dd>{{ end }}</dl>{{ end }}</div>{{ end }}
+{{ if or .Output .OutputTree .Outputs }}<div class="lv-part lv-outputs"><h4>Outputs</h4>{{ with .OutputTree }}{{ . }}{{ else with .Output }}{{ if $d.Prose }}<div class="md lv-prose">{{ md . }}</div>{{ else }}<pre class="lv-block">{{ . }}</pre>{{ end }}{{ end }}{{ if .Outputs }}<dl class="lv-vals">{{ range .Outputs }}<dt>{{ .Name }}</dt><dd>{{ if .Tree }}{{ .Tree }}{{ else if .Block }}<pre class="lv-block">{{ .Value }}</pre>{{ else }}<samp>{{ .Value }}</samp>{{ end }}</dd>{{ end }}</dl>{{ end }}</div>{{ end }}
 {{ if .Facts }}<dl class="lv-meta">{{ range .Facts }}<dt>{{ .Name }}</dt><dd>{{ if .At }}<time datetime="{{ .At }}" data-at>{{ .Value }}</time>{{ else }}{{ .Value }}{{ end }}</dd>{{ end }}</dl>{{ end }}
 {{ if .Rounds }}<div class="lv-part lv-rounds"><h4>Loops · {{ len .Rounds }}</h4><dl class="lv-meta">{{ range .Rounds }}<dt>{{ .Name }}</dt><dd>{{ .Value }}</dd>{{ end }}</dl></div>{{ end }}
 {{ if .Attempts }}<div class="lv-part lv-attempts"><h4>Attempts · {{ len .Attempts }}</h4>{{ range .Attempts }}<details class="lv-att st-{{ .State }}" data-keep="{{ .Keep }}"><summary><span class="lv-name">{{ .Name }}</span> <span class="lv-note">{{ .Kind }}</span> <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ with .Time }} <span class="lv-time">{{ . }}</span>{{ end }}</summary>{{ with .Error }}<pre class="lv-err">{{ . }}</pre>{{ end }}{{ with .Output }}<pre class="lv-block">{{ . }}</pre>{{ end }}{{ if and (not .Error) (not .Output) }}<p class="lv-more">{{ if eq .Kind "current" }}The attempt shown above.{{ else }}Nothing kept of it.{{ end }}</p>{{ end }}</details>{{ end }}</div>{{ end }}

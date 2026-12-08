@@ -7,7 +7,11 @@
 // drawn anew once a chip's "copied" ends, with the tip under the chip the
 // pointer is on. The Run details card, its Show all and its
 // reveals stay open or closed as a person left them while their part is
-// swapped, and the focus and the scroll inside a part stay where they
+// swapped. With the script, a value's Show all gives way to View all, which
+// opens a copy of the value's tree or text in the value dialog, with its
+// folds, its Copy and Expand all, and a secret's under a reveal; the dialog
+// is in no part, so a change swapped in leaves it open and as it was. The
+// focus and the scroll inside a part stay where they
 // were, but for a Steps panel drawn for another pin, which starts at its
 // top. A press on a stop pins it in the page, with no reload: the address
 // takes its pin, the view stream follows the new address, and the focus
@@ -104,6 +108,98 @@ function openDetails(): void {
   opened[card.dataset.keep ?? ''] = true;
 }
 
+// viewedFrom is the data-view-all of the View all that opened the value
+// dialog, so the focus goes back to it, though a change drew it again.
+let viewedFrom = '';
+
+function valueDialog(): { dlg: HTMLDialogElement; body: HTMLElement; name: HTMLElement; expand: HTMLButtonElement } | null {
+  const dlg = document.querySelector<HTMLDialogElement>('[data-value-dialog]');
+  const body = dlg?.querySelector<HTMLElement>('[data-value-body]');
+  const name = dlg?.querySelector<HTMLElement>('[data-value-name]');
+  const expand = dlg?.querySelector<HTMLButtonElement>('[data-value-expand]');
+  return dlg && body && name && expand ? { dlg, body, name, expand } : null;
+}
+
+// views counts the openings of the value dialog, so each names its trees
+// anew.
+let views = 0;
+
+// ownTrees draws each tree under into again, as the server drew it, with
+// an id of its own: what a person opens, reveals or shows more of in the
+// value dialog then stays out of the card's tree, which the card's next
+// swap would draw again with it, and each opening starts as the server
+// drew the value.
+function ownTrees(into: HTMLElement): void {
+  views++;
+  into.querySelectorAll<HTMLElement>('.jt-tree').forEach((t) => {
+    const d = t.dataset;
+    const o: looprail.json.Opts = { id: 'view' + views + '|' + (d.jt ?? '') };
+    if (d.name !== undefined) o.name = d.name;
+    if (d.open !== undefined) o.open = +d.open;
+    if (d.more !== undefined) o.more = +d.more;
+    if (d.copy === '0') o.copy = false;
+    t.replaceWith(looprail.json.view(looprail.json.parse(d.v ?? 'null'), o));
+  });
+}
+
+// viewAll opens the value dialog on the whole value of the View all button
+// b: a copy of the tree or the text the server drew in its row's Show all
+// or reveal, so the tree keeps its folds, its Copy and its masked secrets,
+// under ids of its own. A secret's value stays under a reveal of its own.
+function viewAll(b: HTMLElement): void {
+  const v = valueDialog();
+  const keep = b.dataset.viewAll ?? '';
+  const from = b.parentElement?.querySelector<HTMLDetailsElement>('details' + attr('data-keep', keep));
+  if (!v || !from) return;
+  const kids = Array.from(from.children)
+    .filter((c) => c.tagName !== 'SUMMARY')
+    .map((c) => c.cloneNode(true));
+  v.body.replaceChildren();
+  let into: HTMLElement = v.body;
+  if (b.dataset.secret !== undefined) {
+    const sec = document.createElement('details');
+    sec.className = 'vdsec';
+    const sum = document.createElement('summary');
+    const mask = document.createElement('span');
+    mask.className = 'dmask';
+    mask.textContent = looprail.values.mask;
+    sum.append(mask, 'reveal');
+    sec.append(sum);
+    v.body.append(sec);
+    into = sec;
+  }
+  into.append(...kids);
+  ownTrees(v.body);
+  v.name.textContent = b.dataset.name ?? '';
+  v.expand.hidden = !v.body.querySelector('details.jt-n');
+  v.expand.textContent = 'Expand all';
+  viewedFrom = keep;
+  if (!v.dlg.open) v.dlg.showModal();
+}
+
+// expandAll opens every fold of the value dialog's tree, or closes all
+// but its root once they are open.
+function expandAll(): void {
+  const v = valueDialog();
+  if (!v) return;
+  const open = v.expand.textContent === 'Expand all';
+  v.body.querySelectorAll<HTMLDetailsElement>('details.jt-n').forEach((d) => {
+    if (open || !d.parentElement?.classList.contains('jt-tree')) d.open = open;
+  });
+  v.expand.textContent = open ? 'Collapse all' : 'Expand all';
+}
+
+// valueClosed gives the focus back to the View all that opened the value
+// dialog, or to the one drawn in its place since.
+function valueClosed(): void {
+  const v = valueDialog();
+  const a = document.activeElement;
+  if (!v || v.dlg.open) return;
+  if (!(a instanceof HTMLElement) || a === document.body || !a.isConnected || v.dlg.contains(a)) {
+    document.querySelector<HTMLElement>('[data-view-all]' + attr('data-view-all', viewedFrom))?.focus();
+  }
+}
+
 function part(name: PartName): HTMLElement | null {
   return document.querySelector<HTMLElement>('[data-part="' + name + '"]');
 }
@@ -187,6 +283,7 @@ function markOf(el: HTMLElement, root: HTMLElement): Mark {
   else if (el.dataset.chip) sel = tag + attr('data-chip', el.dataset.chip);
   else if (scope && name) sel = scope + tag + attr('name', name) + (el instanceof HTMLButtonElement ? attr('value', el.value) : '');
   else if (el.dataset.log !== undefined) sel = tag + '[data-log]' + attr('data-step', el.dataset.step ?? '') + attr('data-item', el.dataset.item ?? '');
+  else if (el.dataset.viewAll !== undefined) sel = tag + attr('data-view-all', el.dataset.viewAll);
   else if (el instanceof HTMLAnchorElement && el.getAttribute('href')) sel = tag + attr('href', el.getAttribute('href') ?? '');
   else if (tag === 'summary' && keep) sel = 'details' + attr('data-keep', keep) + ' > summary';
   return { sel, i: Array.from(root.querySelectorAll(sel)).indexOf(el) };
@@ -198,7 +295,7 @@ function found(root: HTMLElement, m: Mark): HTMLElement | null {
 }
 
 // scrollers are the boxes of a part that scroll on their own.
-const scrollers = '.steps, .lv-feed, .lv-block, .hrail, .tablewrap, .dmore pre';
+const scrollers = '.steps, .lv-feed, .lv-block, .hrail, .tablewrap, .dmore pre, .jt-tree';
 
 // Kept is where a person was in a part: the element with the focus, and
 // how far each box was scrolled, and whether a feed was at its end.
@@ -780,6 +877,9 @@ function toggleTheme(button: HTMLElement): void {
 }
 
 function start(): void {
+  // The page's CSS shows View all, in place of Show all, once the script
+  // runs.
+  document.documentElement.classList.add('js');
   keepDrawn();
   looprail.chips.wire(releaseHeld);
   document.addEventListener('submit', (e: SubmitEvent) => {
@@ -817,6 +917,13 @@ function start(): void {
     }
     const stop = t?.closest<HTMLElement>('[data-op-stop]');
     if (stop) void stopTurn(stop.dataset.opStop ?? '');
+    const view = t?.closest<HTMLElement>('[data-view-all]');
+    if (view) viewAll(view);
+    if (t?.closest('[data-value-expand]')) expandAll();
+    if (t?.closest('[data-value-close]')) {
+      document.querySelector<HTMLDialogElement>('[data-value-dialog]')?.close();
+      valueClosed();
+    }
     const log = t?.closest<HTMLButtonElement>('button[data-log]');
     if (log) void readLog(log);
     const a = t?.closest<HTMLAnchorElement>('a[data-pin]');
@@ -843,6 +950,7 @@ function start(): void {
   });
   // Escape closes the sheet too.
   document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.addEventListener('close', sheetClosed);
+  document.querySelector<HTMLDialogElement>('[data-value-dialog]')?.addEventListener('close', valueClosed);
   const theme = document.querySelector<HTMLElement>('[data-theme-toggle]');
   if (theme) labelTheme(theme);
   setInterval(tick, 1000);

@@ -377,10 +377,102 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
 	browseProbe(t, page, probe, 4*time.Second)
 }
 
+// A large value's View all opens the value dialog: a tree with its folds,
+// its Copy and Expand all, its secrets masked, which a live update leaves
+// open and as it was, and Close gives the focus back to the View all drawn
+// since. Text shows as text, and a secret's value under a reveal. Without
+// the script, each value keeps its Show all.
+func TestViewAllOpensTheValueInADialog(t *testing.T) {
+	browsertest.Chromium(t)
+	run := model.New()
+	run.Apply(&events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "build", Kind: "shell"}}})
+	run.Apply(&events.Run{Event: "run", State: events.RunRunning, Inputs: map[string]map[string]any{"": {
+		"body":        strings.Repeat("a long body of text ", 30),
+		"api_key":     map[string]any{"id": "k1", "value": "s3cret-key", "note": strings.Repeat("z", 90)},
+		"private_key": "-----BEGIN KEY----- " + strings.Repeat("pemsecret ", 40),
+		"config":      map[string]any{"db": map[string]any{"host": "db.internal", "token": "s3cret", "pool": map[string]any{"min": 1.0, "max": 9.0, "note": strings.Repeat("p", 70)}}, "note": strings.Repeat("x", 60)},
+	}}})
+	v := Build(Input{Run: run, Now: time.Now()})
+	run.Apply(&events.State{Event: "state", Values: map[string]any{"n": 1.0}, Change: &events.StateChange{Step: "build", Loop: 1, Op: "set", Name: "n"}})
+	u, err := UpdateOf(Build(Input{Run: run, Now: time.Now()}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := Page(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(page)
+	if !strings.Contains(html, `<details class="dmore dall" data-keep="in:config"><summary>Show all</summary><div class="jt jt-tree"`) ||
+		!strings.Contains(html, `<details class="dmore dall" data-keep="in:body"><summary>Show all</summary><pre>`) ||
+		!strings.Contains(html, `.dview { display: none`) {
+		t.Fatal("a value has no Show all to fall back on without the script")
+	}
+	changed, err := json.Marshal(u.Parts["details"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := `<script>window.EventSource = class { constructor() { window.stream = this; } close() {} };
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function send(html) { window.stream.onmessage({ data: JSON.stringify({ parts: { details: html }, title: 'demo', icon: '', end: '', needs: 0 }) }); }
+document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
+  var fail = function (why) { document.body.dataset.failure = why; };
+  var dlg = document.querySelector('dialog[data-value-dialog]');
+  var body = dlg.querySelector('[data-value-body]');
+  var expand = dlg.querySelector('[data-value-expand]');
+  var view = function (k) { return document.querySelector('[data-view-all="' + k + '"]'); };
+  var folds = function () { return Array.from(body.querySelectorAll('details.jt-n')); };
+  document.querySelector('details#run-details').open = true;
+  await wait(50);
+  view('in:config').focus();
+  view('in:config').click();
+  await wait(50);
+  var tree = body.querySelector('.jt-tree');
+  if (!dlg.open || !tree || !tree.querySelector('.jt-copy')) return fail('View all opened no dialog with a tree and its Copy');
+  if (dlg.querySelector('[data-value-name]').textContent !== 'config') return fail('the dialog is not named by the value');
+  if (dlg.innerText.includes('s3cret')) return fail('the dialog shows a secret');
+  if (expand.hidden || folds().every(function (d) { return d.open; })) return fail('no Expand all, or nothing to expand');
+  expand.click();
+  await wait(50);
+  if (!folds().every(function (d) { return d.open; }) || expand.textContent !== 'Collapse all') return fail('Expand all left a fold closed');
+  if (dlg.innerText.includes('s3cret')) return fail('Expand all revealed a secret');
+  if (tree.dataset.jt === document.querySelector('[data-keep="in:config"] .jt-tree').dataset.jt) return fail('the dialog\'s tree shares the card\'s tree id');
+  send(` + string(changed) + `);
+  await wait(50);
+  if (!document.querySelector('details#run-details').textContent.includes('last set by build')) return fail('the card was not swapped');
+  if (!dlg.open || body.querySelector('.jt-tree') !== tree || !folds().every(function (d) { return d.open; })) return fail('the update closed or reset the dialog');
+  if (Array.from(document.querySelectorAll('[data-keep="in:config"] details.jt-n')).every(function (d) { return d.open; })) return fail('Expand all in the dialog opened the card\'s tree');
+  dlg.querySelector('[data-value-close]').click();
+  await wait(50);
+  if (dlg.open) return fail('Close left the dialog open');
+  if (document.activeElement !== view('in:config')) return fail('the focus did not go back to View all');
+  view('in:body').click();
+  await wait(50);
+  if (!dlg.open || !body.querySelector('pre') || !body.textContent.includes('a long body of text') || !expand.hidden) return fail('text does not show as text');
+  dlg.close();
+  view('in:api_key').click();
+  await wait(50);
+  var sec = body.querySelector('details.vdsec');
+  if (!dlg.open || !sec || sec.open || dlg.innerText.includes('s3cret-key')) return fail('a secret shows in the dialog');
+  sec.querySelector('summary').click();
+  await wait(50);
+  if (!dlg.innerText.includes('s3cret-key')) return fail('the reveal shows nothing');
+  dlg.close();
+  if (!view('in:private_key')) return fail('a long secret text has no View all');
+  view('in:private_key').click();
+  await wait(50);
+  sec = body.querySelector('details.vdsec');
+  if (!dlg.open || !sec || sec.open || dlg.innerText.includes('pemsecret') || !sec.querySelector('pre')) return fail('a long secret text does not show as text under a reveal');
+  document.body.dataset.test = 'passed';
+}, 0); });</script>`
+	browseProbe(t, page, probe, 4*time.Second)
+}
+
 // The Run details card is closed until a person opens it, here through
-// the header's +N chip; it and a Show all opened in it stay open as the
-// card is swapped for a new one, as do the folds and reveals of a value's
-// tree in it, a reveal left closed stays closed, a card
+// the header's +N chip. With the script it shows View all, not Show all;
+// laid out as without the script, it and a Show all opened in it stay
+// open as the card is swapped for a new one, as do the folds and reveals
+// of a value's tree in it, a reveal left closed stays closed, a card
 // closed again stays closed, and the open card fits a phone's width.
 func TestTheRunDetailsCardStaysOpenAcrossUpdates(t *testing.T) {
 	browsertest.Chromium(t)
@@ -421,6 +513,10 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
   document.querySelector('.inchip.more').click();
   await wait(50);
   if (!card().open) return fail('+3 did not open the card');
+  var shown = function (el) { return !!el && el.getClientRects().length > 0; };
+  if (shown(keep('in:body')) || !shown(document.querySelector('[data-view-all="in:body"]'))) return fail('the script shows Show all in place of View all');
+  // Show all, as a page without the script shows it, from here on.
+  document.documentElement.classList.remove('js');
   keep('in:body').open = true;
   keep('in:config').open = true;
   await wait(50);
