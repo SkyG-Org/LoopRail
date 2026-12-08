@@ -40,8 +40,8 @@ func TestResumeWaitsForContinue(t *testing.T) {
 }
 
 // A continue reply answers the question it names, once: a repeated or late
-// reply to the checkpoint event never answers the proceed event after it,
-// which waits for a reply of its own.
+// reply to the checkpoint event, named or not, never answers the proceed
+// event after it, which waits for a reply that names it.
 func TestAContinueReplyAnswersOnlyItsQuestion(t *testing.T) {
 	s, in, out := pipe(t)
 	got := make(chan bool, 1)
@@ -78,8 +78,12 @@ func TestAContinueReplyAnswersOnlyItsQuestion(t *testing.T) {
 	if ev := out.next(); ev["error"] != "not waiting" || ev["reply"] != "r3" {
 		t.Errorf("a late reply to the checkpoint question at the proceed question: %v", ev)
 	}
-	io.WriteString(in, `{"continue":false}`+"\n")
+	io.WriteString(in, `{"id":"r4","continue":true}`+"\n")
+	if ev := out.next(); ev["error"] != "not waiting" || ev["reply"] != "r4" {
+		t.Errorf("a reply naming no question at the proceed question: %v", ev)
+	}
+	io.WriteString(in, `{"continue":false,"question":"proceed"}`+"\n")
 	if <-got {
-		t.Error("a reply naming no question did not answer the proceed question")
+		t.Error("a reply naming the proceed question did not answer it")
 	}
 }

@@ -107,7 +107,9 @@ func answerCall(runID string, req supervisor.Request) string {
 	case supervisor.KindInputs:
 		return fmt.Sprintf(`{"run_id":%q,"inputs":{...}}`, runID)
 	case supervisor.KindCheckpoint:
-		return call(map[string]any{"run_id": runID, "continue": true})
+		// The proceed request is answered only by its id, so the call
+		// names the request it answers.
+		return call(map[string]any{"run_id": runID, "id": req.ID, "continue": true})
 	}
 	if req.Agent() {
 		// A text question takes text, as any question with no choices.

@@ -6,7 +6,7 @@ type ContinueReply struct {
 	ReplyMeta
 	Continue *bool `json:"continue"`
 	// Question is the event the reply answers, QuestionCheckpoint or
-	// QuestionProceed, empty for whichever is open.
+	// QuestionProceed. Empty, it answers the checkpoint event only.
 	Question string `json:"question,omitempty"`
 }
 
@@ -24,12 +24,12 @@ func init() {
 		details: []string{
 			"Anything other than true or false gets bad input with field continue.",
 			"The first reply answers the open question and closes it. Any reply read while none is open, as one more before the next question's event, gets not waiting.",
-			"Name the question, so that a late reply to a checkpoint event never answers the proceed event that follows it.",
+			"A reply answers only the question it names, so a late or repeated reply to a checkpoint event never answers the proceed event that follows it.",
 		},
 		example: ContinueReply{Continue: &accepted, Question: QuestionCheckpoint},
 		fields: map[string]Doc{
 			"continue": {Type: "boolean", What: "To a checkpoint event, true continues from the checkpoint and false starts from the first step. To a proceed event, true continues anyway and false ends the run."},
-			"question": {Type: "string", What: "The event the reply answers, checkpoint or proceed. While the other one waits, the reply gets not waiting. Absent, it answers whichever is open. Any other value gets bad input with field question."},
+			"question": {Type: "string", What: "The event the reply answers, checkpoint or proceed. Absent, it is checkpoint, so a proceed event needs it. While the other one waits, the reply gets not waiting. Any other value gets bad input."},
 		},
 	})
 }

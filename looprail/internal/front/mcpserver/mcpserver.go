@@ -405,13 +405,13 @@ func (h *handlers) since(ctx context.Context, req *mcp.CallToolRequest, in statu
 
 type provideIn struct {
 	RunID    string         `json:"run_id" jsonschema:"the run that waits"`
-	ID       string         `json:"id,omitempty" jsonschema:"the pending request's id, such as q2; may be left out when only one request of that kind is open"`
+	ID       string         `json:"id,omitempty" jsonschema:"the pending request's id, such as q2; may be left out when only one request of that kind is open, but never for the proceed request"`
 	Inputs   map[string]any `json:"inputs,omitempty" jsonschema:"answers an inputs request: values for the input form's fields"`
 	Text     *string        `json:"text,omitempty" jsonschema:"answers a question, or a note; with retry, feedback; with feedback, what the agent is told, costing a retry; with ask, the question, free, its reply asked back; with fix, the new command or brief"`
 	Action   *string        `json:"action,omitempty" jsonschema:"retry reruns a failed step, skip passes it, stop ends the run, feedback reruns its gate, ask asks its agent; fix, finish or close an operator's fix step or turns; decline leaves the agent its question"`
 	Values   any            `json:"values,omitempty" jsonschema:"answers an agent's question in its kind's shape: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema's fields for form"`
 	Files    []string       `json:"files,omitempty" jsonschema:"the paths of files the answer gives an agent's question, absolute or relative to the project folder; each is copied into the run folder for the agent"`
-	Continue *bool          `json:"continue,omitempty" jsonschema:"answers a checkpoint request: true continues from the checkpoint, false starts from the first step"`
+	Continue *bool          `json:"continue,omitempty" jsonschema:"answers a checkpoint request: to checkpoint, true continues from it and false starts over; to proceed, named by id, true continues from a checkpoint that no longer matches and false ends the run"`
 	Detail   string         `json:"detail,omitempty" jsonschema:"how much data: brief (state, counts, steps that run or failed, pending, next; all steps once ended), normal (all steps, tokens, changes, outputs, operator) or full, the default, adding the last output"`
 }
 

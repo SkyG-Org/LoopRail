@@ -64,7 +64,9 @@ func (s *Std) waitContinue(ctx context.Context, asks string, ev any) (bool, erro
 // continueReply hands a continue reply to Resume or Proceed. The first
 // reply answers the open question, and closes it: a later one, or one
 // whose question names another event, is not waited for. A reply with no
-// question, as older producers send, answers whichever one is open.
+// question, as older producers send, answers only the checkpoint event, so
+// a repeated or late one never approves a checkpoint that no longer
+// matches.
 func (s *Std) continueReply(raw json.RawMessage, line []byte) {
 	var cont bool
 	if err := json.Unmarshal(raw, &cont); err != nil {
@@ -79,8 +81,12 @@ func (s *Std) continueReply(raw json.RawMessage, line []byte) {
 		return
 	}
 	s.checkpoint.mu.Lock()
+	question := events.QuestionCheckpoint
+	if r.Question != nil {
+		question = *r.Question
+	}
 	ch, asks := s.checkpoint.ch, s.checkpoint.asks
-	took := ch != nil && (r.Question == nil || *r.Question == asks)
+	took := ch != nil && question == asks
 	if took {
 		ch <- cont
 		s.checkpoint.ch, s.checkpoint.asks = nil, ""
@@ -91,6 +97,6 @@ func (s *Std) continueReply(raw json.RawMessage, line []byte) {
 	case ch == nil:
 		s.refuseReply(line, notWaiting("no checkpoint question is open"))
 	default:
-		s.refuseReply(line, notWaiting("the "+*r.Question+" question is not open: the "+asks+" question waits"))
+		s.refuseReply(line, notWaiting("the "+question+" question is not open: the "+asks+" question waits, and takes a reply whose question is "+asks))
 	}
 }

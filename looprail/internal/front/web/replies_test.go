@@ -258,6 +258,52 @@ func TestACheckpointIsAContinueReply(t *testing.T) {
 	}
 }
 
+// The Expert page's case: a confirmation the run took on a run with a
+// checkpoint closes once the checkpoint question opens, so the page shows
+// the question, and a second Start is the page's own conflict, sent to no
+// run. A late answer to the checkpoint question never answers the
+// mismatch after it, which takes a reply that names it.
+func TestTheCheckpointQuestionReplacesTheConfirmation(t *testing.T) {
+	a := attachTo(t, t.TempDir())
+	page := a.page()
+	a.feed(t, events.Run{Event: "run", State: events.RunStarting}, events.Confirm{Event: "confirm", File: "release.toml"})
+	got := a.post("answer", `{"id":"confirm","confirm":{"start":true}}`, nil)
+	a.reply(t, 1)
+	a.feed(t, events.Checkpoint{Event: "checkpoint", Dir: "/runs/x", Saved: time.Now().UTC(), Finished: []string{"build"}})
+	if p := answer(t, got); p.code != http.StatusOK {
+		t.Fatalf("the confirmation's answer: %d %v", p.code, p.body)
+	}
+	reqs := a.snapshot(t)["requests"].([]any)
+	if len(reqs) != 1 || reqs[0].(map[string]any)["kind"] != "checkpoint" {
+		t.Errorf("the page's requests after the confirmation: %v", reqs)
+	}
+	closed := false
+	for _, m := range heard(t, page) {
+		closed = closed || m.Type == "closed" && m.ID == "confirm"
+	}
+	if !closed {
+		t.Error("the page did not hear the confirmation close")
+	}
+	if p := answer(t, a.post("answer", `{"id":"confirm","confirm":{"start":true}}`, nil)); p.code != http.StatusConflict || a.replied() != 1 {
+		t.Errorf("a second Start: %d %v, %d replies", p.code, p.body, a.replied())
+	}
+	got = a.post("answer", `{"id":"checkpoint","continue":true}`, nil)
+	if r := a.reply(t, 2); r["continue"] != true || r["question"] != "checkpoint" {
+		t.Errorf("the checkpoint's reply %v", r)
+	}
+	a.feed(t, events.Proceed{Event: "proceed", Dir: "/runs/x", Why: "the looprail file changed since the checkpoint"})
+	if p := answer(t, got); p.code != http.StatusOK {
+		t.Errorf("the checkpoint's answer: %d %v", p.code, p.body)
+	}
+	if p := answer(t, a.post("answer", `{"id":"checkpoint","continue":true}`, nil)); p.code != http.StatusConflict || a.replied() != 2 {
+		t.Errorf("a late Continue at the mismatch: %d %v, %d replies", p.code, p.body, a.replied())
+	}
+	a.post("answer", `{"id":"proceed","continue":true}`, nil)
+	if r := a.reply(t, 3); r["continue"] != true || r["question"] != "proceed" {
+		t.Errorf("the mismatch's reply %v", r)
+	}
+}
+
 // Pause, resume and kill go to the run as control replies, while the run
 // takes controls.
 func TestControlsAreReplies(t *testing.T) {
