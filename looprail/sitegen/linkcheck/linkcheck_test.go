@@ -86,10 +86,16 @@ func TestCheck(t *testing.T) {
 		{"fetch of a URL built from parts", "guide/index.html", `<script>fetch("https://" + host + "/x")</script>`, "https://"},
 		{"fetch with escaped slashes", "guide/index.html", `<script>fetch("https:\/\/api.example.com\/x")</script>`, "https://api.example.com/x"},
 		{"fetch with an upper-case scheme", "guide/index.html", `<script>fetch("HTTPS://api.example.com/x")</script>`, "https://api.example.com/x"},
+		{"protocol-relative fetch", "guide/index.html", `<script>fetch("//api.example.com/x")</script>`, "//api.example.com/x"},
+		{"protocol-relative import with escaped slashes", "guide/index.html", `<script>import('\/\/cdn.example.com/a.js')</script>`, "//cdn.example.com/a.js"},
+		{"protocol-relative URL built from parts", "guide/index.html", "<script>fetch(`//` + host + `/x`)</script>", "//"},
+		{"protocol-relative link the page shows", "guide/index.html", `<a href="//example.com/r">r</a><script>location = '//example.com/r';</script>`, ""},
+		{"script comment is not a URL", "guide/index.html", "<script>// fetch the release\nlet a = 4 // 2;</script>", ""},
 		{"allowed fetch with escaped slashes", "guide/index.html", `<script>fetch("` + strings.ReplaceAll(latest, "/", `\/`) + `")</script>`, ""},
 		{"served stylesheet imports from another site", "static/site.css", `@import url("https://fonts.example.com/f.css");`, "https://fonts.example.com/f.css"},
 		{"served stylesheet loads a missing file", "static/site.css", `.x { background: url(logo.svg) }`, "logo.svg"},
 		{"served script fetch not allowed", "static/site.js", `fetch("https://api.example.com/y");`, "https://api.example.com/y"},
+		{"served script protocol-relative fetch", "static/site.js", `fetch("//api.example.com/y");`, "//api.example.com/y"},
 		{"served script goes to a link a loading page shows", "static/site.js", `location = "https://github.com/SkyG-Org/LoopRail";`, ""},
 		{"served script of a missing file", "index.html", `<script src="static/gone.js"></script>`, "static/gone.js"},
 	}
@@ -144,14 +150,14 @@ func TestImportsNoBuild(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, imp := range parsed.Imports {
-			path, _ := strconv.Unquote(imp.Path.Value)
-			rest, ok := strings.CutPrefix(path, mod)
+			imported, _ := strconv.Unquote(imp.Path.Value)
+			rest, ok := strings.CutPrefix(imported, mod)
 			if !ok {
 				continue
 			}
 			for _, banned := range []string{"sitegen/build", "internal/docgen"} {
 				if rest == banned || strings.HasPrefix(rest, banned+"/") {
-					t.Errorf("%s imports %s", f, path)
+					t.Errorf("%s imports %s", f, imported)
 				}
 			}
 		}
