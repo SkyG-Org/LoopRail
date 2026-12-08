@@ -103,7 +103,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   view('region[0]/zone[1]/probe', 'pending', { kind: 'shell-gate', loops: 1, attempts: [{ kind: 'retry', loop: 1, status: 'failed', started: at(11), finished: at(11.8), error: 'the probe failed' }] }),
   view('region[1]/zones', 'running', { started: at(13) })
  ];
- const inputs = { '': {}, 'region[0]/': { region: 'eu' }, 'region[1]/': { region: 'us' }, 'region[0]/zone[0]/': { region: 'eu', zone: 'a' }, 'region[0]/zone[1]/': { region: 'eu', zone: 'b' } };
+ const inputs = { '': {}, 'region[0]/': { region: 'eu' }, 'region[1]/': { region: 'us', note: 'a rollout note long enough that a line of eighty characters cannot hold it whole' }, 'region[0]/zone[0]/': { region: 'eu', zone: 'a' }, 'region[0]/zone[1]/': { region: 'eu', zone: 'b' } };
 
  await until(() => document.body.dataset.rail === 'on' && $('.rl-item[data-path="check"]'), 'the Line view');
  check(T && typeof T.view === 'function' && T.views().join() === 'episodes,flat' && T.current() === 'episodes', 'the trail offers no registry, or not the episodes and flat: ' + (T && T.views()));
@@ -263,6 +263,15 @@ document.addEventListener('DOMContentLoaded', async function () {
  const tlsRow = () => $('.rl-r[data-node="check[1]"]', line);
  await until(() => tlsRow() && tlsRow().getClientRects().length > 0, 'tls shown on the Line');
  check(!$('.lio-ov:not([hidden])'), 'a click in the trail opened the modal');
+ // A value chip in a header opens the viewer, and leaves the selection,
+ // follow-live and the Line as they were.
+ T.follow(true);
+ const zonesIn = $('.tr-in .jv-chip', ep('region[1]/zones', 1)), selBefore = T.selected().id, n1 = drawn;
+ click(zonesIn);
+ const zonesView = $('dialog.jv-dlg[open]');
+ check(zonesView && T.selected().id === selBefore && T.follow() && drawn === n1 && M.sel.get('check') === 0 && zonesIn.isConnected, 'the input chip of us also pressed its row: ' + [!!zonesView, T.selected().id, T.follow(), drawn - n1]);
+ click($('.jv-close', zonesView));
+ T.follow(false);
  // A row of a folded item: c3 passed in run 2, behind the fold of ten.
  await push({ type: 'record', record: rec(16, 'check', 'shell', 'call', "sh rollout.sh check 'c3' again", { item: 3, loop: 2, data: { index: 77 } }) });
  await tap($('[data-act="quiet"]', sec('check', 2)));

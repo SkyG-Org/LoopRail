@@ -91,7 +91,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   view('region[0]/zone[1]/probe', 'pending', { kind: 'shell-gate', loops: 1, attempts: [{ kind: 'retry', loop: 1, status: 'failed', started: at(11), finished: at(11.8), error: 'the probe failed' }] }),
   view('region[1]/zones', 'running', { started: at(13) })
  ];
- const inputs = { '': {}, 'region[0]/': { region: 'eu' }, 'region[1]/': { region: 'us' }, 'region[0]/zone[0]/': { region: 'eu', zone: 'a' }, 'region[0]/zone[1]/': { region: 'eu', zone: 'b' } };
+ const inputs = { '': {}, 'region[0]/': { region: 'eu' }, 'region[1]/': { region: 'us', note: 'a rollout note long enough that a line of eighty characters cannot hold it whole' }, 'region[0]/zone[0]/': { region: 'eu', zone: 'a' }, 'region[0]/zone[1]/': { region: 'eu', zone: 'b' } };
 
  const toggle = () => $('.lp .tr-views');
  const flat = () => $('.lp .tr-host.fl');
@@ -187,6 +187,15 @@ document.addEventListener('DOMContentLoaded', async function () {
  const tlsLine = () => $('.railhost .line .rl-r[data-node="check[1]"]');
  await until(() => tlsLine() && tlsLine().getClientRects().length > 0, 'tls shown on the Line');
  check(!$('.lio-ov:not([hidden])'), 'selecting a row opened the modal');
+ // A value chip in a row opens the viewer, and leaves the selection,
+ // follow-live and the Line as they were.
+ T.follow(true);
+ const zonesIn = rows().map(r => $('.fl-in .jv-chip', r)).find(b => b && b.closest('.fl-r').dataset.key === 'region[1]/zones'), n1 = drawn;
+ click(zonesIn);
+ const zonesView = $('dialog.jv-dlg[open]');
+ check(zonesView && T.selected().id === tls.id && T.follow() && drawn === n1 && M.sel.get('check') === 0 && zonesIn.isConnected, 'the input chip of us also pressed its row: ' + [!!zonesView, T.selected().id, T.follow(), drawn - n1]);
+ click($('.jv-close', zonesView));
+ T.follow(false);
  if (phone) {
   const r = rowOf(mcp.id), t = $('.fl-t', r).getBoundingClientRect(), x = $('.fl-x', r).getBoundingClientRect();
   check(x.top >= t.bottom - 1 && x.left - r.getBoundingClientRect().left < 20, 'a phone row is not two lines: ' + JSON.stringify([t, x]));

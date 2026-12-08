@@ -1508,6 +1508,9 @@ namespace looprail.trail {
   function click(ev: MouseEvent): void {
     if (!ui) return;
     const t = ev.target as Element;
+    // A value chip opens the value viewer and leaves the row, the follow and
+    // the Line as they are.
+    if (t.closest('.jv-chip')) return;
     const b = t.closest<HTMLElement>('[data-act]');
     if (b && (ui.head.contains(b) || ui.body.contains(b))) {
       act(b, ev);

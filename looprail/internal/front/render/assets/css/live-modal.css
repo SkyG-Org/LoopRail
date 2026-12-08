@@ -4,8 +4,9 @@
    every sheet is full width: the wide one full height, the bottom one up
    from the bottom, the default one centred. On a desktop each is centred:
    the wide one 76rem, the default one 32 to 52rem. The tint colours the
-   sheet's top edge and its head, never text. */
-.lm-ov { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center }
+   sheet's top edge and its head, never text. While the header's inputs
+   show, the overlay starts below them, which stay pressable. */
+.lm-ov { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding-top: var(--lm-top, 0px) }
 .lm-ov[data-size="wide"] { align-items: stretch }
 .lm-ov[data-size="bottom"] { align-items: flex-end }
 .lm-scrim { position: absolute; inset: 0; background: var(--ink); opacity: .42; animation: lm-fade .18s ease-out }
@@ -26,13 +27,16 @@
 .lm-foot:empty { display: none }
 .lm-sheet[aria-busy="true"] { cursor: progress }
 body.lm-open { overflow: hidden }
+/* The header's inputs stay pressable above the scrim while a modal is open,
+   and the modal starts below them. */
+.lm-keep .top .inrow { position: relative; z-index: 51; background: var(--bg) }
 @keyframes lm-up { from { transform: translateY(24px); opacity: 0 } }
 @keyframes lm-fade { from { opacity: 0 } }
 @media (min-width: 900px) {
-  .lm-ov { align-items: center; padding: 3vh 2rem }
+  .lm-ov { align-items: center; padding: max(3vh, var(--lm-top, 0px)) 2rem 3vh }
   .lm-ov[data-size="wide"], .lm-ov[data-size="bottom"] { align-items: center }
   .lm-sheet { width: min(52rem, 100%); min-width: min(32rem, 100%); max-height: 86vh; border: 1px solid var(--line); border-top: 4px solid var(--lm-edge); border-radius: 5px; box-shadow: 0 24px 70px rgb(0 0 0 / .35) }
-  .lm-ov[data-size="wide"] > .lm-sheet { width: min(76rem, 100%); height: min(50rem, 94vh); max-height: none }
+  .lm-ov[data-size="wide"] > .lm-sheet { width: min(76rem, 100%); height: min(50rem, 94vh); max-height: 100% }
   .lm-ov[data-size="bottom"] > .lm-sheet { width: min(56rem, 100%); max-height: 86vh; border-radius: 5px }
 }
 

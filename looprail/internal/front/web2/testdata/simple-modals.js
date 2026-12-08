@@ -7,7 +7,8 @@
 // Pause and Stop… show in the status bar, and Stop… asks in the Stop
 // modal; a long value in an open modal is a chip that opens the value
 // viewer above it, out of the modal queue, and Esc closes the viewer
-// alone; the header's +N chip opens every input in a modal of its own;
+// alone; the header's inputs stay pressable over an open modal, and their
+// +N chip opens every input above it, in a modal of its own;
 // and once the run ended with outputs, the Outputs modal opens by itself.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
@@ -67,15 +68,26 @@ document.addEventListener('DOMContentLoaded', async function () {
   check(row, 'the Steps panel has no row for the failure');
   click(row);
   check(!fov().hidden, 'the Steps panel\'s row opened no failure modal');
-  looprail.modal.open().close();
 
-  // The +N chip opens every input in a modal of its own.
+  // The header's inputs stay pressable above the open modal, which starts
+  // below them, and the +N chip opens every input above it, out of the
+  // queue; Esc closes that alone.
   const more = $('header.top [data-inputs-all-open]');
-  check(more, 'the header has no +N chip');
+  check(more && !more.closest('[inert]'), 'the header has no +N chip, or it is inert under the failure modal');
+  if (!visible(more)) click($('header.top .fold[data-fold="inputs"]'));
+  await until(() => visible(more), 'the +N chip shown over the failure modal');
+  await until(() => $('.lm-sheet', fov()).getBoundingClientRect().top >= $('header.top .inrow').getBoundingClientRect().bottom - 1, 'the failure modal below the inputs');
+  const at = more.getBoundingClientRect(), hit = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
+  check(hit && more.contains(hit), 'the +N chip is under ' + (hit && hit.outerHTML.slice(0, 120)));
   click(more);
   check(viewer() && $$('dt', viewer()).length === 5 && viewer().textContent.includes('••••') && !viewer().textContent.includes('hunter2'), 'the +N chip shows ' + (viewer() && viewer().textContent));
+  check(!fov().hidden && looprail.modal.openName() === 'failure' && !looprail.modal.queue.has('jv'), 'the inputs modal took the place of the failure modal, or joined its queue');
+  key(document.activeElement, 'Escape');
+  check(!fov().hidden, 'Esc in the inputs modal closed the failure modal');
   shut(viewer());
   await until(() => !viewer(), 'the inputs modal to close');
+  check(!fov().hidden, 'closing the inputs modal closed the failure modal');
+  looprail.modal.open().close();
 
   // The run ends with outputs: the Outputs modal opens by itself.
   await send({ type: 'closed', id: 'f1' });

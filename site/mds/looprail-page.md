@@ -48,7 +48,7 @@ The two pages of `run --web` and `runs status --web`, the [Simple page](glossary
 
 - A click on the title or the pencil opens a field, on either page. Enter sets the title, and Escape cancels.
 - Ask Operator is the operator's control on the Simple page, which shows [the Ask Operator view](simple-page.md#the-operator) in place of the run. On the Expert page it is the Line, Setup, State and Ask Operator view links.
-- The `+N` inputs modal is out of the page's modal queue, as the [value viewer](glossary.md#value-viewer) is: it opens above a modal that is open, and Esc closes it alone.
+- The `+N` inputs modal is out of the page's modal queue, as the [value viewer](glossary.md#value-viewer) is: it opens above a modal that is open, and Esc closes it alone. While a modal is open, the header's row of inputs stays above the dimmed page and can still be pressed, its fold, its value chips and `+N` alike, and the modal starts below it. The rest of the page is inert.
 - Stop… asks first, "Stop the run?", with Keep running and Stop the run. The status bar stays in view, so a run can always be stopped.
 - On the Expert page the server draws the inputs and the status bar from the Simple page's changes, so the two pages show them alike. Until it first sends them, the status bar shows only Stop… and Pause.
 - Slots & totals, Inputs and the status bar each fold by a chevron, and each starts folded. Folded, Slots & totals shows the busy slots of all slots, the context tokens or the tokens in and out, and the code as `+added −removed`. Inputs shows how many are set, as `8 set`. The status bar shows the step and the estimate on one row, and the progress bar on a full row below.
