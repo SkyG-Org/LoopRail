@@ -60,11 +60,13 @@ type StepDetail struct {
 	Card *Card
 	// Lines are the last lines a running step wrote.
 	Lines []Line
-	// Output is what the step gave back, cut, Prose when it is Markdown;
-	// Outputs are its named outputs.
-	Output  string
-	Prose   bool
-	Outputs []Fact
+	// Output is what the step gave back, cut, Prose when it is Markdown,
+	// and OutputTree that output as a tree, in place of Output, when it is
+	// a JSON object or list; Outputs are its named outputs.
+	Output     string
+	Prose      bool
+	OutputTree template.HTML
+	Outputs    []Fact
 	// Log names the output.log the page's script reads on Show log; NoLog
 	// says there is none to read.
 	Log   *LogRef
@@ -279,8 +281,12 @@ func (b *builder) ran(d *StepDetail, at *progress.Spot, r record, log bool) {
 		d.Facts = append(d.Facts, Fact{Name: "Model", Value: r.model})
 	}
 	d.Error = r.err
-	d.Output = clip(r.output, outputWidth)
-	d.Prose = strings.HasPrefix(n.D.Kind, "agent") && prose(d.Output)
+	if v, ok := parsedJSON(r.output); ok {
+		d.OutputTree = valueTree("output:"+d.Where, "", v)
+	} else {
+		d.Output = clip(r.output, outputWidth)
+		d.Prose = strings.HasPrefix(n.D.Kind, "agent") && prose(d.Output)
+	}
 	d.Outputs = facts(d.Where, r.outputs)
 	if log {
 		if r.outputLog != "" {
@@ -353,18 +359,23 @@ func stamp(name string, t time.Time) Fact {
 }
 
 // facts are the named values of m, in the order of their names: a long or
-// many-line text shows whole in a block, and a value that is not text, or
-// whose name is a secret's, as valueTree draws it, by the tree id at and
-// its name.
+// many-line text shows whole in a block, and a value that is not text,
+// text that is a JSON object or list, or a value whose name is a
+// secret's, as valueTree draws it, by the tree id at and its name.
 func facts(at string, m map[string]any) []Fact {
 	var out []Fact
 	for _, k := range sortedKeys(m) {
-		if s, ok := m[k].(string); ok && !secretName.MatchString(k) {
-			text := clip(s, fullWidth)
-			out = append(out, Fact{Name: k, Value: text, Block: len(text) > lineWidth || strings.Contains(text, "\n")})
-			continue
+		v := m[k]
+		if s, ok := v.(string); ok {
+			if parsed, ok := parsedJSON(s); ok {
+				v = parsed
+			} else if !secretName.MatchString(k) {
+				text := clip(s, fullWidth)
+				out = append(out, Fact{Name: k, Value: text, Block: len(text) > lineWidth || strings.Contains(text, "\n")})
+				continue
+			}
 		}
-		out = append(out, Fact{Name: k, Tree: valueTree("out:"+at+":"+k, k, m[k])})
+		out = append(out, Fact{Name: k, Tree: valueTree("out:"+at+":"+k, k, v)})
 	}
 	return out
 }

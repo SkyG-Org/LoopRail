@@ -487,23 +487,67 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
 	browsertest.Browse(t, 4*time.Second, "390,844", "file://"+file)
 }
 
-// A step's output too long to draw as a tree shows as text, cut, with its
-// secrets masked, so no update of the page carries it whole; a short one
-// is a tree.
+// A step's output too long to draw whole shows as a bounded tree, never
+// as text: one level open, each list cut with how many more it leaves
+// out, each long string cut, and its secrets under Reveal, so no update
+// of the page carries it whole. A short one is a tree whole, and text that
+// is a JSON object or list is a tree too.
 func TestAStepsLongOutputIsCut(t *testing.T) {
 	var big []any
 	for i := range 20000 {
-		big = append(big, map[string]any{"n": i, "token": "hunter2"})
+		big = append(big, map[string]any{"n": i, "token": "hunter2", "note": strings.Repeat("y", 5000)})
 	}
-	fs := facts("s", map[string]any{"big": big, "small": map[string]any{"a": 1, "b": []any{1, 2}}})
-	if len(fs) != 2 {
-		t.Fatalf("facts = %d, want 2", len(fs))
+	fs := facts("s", map[string]any{"big": big, "small": map[string]any{"a": 1, "b": []any{1, 2}}, "text": `{"entries": ["a", "b \"c\""]}`, "plain": "[WIP] not JSON"})
+	if len(fs) != 4 {
+		t.Fatalf("facts = %d, want 4", len(fs))
 	}
 	got := string(fs[0].Tree)
-	if len(got) > 4*fullWidth || strings.Contains(got, "hunter2") || strings.Contains(got, "data-v") {
-		t.Errorf("the long output is not cut, or shows a secret: %d bytes, %.200s", len(got), got)
+	if len(got) > 2*treeMost || !strings.Contains(got, `class="jt jt-tree"`) || !strings.Contains(got, `data-open="1"`) ||
+		!strings.Contains(got, "more not shown") || strings.Contains(got, strings.Repeat("y", 500)) {
+		t.Errorf("the long output is not a bounded tree: %d bytes, %.300s", len(got), got)
 	}
-	if !strings.Contains(string(fs[1].Tree), `class="jt jt-`) {
-		t.Errorf("the short output is not drawn as render.JSON draws it: %s", fs[1].Tree)
+	shown := regexp.MustCompile(` data-v="[^"]*"`).ReplaceAllString(got, "")
+	if n := strings.Count(shown, "hunter2"); n == 0 || n != strings.Count(shown, `</summary><span class="jt-str">&quot;hunter2`) {
+		t.Errorf("the long output shows a secret outside its Reveal: %.300s", shown)
+	}
+	if fs[1].Name != "plain" || fs[1].Tree != "" || fs[1].Value != "[WIP] not JSON" {
+		t.Errorf("text that is not JSON is not text: %+v", fs[1])
+	}
+	if !strings.Contains(string(fs[2].Tree), `class="jt jt-`) {
+		t.Errorf("the short output is not drawn as render.JSON draws it: %s", fs[2].Tree)
+	}
+	if text := string(fs[3].Tree); fs[3].Value != "" || !strings.Contains(text, `<span class="jt-key">&quot;entries&quot;</span>`) || strings.Contains(text, `\&quot;entries`) {
+		t.Errorf("text that is JSON is not a tree: %+v", fs[3])
+	}
+}
+
+// A bounded tree that cuts a secret's key past the words that name it a
+// secret still masks its value, in the tree and in what Copy copies.
+func TestABoundedTreeMasksASecretWhoseKeyItCuts(t *testing.T) {
+	key := "GOOGLE_APPLICATION_CREDENTIALS_PRIVATE_KEY"
+	got := cut(map[string]any{key: "hunter2-hunter2", "note": map[string]any{key: map[string]any{"pem": "hunter2"}}}, 3, 40, 3)
+	if html := string(valueTree("t", "v", got)); strings.Contains(html, "hunter2") {
+		t.Errorf("the cut key's value shows: %s", html)
+	}
+}
+
+// A step whose output is a JSON object or list shows it as a tree, as its
+// outputs show; any other output shows as text.
+func TestAJSONOutputIsATree(t *testing.T) {
+	design := &events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "a", Kind: "shell"}, {Step: "b", Kind: "shell"}}}
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	run, waits := runOf(design, &events.Run{Event: "run", State: events.RunRunning},
+		&events.Step{Event: "step", Step: "a", Status: "passed", Loops: 1, Started: &at, Finished: &at, Output: ` {"entries": [{"path": "internal/front/web2/details.go", "note": "line one\nline two"}, {"path": "internal/front/web2/steps.go"}]}`},
+		&events.Step{Event: "step", Step: "b", Status: "passed", Loops: 1, Started: &at, Finished: &at, Output: "{not json"})
+	a := Build(Input{Run: run, Waits: waits, Now: at, Pin: "a"})
+	if s := a.Steps; s == nil || s.Output != "" || !strings.Contains(string(s.OutputTree), `class="jt jt-tree"`) {
+		t.Fatalf("the JSON output: %+v", a.Steps)
+	}
+	if html := part(t, a, "detail"); !strings.Contains(html, `<h4>Outputs</h4><div class="jt jt-tree"`) || strings.Contains(html, `class="lv-block">`) {
+		t.Errorf("the JSON output is not drawn as a tree: %s", html)
+	}
+	b := Build(Input{Run: run, Waits: waits, Now: at, Pin: "b"})
+	if s := b.Steps; s == nil || s.Output != "{not json" || s.OutputTree != "" {
+		t.Errorf("the text output: %+v", b.Steps)
 	}
 }

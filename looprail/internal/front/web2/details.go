@@ -82,7 +82,10 @@ type Row struct {
 	Keep, Name, Value, Full string
 	// Tree is the whole value as a tree, in place of Full, when it is not
 	// text.
-	Tree   template.HTML
+	Tree template.HTML
+	// Long says the line does not hold the value whole, so the row has View
+	// all; a secret's line, the mask, never does.
+	Long   bool
 	Secret bool
 	// AtDefault says the input holds its default, which the person left as
 	// it was. Default is the input's default, as view default shows it,
@@ -214,6 +217,7 @@ func valueRow(group, name string, v any, schema map[string]any) Row {
 	r := Row{Keep: group + ":" + name, Name: name, Value: summary(render.HideJSON(v), lineWidth, schema)}
 	empty := v == nil || v == ""
 	if !empty && !holds(r.Value, v) {
+		r.Long = true
 		r.Full, r.Tree = whole(r.Keep, name, v)
 	}
 	if secretName.MatchString(name) {
@@ -225,34 +229,127 @@ func valueRow(group, name string, v any, schema map[string]any) Row {
 	return r
 }
 
-// treeMost is how long, as compact JSON, a value may be to show as a
-// tree: a longer one shows as text, cut, with its secrets masked, so no
-// update of the page carries it whole.
+// treeMost is how long, as compact JSON, a value may be to show whole as
+// a tree: a longer one shows as a bounded tree, so no update of the page
+// carries it whole.
 const treeMost = 64000
 
-// whole is the value v whole, as Show all and reveal show it: text as
-// it is, cut, and anything else as a tree named name, with the id keep.
+// whole is the value v whole, as Show all, View all and reveal show it:
+// text as it is, cut, and anything else as valueTree draws it, named
+// name, with the id keep.
 func whole(keep, name string, v any) (string, template.HTML) {
 	if _, ok := v.(string); ok {
 		return clip(fullText(v), fullWidth), ""
 	}
-	if len(jsonText(v)) > treeMost {
-		return clip(fullText(render.HideJSON(v)), fullWidth), ""
-	}
-	return "", render.JSON(v, render.JSONOpts{ID: "dv:" + keep, Name: name})
+	return "", valueTree("dv:"+keep, name, v)
 }
 
-// valueTree is v as render.JSON draws it, as the tree id named name,
-// within the bounds whole keeps: text cut to fullWidth, and a value whose
-// compact JSON is longer than treeMost as its text, cut, with its secrets
-// masked. A secret's stays under Reveal either way.
+// valueTree is v as render.JSON draws it, as the tree id named name: text
+// cut to fullWidth, and a value whose compact JSON is longer than
+// treeMost as a bounded tree, which bounded makes of it, with one level
+// open. A secret's stays under Reveal either way.
 func valueTree(id, name string, v any) template.HTML {
 	if s, ok := v.(string); ok {
-		v = clip(s, fullWidth)
-	} else if len(jsonText(v)) > treeMost {
-		v = clip(fullText(render.HideJSON(v)), fullWidth)
+		return render.JSON(clip(s, fullWidth), render.JSONOpts{ID: id, Name: name})
 	}
-	return render.JSON(v, render.JSONOpts{ID: id, Name: name})
+	if len(jsonText(v)) <= treeMost {
+		return render.JSON(v, render.JSONOpts{ID: id, Name: name})
+	}
+	one := 1
+	return render.JSON(bounded(v), render.JSONOpts{ID: id, Name: name, Open: &one})
+}
+
+// bounds are the ways bounded cuts a value, from the least to the most:
+// how many entries a list or an object keeps, how long a string or a key
+// is cut to, and how deep it goes.
+var bounds = []struct{ items, text, depth int }{
+	{50, 400, 8}, {20, 200, 6}, {10, 100, 5}, {5, 60, 4}, {3, 40, 3},
+}
+
+// bounded is v cut until its compact JSON fits treeMost: each list and
+// object keeps its first entries, and an entry says how many more there
+// are; each long string and key is cut; and a list or an object deeper
+// than the bound is said in words. It tries each of bounds in turn, and
+// keeps the last.
+func bounded(v any) any {
+	var out any
+	for _, b := range bounds {
+		out = cut(v, b.items, b.text, b.depth)
+		if len(jsonText(out)) <= treeMost {
+			break
+		}
+	}
+	return out
+}
+
+// cut is v with at most items entries in each list and object, the last
+// of them saying how many more it leaves out, each string and key cut to
+// text characters, and each list or object at depth said in words. The
+// value of a secret's key whose cut no longer names a secret is the mask,
+// as render.HideJSON masks it.
+func cut(v any, items, text, depth int) any {
+	switch x := v.(type) {
+	case string:
+		return clip(x, text)
+	case []any:
+		if depth == 0 {
+			return "[" + plural(len(x), "item", "items") + "]"
+		}
+		keep := len(x)
+		if keep > items {
+			keep = items - 1
+		}
+		out := make([]any, 0, keep+1)
+		for _, e := range x[:keep] {
+			out = append(out, cut(e, items, text, depth-1))
+		}
+		if keep < len(x) {
+			out = append(out, fmt.Sprintf("… %d more not shown", len(x)-keep))
+		}
+		return out
+	case map[string]any:
+		if depth == 0 {
+			return "{" + plural(len(x), "key", "keys") + "}"
+		}
+		keys := sortedKeys(x)
+		keep := len(keys)
+		if keep > items {
+			keep = items - 1
+		}
+		out := make(map[string]any, keep+1)
+		left := len(keys) - keep
+		for _, k := range keys[:keep] {
+			short := clip(k, text)
+			if _, taken := out[short]; taken {
+				left++
+				continue
+			}
+			if render.JSONSecret(k) && !render.JSONSecret(short) {
+				// The cut key no longer says it is a secret's, so
+				// nothing would mask its value: mask it here.
+				out[short] = render.Mask
+				continue
+			}
+			out[short] = cut(x[k], items, text, depth-1)
+		}
+		if left > 0 {
+			out["…"] = fmt.Sprintf("%d more not shown", left)
+		}
+		return out
+	}
+	return v
+}
+
+// parsedJSON is s as the value its JSON writes, when s, trimmed, starts
+// with { or [ and is JSON; ok is false otherwise.
+func parsedJSON(s string) (v any, ok bool) {
+	t := strings.TrimSpace(s)
+	if !strings.HasPrefix(t, "{") && !strings.HasPrefix(t, "[") {
+		return nil, false
+	}
+	v = render.ParseJSON(t)
+	_, text := v.(string)
+	return v, !text
 }
 
 // holds says the line summary drew of v shows all of it: a list with

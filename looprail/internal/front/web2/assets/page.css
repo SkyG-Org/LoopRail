@@ -234,6 +234,22 @@ a.hlink[aria-current] .hlab { color: var(--fg); font-weight: 700 }
 .dtag { display: inline-block; margin-left: .4rem; padding: 0 .35rem; border-radius: 3px; font: 600 .7rem var(--sans); color: var(--muted); border: 1px solid var(--line); background: var(--panel); vertical-align: 1px }
 .ddef > summary { color: var(--muted) }
 .dsub { margin: .1rem 0 0; font: .78rem var(--sans); color: var(--muted); overflow-wrap: anywhere }
+/* with the page's script, which marks the root .js, a value's Show all
+   gives way to View all, which opens the value in the value dialog */
+.dview { display: none; min-height: 0; margin: 0 0 0 .5rem; padding: 0 .15rem; border: 0; background: none; font: .76rem var(--sans); color: var(--accent); text-decoration: underline; text-underline-offset: 2px }
+.js .dview { display: inline }
+.js .dval > .dall { display: none }
+
+/* the value dialog of View all */
+.valdlg { width: min(64rem, 94vw); max-height: 88vh; padding: 0; overflow: auto; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 6px }
+.valdlg::backdrop { background: color-mix(in srgb, var(--ink) 40%, transparent) }
+.vdhead { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem 1rem; background: var(--card); border-bottom: 1px solid var(--line) }
+.vdhead h2 { margin: 0; font: 650 .95rem var(--mono); overflow-wrap: anywhere }
+.vdbody { padding: .6rem 1rem 1rem }
+.vdbody .jt-tree { max-height: none }
+.vdbody pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; background: var(--panel); padding: .5rem; border-radius: 3px }
+.vdsec > summary { font-size: .85rem; color: var(--accent) }
+.vdsec > summary .dmask { margin-right: .5rem }
 
 /* how the run ended */
 .endwrap { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid var(--line) }
@@ -267,6 +283,8 @@ a.hlink[aria-current] .hlab { color: var(--fg); font-weight: 700 }
   .steps { max-height: 70vh; overflow: auto }
   .lv-meta, .lv-vals, .lio-rows { grid-template-columns: minmax(0, 1fr) }
   .lv-meta dd, .lv-vals dd, .lio-rows dd { margin-bottom: .2rem }
+  .valdlg { width: 100%; max-width: 100%; max-height: 92vh }
+  .vdhead, .vdbody { padding-left: .6rem; padding-right: .6rem }
 }
 
 /* The operator: one control in the title row, Ask Operator, that opens
