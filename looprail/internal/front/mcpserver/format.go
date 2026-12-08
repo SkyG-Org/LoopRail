@@ -272,8 +272,8 @@ func (h *handlers) showUpdate(out *StatusOutput) {
 }
 
 // statusUpdateOutput is the operator's status update u as an answer gives it,
-// with its estimate in words from now, as every front says it; nil for no
-// update.
+// with its estimate in words from now, as every front says it: unknown
+// once its latest time passed, as model.LiveETA says. nil for no update.
 func statusUpdateOutput(u *engine.StatusUpdate, now time.Time) *OperatorStatusOutput {
 	if u == nil {
 		return nil

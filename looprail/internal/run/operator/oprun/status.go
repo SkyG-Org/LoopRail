@@ -28,28 +28,166 @@ func (o *Operator) statusTick() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.statusDue() {
-		o.push(o.statusJob(""), false)
+		o.push(o.statusJob(), false)
 	}
 }
 
-// statusJob is a status turn, queued because why, empty for a tick.
-func (o *Operator) statusJob(why string) *job {
-	return &job{kind: operator.TurnStatus, prompt: statusPrompt(why), limit: o.statusLimit, tokens: statusTokens}
+// statusJob is a status turn, its prompt naming the ends it is wanted for
+// so far; it takes those wanted by the time it starts. o.mu must be held.
+func (o *Operator) statusJob() *job {
+	return &job{kind: operator.TurnStatus, prompt: statusPrompt(o.revise...), limit: o.statusLimit, tokens: statusTokens}
 }
 
-// longStepEnded queues a status turn when ev is a step of the run, not an
-// item nor a step of a looprail step's child run, that ended after running
-// longStep or more, so the update's estimate is revised with what that step
-// took. o.mu must be held.
-func (o *Operator) longStepEnded(ev engine.Event) {
-	if ev.Item != nil || ev.Started == nil || ev.Finished == nil || ev.Status == engine.Running || o.inChild(ev.Step) {
+// mostRevise is how many ends of units a status turn's prompt names at
+// most, the latest.
+const mostRevise = 5
+
+// unitEnded wants a status turn when ev is a unit of the run, a step or an
+// item of a for_each step, not a unit of a looprail step's child run, that
+// passed: the run's first to pass in this process, so a run of short steps
+// gets an estimate early, or one that worked longStep or more, the time it
+// waited for a person left out, so the estimate is revised with what it
+// took. A failed unit wants none: its failure is investigated, and its
+// retry's end revises the estimate. o.mu must be held.
+func (o *Operator) unitEnded(ev engine.Event, key string) {
+	took := o.worked(key, ev)
+	if ev.Status != engine.Passed || ev.Started == nil || ev.Finished == nil || o.inChild(ev.Step) {
 		return
 	}
-	took := ev.Finished.Sub(*ev.Started)
-	if took < longStep || !o.statusDue() {
+	first := !o.passed
+	o.passed = true
+	if took < longStep && !first {
 		return
 	}
-	o.push(o.statusJob(fmt.Sprintf("Step %s just ended, %s after it started.", ev.Step, took.Round(time.Second))), false)
+	unit := "Step " + ev.Step
+	if ev.Item != nil {
+		unit = "Item " + key
+	}
+	o.wantStatus(fmt.Sprintf("%s just passed, after working %s.", unit, took.Round(time.Second)))
+}
+
+// wantStatus wants a status turn for why, and queues one when it may.
+// o.mu must be held.
+func (o *Operator) wantStatus(why string) {
+	if o.state != live || o.statusTimer == nil {
+		return
+	}
+	o.revise = append(o.revise, why)
+	if len(o.revise) > mostRevise {
+		o.revise = slices.Delete(o.revise, 0, len(o.revise)-mostRevise)
+	}
+	o.queueRevision()
+}
+
+// queueRevision queues a status turn for the ends revise holds once one
+// may be. One queued takes them as it starts, and one running leaves them
+// to the next, which closeTurn queues as it ends. None is queued while the
+// run waits only for a person, and none until statusGap passed since the
+// latest status turn started: reviseTimer queues it then. o.mu must be
+// held.
+func (o *Operator) queueRevision() {
+	if len(o.revise) == 0 || !o.statusDue() {
+		return
+	}
+	if wait := time.Until(o.lastStatus.Add(o.statusGap)); !o.lastStatus.IsZero() && wait > 0 {
+		if o.reviseTimer == nil {
+			o.reviseTimer = time.AfterFunc(wait, o.reviseDue)
+		}
+		return
+	}
+	o.push(o.statusJob(), false)
+}
+
+// reviseDue is the revision timer's end: statusGap passed since the
+// latest status turn started.
+func (o *Operator) reviseDue() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.reviseTimer = nil
+	o.queueRevision()
+}
+
+// startStatus notes that a status turn starts now, and gives it the ends
+// of units it is wanted for.
+func (o *Operator) startStatus() []string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	whys := o.revise
+	o.revise = nil
+	o.lastStatus = time.Now()
+	if o.reviseTimer != nil {
+		o.reviseTimer.Stop()
+		o.reviseTimer = nil
+	}
+	return whys
+}
+
+// worked is how long the unit key worked, as ev ends it: from its start
+// to its end, less the time it, or a unit under it, waited for a person.
+// It forgets that time, and is zero for an event that is no end or lacks
+// either time. o.mu must be held.
+func (o *Operator) worked(key string, ev engine.Event) time.Duration {
+	if ev.Status == engine.Running {
+		return 0
+	}
+	waited := o.waited[key]
+	delete(o.waited, key)
+	if ev.Started == nil || ev.Finished == nil {
+		return 0
+	}
+	if from, ok := o.waitFrom[key]; ok && ev.Finished.After(from) {
+		waited += ev.Finished.Sub(from)
+	}
+	return max(ev.Finished.Sub(*ev.Started)-waited, 0)
+}
+
+// startedWork forgets the time the unit key waited for a person, as it
+// starts again. o.mu must be held.
+func (o *Operator) startedWork(key string) {
+	delete(o.waited, key)
+	if _, ok := o.waitFrom[key]; ok {
+		o.waitFrom[key] = time.Now()
+	}
+}
+
+// waitUnits are the units a question of the unit key waits under: key
+// itself, the for_each step of an item, key[N], and the looprail step of a
+// child's unit, key/step, as flow's childOperator names them.
+func waitUnits(key string) []string {
+	units := []string{key}
+	for i := range len(key) {
+		if key[i] == '[' || key[i] == '/' {
+			units = append(units, key[:i])
+		}
+	}
+	return units
+}
+
+// waitOpens notes that a question opened under each of units at now. o.mu
+// must be held.
+func (o *Operator) waitOpens(units []string, now time.Time) {
+	for _, u := range units {
+		if o.openWaits[u] == 0 {
+			o.waitFrom[u] = now
+		}
+		o.openWaits[u]++
+	}
+}
+
+// waitCloses notes that a question under each of units closed at now: a
+// unit with no other open adds the time since its first opened to what it
+// waited. o.mu must be held.
+func (o *Operator) waitCloses(units []string, now time.Time) {
+	for _, u := range units {
+		if o.openWaits[u]--; o.openWaits[u] > 0 {
+			continue
+		}
+		delete(o.openWaits, u)
+		if from, ok := o.waitFrom[u]; ok {
+			o.waited[u] += max(now.Sub(from), 0)
+			delete(o.waitFrom, u)
+		}
+	}
 }
 
 // inChild says step is a step of a child run: flow's childOperator names it

@@ -612,8 +612,8 @@ func statusSection(w *opWriter, op *runmodel.Operator, now time.Time) {
 		}
 	}
 	w.add("Estimate: " + term.Estimate(s, now))
-	if s.ETA != nil && s.ETA.Basis != "" {
-		w.wrap(s.ETA.Basis, "  ", faint)
+	if eta := runmodel.LiveETA(s.ETA, now); eta != nil && eta.Basis != "" {
+		w.wrap(eta.Basis, "  ", faint)
 	}
 	if len(op.Statuses) == 0 {
 		return

@@ -17,8 +17,8 @@ type statusPostIn struct {
 	Detail     string   `json:"detail,omitempty" jsonschema:"One short paragraph on what happened since the last update and what runs now."`
 	Worries    []string `json:"worries,omitempty" jsonschema:"What worries you, one short line each; none when nothing does."`
 	Confidence string   `json:"confidence" jsonschema:"How sure you are of the update and its estimate: high, medium or low."`
-	ETAFrom    string   `json:"eta_from,omitempty" jsonschema:"Your own estimate's earliest end: a duration from now, such as 20m or 1h30m, or an RFC 3339 time. Give it with eta_to and eta_basis, or leave all three out to save run.eta's range."`
-	ETATo      string   `json:"eta_to,omitempty" jsonschema:"Your own estimate's latest end: a duration from now, such as 45m, or an RFC 3339 time, at or after eta_from."`
+	ETAFrom    string   `json:"eta_from,omitempty" jsonschema:"Your own estimate's earliest end: a duration from now, such as 20m or 1h30m, or an RFC 3339 time, not before now. Give it with eta_to and eta_basis, or leave all three out to save run.eta's range."`
+	ETATo      string   `json:"eta_to,omitempty" jsonschema:"Your own estimate's latest end: a duration from now, such as 45m, or an RFC 3339 time, at or after eta_from and at most 7 days from now."`
 	ETABasis   string   `json:"eta_basis,omitempty" jsonschema:"What your own estimate rests on, in one line: the finished steps' times from run.timing, what the running step does, the steps left by name."`
 }
 
@@ -140,22 +140,25 @@ func ownEstimate(in statusPostIn, now time.Time) (*operator.Estimate, error) {
 	return &operator.Estimate{From: from, To: to, Basis: basis, Source: events.ETAOperator}, nil
 }
 
+// mostETA is how far from now an estimate's end may fall: a run that
+// would take longer is no estimate.
+const mostETA = 7 * 24 * time.Hour
+
 // endAt is when an estimate's end, as a duration from now or an RFC 3339
-// time, falls; an end before now is now.
+// time, falls: neither before now nor more than mostETA after it.
 func endAt(field, v string, now time.Time) (time.Time, error) {
 	v = strings.TrimSpace(v)
+	at := now
 	if d, err := time.ParseDuration(v); err == nil {
-		if d < 0 {
-			return time.Time{}, fmt.Errorf("%s, %s, is before now", field, v)
-		}
-		return now.Add(d), nil
-	}
-	at, err := time.Parse(time.RFC3339, v)
-	if err != nil {
+		at = now.Add(d)
+	} else if at, err = time.Parse(time.RFC3339, v); err != nil {
 		return time.Time{}, fmt.Errorf("%s is a duration from now, such as 20m or 1h30m, or an RFC 3339 time, not %q", field, v)
 	}
-	if at.Before(now) {
-		at = now
+	switch {
+	case at.Before(now):
+		return time.Time{}, fmt.Errorf("%s, %s, is before now, %s: give the time left from now", field, v, now.Format(time.RFC3339))
+	case at.Sub(now) > mostETA:
+		return time.Time{}, fmt.Errorf("%s, %s, is more than %s from now: give a nearer end, or leave the estimate out when there is nothing to go on", field, v, "7 days")
 	}
 	return at.UTC(), nil
 }

@@ -237,10 +237,11 @@ func noteLine(note string, width int, paint func(code, s string) string) string 
 
 // Estimate is a status update's estimate in words with its confidence and
 // who made it: "about 12 to 20 min more (medium confidence, operator's
-// own)", or "unknown" with no estimate.
+// own)", or "unknown" with no estimate or one that ran out, as
+// model.LiveETA says.
 func Estimate(status events.Operator, now time.Time) string {
 	words := model.ETAWords(status, now)
-	if status.ETA == nil || status.Confidence == "" {
+	if model.LiveETA(status.ETA, now) == nil || status.Confidence == "" {
 		return words
 	}
 	if by := model.ETASource(status.ETA); by != "" {

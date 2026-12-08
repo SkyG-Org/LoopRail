@@ -467,23 +467,29 @@ namespace looprail.opView {
   // etaLine is the estimate of the status update s, with its confidence,
   // who made it, what it rests on and, on the operator's own, looprail's
   // check of it. The latest says the time left as of now, which the ticker
-  // below keeps, and an earlier one the times it gave.
+  // below keeps, and an earlier one the times it gave. The latest's
+  // estimate, once its latest time passed, shows as none, as etaLive says.
   function etaLine(s: LooprailOperatorStatus, latest: boolean): HTMLElement {
     const p = el('p', 'lop-eta');
     p.append(el('span', 'lop-etal', 'Estimate'), ' ');
     const words = el('span', 'lop-etaw');
-    if (!s.eta) words.textContent = 'unknown';
+    const eta = latest && !looprail.format.etaLive(s.eta) ? null : s.eta;
+    if (!eta) words.textContent = 'unknown';
     else if (latest) {
-      words.dataset.from = s.eta.from;
-      words.dataset.to = s.eta.to;
-      words.textContent = looprail.format.etaWords(s.eta);
-    } else words.textContent = 'ends ' + looprail.format.timeOfDay(s.eta.from, false) + ' to ' + looprail.format.timeOfDay(s.eta.to, false);
+      words.dataset.from = eta.from;
+      words.dataset.to = eta.to;
+      words.textContent = looprail.format.etaWords(eta);
+    } else words.textContent = 'ends ' + looprail.format.timeOfDay(eta.from, false) + ' to ' + looprail.format.timeOfDay(eta.to, false);
     p.append(words);
     if (s.confidence) p.append(' ', el('span', 'lop-conf is-' + s.confidence.replace(/[^a-z]/g, ''), s.confidence + ' confidence'));
-    const by = looprail.format.etaSource(s.eta);
-    if (by) p.append(' ', el('span', 'lop-by', by));
-    if (s.eta && s.eta.basis) p.append(' ', el('span', 'lop-basis', s.eta.basis));
-    if (s.eta && s.eta.check) p.append(' ', el('span', 'lop-basis lop-check', 'Check: ' + s.eta.check));
+    if (!eta) return p;
+    // what the ticker hides once the latest's estimate ran out
+    const more = el('span', 'lop-etamore');
+    const by = looprail.format.etaSource(eta);
+    if (by) more.append(' ', el('span', 'lop-by', by));
+    if (eta.basis) more.append(' ', el('span', 'lop-basis', eta.basis));
+    if (eta.check) more.append(' ', el('span', 'lop-basis lop-check', 'Check: ' + eta.check));
+    p.append(more);
     return p;
   }
 
@@ -599,11 +605,15 @@ namespace looprail.opView {
         if (all) paint();
       });
     });
-    // The latest estimate says the time left as of now.
+    // The latest estimate says the time left as of now, and once it ran
+    // out shows as none.
     setInterval(() => {
       document.querySelectorAll<HTMLElement>('.lop-etaw[data-to]').forEach((e) => {
-        const words = looprail.format.etaWords({ from: e.dataset.from || '', to: e.dataset.to || '' });
+        const eta = { from: e.dataset.from || '', to: e.dataset.to || '' };
+        const words = looprail.format.etaWords(eta);
         if (e.textContent !== words) e.textContent = words;
+        const more = e.parentElement && e.parentElement.querySelector<HTMLElement>('.lop-etamore');
+        if (more) more.hidden = !looprail.format.etaLive(eta);
       });
     }, 15000);
   }

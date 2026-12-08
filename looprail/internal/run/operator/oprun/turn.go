@@ -124,6 +124,10 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	if j.prompt == "" && len(j.ends) > 0 {
 		j.prompt = o.stepsEndedPrompt(j.ends)
 	}
+	if j.kind == operator.TurnStatus {
+		j.whys = append(j.whys, o.startStatus()...)
+		j.prompt = statusPrompt(j.whys...)
+	}
 	turn, err := o.folder.NewTurn(j.kind)
 	if err != nil {
 		return turnResult{err: err}
@@ -330,13 +334,17 @@ func (o *Operator) settle(j *job, res turnResult) turnResult {
 }
 
 // closeTurn records how j's turn ended, in its turn.json once it started,
-// tells the watcher, and then clears j from the running jobs.
+// tells the watcher, and then clears j from the running jobs. A status
+// turn queues the next for the ends of units it left, once one may be.
 func (o *Operator) closeTurn(j *job, res turnResult) {
 	o.ended(j, res)
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	j.turn = nil
 	o.unrun(j)
+	if j.kind == operator.TurnStatus {
+		o.queueRevision()
+	}
 }
 
 // retried records j's turn that failed, as closeTurn does, and keeps j

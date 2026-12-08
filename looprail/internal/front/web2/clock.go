@@ -141,11 +141,14 @@ func (b *builder) estimate(tl *TimeLine) {
 // its confidence, what it rests on and the page's own range for the whole
 // run beside it, when it has one, and says it did. An update whose
 // estimate is looprail's, or none, leaves the time line to the page's own,
-// as does the operator's own once its latest end passed, since a status
-// turn that runs out or fails posts no newer one.
+// as does the operator's own once its latest end passed, as model.LiveETA
+// says.
 func (b *builder) operatorEstimate(tl *TimeLine) bool {
 	op := b.run.Operator
-	if op == nil || op.Status == nil || op.Status.ETA == nil || op.Status.ETA.Source != events.ETAOperator || !b.now.Before(op.Status.ETA.To) {
+	if op == nil || op.Status == nil {
+		return false
+	}
+	if eta := model.LiveETA(op.Status.ETA, b.now); eta == nil || eta.Source != events.ETAOperator {
 		return false
 	}
 	s := op.Status

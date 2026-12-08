@@ -17,13 +17,16 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
+	stdevents "github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/optools"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func TestFakeAgent(t *testing.T) { acptest.Serve() }
@@ -1084,5 +1087,113 @@ run = ["true"]
 	}
 	if held := w.turn(operator.TurnAnswer, "Wait for it"); held == nil || held.Outcome != operator.OutcomeStopped || w.current() != nil {
 		t.Errorf("the stopped turn %+v, then %+v", held, w.current())
+	}
+}
+
+// TestStatusPostCarriesTheOperatorsOwnEstimateToTheFront calls the real
+// status.post, with eta_from, eta_to and eta_basis, in the status turn of a
+// running step, and finds the update the front hears, and the run's state,
+// holding that range as the operator's own.
+func TestStatusPostCarriesTheOperatorsOwnEstimateToTheFront(t *testing.T) {
+	r := newOpRun(t)
+	gate := filepath.Join(r.work, "status-gate")
+	r.play(acptest.Play{When: "## Status update", Wait: gate})
+	f := r.file(`
+[operator]
+agent = { name = "ops" }
+
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+`)
+	front := newOperatorFront()
+	release := make(chan struct{})
+	runner := runnerFunc(func(ctx context.Context, task *engine.Task) engine.Result {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return engine.Result{}
+	})
+	done := make(chan error, 1)
+	go func() {
+		_, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: front, Output: io.Discard,
+			runners: map[string]engine.Runner{spec.KindShell: runner}, operator: seatOperator(oprun.Config{StatusEvery: 20 * time.Millisecond}, make(chan *oprun.Operator, 1))})
+		done <- err
+	}()
+	var session string
+	waitfor.WaitFor(t, "a status turn to be current", func() bool {
+		folder, err := operator.Open(r.dir)
+		if err != nil {
+			return false
+		}
+		marks, _ := filepath.Glob(filepath.Join(r.dir, operator.Dir, "turns", "current-*.json"))
+		for _, m := range marks {
+			s := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(m), "current-"), ".json")
+			if turn, err := folder.Current(s); err == nil && turn.Kind == operator.TurnStatus {
+				session = s
+				return true
+			}
+		}
+		return false
+	})
+	// The runner's stdout, events.jsonl, is the command line's to keep, and
+	// status.post reads run.eta from it: an empty one stands in.
+	if err := os.WriteFile(filepath.Join(r.dir, rundir.EventsFile), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(operator.SessionEnv, session)
+	ctx := context.Background()
+	tools, err := optools.New(ctx, r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := mcp.NewServer(&mcp.Implementation{Name: "optools-test", Version: "1"}, nil)
+	tools.Register(server)
+	st, ct := mcp.NewInMemoryTransports()
+	ss, err := server.Connect(ctx, st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	posted := time.Now()
+	res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: optools.Name("status.post"), Arguments: map[string]any{
+		"headline": "Coding.", "confidence": "medium", "eta_from": "20m", "eta_to": "40m", "eta_basis": "a took 10m; 2 steps left"}})
+	client.Close()
+	ss.Wait()
+	if err != nil {
+		t.Fatalf("status.post: %v", err)
+	}
+	if res.IsError {
+		for _, c := range res.Content {
+			if tc, ok := c.(*mcp.TextContent); ok {
+				t.Fatalf("status.post: %s", tc.Text)
+			}
+		}
+		t.Fatal("status.post failed")
+	}
+	if err := os.WriteFile(gate, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	waitfor.WaitFor(t, "the status update", func() bool { return len(front.statuses()) > 0 })
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	near := func(at time.Time, d time.Duration) bool { return at.Sub(posted.Add(d)).Abs() < time.Minute }
+	ev := front.statuses()[0]
+	if ev.Status == nil || ev.Status.ETA == nil {
+		t.Fatalf("status event %+v", ev)
+	}
+	if eta := ev.Status.ETA; eta.Source != stdevents.ETAOperator || eta.Basis != "a took 10m; 2 steps left" || !near(eta.From, 20*time.Minute) || !near(eta.To, 40*time.Minute) {
+		t.Errorf("the front heard the estimate %+v", eta)
+	}
+	state, err := rundir.Read(r.dir)
+	if err != nil || state.Operator == nil || state.Operator.Status == nil || state.Operator.Status.ETA == nil || state.Operator.Status.ETA.Source != stdevents.ETAOperator {
+		t.Errorf("state %+v %v", state.Operator, err)
 	}
 }

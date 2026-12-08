@@ -346,8 +346,8 @@ type OperatorStatusOutput struct {
 	Headline   string     `json:"headline" jsonschema:"one line on how the run goes"`
 	Detail     string     `json:"detail,omitempty" jsonschema:"a paragraph on what the run does and why"`
 	Worries    []string   `json:"worries,omitempty" jsonschema:"what worries the operator, one short line each"`
-	Estimate   string     `json:"estimate" jsonschema:"when the work ends, in words, from the time of the answer: such as about 12 to 20 min more, any time now, or unknown when the update has no eta"`
-	ETA        *ETAOutput `json:"eta,omitempty" jsonschema:"the earliest and the latest time the work ends, absent when unknown"`
+	Estimate   string     `json:"estimate" jsonschema:"when the work ends, in words, from the time of the answer: such as about 12 to 20 min more, or unknown when the update has no eta or its latest time passed"`
+	ETA        *ETAOutput `json:"eta,omitempty" jsonschema:"the earliest and the latest time the update gave for the work's end, absent when it gave none; once the latest passed, the estimate says unknown"`
 	Confidence string     `json:"confidence" jsonschema:"how confident the operator is of the estimate: high, medium or low"`
 }
 

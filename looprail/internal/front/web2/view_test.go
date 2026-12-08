@@ -134,7 +134,8 @@ func TestTheTimeLineSaysWhenItCannotTell(t *testing.T) {
 // On a straight-line run the page cannot tell, the operator's own estimate
 // is the time line's head, with its confidence and basis; an update whose
 // estimate is looprail's, or none, or whose latest end passed, leaves the
-// page's own.
+// page's own, and one whose latest end passed says unknown on the presence
+// line and the sheet, as with none.
 func TestTheTimeLineShowsTheOperatorsOwnEstimate(t *testing.T) {
 	r := replayRun(t, "ci_fix", atStep("checks[0]/tests", "running"))
 	eta := func(source string) *events.ETA {
@@ -150,13 +151,18 @@ func TestTheTimeLineShowsTheOperatorsOwnEstimate(t *testing.T) {
 		tl.Source != "The operator's own estimate, from lint took 6 min; 4 steps left." || tl.NotCounted == "" {
 		t.Errorf("the operator's own estimate: %q [%s] %q %q", tl.Head, tl.Kind, tl.Confidence, tl.Source)
 	}
-	if op := r.view(Input{}).Operator; op == nil || op.Sheet.Time == nil || op.Sheet.Time.By != "operator's own" {
-		t.Errorf("the sheet's time: %+v", op)
+	if op := r.view(Input{}).Operator; op == nil || op.Left != "about 20 to 35 min more" || !op.Ring.Known || op.Sheet.Time == nil || op.Sheet.Time.By != "operator's own" {
+		t.Errorf("the presence line and the sheet's time: %+v", op)
 	}
 	passed := &events.ETA{From: r.now.Add(-10 * time.Minute), To: r.now.Add(-time.Minute), Basis: "lint took 6 min", Source: events.ETAOperator}
 	r.run.Apply(status("Tests running", passed, "medium"))
-	if tl := r.view(Input{}).Time; !strings.HasPrefix(tl.Head, "Can't tell yet") || tl.Kind != "Unknown" {
+	v := r.view(Input{})
+	if tl := v.Time; !strings.HasPrefix(tl.Head, "Can't tell yet") || tl.Kind != "Unknown" {
 		t.Errorf("an estimate whose latest end passed: %q [%s]", tl.Head, tl.Kind)
+	}
+	if op := v.Operator; op == nil || op.Left != "unknown" || op.Ring.Known || op.Sheet.Time == nil ||
+		op.Sheet.Time.Operator != "unknown" || op.Sheet.Time.By != "" || op.Sheet.Time.Basis != "" {
+		t.Errorf("the presence line and the sheet's time of an estimate whose latest end passed: %+v", op)
 	}
 	r.run.Apply(status("Tests running", nil, "low"))
 	if tl := r.view(Input{}).Time; tl.Kind != "Unknown" {
