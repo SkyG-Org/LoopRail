@@ -85,7 +85,7 @@ func TestThePageAddressServesTheFirstPage(t *testing.T) {
 // the theme toggle, which it reaches from every address the page has,
 // whichever page comes first.
 func TestEachPageSwitchesToTheOther(t *testing.T) {
-	links := map[string]string{"expert": `<a class="simple-switch" data-el="simple-switch" href="simple"`, "simple": `<a href="expert" title="The Expert page of this run">`}
+	links := map[string]string{"expert": `<a class="simple-switch" data-el="simple-switch" data-switch="simple" href="simple"`, "simple": `<a href="expert" data-switch="expert" title="The Expert page of this run">`}
 	for _, expertFirst := range []bool{false, true} {
 		a := attachTo(t, t.TempDir())
 		feedQuestion(t, a)

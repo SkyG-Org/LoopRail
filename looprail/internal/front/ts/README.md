@@ -46,6 +46,7 @@ Each file is a script, not a module, and puts what it exports in a namespace und
 - The Simple page draws its values on the server with `render.Value`, the twin of `json.ts`'s `value`. A shared module whose name starts with `live`, as `common/live-chips.ts`, the header's path chips, or `common/live-modal.ts`, is in the Expert page's live set, so its static page leaves it out.
 - `common/live-header.ts` folds the sections of the one header the two pages share, keeps the address saying which are open, pins the title row and the status bar, and on the Expert page draws the header's Ask Operator control, inputs and status bar from the Simple page's changes, at `view`.
 - `common/live-opctl.ts` counts the operator's new updates on the badge of the header's Ask Operator control. The server draws the control for both pages from the `op` template of `web2/assets/page.html.tmpl`, and the Expert page takes it from the Simple page's changes. A click on it shows the Ask Operator view of `expert/op/live-opview.ts` on either page: the Simple page shows it at `#operator`, in place of the run, from `simple/page.ts`, and the Expert page as a view of its own.
+- The control works the same on both pages. `opctl.paint` gives it its label, Close Operator while the view shows, and unmarks the page switch's link to the page shown. `opctl.closeTo` picks where Close Operator returns: the page the view was opened from, else the mode last used in the browser.
 
 ## What the Simple page does on the server
 

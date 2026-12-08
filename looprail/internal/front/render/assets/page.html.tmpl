@@ -34,7 +34,7 @@
 <div class="hdr-right">
 {{- with .SimpleURL }}
 <div class="opwrap" data-part="op"></div>
-<nav class="pageswitch" aria-label="Pages of the run"><a class="simple-switch" data-el="simple-switch" href="{{ . }}" title="The Simple page of this run">Simple</a><span class="on" aria-current="page">Expert</span></nav>
+<nav class="pageswitch" aria-label="Pages of the run"><a class="simple-switch" data-el="simple-switch" data-switch="simple" href="{{ . }}" title="The Simple page of this run">Simple</a><a class="on" href="expert" data-switch="expert" aria-current="page" title="The Expert page of this run">Expert</a></nav>
 {{- end }}
 <button class="btn theme-toggle js-only" id="theme-toggle" data-el="theme-toggle" type="button" title="Switch between light and dark" aria-label="Switch theme">
 <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>

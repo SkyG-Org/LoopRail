@@ -183,7 +183,7 @@ button.inchip.more { cursor: pointer; min-height: 0 }
 /* The operator: one control in the title row, Ask Operator, with its ring
    and, while it needs you or stopped, its word. The server draws it for
    both pages alike, as the header's op part, and on both it shows the Ask
-   Operator view. */
+   Operator view, where it reads Close Operator and is marked current. */
 .opwrap:empty { display: none }
 .blend .hdr-right .opwrap { display: contents }
 .opctl {
@@ -191,6 +191,7 @@ button.inchip.more { cursor: pointer; min-height: 0 }
   font: inherit; color: var(--fg); text-align: left; border-radius: 999px; background: var(--card); border: 1px solid var(--line); cursor: pointer;
 }
 .opctl:hover { border-color: var(--edge) }
+.opctl[aria-current="page"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset }
 .opctl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .opctl.op-needs { border-color: var(--st-asking); background: color-mix(in srgb, var(--st-asking) 10%, var(--card)) }
 .opctl.op-stopped { border-style: dashed }

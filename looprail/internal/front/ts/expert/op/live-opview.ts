@@ -2,8 +2,11 @@
 // the header's Ask Operator control opens (page.js routes
 // #<view>~operator to it). The control is the Simple page's, which the
 // server draws for a run with an operator as the header's op part, and
-// live-opctl.js keeps its badge; on this page a click on it opens this
-// view. The Simple page shows this view too, at #operator, and keeps its
+// live-opctl.js keeps its badge and its label; on this page a click on it
+// opens this view, and on it again, Close Operator, returns to the mode
+// the view was opened from, as looprail.opctl.closeTo says. The page
+// switch's Expert leaves this view for the Expert page's other views.
+// The Simple page shows this view too, at #operator, and keeps its
 // control itself, in simple/page.ts. The view (.opview) holds, top
 // to bottom, the operator's state and its note on the run; its latest
 // status update, with its headline, detail, worries and estimate, and the
@@ -599,30 +602,76 @@ namespace looprail.opView {
     return '#' + (modes?.dataset.view || 'overview') + '~operator';
   }
 
+  // showing says this page shows this view.
+  function showing(): boolean {
+    return document.body.dataset.mode === 'operator' && !!view && !view.hidden;
+  }
+
   // paintControl readies the header's Ask Operator control, which the
   // server draws as it draws the Simple page's, and draws again as the run
-  // goes: on this page it opens this view, and says it is the page shown
-  // while the view shows, not that it is pressed as on the Simple page;
-  // what the view shows of the operator's updates is seen.
+  // goes, as looprail.opctl.paint says: while this view shows, it reads
+  // Close Operator and is the page current, and the page switch's Expert
+  // is not; what the view shows of the operator's updates is seen.
   function paintControl(): void {
-    const ctl = looprail.opctl.control();
-    if (!ctl || simple()) return;
-    const on = document.body.dataset.mode === 'operator' && !!view && !view.hidden;
-    ctl.removeAttribute('aria-pressed');
-    if (on) ctl.setAttribute('aria-current', 'page');
-    else ctl.removeAttribute('aria-current');
-    looprail.opctl.fresh(on);
+    if (simple()) return;
+    looprail.opctl.paint(showing(), 'expert');
+  }
+
+  // back is the address of the view this page showed last other than this
+  // one, which Close Operator returns to; null while it showed none since
+  // it loaded, as at an address that names this view.
+  let back: string | null = null;
+
+  // noted keeps the view this page shows, but for this one, as the one
+  // Close Operator returns to, and Expert as the mode last used.
+  function noted(): void {
+    const mode = document.body.dataset.mode;
+    if (simple() || !mode || mode === 'operator') return;
+    back = location.hash;
+    looprail.opctl.used('expert');
+  }
+
+  // line is the address of the Line of the view shown.
+  function line(): string {
+    const modes = document.querySelector<HTMLElement>('.modes[data-view]');
+    return '#' + (modes?.dataset.view || 'overview') + '~line';
+  }
+
+  // close leaves this view for the mode it was opened from, as
+  // looprail.opctl.closeTo says: the view this page showed before, or the
+  // Simple page.
+  function close(): void {
+    const to = looprail.opctl.closeTo(back !== null ? 'expert' : null, looprail.opctl.lastUsed(), 'expert');
+    const simplePage = looprail.opctl.switchLink('simple');
+    if (to === 'simple' && simplePage) location.assign(simplePage.href);
+    else location.hash = back || line();
   }
 
   function start(): void {
     if (!live) return;
     document.addEventListener('click', (e) => {
-      const ctl = e.target instanceof Element ? e.target.closest('[data-op-open]') : null;
-      if (!ctl || simple()) return;
+      if (simple() || !(e.target instanceof Element)) return;
+      if (e.target.closest('[data-op-open]')) {
+        e.preventDefault();
+        if (showing()) {
+          close();
+          return;
+        }
+        noted();
+        location.hash = link();
+        return;
+      }
+      // The page switch's Expert is this page: from this view it shows
+      // the view shown before, or the Line, and else it stays as it is.
+      const me = e.target.closest('.pageswitch a[data-switch="expert"]');
+      if (!me || !(e instanceof MouseEvent) || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      location.hash = link();
+      if (showing()) location.hash = back || line();
     });
-    document.addEventListener('looprail-navigation', paintControl);
+    document.addEventListener('looprail-navigation', () => {
+      noted();
+      paintControl();
+    });
     document.addEventListener('looprail-header', paintControl);
     looprail.kit.ready(() => {
       build();

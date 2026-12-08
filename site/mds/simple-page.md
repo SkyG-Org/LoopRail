@@ -43,7 +43,10 @@ When the run has an operator, the page shows it as one control in the header's t
 - The line is the latest update's headline, else the operator's latest note on the run, else `Watching the run`. A failed operator's line says why it failed.
 - The ring's solid arc is the run's time so far, on a scale that ends at the latest end the estimate gives. Its lighter end arc spans the earliest end to the latest, so a wide arc is a loose estimate. With no estimate, or one whose latest end passed, the ring is plain.
 - `n new` counts the updates since the latest this browser saw in the Ask Operator view, on either page, kept in the browser for each run. The browser knows an update by what it says, so the count holds when another page server, as `runs status --web` or a resume starts, follows the same run. A browser that never showed the view counts the updates there when the page loaded as one. Once the update it saw is no longer among the kept ones, every kept update counts.
-- A click, Enter or Space shows the operator's view in place of the run, with Back to the run above it, and the address takes `#operator`. The control again, or Back to the run, shows the run. The "needs you" rows stay above the view.
+- Ask Operator works the same on both pages. A click, Enter or Space shows the operator's view, on this page in place of the run, and the address takes `#operator`. The "needs you" rows stay above the view.
+- While the view shows, the control reads Close Operator, and the Simple/Expert switch marks neither page. Close Operator returns to the page the view was opened from, at the view it showed.
+- When the page opened at the view, as from a link, Close Operator returns to the page this browser last showed, Simple or Expert, else to the run on this page.
+- From the view, the switch's Simple shows the run on this page, and its Expert opens the Expert page.
 
 ## The Steps panel
 
