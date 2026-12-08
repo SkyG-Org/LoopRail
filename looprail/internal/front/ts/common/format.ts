@@ -81,4 +81,17 @@ namespace looprail.format {
     if (hi.endsWith(' ' + unit)) lo = n;
     return 'about ' + lo + ' to ' + hi + ' more';
   }
+
+  // etaSource says who made the estimate of an operator's status update,
+  // as model.ETASource does in Go: "operator's own", "computed" for
+  // looprail's, or nothing for an update that does not say.
+  export function etaSource(eta: { source?: string } | null | undefined): string {
+    switch (eta && eta.source) {
+      case 'operator':
+        return "operator's own";
+      case 'computed':
+        return 'computed';
+    }
+    return '';
+  }
 }

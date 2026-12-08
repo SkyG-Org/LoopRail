@@ -357,7 +357,7 @@ type ETAOutput struct {
 	To     time.Time `json:"to" jsonschema:"the latest time the work ends"`
 	Basis  string    `json:"basis,omitempty" jsonschema:"what the times rest on"`
 	Source string    `json:"source,omitempty" jsonschema:"who made the range: operator for its own estimate, computed for the one looprail computes from the run's timings"`
-	Check  string    `json:"check,omitempty" jsonschema:"for the operator's own estimate: looprail's range when the two differ by more than about 3 times"`
+	Check  string    `json:"check,omitempty" jsonschema:"for the operator's own estimate: a sentence that gives looprail's range, when the middles of the two ranges are more than about 3 times apart"`
 }
 
 // FollowOutput is the commands that follow the run.

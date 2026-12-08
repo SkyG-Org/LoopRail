@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { pad, timeOfDay, dayTime, stopwatch, duration, elapsed, etaWords } = require('../load.js').load('common/format').format;
+const { pad, timeOfDay, dayTime, stopwatch, duration, elapsed, etaWords, etaSource } = require('../load.js').load('common/format').format;
 
 test('pad gives two digits at least', () => {
   assert.deepEqual([0, 7, 10, 59, 123].map(pad), ['00', '07', '10', '59', '123']);
@@ -57,4 +57,9 @@ test('an estimate says the time left as of now, as model.ETAWords does', () => {
   ];
   for (const [e, want] of cases) assert.equal(etaWords(e, now), want, JSON.stringify(e));
   assert.equal(etaWords({ from: 'never', to: 'never' }, now), 'unknown');
+});
+
+test("an estimate's source is said as model.ETASource does", () => {
+  const cases = [[undefined, ''], [{}, ''], [{ source: 'operator' }, "operator's own"], [{ source: 'computed' }, 'computed'], [{ source: 'other' }, '']];
+  for (const [e, want] of cases) assert.equal(etaSource(e), want, JSON.stringify(e));
 });

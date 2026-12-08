@@ -99,7 +99,7 @@ Each run in `runs` has:
 - `pending`, what the run waits for: each request with its `id`, `kind`, what it asks and `answer`, the `provide_looprail_input` arguments that answer it.
 - `operator`: its `state`, its `error`, its latest `note` on the run, and its latest `status` update, posted every few minutes. The update has a `headline`, a `detail` paragraph, its `worries`, an `estimate` in words, such as "about 12 to 20 min more" or "unknown", with its `eta` times, and a `confidence`.
   - The `eta` has `from` and `to`, its `basis`, what the times rest on, and its `source`: `operator` for the operator's own estimate, judged from what the run did so far, or `computed` when the operator gave none and looprail computed it from the run's timings.
-  - For the operator's own estimate, `check` gives looprail's computed range when the two are more than about 3 times apart.
+  - For the operator's own estimate, `check` is a sentence that gives looprail's computed range, when the middles of the two ranges are more than about 3 times apart.
   - When you give the user the estimate, tell them who made it, its confidence, and the check when there is one.
 - `limited`, `errors`, `resumable`, `foreign` and `dir`. A full status adds `last_event`, `exit`, `last_output` and `follow`, the commands that follow the run in a terminal and in a browser. A failed run gives its `last_output` in every view.
 

@@ -464,9 +464,6 @@ namespace looprail.opView {
     if (off) goneNote.append('looprail stopped serving this page. Run ', el('code', '', 'looprail runs reflect ' + folder()), ' (or ', el('code', '', 'looprail runs ask'), ') instead.');
   }
 
-  // etaSource says who made an estimate, as every front says it.
-  const etaSource: Record<string, string> = { operator: "operator's own", computed: 'computed' };
-
   // etaLine is the estimate of the status update s, with its confidence,
   // who made it, what it rests on and, on the operator's own, looprail's
   // check of it. The latest says the time left as of now, which the ticker
@@ -483,7 +480,7 @@ namespace looprail.opView {
     } else words.textContent = 'ends ' + looprail.format.timeOfDay(s.eta.from, false) + ' to ' + looprail.format.timeOfDay(s.eta.to, false);
     p.append(words);
     if (s.confidence) p.append(' ', el('span', 'lop-conf is-' + s.confidence.replace(/[^a-z]/g, ''), s.confidence + ' confidence'));
-    const by = s.eta && s.eta.source ? etaSource[s.eta.source] : '';
+    const by = looprail.format.etaSource(s.eta);
     if (by) p.append(' ', el('span', 'lop-by', by));
     if (s.eta && s.eta.basis) p.append(' ', el('span', 'lop-basis', s.eta.basis));
     if (s.eta && s.eta.check) p.append(' ', el('span', 'lop-basis lop-check', 'Check: ' + s.eta.check));

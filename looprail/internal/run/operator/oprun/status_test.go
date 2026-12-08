@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -201,7 +204,8 @@ func TestATickQueuesAStatusTurnOnlyWhenTheRunMoved(t *testing.T) {
 
 // TestALongStepsEndQueuesAStatusTurn holds the notes lane on the run's
 // start and ends steps: a short step queues no status turn, an item none,
-// and a step that ran longStep or more one whose prompt names it, without
+// a step of a looprail step's child run none, and a step that ran longStep
+// or more one whose prompt names it, a slash in its name or not, without
 // waiting for status_every.
 func TestALongStepsEndQueuesAStatusTurn(t *testing.T) {
 	r := newFakeRun(t)
@@ -221,10 +225,12 @@ func TestALongStepsEndQueuesAStatusTurn(t *testing.T) {
 	end("short", nil, time.Minute)
 	zero := 0
 	end("each", &zero, 2*longStep)
+	o.Changed(engine.Event{Step: "child", Item: &zero, Status: engine.Running, Loops: 1, Started: &now}, nil)
+	end("child[0]/inner", nil, 2*longStep)
 	if q, _ := o.statusJobs(); q != 0 {
-		t.Fatalf("%d status turns queued for a short step and an item", q)
+		t.Fatalf("%d status turns queued for a short step, an item and a child run's step", q)
 	}
-	end("build", nil, longStep)
+	end("ci/build", nil, longStep)
 	if q, _ := o.statusJobs(); q != 1 {
 		t.Fatalf("%d status turns queued once a long step ended, want 1", q)
 	}
@@ -236,7 +242,7 @@ func TestALongStepsEndQueuesAStatusTurn(t *testing.T) {
 		}
 	}
 	o.mu.Unlock()
-	if !strings.Contains(prompt, "Step build just ended") {
+	if !strings.Contains(prompt, "Step ci/build just ended") {
 		t.Errorf("status prompt %q", prompt)
 	}
 	end("test", nil, longStep)
@@ -254,7 +260,7 @@ func TestTheEstimateMovesByATenth(t *testing.T) {
 		return &operator.Estimate{From: at.Add(from), To: at.Add(to)}
 	}
 	own := func(e *operator.Estimate) *operator.Estimate {
-		e.Source = operator.SourceOperator
+		e.Source = events.ETAOperator
 		return e
 	}
 	for name, tc := range map[string]struct {
@@ -500,5 +506,24 @@ func TestAStatusTurnPastItsCapPostsNothing(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestTheOperatorPageSaysLongStep ties how long site/mds/operator.md says
+// a step runs for its end to queue a status turn to longStep.
+func TestTheOperatorPageSaysLongStep(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "site", "mds", "operator.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := regexp.MustCompile(`ran (\d+) minutes? or more`).FindAllStringSubmatch(string(doc), -1)
+	if len(said) == 0 {
+		t.Fatal("operator.md says nowhere how long a step runs to queue a status turn")
+	}
+	want := strconv.Itoa(int(longStep / time.Minute))
+	for _, m := range said {
+		if m[1] != want {
+			t.Errorf("operator.md says %q, but longStep is %s", m[0], longStep)
+		}
 	}
 }
