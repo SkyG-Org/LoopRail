@@ -262,7 +262,7 @@ type RunOutput struct {
 	Outputs    map[string]any              `json:"outputs,omitempty" jsonschema:"the looprail's outputs by name, each value whole, once the run ended"`
 	Pending    []RequestOutput             `json:"pending" jsonschema:"what the run waits for, each with the call that answers it"`
 	Operator   *OperatorOutput             `json:"operator,omitempty"`
-	Limited    []string                    `json:"limited,omitempty" jsonschema:"the steps whose harness hit a usage or rate limit: resume the run once the limit resets"`
+	Limited    []string                    `json:"limited,omitempty" jsonschema:"the steps whose harness hit a usage or rate limit, or a 4xx or 5xx API error from its provider: resume the run once the limit resets or the provider recovers"`
 	Errors     []string                    `json:"errors,omitempty"`
 	Limits     map[string]supervisor.Limit `json:"limits,omitempty" jsonschema:"the limit slots the run holds and waits for, by limit key"`
 	LastEvent  *time.Time                  `json:"last_event,omitempty"`

@@ -31,7 +31,7 @@ func (s *Server) progressTools() []tool {
 		{"step.activity", typed(s.stepActivity),
 			"What a running step, or an item of it, does now: its agent's last tool calls from its log, how long since its last record, whether it is producing output or idle, what it waits for as looprail records it, such as a person's answer or background tasks, and whether an item has not started yet. When its log cannot be read, such as a for_each step called without item, or holds no record yet, it answers unknown or no_log, never idle."},
 		{"run.limits", typed(s.runLimits),
-			"Each limit of the run with its slots in use, its cap and how many units wait for one, the running steps that wait for something as looprail records it, the items of running steps not started yet, and for each step a provider's usage limit stopped, when the limit resets as far as its error says."},
+			"Each limit of the run with its slots in use, its cap and how many units wait for one, the running steps that wait for something as looprail records it, the items of running steps not started yet, and for each step its provider refused, for a usage limit or with a 4xx or 5xx API error, its error and when the limit resets as far as the error says, which an API error never does."},
 	}
 }
 
@@ -494,8 +494,8 @@ func (s *Server) runLimits(context.Context, struct{}) (any, error) {
 	return out, nil
 }
 
-// limited is a step or item a provider's usage limit stopped, with when
-// the limit resets as far as its error says.
+// limited is a step or item its provider refused, for a usage limit or with
+// an API error, with when the limit resets as far as its error says.
 func limited(step string, item *int, errText string) limitedView {
 	reset := resetUnknown
 	if m := resetText.FindString(errText); m != "" {
