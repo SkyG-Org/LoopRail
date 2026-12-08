@@ -22,6 +22,15 @@
 // An Expert page served beside the Simple page, whose header names the
 // Simple page's changes in data-view, draws its inputs and its status bar
 // from them: the server draws both parts for the two pages alike.
+//
+// The +N chip beside the inputs' chips opens every input of the run in an
+// ephemeral modal of looprail.json.sheet, on either page and without
+// leaving it: each input by its name, its value as looprail.json.value
+// draws it, a secret's masked. The server draws the rows in the inputs
+// part, in a <template data-inputs-all>, so the modal shows them as the
+// part last drew them. Like the value viewer, the modal is out of the live
+// page's modal queue, opens above a modal that is open, and Esc closes it
+// alone.
 namespace looprail.header {
   export const SECTIONS = ['slots', 'inputs', 'now'];
 
@@ -131,13 +140,18 @@ namespace looprail.header {
         if (!at || shown[name] === html) return;
         shown[name] = html;
         at.innerHTML = html;
-        // Every input is on the Simple page's Run details.
-        at.querySelectorAll<HTMLAnchorElement>('a.inchip.more').forEach((a) => {
-          a.href = 'simple#run-details';
-          a.removeAttribute('data-open-details');
-        });
       });
     };
+  }
+
+  // allInputs opens every input of the run, as the inputs part's template
+  // holds them, in an ephemeral modal; b is the +N chip pressed.
+  export function allInputs(b: HTMLElement): void {
+    const t = b.closest('[data-part="inputs"]')?.querySelector<HTMLTemplateElement>('template[data-inputs-all]');
+    if (!t) return;
+    const s = looprail.json.sheet(t.dataset.title || 'Inputs', b, [], () => document.querySelector('header.top [data-inputs-all-open]'));
+    s.dlg.classList.add('jv-inputs');
+    s.body.append(t.content.cloneNode(true));
   }
 
   function start(): void {
@@ -146,8 +160,14 @@ namespace looprail.header {
     paint();
     pin(h);
     document.addEventListener('click', (e) => {
-      const b = e.target instanceof Element ? e.target.closest<HTMLElement>('header.top.blend .fold[data-fold]') : null;
+      const t = e.target instanceof Element ? e.target : null;
+      const b = t ? t.closest<HTMLElement>('header.top.blend .fold[data-fold]') : null;
       if (b) toggle(b.dataset.fold || '');
+      const all = t ? t.closest<HTMLElement>('header.top.blend [data-inputs-all-open]') : null;
+      if (all) {
+        e.preventDefault();
+        allInputs(all);
+      }
     });
     document.addEventListener('scroll', (e) => scrolled(h, e), { capture: true, passive: true });
     for (const kind of ['wheel', 'touchmove', 'keydown']) {

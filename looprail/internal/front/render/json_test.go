@@ -25,6 +25,13 @@ func TestJSONFollowsTheSharedCases(t *testing.T) {
 			More *int   `json:"more"`
 			Copy *bool  `json:"copy"`
 		} `json:"opts"`
+		// Component, when a case has it, draws the value as the value
+		// component, with its name, label and schema.
+		Component *struct {
+			Name   string         `json:"name"`
+			Label  string         `json:"label"`
+			Schema map[string]any `json:"schema"`
+		} `json:"component"`
 		HTML string `json:"html"`
 	}
 	if err := json.Unmarshal(b, &cases); err != nil {
@@ -34,8 +41,13 @@ func TestJSONFollowsTheSharedCases(t *testing.T) {
 		t.Fatal("no case")
 	}
 	for _, c := range cases {
-		o := JSONOpts{ID: c.Opts.ID, Name: c.Opts.Name, Open: c.Opts.Open, More: c.Opts.More, NoCopy: c.Opts.Copy != nil && !*c.Opts.Copy}
-		if got := string(JSON(c.Value, o)); got != c.HTML {
+		var got string
+		if k := c.Component; k != nil {
+			got = string(Value(c.Value, ValueOpts{Name: k.Name, Label: k.Label, Schema: k.Schema}))
+		} else {
+			got = string(JSON(c.Value, JSONOpts{ID: c.Opts.ID, Name: c.Opts.Name, Open: c.Opts.Open, More: c.Opts.More, NoCopy: c.Opts.Copy != nil && !*c.Opts.Copy}))
+		}
+		if got != c.HTML {
 			t.Errorf("%s:\n got %s\nwant %s", c.Name, got, c.HTML)
 		}
 	}

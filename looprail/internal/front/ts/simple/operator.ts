@@ -18,7 +18,7 @@ namespace looprail.operator {
     return updates.length - 1 - i;
   }
 
-  // firstSeen is what a browser that never opened the sheet counts as seen,
+  // firstSeen is what a browser that never showed the operator's view counts as seen,
   // from the updates it found as the page loaded: all but the latest, so a
   // backlog reads as one new update.
   export function firstSeen(updates: string[]): string | null {

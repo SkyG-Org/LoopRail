@@ -48,16 +48,17 @@ func TestThePageAddressServesTheFirstPage(t *testing.T) {
 	}
 	page := getPath(a.w, "")
 	body := page.Body.String()
-	if page.Code != http.StatusOK || !strings.Contains(body, simple) || !strings.Contains(body, `data-id="q1"`) ||
+	if page.Code != http.StatusOK || !strings.Contains(body, simple) || !strings.Contains(body, `<section id="requests"`) || strings.Contains(body, `data-id="q1"`) ||
 		!strings.Contains(page.Header().Get("Content-Security-Policy"), "default-src 'none'") {
 		t.Errorf("the Simple page: %d %.400s", page.Code, body)
 	}
-	for at, want := range map[string]string{"simple": simple, "expert": expert, "simple?pin=x&q=q1": simple, "?open=now": simple} {
+	for at, want := range map[string]string{"simple": simple, "expert": expert, "simple?pin=x": simple, "?open=now": simple} {
 		if got := getPath(a.w, at); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), want) {
 			t.Errorf("%s: %d, without %s", at, got.Code, want)
 		}
 	}
-	// The answer goes through the reply route, as the Expert page's does.
+	// The answer goes through the reply route, which the Expert page's
+	// scripts post to on either page.
 	got := a.post("answer", `{"id":"q1","action":"no"}`, nil)
 	r := a.reply(t, 1)
 	a.feed(t, events.Closed{Event: "closed", ID: "q1", Reply: r["id"].(string)})
@@ -169,8 +170,8 @@ func TestTheViewStreamSendsTheRedrawnParts(t *testing.T) {
 	feedQuestion(t, a)
 	for {
 		u := next("the question")
-		if strings.Contains(u.Parts["ask"], `data-id="q1"`) {
-			if u.Needs != 1 || u.Title != "Needs you · demo" || !strings.Contains(u.Parts["now"], "is asking you") {
+		if u.Needs == 1 {
+			if u.Title != "Needs you · demo" || !strings.Contains(u.Parts["now"], "is asking you") || u.Asking == "" {
 				t.Errorf("the update %+v", u)
 			}
 			break

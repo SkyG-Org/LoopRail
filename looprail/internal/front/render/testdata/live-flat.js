@@ -165,9 +165,9 @@ document.addEventListener('DOMContentLoaded', async function () {
   await until(() => flat().classList.contains('is-wide'), 'the table wide at 660 px');
   check(heads() === 'time,type,kind,name,step.id,inputs,text', 'the wide table heads ' + heads());
   const r = rowOf(mcp.id);
-  check($('.fl-k .mini.k-shell', r) && cell(r, 'n') === 'canary' && cell(r, 'id') === 'region[eu]/zone[eu/b]/canary r2' && cell(r, 'in') === 'region="eu", zone="b"' && cell(r, 'xt') === 'create_issue on tracker',
+  check($('.fl-k .mini.k-shell', r) && cell(r, 'n') === 'canary' && cell(r, 'id') === 'region[eu]/zone[eu/b]/canary r2' && cell(r, 'in') === '{"region":"eu","zone":"b"}' && cell(r, 'xt') === 'create_issue on tracker',
    'the wide row of the mcp call says ' + [cell(r, 'n'), cell(r, 'id'), cell(r, 'in'), cell(r, 'xt')].join(' | '));
-  check(cell(rowOf(tls.id), 'id') === 'check[tls]' && cell(rowOf(tls.id), 'in') === 'each="tls"', 'the wide row of tls says ' + cell(rowOf(tls.id), 'id') + ' | ' + cell(rowOf(tls.id), 'in'));
+  check(cell(rowOf(tls.id), 'id') === 'check[tls]' && cell(rowOf(tls.id), 'in') === '{"each":"tls"}', 'the wide row of tls says ' + cell(rowOf(tls.id), 'id') + ' | ' + cell(rowOf(tls.id), 'in'));
   check(!shown($('.fl-more', r)), 'a wide row opens under itself');
   const x1 = grip.getBoundingClientRect().left + 2;
   pointer('pointerdown', x1);
@@ -183,7 +183,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => rowOf(tls.id).classList.contains('is-sel') && $('.fl-more', rowOf(tls.id)), 'the selected row');
  const more = $('.fl-more', rowOf(tls.id));
  check(T.selected().id === tls.id && shown(more) && $('.mini.k-shell-gate', more) && more.textContent.includes('shell-gate') && $('b', more).textContent === 'check' &&
-  $('.fl-mid', more).textContent === 'check[tls]' && $('.fl-min', more).textContent === 'each="tls"', 'the selected row opens to ' + more.textContent);
+  $('.fl-mid', more).textContent === 'check[tls]' && $('.fl-min', more).textContent === '{"each":"tls"}', 'the selected row opens to ' + more.textContent);
  const tlsLine = () => $('.railhost .line .rl-r[data-node="check[1]"]');
  await until(() => tlsLine() && tlsLine().getClientRects().length > 0, 'tls shown on the Line');
  check(!$('.lio-ov:not([hidden])'), 'selecting a row opened the modal');

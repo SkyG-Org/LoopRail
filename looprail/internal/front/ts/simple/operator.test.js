@@ -9,7 +9,7 @@ test('the control lists the marks of the updates', () => {
   assert.deepEqual(marks(''), []);
 });
 
-test('a browser that never opened the sheet counts the backlog as one new update', () => {
+test('a browser that never showed the operator\'s view counts the backlog as one new update', () => {
   assert.equal(unread(['a', 'b'], firstSeen(['a', 'b'])), 1);
   assert.equal(unread([], firstSeen([])), 0);
   assert.equal(unread(['a'], firstSeen([])), 1);
@@ -19,7 +19,7 @@ test('updates that came after the page loaded count each', () => {
   assert.equal(unread(['a', 'b', 'c', 'd', 'e'], firstSeen(['a', 'b'])), 4);
 });
 
-test('a browser that opened the sheet counts what came since', () => {
+test('a browser that showed the operator\'s view counts what came since', () => {
   assert.equal(unread(['a', 'b', 'c'], 'c'), 0);
   assert.equal(unread(['a', 'b', 'c', 'd', 'e'], 'c'), 2);
 });

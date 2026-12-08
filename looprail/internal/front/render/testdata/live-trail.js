@@ -128,10 +128,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  check($('.mini.k-shell', h) && $('.tr-name', h).textContent === 'plan' && $('.tr-run', h).textContent === 'run 1' && h.classList.contains('is-old'), 'plan run 1 says ' + h.outerHTML.slice(0, 300));
  const deep = ep('region[0]/zone[1]/canary', 2);
  check(deep && $('.mini.k-shell', deep) && $('.tr-name', deep).textContent === 'canary' && $$('.tr-crumbs .tr-cr', deep).map(b => b.textContent).join() === '…,eu/b', 'the canary of eu/b says ' + (deep && deep.textContent));
- check($('.tr-run', deep).textContent === 'run 2' && $('.tr-in', deep).textContent === 'region="eu", zone="b"' && $('.rl-st', deep).classList.contains('st-running') && $('.rl-time', deep).dataset.started === at(12), 'the canary\'s run, inputs, state or time are ' + deep.textContent);
+ check($('.tr-run', deep).textContent === 'run 2' && $('.tr-in', deep).textContent === '{"region":"eu","zone":"b"}' && $('.rl-st', deep).classList.contains('st-running') && $('.rl-time', deep).dataset.started === at(12), 'the canary\'s run, inputs, state or time are ' + deep.textContent);
  check(kids('region', 1).join() === 'region[0]~1,region[1]~1' && kids('region[0]', 1).sort().join() === ['region[0]/zone~1', 'region[0]/zones~1'].sort().join(), 'region nests ' + kids('region', 1) + ' and ' + kids('region[0]', 1));
  check(kids('region[0]/zone[1]', 1).join() === 'region[0]/zone[1]/canary~1,region[0]/zone[1]/probe~1,region[0]/zone[1]/canary~2', 'zone b nests ' + kids('region[0]/zone[1]', 1));
- check(ep('check[1]', 1) && $('.tr-name', ep('check[1]', 1)).textContent === 'tls' && $('.tr-in', ep('check[1]', 1)).textContent === 'each="tls"', 'the item tls says ' + (ep('check[1]', 1) || {}).textContent);
+ check(ep('check[1]', 1) && $('.tr-name', ep('check[1]', 1)).textContent === 'tls' && $('.tr-in', ep('check[1]', 1)).textContent === '{"each":"tls"}', 'the item tls says ' + (ep('check[1]', 1) || {}).textContent);
  check(getComputedStyle(h).position === 'sticky' && getComputedStyle(ep('region[0]/zone[1]/canary', 2)).position !== 'sticky', 'the top three levels do not stick, or the fourth does');
 
  // Folded when quiet, open while running or failed.
@@ -343,14 +343,18 @@ document.addEventListener('DOMContentLoaded', async function () {
  }
  const most = $$('.lp .tr-r').length;
  check(most <= 300 && most > rowsDrawn && $$('.lp .tr-gap [data-act="show"]').length, 'with every earlier row asked for, the trail draws ' + most + ' rows');
- // The index names x292 by its branch, cut in the middle, and shows its JSON on demand.
+ // The index names x292 by its branch, cut in the middle, and its raw
+ // value is a chip, {…}, that opens it in the value viewer.
  check(counts() === '✗ 6|↩ 2', 'with the failed items the jump bar says ' + counts());
  await tap($('.lp [data-act="jindex"]'));
- const rawBtn = $('.lp .tr-jraw'), full = 'bug/410/kill-a-step-s-process-group-at-once-when-the-timeout r2', jw = rawBtn && $('.tr-jw', rawBtn.previousElementSibling);
- check(jw && jw.textContent === looprail.trailNames.cut(full) && jw.textContent.includes('…') && jw.title === full && !$('.lp .tr-jrv'), 'the JSON item says ' + (jw && jw.textContent));
- await tap(rawBtn);
+ const rawBox = $('.lp .tr-jraw'), rawBtn = rawBox && $('.jv-chip', rawBox), full = 'bug/410/kill-a-step-s-process-group-at-once-when-the-timeout r2', jw = rawBox && $('.tr-jw', rawBox.previousElementSibling);
+ check(jw && jw.textContent === looprail.trailNames.cut(full) && jw.textContent.includes('…') && jw.title === full, 'the JSON item says ' + (jw && jw.textContent));
+ check(rawBtn && rawBtn.textContent === '{…}' && rawBtn.getAttribute('aria-haspopup') === 'dialog', 'the raw value is no chip: ' + (rawBox && rawBox.innerHTML));
+ click(rawBtn);
  // JSON cut short is no value: it shows as the text it is.
- check($('.lp .tr-jrv .jt-text') && $('.lp .tr-jrv').textContent === json, 'the JSON item shows ' + ($('.lp .tr-jrv') || {}).textContent);
+ const raw = $('dialog.jv-dlg[open]');
+ check(raw && $('.jv-text', raw) && $('.jv-text', raw).textContent === json, 'the JSON item shows ' + (raw && raw.textContent));
+ click($('.jv-close', raw));
  check(document.body.dataset.failure === undefined, document.body.dataset.failure || '');
  pass();
 });

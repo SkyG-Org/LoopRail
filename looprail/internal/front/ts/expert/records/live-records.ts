@@ -98,7 +98,11 @@ namespace looprail.records {
     view: LooprailStepView | null;
     label: string | null;
     inputs: Record<string, unknown>;
+    // input is what the node was given, in words, and given the same as a
+    // value, which looprail.json.value draws: the record's input text, or
+    // its inputs.
     input: string;
+    given: unknown;
     crumbs: string;
     path: string;
   }
@@ -608,6 +612,7 @@ namespace looprail.records {
       label: given(p.item) ? looprail.items.label(each, p.item) : null,
       inputs,
       input: st && st.input ? st.input : oneLine(inputs),
+      given: st && st.input ? st.input : Object.keys(inputs).length ? inputs : undefined,
       crumbs: looprail.kit.short(parts),
       path: parts.join('/'),
     };

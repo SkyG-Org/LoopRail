@@ -46,12 +46,15 @@ document.addEventListener('DOMContentLoaded', async function () {
   if ($('.railhost .line [data-tog="r|ticket"]')) await tog('r|ticket');
   await tog(`x|ticket[${i}]/`);
  };
+ // count is a value's line with a list said by its size alone, as
+ // "3 items" for "3 items: a, b, …".
+ const count = t => t.replace(/^(\d+ items?|empty list): [\s\S]*$/, '$1');
  // said is a value as its words, as a change's before and after say it.
  const said = dd => {
   const v = dd.firstElementChild;
   if (v.matches('.lst-enum')) { const on = $('.is-on', v); return on ? on.textContent : 'empty'; }
   if (v.matches('.lst-bool')) return v.matches('.is-on') ? 'true' : 'false';
-  return v.textContent;
+  return count(v.textContent);
  };
  // runs reads the runs of a step's part: its title, what it saw by entry,
  // and its changes.
@@ -61,7 +64,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   const sub = $(':scope > .lv-sub', r);
   return {
    title: sub ? sub.textContent : '', saw, gone: !!$('.lio-st-saw .lio-st-gone', r), text: r.textContent,
-   did: $$('.lio-st-chg > li', r).map(li => ({ entry: li.dataset.entry, op: $('.lio-st-op', li).textContent, was: $('.lio-st-was', li).textContent, now: $('.lio-st-now', li).textContent, text: li.textContent }))
+   did: $$('.lio-st-chg > li', r).map(li => ({ entry: li.dataset.entry, op: $('.lio-st-op', li).textContent, was: count($('.lio-st-was', li).textContent), now: count($('.lio-st-now', li).textContent), text: li.textContent }))
   };
  });
  // agree says no run saw at its start other than the before of its first
@@ -120,7 +123,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check($('.lio-stpart', shown()).previousElementSibling.matches('.lio-run') && $('h3', part()).textContent === 'State', 'the State part is not after what plan took and gave');
  check(rs.length === 1 && rs[0].title === '' && rs[0].saw.phase === 'plan' && rs[0].saw.open_tickets === 'empty list', 'plan saw ' + JSON.stringify(rs));
  check(rs[0].did.map(c => c.op + ' ' + c.entry + ' ' + c.was + '>' + c.now).join() === 'set open_tickets empty list>3 items,set phase plan>build', 'plan changed ' + JSON.stringify(rs[0].did));
- check(/\+ 412 · Retry the billing webhook on a timeout/.test(rs[0].did[0].text), 'the change of open_tickets lists no item it added: ' + rs[0].did[0].text);
+ check(rs[0].did[0].text.includes('+ {"id":"412","title":"Retry the billing webhook on a timeout"}'), 'the change of open_tickets lists no item it added: ' + rs[0].did[0].text);
 
  // fix of ticket 415, a shell step or, with ?agent, an agent step.
  await into(1);
@@ -132,7 +135,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(JSON.stringify(rs[0].saw) === '{"mode":"quick","passes":"1","errors":"2 items"}' && JSON.stringify(rs[1].saw) === '{"mode":"deep","passes":"2","errors":"1 item"}', 'fix saw ' + JSON.stringify(rs.map(r => r.saw)));
  check(rs[0].did.map(c => c.op + ' ' + c.entry + ' ' + c.was + '>' + c.now).join() === 'set mode quick>deep,set errors 2 items>1 item', 'run 1 of fix changed ' + JSON.stringify(rs[0].did));
  check(rs[1].did.map(c => c.op + ' ' + c.entry + ' ' + c.was + '>' + c.now).join() === 'set errors 1 item>empty list', 'run 2 of fix changed ' + JSON.stringify(rs[1].did));
- check(/− webhook.go · unused variable retries/.test(rs[0].did[1].text) && !/invoice.go/.test(rs[0].did[1].text.replace(/^[^−]*/, '')), 'the change of errors says ' + rs[0].did[1].text);
+ check(/− \{[^}]*webhook\.go[^}]*unused variable retries/.test(rs[0].did[1].text) && !/invoice.go/.test(rs[0].did[1].text.replace(/^[^−]*/, '')), 'the change of errors says ' + rs[0].did[1].text);
  agree(rs, 'fix');
  if (agent) { IO.close(false); pass(); return; }
 

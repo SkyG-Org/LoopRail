@@ -105,10 +105,10 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // A row per output, by name, its value whole, and Copy.
  const got = rows();
- check(got.length === 4 && got[0] === 'artifact=out/app' && got[1] === 'files=["a", "b"]' && got[2] === 'log=' + LOG && got[3].startsWith('report='), 'the outputs are ' + JSON.stringify(got));
+ check(got.length === 4 && got[0] === 'artifact=out/app' && got[1] === 'files=2 items: a, b' && got[2] === 'log=' + LOG && got[3].startsWith('report='), 'the outputs are ' + JSON.stringify(got));
  markdownShows($('.rout[data-output="report"] .rout-value', ov()), 'a prose output');
- check($('.rout[data-output="artifact"] pre.rout-value', ov()) && $('.rout[data-output="files"] .rout-json .jt-line .jt-str', ov()), 'a path or a list does not show as it is');
- check($('.rout[data-output="log"] pre.rout-value', ov()), 'a shell step\'s log renders as Markdown');
+ check($('.rout[data-output="artifact"] .rout-json .jv-line', ov()) && $('.rout[data-output="files"] .rout-json .jv-line', ov()), 'a path or a list does not show its line');
+ check($('.rout[data-output="log"] .rout-json .jv-line', ov()) && !$('.rout[data-output="log"] .md', ov()), 'a shell step\'s log renders as Markdown');
  const copies = $$('.rout-copy', ov());
  check(copies.length === 4, 'a row has no copy button');
  click(copies[1]);
@@ -133,16 +133,17 @@ document.addEventListener('DOMContentLoaded', async function () {
  click(button());
  markdownShows($('.rout[data-output="summary"] .rout-value', ov()), 'a composed output');
  check($$('.rout[data-output="summary"] .rout-value strong', ov()).some(s => s.textContent === 'nits'), 'a composed output lacks the earlier try\'s part');
- check($('.rout[data-output="quoted"] pre.rout-value', ov()), 'a log that quotes an agent renders as Markdown');
+ check($('.rout[data-output="quoted"] .rout-json .jv-chip', ov()) && !$('.rout[data-output="quoted"] .md', ov()), 'a log that quotes an agent renders as Markdown, or a long one is no chip');
  key(close(), 'Escape');
 
- // A secret's output shows masked, also when it is an agent's prose, and
- // Copy and Copy all copy it, whole or nested, as the mask until a reader
- // reveals it.
+ // A secret's output shows masked, also when it is an agent's prose, a
+ // chip of the mask; Copy and Copy all copy it, whole or nested, as the
+ // mask, and the value viewer, which the chip opens above the modal, copies
+ // it whole once a reader revealed it there.
  await send(ended(0, { outputs: { api_token: LAST, config: { db: { password: 'hunter2' }, user: 'me' } } }));
  click(button());
  const tok = $('.rout[data-output="api_token"]', ov());
- check(!$('.rout-value', tok) && $('.rout-json .jt-sec', tok) && !$('.jt-sec', tok).open, 'a secret agent text shows in the clear');
+ check(!$('.rout-value', tok) && $('.rout-json .jv-chip', tok) && $('.jv-chip', tok).textContent === looprail.values.mask && !tok.textContent.includes(LAST), 'a secret agent text shows in the clear');
  const secCopies = $$('.rout-copy', ov()), before = copied.length;
  click(secCopies[0]);
  await until(() => copied.length === before + 1, 'the secret copied');
@@ -153,13 +154,21 @@ document.addEventListener('DOMContentLoaded', async function () {
  click(all());
  await until(() => copied.length === before + 3, 'every secret output copied');
  check(copied[before + 2] === JSON.stringify({ api_token: looprail.values.mask, config: { db: { password: looprail.values.mask }, user: 'me' } }, null, 2), 'Copy all copied a secret in the clear: ' + copied[before + 2]);
- const sec = $('.jt-sec', tok);
+ click($('.jv-chip', tok));
+ const viewer = $('dialog.jv-dlg[open]');
+ check(viewer && M.openName() === 'run-outputs' && !viewer.innerText.includes(LAST), 'the chip opened no viewer over the modal, or it shows the secret');
+ click($('.jv-copy', viewer));
+ await until(() => copied.length === before + 4, 'the secret copied from the viewer');
+ check(copied[before + 3] === looprail.values.mask, 'the viewer copied a secret not revealed: ' + copied[before + 3]);
+ const sec = $('.jt-sec', viewer);
  const toggled = new Promise(r => sec.addEventListener('toggle', r, { once: true }));
  sec.open = true;
  await toggled;
- click(secCopies[0]);
- await until(() => copied.length === before + 4, 'the revealed secret copied');
- check(copied[before + 3] === LAST, 'Copy did not copy a revealed secret whole: ' + copied[before + 3]);
+ click($('.jv-copy', viewer));
+ await until(() => copied.length === before + 5, 'the revealed secret copied');
+ check(copied[before + 4] === LAST, 'the viewer did not copy a revealed secret whole: ' + copied[before + 4]);
+ click($('.jv-close', viewer));
+ check(!$('dialog.jv-dlg') && M.openName() === 'run-outputs', 'closing the viewer closed the modal');
  key(close(), 'Escape');
 
  // A run with no outputs has no button; with them again, the modal does

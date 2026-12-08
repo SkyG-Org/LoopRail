@@ -33,8 +33,12 @@
 # the one header, whose elements are entries here (header, run-bar,
 # controls and status-bar, whose Now strip and progress bar the server draws
 # for the two pages alike), and the switch between them keeps every element
-# here one click away. The layering check holds front/web2 to the same
-# rules as front/web, and its own tests replay recorded real runs into it.
+# here one click away. What a person answers or does on it is this page's
+# own elements, drawn by this page's scripts, which it carries: requests,
+# failure, operator-status, controls, run-outputs and the Ask Operator view,
+# operator, so the entries here hold for it too. The layering check holds
+# front/web2 to the same rules as front/web, and its own tests replay
+# recorded real runs into it.
 
 [[element]]
 web = "version"
@@ -174,5 +178,5 @@ what = "the run's outputs, once the run is over"
 reason = "The TUI's screen closes with the run, and its end summary prints the outputs below it; the page, which stays up, shows them in a modal, opened by itself when the run ends and from a button of the run bar."
 
 [[exempt]]
-what = "JSON values as folding trees"
-reason = "The page draws an object or a list it shows whole as a tree of folds, with Copy and Show more (ts/common/json.ts). The TUI shows such a value as compact JSON on one line, which a terminal pane scrolls, as it has no pointer to fold a tree with and no clipboard to copy one to."
+what = "JSON values as a line or a chip that opens the value viewer"
+reason = "The page draws every value as one component (ts/common/json.ts): a line of at most 80 characters, and a chip for a value the line does not hold, which opens the whole value in a dialog of its own, as a tree of folds with Expand all and Copy. The TUI shows such a value as compact JSON on one line, which a terminal pane scrolls, as it has no pointer to fold a tree with and no clipboard to copy one to."

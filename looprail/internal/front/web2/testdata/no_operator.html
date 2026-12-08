@@ -10,8 +10,9 @@
 <style></style>
 <style></style>
 <style></style>
+<style></style>
 </head>
-<body>
+<body data-page="simple">
 <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
 <symbol id="icon-inputs" viewBox="0 0 16 16"><path d="M1.5 8h8M6.5 4.5 10 8l-3.5 3.5M10 2.5h4v11h-4"/></symbol>
 <symbol id="icon-foreach" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3M6.5 6.2 9.5 8l-3 1.8z"/></symbol>
@@ -80,11 +81,12 @@
 
 </div>
 <p class="barnote">resolve: list not known yet · set by resolve-round</p><p class="barnote">followups: list not known yet · set by findings</p></div>
-</div></div></div><span data-part="ctl"><span class="runcontrols"><button type="button" class="btn runpause" data-control="pause" title="Let the running steps finish, and start no new one">Pause</button><button type="button" class="btn runkill" data-stop title="End the run now, its running steps with it">Stop…</button></span></span></div>
+</div></div></div></div>
 </header>
 <main id="main" class="simplewrap">
 <div class="panel">
-<div data-part="ask"></div>
+<p class="opback"><button type="button" class="btn" data-op-back>‹ Back to the run</button></p>
+<section id="requests" class="requests" aria-label="What the run asks" hidden></section>
 <div data-part="time">
 <section class="time1" aria-label="Time">
 <p class="eta1">Can&#39;t tell yet · 13 more steps, 2 lists not known yet <span class="conf Unknown">Unknown</span></p>
@@ -124,17 +126,6 @@
 <div data-part="end"></div>
 </div>
 </main>
-<dialog class="stopdlg" data-stop-dialog aria-labelledby="stop-h">
-<form method="dialog">
-<h2 id="stop-h">Stop the run?</h2>
-<p>Its running steps end at once, with no grace. The run keeps its checkpoint, so you can continue it later.</p>
-<div class="row"><button value="keep" class="primary">Keep running</button><button value="kill" class="kill">Stop the run</button></div>
-</form>
-</dialog>
-<dialog class="valdlg" data-value-dialog aria-labelledby="valdlg-h">
-<div class="vdhead"><h2 id="valdlg-h" data-value-name></h2><span class="sp"></span><button type="button" data-value-expand hidden>Expand all</button><button type="button" data-value-close>Close</button></div>
-<div class="vdbody" data-value-body></div>
-</dialog>
 <div class="sr" aria-live="polite" data-live></div>
 <footer class="ver">looprail </footer>
 <script></script>

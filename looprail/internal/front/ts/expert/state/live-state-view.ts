@@ -214,37 +214,26 @@ namespace looprail.stateView {
 
   // ---- a value ----
 
-  // said is a value as a line says it, with the value under each secret
-  // key in it masked.
-  function said(v: unknown): string {
-    return !S().given(v) ? '' : typeof v === 'object' ? JSON.stringify(looprail.json.hide(v)) : String(v);
-  }
-  function oneLine(v: unknown): string {
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-      const o = v as Record<string, unknown>;
-      return Object.keys(o)
-        .map((k) => said(looprail.json.hide(o[k], k)))
-        .join(' · ');
-    }
-    return said(v);
+  // item is an item a change added or took out of a list, after mark, as
+  // looprail.json.value draws it: its line, or a chip that opens it whole.
+  function item(cls: string, mark: string, v: unknown): HTMLElement {
+    const out = S().el('span', cls, mark + ' ');
+    out.append(looprail.json.valueEl(v));
+    return out;
   }
 
-  // cell is the value under name in a table's cell: text as it is, and
-  // anything else, or a secret's, as looprail.json draws it, by the tree
-  // id.
-  function cell(v: unknown, name: string, id: string): Node | string {
+  // cell is the value under name in a table's cell, as looprail.json.value
+  // draws it.
+  function cell(v: unknown, name: string): Node | string {
     if (!S().given(v)) return '';
-    if (typeof v === 'object' || looprail.values.secret(name)) return looprail.json.view(v, { id, name });
-    return String(v);
+    return looprail.json.valueEl(v, { name });
   }
 
-  // listed is a list's entries: a table of the properties its items' schema
-  // names, as the design carries it, or the list as looprail.json draws it
-  // when it names none. id names the entry.
-  function listed(v: unknown[], decl: LooprailDesignState | null, id: string): HTMLElement {
-    const fields = decl ? K.schema.columns(decl.schema) : [];
+  // listed is a list's entries: a table of the properties its items'
+  // schema names, as the design carries it.
+  function listed(v: unknown[], decl: LooprailDesignState): HTMLElement {
+    const fields = K.schema.columns(decl.schema);
     const keys = fields.map((f) => f.name);
-    if (!keys.length) return looprail.json.view(v, { id: 'stv|' + id, name: decl ? decl.name : undefined });
     const t = S().el('table', 'stv-items');
     const hr = S().el('tr');
     fields.forEach((f) => {
@@ -254,11 +243,11 @@ namespace looprail.stateView {
       hr.append(th);
     });
     const tb = S().el('tbody');
-    v.forEach((it, i) => {
+    v.forEach((it) => {
       const tr = S().el('tr');
       keys.forEach((k) => {
         const td = S().el('td');
-        td.append(cell(it && typeof it === 'object' ? (it as Record<string, unknown>)[k] : k === keys[0] ? it : '', k, 'stv|' + id + '|' + i + '|' + k));
+        td.append(cell(it && typeof it === 'object' ? (it as Record<string, unknown>)[k] : k === keys[0] ? it : '', k));
         tr.append(td);
       });
       tb.append(tr);
@@ -311,12 +300,12 @@ namespace looprail.stateView {
   function valueOf(id: string, v: unknown, decl: LooprailDesignState, got: Story | null): HTMLElement {
     const s = S();
     const box = S().el('div', 'stv-value');
-    if (K.schema.only(decl.schema, 'array') && Array.isArray(v) && v.length && !looprail.values.secret(decl.name)) {
+    if (K.schema.only(decl.schema, 'array') && Array.isArray(v) && v.length && !looprail.values.secret(decl.name) && K.schema.columns(decl.schema).length) {
       const d = S().el('details', 'stv-list');
       const sum = S().el('summary', '');
       sum.dataset.focus = 'list|' + id;
-      sum.append(s.value(v, decl));
-      d.append(sum, listed(v, decl, id));
+      sum.append(S().el('span', 'lst-val lst-list', s.words(v, decl)));
+      d.append(sum, listed(v, decl));
       d.open = lists.has(id);
       d.addEventListener('toggle', () => {
         if (d.open) lists.add(id);
@@ -411,9 +400,9 @@ namespace looprail.stateView {
     const out = S().el('div', 'stv-diff');
     if (!c.knew || !c.known) {
       const arrow = S().el('span', 'stv-arrow');
-      arrow.append(c.knew ? S().code(s.words(c.before, decl)) : unknown(), ' → ', c.known ? S().code(s.words(c.after, decl)) : unknown());
+      arrow.append(c.knew ? s.whole(c.before, decl) : unknown(), ' → ', c.known ? s.whole(c.after, decl) : unknown());
       out.append(arrow);
-      if (c.op === 'append' && Array.isArray(c.value)) c.value.forEach((x) => out.append(S().el('span', 'stv-add', '+ ' + oneLine(x))));
+      if (c.op === 'append' && Array.isArray(c.value)) c.value.forEach((x) => out.append(item('stv-add', '+', x)));
       return out;
     }
     if (Array.isArray(c.after)) {
@@ -421,17 +410,19 @@ namespace looprail.stateView {
       const now: unknown[] = c.after;
       const a = was.map((x) => JSON.stringify(x));
       const b = now.map((x) => JSON.stringify(x));
-      out.append(S().el('span', 'stv-arrow', s.words(was, decl) + ' → ' + s.words(now, decl)));
+      const arrow = S().el('span', 'stv-arrow');
+      arrow.append(s.whole(was, decl), ' → ', s.whole(now, decl));
+      out.append(arrow);
       was.forEach((x, i) => {
-        if (b.indexOf(a[i]) < 0) out.append(S().el('span', 'stv-del', '− ' + oneLine(x)));
+        if (b.indexOf(a[i]) < 0) out.append(item('stv-del', '−', x));
       });
       now.forEach((x, i) => {
-        if (a.indexOf(b[i]) < 0) out.append(S().el('span', 'stv-add', '+ ' + oneLine(x)));
+        if (a.indexOf(b[i]) < 0) out.append(item('stv-add', '+', x));
       });
       return out;
     }
     const arrow = S().el('span', 'stv-arrow');
-    arrow.append(S().code(s.words(c.before, decl)), ' → ', S().code(s.words(c.after, decl)));
+    arrow.append(s.whole(c.before, decl), ' → ', s.whole(c.after, decl));
     out.append(arrow);
     return out;
   }
@@ -472,7 +463,7 @@ namespace looprail.stateView {
     } else {
       const start = S().el('tr', 'stv-start');
       const sv = S().el('td');
-      sv.append(S().code(S().words(res.start, decl)));
+      sv.append(S().whole(res.start, decl));
       start.append(S().el('td', '', 'start'), S().el('td'), S().el('td', '', 'default'), sv);
       tb.append(start);
     }

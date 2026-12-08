@@ -15,7 +15,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 | ---------- | ------------------------------------------------------- | ------------------------------ |
 | `retry`    | `{"action": "retry", "text": "<feedback>"}`             | Retry `<step>`, or R on the page. It sends no text. |
 | `skip`     | `{"action": "skip"}`                                    | Skip, or S on the page.        |
-| `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Stop the run. The controls, the page's Stop… and the terminal UI's `K`, and Ctrl-C stop it too. |
+| `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Stop the run. The controls, the Stop… of either page, which asks first in the same modal, and the terminal UI's `K`, and Ctrl-C stop it too. |
 | `feedback` | `{"action": "feedback", "text": "<what to tell it>"}`   | Feedback…, then the text, or B on the page. |
 | `ask`      | `{"action": "ask", "text": "<question>"}`               | Ask the agent…, then the text, or A on the page. |
 | `fix`      | `{"action": "fix"}`, with `"text"` to run an edited command or brief | Only when the [operator](glossary.md#operator) proposed a fix step. [The operator](operator.md#running-a-fix) says how each front end offers it. |
@@ -26,7 +26,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 - The keys R, S, F, B and A press Retry, Skip, Run fix, Feedback and Ask when no text box has focus. Esc closes the text box, else the modal.
 - With several failures open, the modal has a tab for each. Answering one failure moves on, through the page's one queue, to the next open request in arrival order, whatever its kind, and closes the modal when none waits. Another failure shows in the failure modal, and a question, a checkpoint and the rest in the request modal.
 - The terminal UI's box shows the same tabs, which ← and → switch and PgUp and PgDn scroll, the operator's work, which `x` stops, and the same choices as a list, the recommended one first, marked ★. Feedback… and Ask the agent… open a line that Enter sends. Esc answers later, and the run keeps waiting.
-- The page's buttons each post `{"reply": "answer", "id", "action"}` to `reply`, which goes to the run as its answer. `runs status --web` offers the same modal and decision bar, and a failure one page answers closes on every other.
+- The page's buttons each post `{"reply": "answer", "id", "action"}` to `reply`, which goes to the run as its answer. The Simple page, `runs status --web` included, offers the same modal and decision bar, from its "needs you" row and the Steps panel, and a failure one page answers closes on every other.
 - With an operator, the question is sent again once it investigated, with its response attached. [The operator](operator.md#a-failure-from-question-to-fix-to-retry) covers what the response holds and what `fix` does.
 - The agent's answer to an `ask` comes back in the next question's `reply`.
 - If a fix, an ask or a feedback fails or times out, `session_error` says so and you are asked again. The step does not run again.

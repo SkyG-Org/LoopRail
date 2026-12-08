@@ -68,10 +68,10 @@ namespace looprail.io {
   export let state: StateViews | null = null;
 
   // values lists names and values as looprail.detail.values does, as
-  // markup; id names their trees.
-  export function values(obj: Record<string, unknown> | null | undefined, id: string): string {
+  // markup.
+  export function values(obj: Record<string, unknown> | null | undefined): string {
     const o = obj || {};
-    return Object.keys(o).length ? looprail.detail.values(o, id).outerHTML : '';
+    return Object.keys(o).length ? looprail.detail.values(o).outerHTML : '';
   }
 
   function part(title: string, body: string, none: string): string {
@@ -112,7 +112,7 @@ namespace looprail.io {
   // took is what a step read in its run: the values the run was given for
   // the inputs it reads.
   function took(s: LooprailDesignStep, name: string): string {
-    const v = values(given(s, name), 'given|' + name);
+    const v = values(given(s, name));
     return v ? '<div class="rl-io">' + part('Given in this run', v, '') + '</div>' : '';
   }
 
@@ -157,11 +157,11 @@ namespace looprail.io {
   // item is the view of item it of the run rec of the for_each step s;
   // rail when the step runs a looprail. key names its stream.
   export function item(s: LooprailDesignStep, rec: looprail.items.Run, it: looprail.items.Item, rail: boolean, key: string): View {
-    let h = part('Ran with each', it.raw !== undefined && it.raw !== null ? looprail.json.html(looprail.json.parse(it.raw), { id: 'ran|' + rec.v.name + '[' + it.index + ']' }) : '', 'The run did not report its value.');
+    let h = part('Ran with each', it.raw !== undefined && it.raw !== null ? looprail.json.value(looprail.json.parse(it.raw), { label: 'the value ' + it.label + ' ran with' }) : '', 'The run did not report its value.');
     // The run event holds the inputs of each looprail step's latest loop.
     if (rail && rec.base) h += part('Its run got', '', 'The run shows the inputs of the latest loop only.');
-    else if (rail) h += part('Its run got', values((L.run().inputs || {})[rec.v.name + '[' + it.index + ']/'], 'got|' + rec.v.name + '[' + it.index + ']'), 'Its run has not started.');
-    h += part(rail ? 'Gave back' : 'Wrote', values(it.outputs, 'wrote|' + rec.v.name + '[' + it.index + ']'), looprail.items.settled(it.status) ? 'Nothing.' : 'Nothing yet.');
+    else if (rail) h += part('Its run got', values((L.run().inputs || {})[rec.v.name + '[' + it.index + ']/']), 'Its run has not started.');
+    h += part(rail ? 'Gave back' : 'Wrote', values(it.outputs), looprail.items.settled(it.status) ? 'Nothing.' : 'Nothing yet.');
     const lines = it.lines || [];
     const lastLine = lines[lines.length - 1];
     return {

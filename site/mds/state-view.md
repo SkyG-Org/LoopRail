@@ -25,9 +25,9 @@ Below them, a table has a row per entry, with the columns Entry, Value now and C
 | ---- | ----- |
 | Entry | The entry's name, its type from its [schema](../../docs/LRPS/types.md), and its description. A `default` tag marks an entry no step changed. |
 | Touches, under Entry | Written by: the steps that change it. Referenced by: the steps that read it, with a step that reads `$LOOPRAIL_STATE` marked (the whole state file). Handed back as: the `outputs.<name>` it is handed back as, taken by the steps that take it. |
-| Value now | Its value, drawn by its type. A list that is not empty folds open to its items. A number that changed draws a line of its values over the run. |
+| Value now | Its value by its type: an enum with its value lit, a boolean as a switch, a number, a URL as a link, else a [JSON value](looprail-page.md#json-values). A list whose items' schema names their properties folds open to a table of them. A number that changed draws a line of its values. |
 | Changes | How many times a step changed it, and last by which step and when, or Never changed. Under them are History and Show on the line, which traces the entry on [the Line](#on-the-line). |
-| History | A table under the row, with When, Step, Did and Change. Its first row is the entry's `start` value, its `default`. Each change after it names the step, `set` or `append`, and the value before and after, with the items a list gained or lost. |
+| History | A table under the row, with When, Step, Did and Change. Its first row is the entry's `start` value, its `default`. Each change after it names the step, `set` or `append`, and the value before and after, with the items a list gained or lost, each a JSON value. |
 
 - Values update as the run goes, with each `state` event.
 - The page reads a history only from the newest records of the run, at most 50 pages of 1000. A history bigger than those says, in place of its `start` row, how many older changes it does not show, and values before the first change it read are unknown.
@@ -51,7 +51,7 @@ Below them, a table has a row per entry, with the columns Entry, Value now and C
 The State part of a step's In and out, which [Line, live](looprail-page.md#line-live) describes, shows for each run of the step:
 
 - what the run saw at its start, from its `start-state.json`, and
-- what it changed: a change whose value the page did not read says unknown, and an append to one shows the items it added.
+- what it changed, each value before and after, and each item a list gained or lost, as a JSON value: a change whose value the page did not read says unknown, and an append to one shows the items it added.
 
 A looprail step, and each of its items, also shows the child's state when it ended.
 

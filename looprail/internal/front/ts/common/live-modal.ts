@@ -83,7 +83,11 @@
 //   toast(words)   Shows words for a moment in the toast, role="status".
 //
 // Esc and a click on the scrim close the open modal; Tab and focus stay
-// inside it.
+// inside it. An ephemeral dialog of looprail.json.sheet, as the value
+// viewer, is no modal of the shell: it opens above the open modal, in the
+// top layer, out of the queue, and while it shows the shell leaves its
+// keys and its focus to it, never makes it inert, and busy() does not
+// count it. Both pages carry this script, from ts/common/.
 namespace looprail.modal {
   type Options = LooprailModalOptions;
 
@@ -99,6 +103,15 @@ namespace looprail.modal {
     'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
   const SIZES = new Set(['wide', 'bottom']);
   const TINTS = new Set(['fail', 'ask', 'out', 'io']);
+
+  // EPHEMERAL is an ephemeral dialog of looprail.json.sheet.
+  const EPHEMERAL = 'dialog.jv-dlg';
+
+  // ephemeral says an ephemeral dialog shows, so the open modal leaves the
+  // keys and the focus to it.
+  function ephemeral(): boolean {
+    return !!document.querySelector(EPHEMERAL + '[open]');
+  }
 
   function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string): HTMLElementTagNameMap[K] {
     const e = document.createElement(tag);
@@ -237,7 +250,7 @@ namespace looprail.modal {
         opener = from && from !== document.body ? from : null;
         // The page's top-level elements are HTML elements, which inert reaches.
         inerted = (Array.from(document.body.children) as HTMLElement[]).filter(
-          (e) => !e.classList.contains('lm-ov') && !e.classList.contains('lm-toast') && !e.inert,
+          (e) => !e.classList.contains('lm-ov') && !e.classList.contains('lm-toast') && !e.matches(EPHEMERAL) && !e.inert,
         );
         inerted.forEach((e) => {
           e.inert = true;
@@ -361,13 +374,13 @@ namespace looprail.modal {
   document.addEventListener(
     'keydown',
     (e) => {
-      if (current && !current.ov.contains(e.target as Node | null)) current.key(e);
+      if (current && !current.ov.contains(e.target as Node | null) && !ephemeral()) current.key(e);
     },
     true,
   );
 
   document.addEventListener('focusin', (e) => {
-    if (current && !current.ov.contains(e.target as Node | null)) current.focusIn();
+    if (current && !current.ov.contains(e.target as Node | null) && !ephemeral()) current.focusIn();
   });
 
   export function open(): LooprailModalPart | null {

@@ -179,12 +179,13 @@ namespace looprail.ask {
 
   // valueShown is the proposal's value v: in words, or, an object or a
   // list a choice does not name, a form's answer among them, as
-  // looprail.json draws it, with the value of each secret field masked.
+  // looprail.json.value draws it, with the value of each secret field
+  // masked: its line, or a chip that opens it whole in the viewer.
   function valueShown(r: LooprailRequestView, v: unknown): HTMLElement {
     const k = kindOf(r);
     if (v === null || typeof v !== 'object' || (k === 'multi_choice' && Array.isArray(v))) return el('p', 'lra-pvalue', valueWords(r, v));
     const box = el('div', 'lra-pvalue');
-    box.append(looprail.json.view(v, { id: 'lra|' + r.id }));
+    box.append(looprail.json.valueEl(v, { label: "the operator's proposal" }));
     return box;
   }
 

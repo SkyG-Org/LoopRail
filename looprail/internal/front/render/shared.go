@@ -72,3 +72,16 @@ func HeaderStyle() template.CSS {
 	}
 	return template.CSS(strings.Join(parts, "\n"))
 }
+
+// SimpleScript is what the Simple page carries of the live page's
+// scripts, after the shared modules of ../ts/common/ it carries itself:
+// markdown-it, and the scripts that draw the Expert page's requests,
+// failures and the offer to update the files, its controls and Stop, its
+// Outputs and its Ask Operator view, from the run's events. One copy of
+// each serves both pages.
+func SimpleScript() string { return pageAssets.SimpleJS }
+
+// SimpleStyle is the style of what SimpleScript draws on the Simple page:
+// the modal shell, the requests and their modals, the Outputs modal and
+// the Ask Operator view.
+func SimpleStyle() template.CSS { return template.CSS(pageAssets.SimpleCSS) }

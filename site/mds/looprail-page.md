@@ -43,11 +43,12 @@ The two pages of `run --web` and `runs status --web`, the [Simple page](glossary
 | Title row | The run's [title](operator.md#the-runs-title), or the looprail's name while the run has none, with a pencil. Then the `toml`, `run` and `checkpoint` chips, Ask Operator, the Simple/Expert switch and the theme button. |
 | Name line | The looprail's name and the short run id, then the description on one line. A click on the description opens it in full on the Expert page. |
 | Run bar | The state pill, then Slots & totals: a meter per [limit](glossary.md#limits) of each agent and of shell, the total tokens, and the code added, removed, edited and read. Then the run time, Connected and Follow live. |
-| Inputs | The run's inputs as `name=value` chips, long values cut and secrets masked, with `+N` for the rest, which opens Run details on the Simple page. |
+| Inputs | The run's inputs as `name=value` chips, each value a [JSON value](#json-values), secrets masked, with `+N` for the rest, which opens every input of the run in a modal of its own, on either page. |
 | Status bar | The Now strip: the current step, how long it has run, its description and the estimate with its confidence. Then the progress bar, which notes the lists not known yet, then Stop… and Pause, or Resume while paused. |
 
 - A click on the title or the pencil opens a field, on either page. Enter sets the title, and Escape cancels.
-- Ask Operator is the operator's control on the Simple page, which opens [its briefing sheet](simple-page.md#the-operator). On the Expert page it is the Line, Setup, State and Ask Operator view links.
+- Ask Operator is the operator's control on the Simple page, which shows [the Ask Operator view](simple-page.md#the-operator) in place of the run. On the Expert page it is the Line, Setup, State and Ask Operator view links.
+- The `+N` inputs modal is out of the page's modal queue, as the [value viewer](glossary.md#value-viewer) is: it opens above a modal that is open, and Esc closes it alone.
 - Stop… asks first, "Stop the run?", with Keep running and Stop the run. The status bar stays in view, so a run can always be stopped.
 - On the Expert page the server draws the inputs and the status bar from the Simple page's changes, so the two pages show them alike. Until it first sends them, the status bar shows only Stop… and Pause.
 - Slots & totals, Inputs and the status bar each fold by a chevron, and each starts folded. Folded, Slots & totals shows the busy slots of all slots, the context tokens or the tokens in and out, and the code as `+added −removed`. Inputs shows how many are set, as `8 set`. The status bar shows the step and the estimate on one row, and the progress bar on a full row below.
@@ -98,11 +99,12 @@ On `run --web` and `runs status --web` the Line also shows the run.
 
 ## JSON values
 
-An object or a list the page shows whole, such as an output, a step's or an item's outputs, the value an item ran with, a state entry, a step's `body` or `arguments` or the operator's proposal, shows the same way everywhere, coloured by type.
+Every value is one component on the Expert page, the [Simple page](simple-page.md) and a page `looprail render` wrote. That holds for an input, an output, a step's or an item's outputs, the value an item ran with, a state entry or its change, what a trail row was given, a step's `body` or `arguments`, a declared default and the operator's proposal.
 
-- A value whose JSON fits a line, about 80 characters, shows on it. A longer one is a tree of folds: the first two levels start open, and a closed fold says how many keys or items it holds. Keys show sorted.
-- A fold shows its first 50 entries and Show more for the next 50. A tree has Copy, always in view, which copies the value whole as indented JSON.
-- On the [Simple page](simple-page.md), a value whose JSON is over 64 KB shows as a bounded tree, never as text. One level starts open, and each list and object keeps its first entries, the last of them saying how many more there are. Each long string and key is cut, and a deep value is said in words, as `[12 items]`. A secret's key cut short of the word that names it shows its value as `••••`, with no Reveal. Copy copies that bounded value.
-- The value of a key whose name holds `token`, `secret`, `password` or `key`, in any case and at any depth, shows as `••••` until you open its Reveal. So does an input, an output or a state entry with such a name. A line that says a value in words, such as a trail row's inputs, shows `••••` for it.
-- A fold you opened or closed, a value you revealed and the entries you showed stay so as the page draws the value again.
+- Each value gets a line of at most 80 characters: a list as `N items: first, second, …`, anything else as its text, JSON with its keys sorted for a value that is not a string, cut at a word. The value under a secret's key is masked in the line first.
+- A value its line holds whole shows inline, as that line. Any other is a chip, a button that shows the line and opens the whole value in the value viewer. A trail row's raw value is a chip that shows `{…}`.
+- The viewer is a dialog of its own, above any modal that is open. It shows a string as text, cut at 4000 characters, and anything else as a tree of folds, coloured by type, with Expand all and Copy. Esc or Close closes the viewer alone, and gives the focus back to the chip.
+- In the tree the first two levels start open, a closed fold says how many keys or items it holds, and keys show sorted. A fold shows its first 50 entries and Show more for the next 50.
+- A value whose compact JSON is over 64,000 characters shows as a bounded tree, one level open. Each list and object keeps its first entries, the last of them saying how many more there are, each long string and key is cut, and a deep value is said in words, as `[12 items]`. A secret's key cut short of the word that names it shows its value as `••••`, with no Reveal.
+- The value of a key whose name holds `token`, `secret`, `password` or `key`, in any case and at any depth, shows as `••••` until you open its Reveal in the viewer. An input, an output or a state entry with such a name shows `••••` on its chip, and its whole value under Reveal. Copy copies each secret as `••••` until you revealed it, and each opening of the viewer starts with every secret masked.
 - The folds are native disclosure widgets, so Tab reaches each one and Enter or Space opens it.

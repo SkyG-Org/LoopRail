@@ -92,7 +92,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(steps() === 1, 'the step line of merged has ' + (steps() + 1) + ' values');
  rows = await story('open_tickets');
  check(rows.length === 4 && rows[0].textContent === '1 older change not shown', 'the History of open_tickets starts with ' + rows[0].textContent);
- check(rows[1].cells[3].textContent === 'unknown → unknown+ 415 · Ticket 415' && rows[2].cells[3].textContent === 'unknown → 2 items' && /^2 items → 3 items\+ 412/.test(rows[3].cells[3].textContent),
+ const t415 = '{"id":"415","title":"Ticket 415"}', t419 = '{"id":"419","title":"Ticket 419"}';
+ check(rows[1].cells[3].textContent === 'unknown → unknown+ ' + t415 && rows[2].cells[3].textContent === 'unknown → 2 items: ' + t415 + ', ' + t419 &&
+  rows[3].cells[3].textContent.startsWith('2 items: ' + t415 + ', ' + t419 + ' → 3 items: ') && rows[3].cells[3].textContent.includes('+ {"id":"412","title":"Ticket 412"}'),
   'open_tickets changed ' + rows.slice(1).map(r => r.cells[3].textContent).join(' | '));
  rows = await story('blocked');
  check(rows.length === 1 && rows[0].textContent === 'Older changes may not be shown', 'the History of blocked starts with ' + rows[0].textContent);
@@ -118,7 +120,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  click($('.railhost .line [data-io="io|plan"]'));
  const did = () => $$('.lio-ov:not([hidden]) .lio-body .lio-st-chg > li');
  await until(() => did().length === 3, 'the changes of plan');
- const went = did().map(li => $('.lio-st-op', li).textContent + ' ' + $('.lio-st-was', li).textContent + '>' + $('.lio-st-now', li).textContent).join();
+ // A list's line says its size, then its first items.
+ const size = t => t.replace(/^(\d+ items?): [\s\S]*$/, '$1');
+ const went = did().map(li => $('.lio-st-op', li).textContent + ' ' + size($('.lio-st-was', li).textContent) + '>' + size($('.lio-st-now', li).textContent)).join();
  check(went === 'append 1 item>2 items,set 2 items>2 items,append 2 items>3 items', 'plan changed open_tickets ' + went);
  looprail.io.close(false);
 

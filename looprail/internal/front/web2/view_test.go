@@ -3,6 +3,8 @@ package web2
 import (
 	"encoding/json"
 	"fmt"
+	"html"
+	"html/template"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,6 +19,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 )
 
 // The page reads real runs as their events tell them, at points a person
@@ -61,11 +64,11 @@ func TestARunThatIsOverShowsNoPause(t *testing.T) {
 	run := model.New()
 	run.Apply(&events.Run{Event: "run", State: events.RunRunning, Pause: "paused"})
 	run.Apply(&events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "build", Kind: "shell"}}})
-	if v := Build(Input{Run: run, Now: time.Now(), Controls: true}); v.Now.Pause != "paused" || !v.Controls.Paused {
-		t.Errorf("a paused run shows the pause %q, Controls %+v", v.Now.Pause, v.Controls)
+	if v := Build(Input{Run: run, Now: time.Now()}); v.Now.Pause != "paused" {
+		t.Errorf("a paused run shows the pause %q", v.Now.Pause)
 	}
-	if v := Build(Input{Run: run, Now: time.Now(), Controls: true, Over: true, Left: "the run's process died"}); v.Now.Pause != "" || v.Controls.Paused {
-		t.Errorf("a run that is over shows the pause %q, Controls %+v", v.Now.Pause, v.Controls)
+	if v := Build(Input{Run: run, Now: time.Now(), Over: true, Left: "the run's process died"}); v.Now.Pause != "" {
+		t.Errorf("a run that is over shows the pause %q", v.Now.Pause)
 	}
 }
 
@@ -151,8 +154,8 @@ func TestTheTimeLineShowsTheOperatorsOwnEstimate(t *testing.T) {
 		tl.Source != "The operator's own estimate, from lint took 6 min; 4 steps left." || tl.NotCounted == "" {
 		t.Errorf("the operator's own estimate: %q [%s] %q %q", tl.Head, tl.Kind, tl.Confidence, tl.Source)
 	}
-	if op := r.view(Input{}).Operator; op == nil || op.Left != "about 20 to 35 min more" || !op.Ring.Known || op.Sheet.Time == nil || op.Sheet.Time.By != "operator's own" {
-		t.Errorf("the presence line and the sheet's time: %+v", op)
+	if op := r.view(Input{}).Operator; op == nil || op.Left != "about 20 to 35 min more" || !op.Ring.Known {
+		t.Errorf("the presence line: %+v", op)
 	}
 	passed := &events.ETA{From: r.now.Add(-10 * time.Minute), To: r.now.Add(-time.Minute), Basis: "lint took 6 min", Source: events.ETAOperator}
 	r.run.Apply(status("Tests running", passed, "medium"))
@@ -160,9 +163,8 @@ func TestTheTimeLineShowsTheOperatorsOwnEstimate(t *testing.T) {
 	if tl := v.Time; !strings.HasPrefix(tl.Head, "Can't tell yet") || tl.Kind != "Unknown" {
 		t.Errorf("an estimate whose latest end passed: %q [%s]", tl.Head, tl.Kind)
 	}
-	if op := v.Operator; op == nil || op.Left != "unknown" || op.Ring.Known || op.Sheet.Time == nil ||
-		op.Sheet.Time.Operator != "unknown" || op.Sheet.Time.By != "" || op.Sheet.Time.Basis != "" {
-		t.Errorf("the presence line and the sheet's time of an estimate whose latest end passed: %+v", op)
+	if op := v.Operator; op == nil || op.Left != "unknown" || op.Ring.Known {
+		t.Errorf("the presence line of an estimate whose latest end passed: %+v", op)
 	}
 	r.run.Apply(status("Tests running", nil, "low"))
 	if tl := r.view(Input{}).Time; tl.Kind != "Unknown" {
@@ -265,12 +267,12 @@ func TestThePageIsRenderedWhole(t *testing.T) {
 		at    stop
 		wants []string
 	}{
-		{"wave_tickets", atQuestion("q1"), []string{`<b>code</b> <span>is asking you</span>`, `class="segs"`, `aria-label="Items: single-ticket"`, `data-shape="agent"`, `value="poll-only"`, `href="expert?node=single-ticket%401%5b2%5d%2fcode%401%5b0%5d%2fimplement%401%5b0%5d%2fcode"`}},
+		{"wave_tickets", atQuestion("q1"), []string{`<b>code</b> <span>is asking you</span>`, `class="segs"`, `aria-label="Items: single-ticket"`, `<a class="needs" href="#requests">needs you · 1</a>`, `<section id="requests"`}},
 		{"single_ticket", atLine(400), []string{`<b>code</b>`, `aria-label="Now in: code › implement"`, `sent back once`}},
-		{"release", atQuestion("q1"), []string{`<b>check</b> <span>failed and asks what to do</span>`, `value="retry"`, `value="stop" class="kill"`}},
+		{"release", atQuestion("q1"), []string{`<b>check</b> <span>failed and asks what to do</span>`, `<a class="needs" href="#requests">needs you · 1</a>`}},
 		{"file_issue", nil, []string{`<b>Finished: passed</b>`, `data-end="passed"`, `How it ended`}},
 	} {
-		b, err := Page(replayRun(t, c.run, c.at).view(Input{Controls: true}))
+		b, err := Page(replayRun(t, c.run, c.at).view(Input{}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -297,8 +299,8 @@ func TestTheFocusRule(t *testing.T) {
 	if tiles := v.Layers[1].Tiles.Tiles; !tiles[0].Selected || tiles[2].Selected {
 		t.Errorf("the pinned tile is not the one selected: %+v", tiles)
 	}
-	if v.Ask == nil || v.Ask.Card.ID != "q1" {
-		t.Errorf("a pinned item hides the question: %+v", v.Ask)
+	if v.Needs != 1 || v.Asking == "" {
+		t.Errorf("a pinned item hides the question: %d %q", v.Needs, v.Asking)
 	}
 }
 
@@ -370,7 +372,7 @@ func TestUnchangedStateRendersTheSameParts(t *testing.T) {
 			t.Errorf("part %s changed with time alone:\n%s", name, firstDiff(html, again.Parts[name]))
 		}
 	}
-	if !strings.Contains(first.Parts["ask"], "data-since=") || !strings.Contains(first.Parts["runclock"], "data-since=") {
+	if !strings.Contains(first.Parts["runclock"], "data-since=") {
 		t.Error("the running clocks are not counted on by the page's script")
 	}
 	page, err := Page(later)
@@ -542,17 +544,25 @@ func running(inputs map[string]map[string]any) *events.Run {
 	return &events.Run{Event: "run", State: events.RunRunning, Inputs: inputs}
 }
 
-// rowsOf is each row of g as name=value, with its default marker, the
-// default its view default shows, or its note.
+// tag is an HTML tag.
+var tag = regexp.MustCompile(`<[^>]*>`)
+
+// shown is the text markup shows.
+func shown(markup template.HTML) string {
+	return html.UnescapeString(tag.ReplaceAllString(string(markup), ""))
+}
+
+// rowsOf is each row of g as name=value, the value as its line shows it,
+// with its default marker, the default it differs from, or its note.
 func rowsOf(g Group) []string {
 	var out []string
 	for _, r := range g.Rows {
-		s := r.Name + "=" + r.Value
+		s := r.Name + "=" + shown(r.Value)
 		if r.AtDefault {
 			s += " (default)"
 		}
 		if r.Default != "" {
-			s += " (view default: " + r.Default + ")"
+			s += " (view default: " + shown(r.Default) + ")"
 		}
 		if r.Note != "" {
 			s += " (" + r.Note + ")"
@@ -562,11 +572,11 @@ func rowsOf(g Group) []string {
 	return out
 }
 
-// The Run details card shows the run's inputs and its state: an input
-// left at its default is marked default, and one given in place of its
-// default has view default, when the page saw them asked, and each entry
-// has its last writer under its value; with neither, there is no card and
-// no chip.
+// The Run details card shows the run's inputs and its state, each value
+// as the value component draws it: an input left at its default is marked
+// default, and one given in place of its default says its default, when
+// the page saw them asked, and each entry has its last writer under its
+// value; with neither, there is no card and no chip.
 func TestTheRunDetailsCard(t *testing.T) {
 	n, failures := events.DesignState{Name: "n", Schema: map[string]any{"type": "integer"}, Default: 0.0},
 		events.DesignState{Name: "failures", Schema: map[string]any{"type": "array"}}
@@ -586,9 +596,9 @@ func TestTheRunDetailsCard(t *testing.T) {
 		{name: "no inputs", design: demoDesign(), evs: []any{running(nil)}, bans: []string{`id="run-details"`, `class="inchips"`}},
 		{name: "an empty inputs key", design: demoDesign(), evs: []any{running(map[string]map[string]any{"": {}})}, bans: []string{`id="run-details"`, "No inputs"}},
 		{name: "inputs only", design: demoDesign(), evs: []any{running(map[string]map[string]any{"": {"slug": "fix-login", "issue": 927.0, "labels": []any{"bug", "ui"}, "draft": false}})},
-			sum: "4 inputs", chips: []string{"draft=false", "issue=927", "labels=2 items", "+1"},
+			sum: "4 inputs", chips: []string{"draft=false", "issue=927", "labels=2 items: bug, ui", "+1"},
 			groups: map[string][]string{"Inputs": {"draft=false", "issue=927", "labels=2 items: bug, ui", "slug=fix-login"}},
-			wants:  []string{`<details class="layer rundetails" id="run-details" data-keep="details">`, `href="#run-details"`}, bans: []string{"State", "No inputs", " open"}},
+			wants:  []string{`<details class="layer rundetails" id="run-details" data-keep="details">`, `data-inputs-all-open`, `<template data-inputs-all data-title="Inputs · 4"><dl class="jv-rows"><dt>draft</dt>`}, bans: []string{"State", "No inputs", " open"}},
 		{name: "inputs as the confirmation asked them", design: demoDesign(), evs: []any{
 			&events.Confirm{Event: "confirm", Inputs: []events.ConfirmInput{{Name: "slug", Value: "a", Source: "given"}, {Name: "issue", Default: 1.0, Value: 1.0, Source: "default"},
 				{Name: "draft", Default: false, Value: false, Source: "default"}, {Name: "branch", Default: "main", Value: "main", Source: "given"},
@@ -597,8 +607,8 @@ func TestTheRunDetailsCard(t *testing.T) {
 			running(map[string]map[string]any{"": {"slug": "a", "issue": 1.0, "draft": true, "branch": "main", "api_token": "t1", "extra": "x"}})},
 			sum: "6 inputs", chips: []string{"slug=a", "issue=1", "draft=true", "+3"},
 			groups: map[string][]string{"Inputs": {"slug=a", "issue=1 (default)", "draft=true (view default: false)", "branch=main", "api_token=••••", "extra=x"}},
-			wants: []string{`<span class="dv">1</span> <span class="dtag" title="The input's default, left as it was">default</span>`,
-				`<span class="dv">true</span><details class="dmore ddef" data-keep="in:draft:default"><summary>view default</summary><pre>false</pre></details>`},
+			wants: []string{`<span class="jv jv-line">1</span> <span class="dtag" title="The input's default, left as it was">default</span>`,
+				`<span class="jv jv-line">true</span><p class="dsub">default <span class="jv jv-line">false</span></p>`},
 			bans: []string{"dsrc", "old-token"}},
 		{name: "inputs and state", design: demoDesign(n, failures), evs: []any{running(map[string]map[string]any{"": {}}),
 			&events.State{Event: "state", Values: map[string]any{"n": 0.0, "failures": []any{}}},
@@ -607,17 +617,17 @@ func TestTheRunDetailsCard(t *testing.T) {
 			&events.State{Event: "state", Values: map[string]any{"n": 2.0, "failures": []any{map[string]any{"file": "a.go"}}}, Change: &events.StateChange{Step: "ask", Loop: 1, Op: "set", Name: "n"}},
 		}, sum: "0 inputs · 2 state entries",
 			groups: map[string][]string{"Inputs": nil, "State": {"n=2 (2 changes · last set by ask)", `failures=1 item: {"file":"a.go"} (1 change · last appended by ask)`}},
-			wants:  []string{"No inputs", `<span class="dv">2</span><p class="dsub">2 changes · last set by ask</p></td>`}, bans: []string{`class="inchips"`, "dsrc"}},
+			wants:  []string{"No inputs", `<span class="jv jv-line">2</span><p class="dsub">2 changes · last set by ask</p></td>`}, bans: []string{`class="inchips"`, "dsrc"}},
 		{name: "state declared, before its first event", design: demoDesign(n, failures), evs: []any{running(nil)}, sum: "2 state entries",
 			groups: map[string][]string{"State": {"n=0 (at start)", "failures=empty list (at start)"}}},
 		{name: "a long value", design: demoDesign(), evs: []any{running(map[string]map[string]any{"": {"body": long}})}, sum: "1 input",
-			chips: []string{"body=a long body of text a…"}, groups: map[string][]string{"Inputs": {"body=" + clip(long, lineWidth)}},
-			wants: []string{"<summary>Show all</summary><pre>" + long + "</pre>"}},
+			chips: []string{"body=" + render.Clip(long, render.ValueLine)}, groups: map[string][]string{"Inputs": {"body=" + render.Clip(long, render.ValueLine)}},
+			wants: []string{`<button type="button" class="jv jv-chip" data-v="&quot;` + long + `&quot;" data-name="body"`}},
 		{name: "a secret-named input", design: demoDesign(), evs: []any{running(map[string]map[string]any{"": {"github_token": "ghp_0123", "API_KEY": "k"}})}, sum: "2 inputs",
 			chips: []string{"API_KEY=••••", "github_token=••••"}, groups: map[string][]string{"Inputs": {"API_KEY=••••", "github_token=••••"}},
-			wants: []string{`<span class="dmask">••••</span><details class="dmore" data-keep="in:github_token"><summary>reveal</summary><pre>ghp_0123</pre></details>`}},
+			wants: []string{`data-name="github_token" aria-haspopup="dialog" aria-label="View all of github_token">••••</button>`}},
 		{name: "values are text", design: demoDesign(), evs: []any{running(map[string]map[string]any{"": {"title": "<script>x</script> **bold**"}})}, sum: "1 input",
-			chips: []string{"title=<script>x</script>…"}, groups: map[string][]string{"Inputs": {"title=<script>x</script> **bold**"}},
+			chips: []string{"title=<script>x</script> **bold**"}, groups: map[string][]string{"Inputs": {"title=<script>x</script> **bold**"}},
 			wants: []string{"&lt;script&gt;x&lt;/script&gt; **bold**"}, bans: []string{"<script>x", "<strong>"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -631,7 +641,7 @@ func TestTheRunDetailsCard(t *testing.T) {
 			} else {
 				var chips []string
 				for _, ch := range d.Chips {
-					chips = append(chips, ch.Name+"="+ch.Value)
+					chips = append(chips, ch.Name+"="+shown(ch.Value))
 				}
 				if d.More > 0 {
 					chips = append(chips, "+"+strconv.Itoa(d.More))
@@ -662,7 +672,7 @@ func TestTheRunDetailsCard(t *testing.T) {
 					t.Errorf("the card or the header holds %s", ban)
 				}
 			}
-			if strings.Contains(u.Parts["head"], "ghp_0123") {
+			if strings.Contains(shown(template.HTML(u.Parts["inputs"])), "ghp_0123") {
 				t.Error("the header shows a secret")
 			}
 		})
@@ -697,7 +707,7 @@ func TestTheRunDetailsOfRealRuns(t *testing.T) {
 	if d := v.Details; d == nil || d.Sum != "2 inputs · 1 state entry" || !slices.Equal(rowsOf(d.Groups[1]), []string{"rated=true (1 change · last set by submitter)"}) {
 		t.Errorf("file_issue: %+v", d)
 	}
-	if u, err := UpdateOf(v); err != nil || !strings.Contains(u.Parts["details"], `<span class="dv">true</span><p class="dsub">1 change · last set by submitter</p></td></tr>`) ||
+	if u, err := UpdateOf(v); err != nil || !strings.Contains(u.Parts["details"], `<span class="jv jv-line">true</span><p class="dsub">1 change · last set by submitter</p></td></tr>`) ||
 		strings.Count(u.Parts["details"], "<td") != 3 {
 		t.Errorf("file_issue's card: %v\n%s", err, u.Parts["details"])
 	}
@@ -745,8 +755,9 @@ func TestTheDetailsPartChangesWithTheState(t *testing.T) {
 	}
 }
 
-// The card says a value and hides a secret by the rules of
-// looprail.values, in ../ts/common/values.ts, whose tests hold the same
+// The card hides a secret by the rules of looprail.values, in
+// ../ts/common/values.ts, and says a value by render's, which
+// looprail.json's tests, in ../ts/common/json.test.js, hold to the same
 // cases.
 func TestDetailsFollowTheSharedRules(t *testing.T) {
 	ts, err := os.ReadFile(filepath.Join("..", "ts", "common", "values.ts"))
@@ -769,13 +780,14 @@ func TestDetailsFollowTheSharedRules(t *testing.T) {
 	for _, c := range []struct {
 		got, want string
 	}{
-		{valueText("a <b>"), "a <b>"}, {valueText(3.0), "3"}, {valueText(true), "true"}, {valueText(map[string]any{"a": []any{1.0, "<"}}), `{"a":[1,"<"]}`}, {valueText(nil), "null"},
-		{clip("the quick brown fox jumps over the lazy dog", 24), "the quick brown fox…"}, {clip("abcdefghijklmnopqrstuvwxyz0123", 24), "abcdefghijklmnopqrstuvw…"},
-		{words([]any{}, nil), "empty list"}, {words([]any{1.0}, nil), "1 item"}, {words([]any{1.0, 2.0}, nil), "2 items"}, {words("", nil), "empty"}, {words(nil, nil), "empty"},
-		{words("", map[string]any{"type": "array"}), "empty list"}, {words(7.0, nil), "7"},
-		{summary([]any{"a", "b", "c"}, 40, nil), "3 items: a, b, c"}, {summary([]any{"alpha", "beta", "gamma", "delta", "epsilon", "zeta"}, 30, nil), "6 items: alpha, beta, gamma, …"},
-		{summary([]any{map[string]any{"n": 1.0}}, 40, nil), `1 item: {"n":1}`}, {summary([]any{}, 40, nil), "empty list"},
-		{summary("the quick brown fox jumps over the lazy dog", 24, nil), "the quick brown fox…"},
+		{render.ValueTextOf("a <b>"), "a <b>"}, {render.ValueTextOf(3.0), "3"}, {render.ValueTextOf(true), "true"},
+		{render.ValueTextOf(map[string]any{"a": []any{1.0, "<"}}), `{"a":[1,"<"]}`}, {render.ValueTextOf(nil), "null"},
+		{render.Clip("the quick brown fox jumps over the lazy dog", 24), "the quick brown fox…"}, {render.Clip("abcdefghijklmnopqrstuvwxyz0123", 24), "abcdefghijklmnopqrstuvw…"},
+		{render.Words([]any{}, nil), "empty list"}, {render.Words([]any{1.0}, nil), "1 item"}, {render.Words([]any{1.0, 2.0}, nil), "2 items"},
+		{render.Words("", nil), "empty"}, {render.Words(nil, nil), "empty"}, {render.Words("", map[string]any{"type": "array"}), "empty list"}, {render.Words(7.0, nil), "7"},
+		{render.Summary([]any{"a", "b", "c"}, 40, nil), "3 items: a, b, c"}, {render.Summary([]any{"alpha", "beta", "gamma", "delta", "epsilon", "zeta"}, 30, nil), "6 items: alpha, beta, gamma, …"},
+		{render.Summary([]any{map[string]any{"n": 1.0}}, 40, nil), `1 item: {"n":1}`}, {render.Summary([]any{}, 40, nil), "empty list"},
+		{render.Summary("the quick brown fox jumps over the lazy dog", 24, nil), "the quick brown fox…"},
 		{changes(1, nil), "1 change"}, {changes(3, &events.StateChange{Step: "build", Op: "set"}), "3 changes · last set by build"},
 		{changes(2, &events.StateChange{Step: "checks[1]/lint", Op: "append"}), "2 changes · last appended by checks[1]/lint"},
 	} {
@@ -783,35 +795,23 @@ func TestDetailsFollowTheSharedRules(t *testing.T) {
 			t.Errorf("got %q, want %q", c.got, c.want)
 		}
 	}
-	// A list row has a Show all whenever its line leaves anything out: an
-	// item clipped mid-line with a whole one after it, or a last item cut.
-	// The first item is cut at its last space, well short of its limit,
-	// which leaves room for the short item after it.
+	// A list is long whenever its line leaves anything out: an item
+	// clipped mid-line with a whole one after it, or a last item cut. The
+	// first item is cut at its last space, well short of its limit, which
+	// leaves room for the short item after it.
 	long := strings.Repeat("word ", 8) + strings.Repeat("x", 60)
 	for _, c := range []struct {
 		v    []any
-		full bool
+		long bool
 	}{
 		{[]any{long, "b"}, true}, {[]any{"b", long}, true}, {[]any{"a", "b"}, false}, {[]any{}, false}, {[]any{"x…"}, false},
 	} {
-		if r := valueRow("state", "list", c.v, nil); (r.Full != "" || r.Tree != "") != c.full {
-			t.Errorf("valueRow(%q) has line %q and Full %q, want a Show all: %v", c.v, r.Value, r.Full, c.full)
+		line := render.ValueLineOf(c.v, "list", nil)
+		if render.ValueLong(line, c.v, "list") != c.long {
+			t.Errorf("%q has line %q, want long: %v", c.v, line, c.long)
 		}
-	}
-}
-
-// The offer to update counts the files that will not load once updated,
-// and sends the person to the Expert page for them.
-func TestTheOfferToUpdateCountsItsWarnings(t *testing.T) {
-	ev := &events.Migrate{Event: "migrate", File: "a.toml", From: "0.9.0", To: "1.0.0", Files: []events.MigrateFile{{Path: "a.toml", Automatic: 2}}}
-	var c Card
-	(&builder{}).migrateCard(&c, &model.Request{Kind: model.KindMigrate, Migrate: ev})
-	if c.Note != "The Expert page shows the diff of each file." {
-		t.Errorf("with no warning the note is %q", c.Note)
-	}
-	ev.Warnings = []events.MigrateWarning{{Path: "b.toml", Kind: events.WarnNewer}, {Path: "c.toml", Kind: events.WarnFailed}}
-	(&builder{}).migrateCard(&c, &model.Request{Kind: model.KindMigrate, Migrate: ev})
-	if !strings.HasPrefix(c.Note, "2 files will still not load once updated.") || !strings.Contains(c.Note, "Expert page") {
-		t.Errorf("with two warnings the note is %q", c.Note)
+		if row := valueRow("list", c.v, nil); strings.Contains(string(row.Value), "jv-chip") != c.long {
+			t.Errorf("the row of %q draws %s", c.v, row.Value)
+		}
 	}
 }

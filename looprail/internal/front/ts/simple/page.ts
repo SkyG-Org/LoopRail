@@ -1,34 +1,38 @@
 // The simple page's script. The server renders the page, and each change
 // of the run as the HTML of the parts it changed: this swaps those parts
-// in, counts the clocks on, posts what a person answers and does through
-// the reply route, and keeps the theme. A part's first change that draws
-// it as the server drew it in the page leaves it as it is. The header's
-// path chips copy their paths as looprail.chips says, and the header is
-// drawn anew once a chip's "copied" ends, with the tip under the chip the
-// pointer is on. The Run details card, its Show all and its
-// reveals stay open or closed as a person left them while their part is
-// swapped. With the script, a value's Show all gives way to View all, which
-// opens a copy of the value's tree or text in the value dialog, with its
-// folds, its Copy and Expand all, and a secret's under a reveal; the dialog
-// is in no part, so a change swapped in leaves it open and as it was. The
-// focus and the scroll inside a part stay where they
-// were, but for a Steps panel drawn for another pin, which starts at its
-// top. A press on a stop pins it in the page, with no reload: the address
-// takes its pin, the view stream follows the new address, and the focus
-// moves to the Steps panel's heading once the stream's first change draws
-// it, or back to the stop once the panel closes. The panel's times are
-// written in the viewer's own time. Show log reads a step's whole
-// output.log through the content route, as looprail.content names it.
-// The operator's control opens its briefing sheet, whose badge counts the
-// updates new to this browser, and whose Ask puts a question to the
-// operator and shows its answer. The header says whether the page hears
-// the run; Follow live off holds the run's changes until it is on again;
-// a click on the title, or its pencil, opens a field that sets the run's
+// in, counts the clocks on, sets the run's title through the reply route,
+// and keeps the theme. A part's first change that draws it as the server
+// drew it in the page leaves it as it is. The header's path chips copy
+// their paths as looprail.chips says, and the header is drawn anew once a
+// chip's "copied" ends, with the tip under the chip the pointer is on. The
+// Run details card and its folds stay open or closed as a person left them
+// while their part is swapped, and each value's chip opens the value viewer
+// of looprail.json, which is in no part. The focus and the scroll inside a
+// part stay where they were, but for a Steps panel drawn for another pin,
+// which starts at its top. A press on a stop pins it in the page, with no
+// reload: the address takes its pin, the view stream follows the new
+// address, and the focus moves to the Steps panel's heading once the
+// stream's first change draws it, or back to the stop once the panel
+// closes. The panel's times are written in the viewer's own time. Show log
+// reads a step's whole output.log through the content route, as
+// looprail.content names it. The header says whether the page hears the
+// run; Follow live off holds the run's changes until it is on again; a
+// click on the title, or its pencil, opens a field that sets the run's
 // title, which the header's changes wait for. A press on a stop keeps the
-// header's open sections in the address. It never builds the page from the
-// run's events.
+// header's open sections in the address.
+//
+// What a person answers or does is not this script's: the Expert page's
+// scripts, which the page carries, draw it from the run's events, in no
+// part, so a change swapped in leaves it as it was, with what a person
+// typed. They draw the "needs you" rows in #requests and the request,
+// failure and migrate modals they open, which the Steps panel's row of a
+// pinned step's request opens too; the run's Pause and Stop…, with its
+// modal; the Outputs modal once the run ended; and the Ask Operator view.
+// The operator's control shows that view in place of the run, as the
+// address's #operator says, and its badge counts the updates new to this
+// browser, which the view, once shown, counts as seen.
 
-type PartName = 'head' | 'ident' | 'state' | 'slots' | 'runclock' | 'inputs' | 'now' | 'ctl' | 'op' | 'sheet' | 'ask' | 'time' | 'stack' | 'detail' | 'details' | 'end';
+type PartName = 'head' | 'ident' | 'state' | 'slots' | 'runclock' | 'inputs' | 'now' | 'op' | 'time' | 'stack' | 'detail' | 'details' | 'end';
 
 // Update is one change of the page, as web2.Update sends it.
 interface Update {
@@ -44,22 +48,8 @@ interface Update {
 interface ReplyResult {
   ok?: boolean;
   error?: string;
-  answer?: string;
-  errors?: { field: string; msg: string }[];
 }
 
-type Answer =
-  | { action: string; text?: string }
-  | { text: string }
-  | { values: unknown }
-  | { continue: boolean }
-  | { confirm: { start: boolean; inputs?: Record<string, string> } }
-  | { migrate: { update: boolean } }
-  | { cancel: true };
-
-type AnswerPost = { reply: 'answer'; id: Std.Question['id'] } & Answer;
-type ControlPost = { reply: 'control'; action: Std.Control };
-type OperatorPost = { reply: 'operator'; operator: 'ask'; question: string } | { reply: 'operator'; operator: 'stop'; id: string };
 type TitlePost = { reply: 'title'; title: string };
 
 const shown: Partial<Record<PartName, string>> = {};
@@ -100,161 +90,8 @@ function toggled(e: Event): void {
   if (d instanceof HTMLDetailsElement && d.dataset.keep) opened[d.dataset.keep] = d.open;
 }
 
-// openDetails opens the Run details card, for its +N chip in the header.
-function openDetails(): void {
-  const card = document.querySelector<HTMLDetailsElement>('details#run-details');
-  if (!card) return;
-  card.open = true;
-  opened[card.dataset.keep ?? ''] = true;
-}
-
-// viewedFrom is the data-view-all of the View all that opened the value
-// dialog, so the focus goes back to it, though a change drew it again.
-let viewedFrom = '';
-
-function valueDialog(): { dlg: HTMLDialogElement; body: HTMLElement; name: HTMLElement; expand: HTMLButtonElement } | null {
-  const dlg = document.querySelector<HTMLDialogElement>('[data-value-dialog]');
-  const body = dlg?.querySelector<HTMLElement>('[data-value-body]');
-  const name = dlg?.querySelector<HTMLElement>('[data-value-name]');
-  const expand = dlg?.querySelector<HTMLButtonElement>('[data-value-expand]');
-  return dlg && body && name && expand ? { dlg, body, name, expand } : null;
-}
-
-// views counts the openings of the value dialog, so each names its trees
-// anew.
-let views = 0;
-
-// ownTrees draws each tree under into again, as the server drew it, with
-// an id of its own: what a person opens, reveals or shows more of in the
-// value dialog then stays out of the card's tree, which the card's next
-// swap would draw again with it, and each opening starts as the server
-// drew the value.
-function ownTrees(into: HTMLElement): void {
-  views++;
-  into.querySelectorAll<HTMLElement>('.jt-tree').forEach((t) => {
-    const d = t.dataset;
-    const o: looprail.json.Opts = { id: 'view' + views + '|' + (d.jt ?? '') };
-    if (d.name !== undefined) o.name = d.name;
-    if (d.open !== undefined) o.open = +d.open;
-    if (d.more !== undefined) o.more = +d.more;
-    if (d.copy === '0') o.copy = false;
-    t.replaceWith(looprail.json.view(looprail.json.parse(d.v ?? 'null'), o));
-  });
-}
-
-// viewAll opens the value dialog on the whole value of the View all button
-// b: a copy of the tree or the text the server drew in its row's Show all
-// or reveal, so the tree keeps its folds, its Copy and its masked secrets,
-// under ids of its own. A secret's value stays under a reveal of its own.
-function viewAll(b: HTMLElement): void {
-  const v = valueDialog();
-  const keep = b.dataset.viewAll ?? '';
-  const from = b.parentElement?.querySelector<HTMLDetailsElement>('details' + attr('data-keep', keep));
-  if (!v || !from) return;
-  const kids = Array.from(from.children)
-    .filter((c) => c.tagName !== 'SUMMARY')
-    .map((c) => c.cloneNode(true));
-  v.body.replaceChildren();
-  let into: HTMLElement = v.body;
-  if (b.dataset.secret !== undefined) {
-    const sec = document.createElement('details');
-    sec.className = 'vdsec';
-    const sum = document.createElement('summary');
-    const mask = document.createElement('span');
-    mask.className = 'dmask';
-    mask.textContent = looprail.values.mask;
-    sum.append(mask, 'reveal');
-    sec.append(sum);
-    v.body.append(sec);
-    into = sec;
-  }
-  into.append(...kids);
-  ownTrees(v.body);
-  v.name.textContent = b.dataset.name ?? '';
-  v.expand.hidden = !v.body.querySelector('details.jt-n');
-  v.expand.textContent = 'Expand all';
-  viewedFrom = keep;
-  if (!v.dlg.open) v.dlg.showModal();
-}
-
-// expandAll opens every fold of the value dialog's tree, or closes all
-// but its root once they are open.
-function expandAll(): void {
-  const v = valueDialog();
-  if (!v) return;
-  const open = v.expand.textContent === 'Expand all';
-  v.body.querySelectorAll<HTMLDetailsElement>('details.jt-n').forEach((d) => {
-    if (open || !d.parentElement?.classList.contains('jt-tree')) d.open = open;
-  });
-  v.expand.textContent = open ? 'Collapse all' : 'Expand all';
-}
-
-// valueClosed gives the focus back to the View all that opened the value
-// dialog, or to the one drawn in its place since.
-function valueClosed(): void {
-  const v = valueDialog();
-  const a = document.activeElement;
-  if (!v || v.dlg.open) return;
-  if (!(a instanceof HTMLElement) || a === document.body || !a.isConnected || v.dlg.contains(a)) {
-    document.querySelector<HTMLElement>('[data-view-all]' + attr('data-view-all', viewedFrom))?.focus();
-  }
-}
-
 function part(name: PartName): HTMLElement | null {
   return document.querySelector<HTMLElement>('[data-part="' + name + '"]');
-}
-
-// questionOf is the id of the request an ask part's HTML answers.
-function questionOf(html: string): string {
-  const m = /data-id="([^"]*)"/.exec(html);
-  return m ? m[1] : '';
-}
-
-// busy says a person is answering in el: it holds the focus or what they
-// typed, so a change that leaves the same request open waits.
-function busy(el: HTMLElement): boolean {
-  if (el.contains(document.activeElement) && document.activeElement !== document.body) return true;
-  return el.querySelector('form[data-dirty]') !== null;
-}
-
-// answering says a person answers a request in el: one of its reply forms
-// holds the focus, or what they typed. The open sheet always holds the
-// focus, so only a reply form's counts; its Ask form is carried over as
-// the sheet is drawn again, so a turn's Stop and a new card show at once.
-function answering(el: HTMLElement): boolean {
-  const a = document.activeElement;
-  if (a instanceof HTMLElement && el.contains(a) && a.closest('form[data-reply-form]')) return true;
-  return el.querySelector('form[data-reply-form][data-dirty]') !== null;
-}
-
-// Question is what a person typed in the sheet's Ask box, and where in it.
-interface Question {
-  value: string;
-  start: number;
-  end: number;
-  dirty: boolean;
-}
-
-function askBox(el: HTMLElement): { form: HTMLFormElement; box: HTMLTextAreaElement } | null {
-  const form = el.querySelector<HTMLFormElement>('form[data-op-ask]');
-  const box = form?.elements.namedItem('question');
-  return form && box instanceof HTMLTextAreaElement ? { form, box } : null;
-}
-
-function keepQuestion(el: HTMLElement): Question | null {
-  const a = askBox(el);
-  if (!a) return null;
-  return { value: a.box.value, start: a.box.selectionStart, end: a.box.selectionEnd, dirty: a.form.dataset.dirty !== undefined };
-}
-
-// restoreQuestion puts what a person typed back in the Ask box of the sheet
-// drawn anew.
-function restoreQuestion(el: HTMLElement, q: Question | null): void {
-  const a = askBox(el);
-  if (!a || !q) return;
-  a.box.value = q.value;
-  a.box.setSelectionRange(q.start, q.end);
-  if (q.dirty) a.form.dataset.dirty = '';
 }
 
 // Mark finds an element again in its part drawn anew: the elements the
@@ -270,20 +107,14 @@ function attr(name: string, value: string): string {
 }
 
 // markOf is the mark of el in root: by what names it, its id, its chip,
-// its name in the Ask form or a reply form, its log button, its link or
-// its reveal, else by its tag and first class.
+// its log button, its link or its fold, else by its tag and first class.
 function markOf(el: HTMLElement, root: HTMLElement): Mark {
   const tag = el.tagName.toLowerCase();
   const keep = el.parentElement instanceof HTMLDetailsElement ? el.parentElement.dataset.keep : undefined;
-  const form = el.closest('form');
-  const scope = form?.dataset.opAsk !== undefined ? 'form[data-op-ask] ' : form?.dataset.id ? 'form' + attr('data-id', form.dataset.id) + ' ' : '';
-  const name = el.getAttribute('name');
   let sel = tag + (el.classList.length > 0 ? '.' + CSS.escape(el.classList[0]) : '');
   if (el.id) sel = tag + attr('id', el.id);
   else if (el.dataset.chip) sel = tag + attr('data-chip', el.dataset.chip);
-  else if (scope && name) sel = scope + tag + attr('name', name) + (el instanceof HTMLButtonElement ? attr('value', el.value) : '');
   else if (el.dataset.log !== undefined) sel = tag + '[data-log]' + attr('data-step', el.dataset.step ?? '') + attr('data-item', el.dataset.item ?? '');
-  else if (el.dataset.viewAll !== undefined) sel = tag + attr('data-view-all', el.dataset.viewAll);
   else if (el instanceof HTMLAnchorElement && el.getAttribute('href')) sel = tag + attr('href', el.getAttribute('href') ?? '');
   else if (tag === 'summary' && keep) sel = 'details' + attr('data-keep', keep) + ' > summary';
   return { sel, i: Array.from(root.querySelectorAll(sel)).indexOf(el) };
@@ -295,7 +126,7 @@ function found(root: HTMLElement, m: Mark): HTMLElement | null {
 }
 
 // scrollers are the boxes of a part that scroll on their own.
-const scrollers = '.steps, .lv-feed, .lv-block, .hrail, .tablewrap, .dmore pre, .jt-tree';
+const scrollers = '.steps, .lv-feed, .lv-block, .hrail, .tablewrap, .jt-tree';
 
 // Kept is where a person was in a part: the element with the focus, and
 // how far each box was scrolled, and whether a feed was at its end.
@@ -355,15 +186,6 @@ function swap(name: PartName, html: string): void {
     return;
   }
   if (shown[name] === html) return;
-  const now = el.querySelector<HTMLFormElement>('form[data-reply-form]');
-  if (name === 'ask' && now && busy(el) && questionOf(html) === (now.dataset.id ?? '')) {
-    held[name] = html;
-    return;
-  }
-  if (name === 'sheet' && answering(el)) {
-    held[name] = html;
-    return;
-  }
   // A chip that flashes "copied" keeps it, and what a screen reader hears,
   // until the flash ends: the header is drawn then.
   if (name === 'head' && looprail.chips.flashing(el)) {
@@ -378,12 +200,8 @@ function swap(name: PartName, html: string): void {
   delete drawn[name];
   if (first !== undefined && first === canon(html)) return;
   // The focus and the scroll stay where a person left them as the part is
-  // drawn again; the action area draws another request's form in its place.
+  // drawn again.
   const kept = keepPlace(el);
-  // The open sheet keeps the focus, and what a person typed in its Ask
-  // box, as it is drawn again.
-  const inSheet = name === 'sheet' && el.contains(document.activeElement);
-  const question = name === 'sheet' ? keepQuestion(el) : null;
   // The Steps panel of another pin keeps nothing of the last one's place.
   const samePanel = name !== 'detail' || drawnFor === pinOf();
   if (name === 'detail') drawnFor = pinOf();
@@ -391,12 +209,11 @@ function swap(name: PartName, html: string): void {
   el.innerHTML = html;
   keepOpen(el);
   looprail.json.restore(el);
-  restoreQuestion(el, question);
   if (name === 'detail') {
     showLogs(el);
     stamps(el);
   }
-  if (name !== 'ask' && samePanel) restorePlace(el, kept);
+  if (samePanel) restorePlace(el, kept);
   // The tip stays under the chip the pointer is on, or that has the focus.
   if (name === 'head') looprail.chips.resync(el);
   // The chevron of Slots & totals shows once there is a limit slot or a
@@ -406,11 +223,7 @@ function swap(name: PartName, html: string): void {
     if (fold) fold.hidden = !el.querySelector('.runmeters, .runstats');
   }
   tree(el);
-  if (name === 'sheet') {
-    drawAnswer();
-    if (inSheet && !el.contains(document.activeElement)) el.querySelector<HTMLElement>('[data-op-close]')?.focus();
-  }
-  if (name === 'op' || name === 'sheet') fresh();
+  if (name === 'op') paintOperator();
   // The server leaves a running clock's time out of a part: write it now.
   tick();
 }
@@ -489,6 +302,7 @@ function pin(a: HTMLAnchorElement): boolean {
     return false;
   }
   focusTo = a.dataset.unpin !== undefined ? { loop: before } : { panel: true };
+  showOperator(false);
   follow();
   return true;
 }
@@ -541,15 +355,10 @@ function announce(text: string): void {
   if (live) live.textContent = text;
 }
 
-// releaseHeld swaps in the changes held back while a person answered, or
-// while a chip of the header flashed.
+// releaseHeld swaps in the header held back while a chip of it flashed.
 function releaseHeld(): void {
   const head = part('head');
   if (held.head !== undefined && head && !looprail.chips.flashing(head) && !titling) swap('head', held.head);
-  const ask = part('ask');
-  if (held.ask !== undefined && ask && !busy(ask)) swap('ask', held.ask);
-  const sheet = part('sheet');
-  if (held.sheet !== undefined && sheet && !answering(sheet)) swap('sheet', held.sheet);
 }
 
 // tick counts each running clock on: its base, at the time it counts from,
@@ -648,7 +457,7 @@ function closeTitle(): void {
   if (held.head !== undefined) swap('head', held.head);
 }
 
-async function post(body: AnswerPost | ControlPost | OperatorPost | TitlePost): Promise<ReplyResult> {
+async function post(body: TitlePost): Promise<ReplyResult> {
   try {
     const res = await fetch('reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     return (await res.json()) as ReplyResult;
@@ -657,97 +466,20 @@ async function post(body: AnswerPost | ControlPost | OperatorPost | TitlePost): 
   }
 }
 
-function text(v: FormDataEntryValue | null): string {
-  return typeof v === 'string' ? v : '';
-}
-
-// fields are a form's typed fields, by name, but the answer's own.
-function fields(data: FormData): Record<string, string> {
-  const out: Record<string, string> = {};
-  data.forEach((v, k) => {
-    if (k !== 'text' && k !== 'option' && typeof v === 'string') out[k] = v;
-  });
-  return out;
-}
-
-// answerOf is the reply that answers the request of form with the button
-// pick.
-function answerOf(form: HTMLFormElement, pick: string): Answer {
-  const data = new FormData(form);
-  switch (form.dataset.shape) {
-    case 'agent':
-      if (pick === 'decline') return { action: 'decline' };
-      switch (form.dataset.kind as Std.QuestionKind) {
-        case 'choice':
-          return { values: pick };
-        case 'confirm':
-          return { values: pick === 'yes' };
-        case 'multi_choice':
-          return { values: data.getAll('option').filter((v): v is string => typeof v === 'string') };
-        case 'form':
-          return { values: fields(data) };
-      }
-      return { values: text(data.get('text')) };
-    case 'inputs':
-      return pick === 'cancel' ? { cancel: true } : { values: fields(data) };
-    case 'confirm':
-      return pick === 'start' ? { confirm: { start: true, inputs: fields(data) } } : { confirm: { start: false } };
-    case 'migrate':
-      return { migrate: { update: pick === 'update' } };
-    case 'continue':
-      return { continue: pick === 'yes' };
-    case 'command':
-      return pick === 'run_edited' ? { action: pick, text: text(data.get('text')) } : { action: pick };
-  }
-  return pick === 'send' ? { text: text(data.get('text')) } : { action: pick };
-}
-
-function showErrors(form: HTMLFormElement, r: ReplyResult): void {
-  form.querySelectorAll<HTMLElement>('[data-err]').forEach((e) => {
-    e.textContent = '';
-  });
-  const general = form.querySelector<HTMLElement>('[data-err=""]');
-  (r.errors ?? []).forEach((fe) => {
-    const at = form.querySelector<HTMLElement>('[data-err="' + CSS.escape(fe.field) + '"]') ?? general;
-    if (at) at.textContent = (at === general ? fe.field + ': ' : '') + fe.msg;
-  });
-  if (r.error && general) general.textContent = r.error;
-}
-
-async function answer(form: HTMLFormElement, pick: string): Promise<void> {
-  const buttons = form.querySelectorAll<HTMLButtonElement>('button');
-  buttons.forEach((b) => {
-    b.disabled = true;
-  });
-  const r = await post({ reply: 'answer', id: form.dataset.id ?? '', ...answerOf(form, pick) });
-  buttons.forEach((b) => {
-    b.disabled = false;
-  });
-  showErrors(form, r);
-  if (r.ok) {
-    delete form.dataset.dirty;
-    announce('Answer sent');
-    if (document.activeElement instanceof HTMLElement && form.contains(document.activeElement)) document.activeElement.blur();
-    releaseHeld();
-  }
-}
-
-async function control(action: Std.Control): Promise<void> {
-  const r = await post({ reply: 'control', action });
-  if (r.error) announce(r.error);
-}
-
-// asked is the latest question this page put to the operator, and what
-// came of it: its answer, or why there is none; neither while it waits.
-let asked: { question: string; answer?: string; error?: string } | null = null;
 // seen is the mark of the latest update this page counts as seen while the
 // browser stores none: null for none, undefined until the page finds the
 // control.
 let seen: string | null | undefined;
 
+// operatorShown says the page shows the Ask Operator view, as the
+// address's #operator says.
+function operatorShown(): boolean {
+  return document.body.dataset.mode === 'operator';
+}
+
 // fresh writes how many of the operator's updates are new to this browser
-// on the control's badge. While the sheet is open and drawn, what it shows
-// is seen.
+// on the control's badge. While the Ask Operator view shows, what it
+// shows is seen.
 function fresh(): void {
   const ctl = document.querySelector<HTMLElement>('[data-op-open]');
   const badge = ctl?.querySelector<HTMLElement>('[data-op-new]');
@@ -755,7 +487,7 @@ function fresh(): void {
   const updates = looprail.operator.marks(ctl.dataset.updates ?? '');
   const key = looprail.operator.seenKey(ctl.dataset.run ?? '');
   if (seen === undefined) seen = looprail.operator.firstSeen(updates);
-  if (document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.open && held.sheet === undefined) {
+  if (operatorShown()) {
     seen = updates.length > 0 ? updates[updates.length - 1] : null;
     try {
       if (seen !== null) localStorage.setItem(key, seen);
@@ -776,82 +508,42 @@ function storedSeen(key: string): string | null {
   }
 }
 
-// openSheet opens the briefing sheet, and counts the updates it shows as
-// seen.
-function openSheet(): void {
-  const sheet = document.querySelector<HTMLDialogElement>('[data-op-sheet]');
-  if (!sheet) return;
-  if (!sheet.open) sheet.showModal();
+// paintOperator says on the operator's control whether the view shows,
+// and counts what the view shows as seen.
+function paintOperator(): void {
+  document.querySelector<HTMLElement>('[data-op-open]')?.setAttribute('aria-pressed', String(operatorShown()));
   fresh();
 }
 
-// sheetClosed gives the focus to the control once the sheet closed. The
-// dialog gives it back to the control it opened from, but that control
-// may have been drawn again while the sheet was open: the focus then goes
-// to the one drawn now.
-function sheetClosed(): void {
-  const sheet = document.querySelector<HTMLDialogElement>('[data-op-sheet]');
-  const a = document.activeElement;
-  if (!sheet || sheet.open) return;
-  if (!(a instanceof HTMLElement) || a === document.body || !a.isConnected || sheet.contains(a)) document.querySelector<HTMLElement>('[data-op-open]')?.focus();
-}
-
-// drawAnswer writes the latest question put to the operator, and what came
-// of it, under the sheet's Ask: the server draws the sheet without them.
-function drawAnswer(): void {
-  const slot = document.querySelector<HTMLElement>('[data-op-answer]');
-  if (!slot) return;
-  slot.replaceChildren();
-  if (!asked) return;
-  const a = document.createElement('p');
-  if (asked.error !== undefined) {
-    a.className = 'err';
-    a.textContent = asked.error;
-  } else if (asked.answer !== undefined) {
-    a.className = 'opa';
-    const by = document.createElement('span');
-    by.className = 'opby';
-    by.textContent = 'Operator';
-    a.append(by, ' ', asked.answer);
+// showOperator shows the Ask Operator view in place of the run, or the run
+// again, and keeps the address's #operator to match. A run with no
+// operator has no view to show.
+function showOperator(on: boolean, focus = false): void {
+  if (on && !document.querySelector('[data-op-open]')) on = false;
+  if (on === operatorShown()) return;
+  if (on) document.body.dataset.mode = 'operator';
+  else delete document.body.dataset.mode;
+  const hash = on ? '#operator' : '';
+  if (location.hash !== hash) {
+    try {
+      history.replaceState(history.state, '', location.pathname + location.search + hash);
+    } catch {
+      // the address keeps its hash
+    }
+  }
+  paintOperator();
+  if (!focus) return;
+  if (on) {
+    const h = document.querySelector<HTMLElement>('.opview .lop-head');
+    if (h) {
+      h.tabIndex = -1;
+      h.focus();
+    }
+    announce("The operator's view open");
   } else {
-    a.className = 'opa';
-    a.textContent = 'Waiting for the operator’s answer…';
+    document.querySelector<HTMLElement>('[data-op-open]')?.focus();
+    announce('Back to the run');
   }
-  if (asked.question) {
-    const q = document.createElement('p');
-    q.className = 'opq';
-    q.textContent = 'You asked: ' + asked.question;
-    slot.append(q);
-  }
-  slot.append(a);
-}
-
-// askOperator puts a question to the operator: the chip's, else what the
-// form's box holds.
-async function askOperator(form: HTMLFormElement, chip: string): Promise<void> {
-  const box = form.elements.namedItem('question');
-  const question = (chip || (box instanceof HTMLTextAreaElement ? box.value : '')).trim();
-  if (!question) {
-    asked = { question: '', error: 'Write a question, or pick one.' };
-    drawAnswer();
-    return;
-  }
-  if (!chip && box instanceof HTMLTextAreaElement) box.value = '';
-  delete form.dataset.dirty;
-  asked = { question };
-  drawAnswer();
-  const r = await post({ reply: 'operator', operator: 'ask', question });
-  if (asked?.question !== question) return;
-  asked = r.error !== undefined ? { question, error: r.error } : { question, answer: r.answer ?? '' };
-  drawAnswer();
-  announce('The operator answered');
-  releaseHeld();
-}
-
-// stopTurn stops the operator's turn id, which answers a question.
-async function stopTurn(id: string): Promise<void> {
-  const r = await post({ reply: 'operator', operator: 'stop', id });
-  if (r.error) announce(r.error);
 }
 
 const themeKey = 'looprail-theme';
@@ -877,57 +569,25 @@ function toggleTheme(button: HTMLElement): void {
 }
 
 function start(): void {
-  // The page's CSS shows View all, in place of Show all, once the script
-  // runs.
   document.documentElement.classList.add('js');
   keepDrawn();
   looprail.chips.wire(releaseHeld);
-  document.addEventListener('submit', (e: SubmitEvent) => {
-    const form = e.target;
-    if (!(form instanceof HTMLFormElement)) return;
-    const pick = e.submitter instanceof HTMLButtonElement ? e.submitter.value : '';
-    if (form.matches('[data-op-ask]')) {
-      e.preventDefault();
-      void askOperator(form, pick);
-      return;
-    }
-    if (!form.matches('[data-reply-form]')) return;
-    e.preventDefault();
-    void answer(form, pick);
-  });
-  document.addEventListener('input', (e: Event) => {
-    const form = e.target instanceof Element ? e.target.closest<HTMLFormElement>('form[data-reply-form], form[data-op-ask]') : null;
-    if (form) form.dataset.dirty = '';
-  });
   document.addEventListener('focusout', () => setTimeout(releaseHeld));
   document.addEventListener('toggle', toggled, true);
   document.addEventListener('click', (e: MouseEvent) => {
     const t = e.target instanceof Element ? e.target : null;
-    const ctl = t?.closest<HTMLElement>('[data-control]');
-    if (ctl) void control(ctl.dataset.control as Std.Control);
-    if (t?.closest('[data-stop]')) document.querySelector<HTMLDialogElement>('[data-stop-dialog]')?.showModal();
     const theme = t?.closest<HTMLElement>('[data-theme-toggle]');
     if (theme) toggleTheme(theme);
-    if (t?.closest('[data-open-details]')) openDetails();
     if (t?.closest('[data-retitle]')) retitle();
-    if (t?.closest('[data-op-open]')) openSheet();
-    if (t?.closest('[data-op-close]')) {
-      document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.close();
-      sheetClosed();
-    }
-    const stop = t?.closest<HTMLElement>('[data-op-stop]');
-    if (stop) void stopTurn(stop.dataset.opStop ?? '');
-    const view = t?.closest<HTMLElement>('[data-view-all]');
-    if (view) viewAll(view);
-    if (t?.closest('[data-value-expand]')) expandAll();
-    if (t?.closest('[data-value-close]')) {
-      document.querySelector<HTMLDialogElement>('[data-value-dialog]')?.close();
-      valueClosed();
-    }
+    if (t?.closest('[data-op-open]')) showOperator(!operatorShown(), true);
+    if (t?.closest('[data-op-back]')) showOperator(false, true);
     const log = t?.closest<HTMLButtonElement>('button[data-log]');
     if (log) void readLog(log);
     const a = t?.closest<HTMLAnchorElement>('a[data-pin]');
     if (a && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && pin(a)) e.preventDefault();
+    // The Now strip's "needs you" leads to the rows, out of the
+    // operator's view.
+    if (t?.closest('a.needs')) showOperator(false);
   });
   document.addEventListener('keydown', (e: KeyboardEvent) => {
     const t = e.target instanceof HTMLElement ? e.target : null;
@@ -942,21 +602,14 @@ function start(): void {
     if (following && pending) apply(pending);
   });
   window.addEventListener('popstate', () => follow());
-  // The Expert page links to every input in Run details.
-  if (location.hash === '#run-details') openDetails();
-  const dialog = document.querySelector<HTMLDialogElement>('[data-stop-dialog]');
-  dialog?.addEventListener('close', () => {
-    if (dialog.returnValue === 'kill') void control('kill');
-  });
-  // Escape closes the sheet too.
-  document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.addEventListener('close', sheetClosed);
-  document.querySelector<HTMLDialogElement>('[data-value-dialog]')?.addEventListener('close', valueClosed);
+  window.addEventListener('hashchange', () => showOperator(location.hash === '#operator'));
   const theme = document.querySelector<HTMLElement>('[data-theme-toggle]');
   if (theme) labelTheme(theme);
   setInterval(tick, 1000);
   tick();
   stamps(document.body);
-  fresh();
+  showOperator(location.hash === '#operator');
+  paintOperator();
   follow();
 }
 

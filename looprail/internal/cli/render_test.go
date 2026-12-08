@@ -152,7 +152,7 @@ func TestRenderShowsEveryStepAndItsKind(t *testing.T) {
 		"build", "check", "checks", "ship", // the parent's steps
 		"child-check", "probe", "verdict", // the child's name and steps
 		"shell", "agent-gate", "looprail step", "human", "shell-gate", // every kind
-		"tag", "string, minLength 1", "deep", "boolean, default false", // the inputs
+		"tag", "string, minLength 1", "deep", `boolean, default <span class="jv jv-line">false</span>`, // the inputs, a default as the value component draws it
 		"branch", "release/{{ inputs.tag }}", // the derived input
 		"max_parallel", "claude-agent-acp", "Named agents", `<code class="inname">reviewer</code>`, "<dd><code>opus</code></dd>", // the named agent, in Setup
 	} {

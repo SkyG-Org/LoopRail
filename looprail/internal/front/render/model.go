@@ -131,9 +131,11 @@ type looprailInfo struct {
 type input struct {
 	// Key names the input on the whole page, as w1.tag, so a box can say
 	// which inputs it reads.
-	Key         string
-	Name        string
-	Type        string
+	Key  string
+	Name string
+	// Type is the input's type in a line, and its default as render.Value
+	// draws it.
+	Type        template.HTML
 	Required    bool
 	Description string
 	// Source says, for a looprail step's looprail, where the block takes the
@@ -199,14 +201,14 @@ type brief struct {
 
 type read struct {
 	Ref         string
-	Type        string
+	Type        template.HTML
 	Description string
 	ID          string
 }
 
 type write struct {
 	Name        string
-	Type        string
+	Type        template.HTML
 	Description string
 	UsedBy      []link
 }
@@ -464,7 +466,7 @@ func (sc *scope) wire(cards []*card, children []*unit) {
 	}
 	for _, cd := range cards {
 		cd.Flow = flowRows(cd.step, then[cd.Name], ids)
-		cd.Config = configRows(cd.step, cd.ID)
+		cd.Config = configRows(cd.step)
 		cd.Text = strings.ToLower(cd.Name + " " + cd.Description)
 	}
 }
@@ -723,19 +725,19 @@ var statusFields = map[string]struct {
 }
 
 // typeOf is the type the page shows for a declaration: its schema in a line,
-// and its default.
-func typeOf(d spec.Declaration) string {
-	line := d.Schema.Describe()
+// and its default, as Value draws it.
+func typeOf(d spec.Declaration) template.HTML {
+	line := template.HTML(template.HTMLEscapeString(d.Schema.Describe()))
 	if d.Default != nil {
-		line += fmt.Sprintf(", default %v", d.Default)
+		line += ", default " + Value(d.Default, ValueOpts{Label: "the default"})
 	}
 	return line
 }
 
 // describe is the line a schema table shows as.
-func describe(table map[string]any) string {
+func describe(table map[string]any) template.HTML {
 	s, _ := schema.Parse(table)
-	return s.Describe()
+	return template.HTML(template.HTMLEscapeString(s.Describe()))
 }
 
 // reads counts a looprail step as reading the inputs it passes on, since its

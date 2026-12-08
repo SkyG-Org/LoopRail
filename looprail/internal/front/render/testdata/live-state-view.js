@@ -155,7 +155,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check($('.stv-count', errors).textContent === '7 changes' && /last by fix run 2 at/.test($('.stv-last', errors).textContent), 'errors says ' + $('.stv-chg', errors).textContent);
  const touch = $('.stv-touch', errors).textContent;
  check(/Written by\s*pass, collect and fix/.test(touch) && /Referenced by\s*clean \(the whole state file\)/.test(touch) && /Handed back as\s*outputs\.errors/.test(touch), 'errors is touched by ' + touch);
- check($('.lst-none', errors).textContent === 'empty list', 'errors is ' + $('.stv-val', errors).textContent);
+ check($('.jv-line', errors) && $('.jv-line', errors).textContent === 'empty list', 'errors is ' + $('.stv-val', errors).textContent);
  check($('a.lst-url', row('pr_url')).href === 'https://github.com/acme/billing/pull/415' && $('.lst-num', row('passes')).textContent === '2', 'pr_url and passes are ' + $('.stv-val', row('pr_url')).textContent + ', ' + $('.stv-val', row('passes')).textContent);
  await until(() => $('.stv-spark', row('passes')), 'the step line of passes');
  check($('.stv-default', row('ci_green')) && $('.stv-never', row('ci_green')) && $$('.lst-enum .is-on', row('mode')).map(e => e.textContent).join() === 'deep', 'ci_green and mode show as ' + $('.stv-val', row('ci_green')).textContent + ', ' + $('.stv-val', row('mode')).textContent);
@@ -163,7 +163,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(errs.length === 8 && errs[0].textContent === 'startdefaultempty list', 'the History of errors holds ' + errs.map(r => r.textContent).join(' | '));
  const did = errs.slice(1).map(r => $('.stv-who', r).textContent + ':' + $('.stv-op', r).textContent);
  check(did.join() === 'pass:set,collect webhook.go:append,collect invoice.go:append,fix:set,pass run 2:set,collect run 2 invoice.go:append,fix run 2:set', 'errors changed ' + did.join());
- check(errs[2].cells[3].textContent === 'empty list → 1 item+ webhook.go · unused variable retries' && errs[4].cells[3].textContent === '2 items → 1 item− webhook.go · unused variable retries', 'the list changes say ' + errs[2].cells[3].textContent + ' and ' + errs[4].cells[3].textContent);
+ const lintLine = '{"file":"webhook.go","message":"unused variable retries"}';
+ check(errs[2].cells[3].textContent === 'empty list → 1 item: ' + lintLine + '+ ' + lintLine && /^2 items: .* → 1 item: .*− \{"file":"webhook\.go","message":"unused variable retries"\}$/.test(errs[4].cells[3].textContent),
+  'the list changes say ' + errs[2].cells[3].textContent + ' and ' + errs[4].cells[3].textContent);
  click($('[data-act="history"]', row('errors')));
  await until(() => !row('errors').nextElementSibling || !row('errors').nextElementSibling.matches('.stv-hist'), 'the History to shut');
 

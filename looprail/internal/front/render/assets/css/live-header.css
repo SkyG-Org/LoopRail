@@ -95,6 +95,12 @@
 .blend .inchip b { font-weight: 650; color: var(--fg) }
 .blend .inchip.more { color: var(--accent); font-weight: 650; text-decoration: none }
 .blend .inchip.more:hover { border-color: var(--edge) }
+button.inchip.more { cursor: pointer; min-height: 0 }
+/* An input's value is the value component's: its line, or a chip that
+   opens the viewer. The chip of the input cuts it to its width, and its
+   title holds the value in words. */
+.blend .inchip .jv { font: inherit; color: var(--fg) }
+.blend .inchip .jv-chip { padding: 0 .3rem; white-space: nowrap; vertical-align: baseline }
 
 /* the status bar: the Now strip and the progress bar, pinned under the
    title row; Pause and Stop… beside them, so a run can always be stopped */

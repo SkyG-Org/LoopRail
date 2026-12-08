@@ -14,11 +14,11 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 )
 
-// The rules of a value in words and of a secret are looprail.values's, in
-// ../ts/common/values.ts, which the Expert page's State view says values
-// by: TestDetailsFollowTheSharedRules holds the two to the same pattern
-// and cases. A value whole is drawn by render.JSON, as looprail.json
-// draws it.
+// The rules of a value in words and of a secret are render's, which
+// draws every value of the card and of the header's chips with
+// render.Value, the one value component of the pages, as looprail.json
+// draws it in ../ts/common/json.ts: TestDetailsFollowTheSharedRules holds
+// the secret's rule to looprail.values's.
 
 // secretName is what a secret's name holds, in any case: such an input or
 // entry shows mask until a person reveals it. It goes by the name alone,
@@ -29,15 +29,9 @@ var secretName = render.SecretName
 const mask = render.Mask
 
 const (
-	// chipCount is how many inputs the header shows as chips, and chipWidth
-	// how long a chip's value is cut to.
+	// chipCount is how many inputs the header shows as chips, and mostRows
+	// how many rows a group shows: a state can hold a thousand entries.
 	chipCount = 3
-	chipWidth = 24
-	// lineWidth is how long a value is cut to in the card, fullWidth how
-	// long its Show all is, and mostRows how many rows a group shows: a
-	// state can hold a thousand entries.
-	lineWidth = 80
-	fullWidth = 4000
 	mostRows  = 50
 )
 
@@ -48,19 +42,23 @@ type Details struct {
 	// Sum is what the closed card says it holds.
 	Sum string
 	// Chips are the run's first inputs, More how many more it has, and
-	// Inputs how many it has in all.
+	// Inputs how many it has in all. All is every input, which the +N chip
+	// opens in a modal.
 	Chips  []InputChip
 	More   int
 	Inputs int
+	All    []InputChip
 	// Groups are the run's inputs, its state, and the inputs and state of
 	// the run of the item a person pinned.
 	Groups []Group
 }
 
-// InputChip is one input as the header shows it: name=value, its value
-// cut, hidden when it is a secret.
+// InputChip is one input as the header shows it: its name and its value as
+// render.Value draws it, and Title, the value in words for a tooltip, the
+// mask for a secret's.
 type InputChip struct {
-	Name, Value, Title string
+	Name, Title string
+	Value       template.HTML
 }
 
 // Group is one table of the card: its heading, what it says when it has
@@ -71,27 +69,19 @@ type Group struct {
 	Cut            int
 }
 
-// Row is one input or state entry: its name, its value as a line, the
-// whole value when the line does not hold it, whether it is its default,
-// or the default it differs from, when that is known, and for an entry
-// how it changed.
+// Row is one input or state entry: its name, its value as render.Value
+// draws it, whether it is its default, or the default it differs from,
+// when that is known, and for an entry how it changed.
 type Row struct {
-	// Keep names the row's Show all and reveal, and with ":default" its
-	// view default, which the page's script keeps open as it swaps the
-	// card.
-	Keep, Name, Value, Full string
-	// Tree is the whole value as a tree, in place of Full, when it is not
-	// text.
-	Tree template.HTML
-	// Long says the line does not hold the value whole, so the row has View
-	// all; a secret's line, the mask, never does.
-	Long   bool
-	Secret bool
+	Name string
+	// Value is the value as render.Value draws it: its line, or a chip
+	// that opens the whole value in the viewer, a secret's masked.
+	Value template.HTML
 	// AtDefault says the input holds its default, which the person left as
-	// it was. Default is the input's default, as view default shows it,
+	// it was. Default is the input's default, as render.Value draws it,
 	// when the person gave a value that differs from it.
 	AtDefault bool
-	Default   string
+	Default   template.HTML
 	// Note is how a state entry changed.
 	Note string
 }
@@ -110,8 +100,12 @@ func (b *builder) details() *Details {
 			g.Note = "No inputs"
 		}
 		d.Groups = append(d.Groups, g)
-		for _, name := range names[:min(len(names), chipCount)] {
-			d.Chips = append(d.Chips, chipOf(name, inputs[name]))
+		for i, name := range names {
+			c := chipOf(name, inputs[name])
+			if i < chipCount {
+				d.Chips = append(d.Chips, c)
+			}
+			d.All = append(d.All, c)
 		}
 		d.More, d.Inputs = max(len(names)-chipCount, 0), len(names)
 	}
@@ -175,7 +169,7 @@ func (b *builder) inputOrder(inputs map[string]any) []string {
 
 // inputRow is the row of the run's input name, its value v.
 func (b *builder) inputRow(group, name string, v any) Row {
-	r := valueRow(group, name, v, nil)
+	r := valueRow(name, v, nil)
 	if group == "in" {
 		b.markDefault(&r, name, v)
 	}
@@ -196,148 +190,32 @@ func (b *builder) markDefault(r *Row, name string, v any) {
 	case !a.hasDefault:
 	case jsonText(a.def) == jsonText(v):
 		r.AtDefault = a.source != "given"
-	case !r.Secret:
-		r.Default = clip(fullText(render.HideJSON(a.def)), fullWidth)
+	case !secretName.MatchString(name):
+		r.Default = render.Value(a.def, render.ValueOpts{Label: "the default of " + name})
 	}
 }
 
 // chipOf is the header's chip of the input name.
 func chipOf(name string, v any) InputChip {
+	c := InputChip{Name: name, Value: render.Value(v, render.ValueOpts{Name: name})}
 	if secretName.MatchString(name) {
-		return InputChip{Name: name, Value: mask, Title: name + ": hidden"}
+		c.Title = name + ": hidden"
+	} else {
+		c.Title = name + " = " + render.ValueLineOf(v, name, nil)
 	}
-	shown := render.HideJSON(v)
-	return InputChip{Name: name, Value: clip(words(shown, nil), chipWidth), Title: name + " = " + clip(valueText(shown), 300)}
+	return c
 }
 
-// valueRow is the row of the input or entry name, its value v. Its line
-// masks the value of each secret key in v, and its whole value is a tree
-// when v is not text, as looprail.json draws one.
-func valueRow(group, name string, v any, schema map[string]any) Row {
-	r := Row{Keep: group + ":" + name, Name: name, Value: summary(render.HideJSON(v), lineWidth, schema)}
-	empty := v == nil || v == ""
-	if !empty && !holds(r.Value, v) {
-		r.Long = true
-		r.Full, r.Tree = whole(r.Keep, name, v)
-	}
-	if secretName.MatchString(name) {
-		r.Secret, r.Full, r.Tree, r.Value = true, clip(words(v, schema), fullWidth), "", mask
-		if !empty {
-			r.Full, r.Tree = whole(r.Keep, "", v)
-		}
-	}
-	return r
+// valueRow is the row of the input or entry name, its value v, whose JSON
+// Schema is schema.
+func valueRow(name string, v any, schema map[string]any) Row {
+	return Row{Name: name, Value: render.Value(v, render.ValueOpts{Name: name, Schema: schema})}
 }
 
-// treeMost is how long, as compact JSON, a value may be to show whole as
-// a tree: a longer one shows as a bounded tree, so no update of the page
-// carries it whole.
-const treeMost = 64000
-
-// whole is the value v whole, as Show all, View all and reveal show it:
-// text as it is, cut, and anything else as valueTree draws it, named
-// name, with the id keep.
-func whole(keep, name string, v any) (string, template.HTML) {
-	if _, ok := v.(string); ok {
-		return clip(fullText(v), fullWidth), ""
-	}
-	return "", valueTree("dv:"+keep, name, v)
-}
-
-// valueTree is v as render.JSON draws it, as the tree id named name: text
-// cut to fullWidth, and a value whose compact JSON is longer than
-// treeMost as a bounded tree, which bounded makes of it, with one level
-// open. A secret's stays under Reveal either way.
-func valueTree(id, name string, v any) template.HTML {
-	if s, ok := v.(string); ok {
-		return render.JSON(clip(s, fullWidth), render.JSONOpts{ID: id, Name: name})
-	}
-	if len(jsonText(v)) <= treeMost {
-		return render.JSON(v, render.JSONOpts{ID: id, Name: name})
-	}
-	one := 1
-	return render.JSON(bounded(v), render.JSONOpts{ID: id, Name: name, Open: &one})
-}
-
-// bounds are the ways bounded cuts a value, from the least to the most:
-// how many entries a list or an object keeps, how long a string or a key
-// is cut to, and how deep it goes.
-var bounds = []struct{ items, text, depth int }{
-	{50, 400, 8}, {20, 200, 6}, {10, 100, 5}, {5, 60, 4}, {3, 40, 3},
-}
-
-// bounded is v cut until its compact JSON fits treeMost: each list and
-// object keeps its first entries, and an entry says how many more there
-// are; each long string and key is cut; and a list or an object deeper
-// than the bound is said in words. It tries each of bounds in turn, and
-// keeps the last.
-func bounded(v any) any {
-	var out any
-	for _, b := range bounds {
-		out = cut(v, b.items, b.text, b.depth)
-		if len(jsonText(out)) <= treeMost {
-			break
-		}
-	}
-	return out
-}
-
-// cut is v with at most items entries in each list and object, the last
-// of them saying how many more it leaves out, each string and key cut to
-// text characters, and each list or object at depth said in words. The
-// value of a secret's key whose cut no longer names a secret is the mask,
-// as render.HideJSON masks it.
-func cut(v any, items, text, depth int) any {
-	switch x := v.(type) {
-	case string:
-		return clip(x, text)
-	case []any:
-		if depth == 0 {
-			return "[" + plural(len(x), "item", "items") + "]"
-		}
-		keep := len(x)
-		if keep > items {
-			keep = items - 1
-		}
-		out := make([]any, 0, keep+1)
-		for _, e := range x[:keep] {
-			out = append(out, cut(e, items, text, depth-1))
-		}
-		if keep < len(x) {
-			out = append(out, fmt.Sprintf("… %d more not shown", len(x)-keep))
-		}
-		return out
-	case map[string]any:
-		if depth == 0 {
-			return "{" + plural(len(x), "key", "keys") + "}"
-		}
-		keys := sortedKeys(x)
-		keep := len(keys)
-		if keep > items {
-			keep = items - 1
-		}
-		out := make(map[string]any, keep+1)
-		left := len(keys) - keep
-		for _, k := range keys[:keep] {
-			short := clip(k, text)
-			if _, taken := out[short]; taken {
-				left++
-				continue
-			}
-			if render.JSONSecret(k) && !render.JSONSecret(short) {
-				// The cut key no longer says it is a secret's, so
-				// nothing would mask its value: mask it here.
-				out[short] = render.Mask
-				continue
-			}
-			out[short] = cut(x[k], items, text, depth-1)
-		}
-		if left > 0 {
-			out["…"] = fmt.Sprintf("%d more not shown", left)
-		}
-		return out
-	}
-	return v
+// valueOf is v as render.Value draws it, labelled label, for the Steps
+// panel.
+func valueOf(label string, v any) template.HTML {
+	return render.Value(v, render.ValueOpts{Label: label})
 }
 
 // parsedJSON is s as the value its JSON writes, when s, trimmed, starts
@@ -350,24 +228,6 @@ func parsedJSON(s string) (v any, ok bool) {
 	v = render.ParseJSON(t)
 	_, text := v.(string)
 	return v, !text
-}
-
-// holds says the line summary drew of v shows all of it: a list with
-// every item there and whole, or a value it did not clip. It compares the
-// line with the whole value written out, since an item clipped at a word
-// can sit mid-line with whole items after it.
-func holds(line string, v any) bool {
-	if l, ok := v.([]any); ok {
-		if len(l) == 0 {
-			return true
-		}
-		whole := make([]string, len(l))
-		for i, x := range l {
-			whole[i] = valueText(x)
-		}
-		return line == items(len(l))+": "+strings.Join(whole, ", ")
-	}
-	return line == valueText(v)
 }
 
 // stateGroup is the table of the state st, its entries declared by decls:
@@ -398,7 +258,7 @@ func stateGroup(id, head string, st *model.State, decls []events.DesignState) *G
 		} else if i := slices.IndexFunc(decls, func(d events.DesignState) bool { return d.Name == name }); i >= 0 {
 			v = decls[i].Default
 		}
-		r := valueRow(id, name, v, schema[name])
+		r := valueRow(name, v, schema[name])
 		switch e := entryOf(st, name); {
 		case st == nil:
 			r.Note = "at start"
@@ -477,17 +337,6 @@ func (b *builder) declsOf(f *progress.Frame) []events.DesignState {
 	return nil
 }
 
-// ---- a value in words, as looprail.values says it ----
-
-// valueText is a value as plain text, as looprail.values.text says it: a
-// string as it is, anything else as JSON.
-func valueText(v any) string {
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return jsonText(v)
-}
-
 // jsonText is v as JSON on one line, with <, > and & as they are: the
 // page's template escapes it.
 func jsonText(v any) string {
@@ -498,71 +347,4 @@ func jsonText(v any) string {
 		return fmt.Sprint(v)
 	}
 	return strings.TrimSuffix(b.String(), "\n")
-}
-
-// fullText is the whole of a value, as Show all shows it: a string as it
-// is, anything else as indented JSON.
-func fullText(v any) string {
-	if s, ok := v.(string); ok {
-		return s
-	}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
-		return fmt.Sprint(v)
-	}
-	return strings.TrimSuffix(b.String(), "\n")
-}
-
-// items is how many items a list holds, in words.
-func items(n int) string {
-	if n == 0 {
-		return "empty list"
-	}
-	return plural(n, "item", "items")
-}
-
-// words is a value as a line says it: a list by its size, nothing or an
-// empty string as empty, an empty list when its schema says a list, and
-// anything else as text.
-func words(v any, schema map[string]any) string {
-	if l, ok := v.([]any); ok {
-		return items(len(l))
-	}
-	if v == nil || v == "" {
-		if t, _ := schema["type"].([]any); schema["type"] == "array" || len(t) == 1 && t[0] == "array" {
-			return "empty list"
-		}
-		return "empty"
-	}
-	return valueText(v)
-}
-
-// summary is a value cut to a line of about n characters: a list by its
-// size and as many of its first items as fit, anything else as words says
-// it, clipped.
-func summary(v any, n int, schema map[string]any) string {
-	l, ok := v.([]any)
-	if !ok || len(l) == 0 {
-		return clip(words(v, schema), n)
-	}
-	head := items(len(l)) + ": "
-	var shown []string
-	used := len([]rune(head))
-	for _, x := range l {
-		t := clip(valueText(x), max(n-len([]rune(head)), 8))
-		w := len([]rune(t))
-		if len(shown) > 0 && used+w+2 > n {
-			break
-		}
-		shown = append(shown, t)
-		used += w + 2
-	}
-	s := head + strings.Join(shown, ", ")
-	if len(shown) < len(l) {
-		s += ", …"
-	}
-	return s
 }

@@ -202,6 +202,12 @@
 //                         a reconnect that may have lost some.
 //
 // After the painters ran it dispatches looprail-update on document.
+//
+// The Simple page, whose body is data-page="simple", carries this script
+// too, headless: it follows the run's events and starts the page's
+// scripts that draw the Expert page's requests, modals, controls, outputs
+// and Ask Operator view, but paints no run bar, title, chip or tab icon,
+// which the Simple page's server draws.
 namespace looprail.live {
   // Message is a message of the run's events, as internal/front/web sends
   // it: its type, and the fields of that type.
@@ -828,6 +834,9 @@ namespace looprail.live {
   }
 
   let bar: Bar | null = null;
+  // headless says the page draws its own run bar, as the Simple page does:
+  // the store paints none of it.
+  let headless = false;
   // favicon is the tab's icon link and bot the icon it was served with.
   // playing names what the icon steps through, from when, with the timer
   // that steps it next and when that is due.
@@ -848,10 +857,12 @@ namespace looprail.live {
   // only the run bar and what onBefore registered.
   function flush(): void {
     queued = false;
-    if (!bar) return;
+    if (!bar && !headless) return;
     if (!started) {
-      paintBar(bar);
-      paintIcon();
+      if (bar) {
+        paintBar(bar);
+        paintIcon();
+      }
       early.forEach(safely);
       document.dispatchEvent(new Event('looprail-update'));
       return;
@@ -861,9 +872,11 @@ namespace looprail.live {
       full = wholly;
     dirty.clear();
     wholly = false;
-    paintBar(bar);
-    paintIcon();
-    paintWhere();
+    if (bar) {
+      paintBar(bar);
+      paintIcon();
+      paintWhere();
+    }
     painters.forEach((fn) => safely(() => fn(paths, full)));
     if (opDirty || full) {
       opDirty = false;
@@ -1568,6 +1581,11 @@ namespace looprail.live {
   // its chevron and its folded line, then the run time, Connected and
   // Follow live at its end.
   function setup(): void {
+    if (document.body.dataset.page === 'simple') {
+      headless = true;
+      connect();
+      return;
+    }
     const b = document.getElementById('runbar');
     if (!b) return;
     const pill = b.querySelector<HTMLElement>('.runstate'),
