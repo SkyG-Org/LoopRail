@@ -92,7 +92,7 @@ var assets embed.FS
 
 // scripts are the compiled scripts the page carries, in order, under
 // assets/gen/.
-var scripts = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/values.js", "common/json.js", "common/content.js", "common/live-chips.js", "common/live-header.js", "simple/operator.js", "simple/page.js"}
+var scripts = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/values.js", "common/json.js", "common/content.js", "common/live-chips.js", "common/live-header.js", "common/live-opctl.js", "simple/page.js"}
 
 func read(name string) string {
 	b, err := assets.ReadFile("assets/" + name)

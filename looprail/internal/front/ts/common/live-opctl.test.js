@@ -1,8 +1,8 @@
-// Tests of operator.ts: how many of the operator's updates are new.
+// Tests of live-opctl.ts: how many of the operator's updates are new.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { marks, unread, firstSeen, seenKey } = require('../load.js').load('simple/operator').operator;
+const { marks, unread, firstSeen, seenKey } = require('../load.js').load('common/live-opctl').opctl;
 
 test('the control lists the marks of the updates', () => {
   assert.deepEqual(marks('a1 b2 c3'), ['a1', 'b2', 'c3']);

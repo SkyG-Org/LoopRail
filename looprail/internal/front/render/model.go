@@ -62,9 +62,9 @@ type doc struct {
 	// available" to. A static page never has one, so it stays the same.
 	UpdateURL string
 	// SimpleURL is the Simple page the header's switch links to, when run
-	// --web serves the live page beside it, which then draws the inputs and
-	// the status bar from the Simple page's changes. Any other page has
-	// none, and no switch.
+	// --web serves the live page beside it, which then draws the Ask
+	// Operator control, the inputs and the status bar from the Simple
+	// page's changes. Any other page has none, and no switch.
 	SimpleURL string
 	CSS       template.CSS
 	JS        template.JS

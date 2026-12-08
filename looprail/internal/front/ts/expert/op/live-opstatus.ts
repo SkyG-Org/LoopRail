@@ -209,12 +209,6 @@ namespace looprail.opStatus {
     return cap(first.length > 160 ? first.slice(0, 159).replace(/\s+\S*$/, '') + '…' : first) || cap(looprail.op.doing(t));
   }
 
-  // viewLink is where the switch's Ask Operator link goes.
-  function viewLink(): string {
-    const a = document.querySelector('.modes .opmode');
-    return a ? String(a.getAttribute('href')) : '#';
-  }
-
   function top(into: HTMLElement, words: string, mark?: Node): HTMLElement {
     const h = el('div', 'lrq-optop');
     const s = el('p', 'lrq-opstate');
@@ -270,7 +264,7 @@ namespace looprail.opStatus {
     into.append(el('p', 'lrq-hint', 'You do not have to wait: answer below whenever you are ready. Its findings land here when it is done.'));
     const acts = el('div', 'lrq-opacts');
     const a = el('a', 'lrq-mini', 'Watch it work');
-    a.href = viewLink();
+    a.href = looprail.opView.link();
     a.dataset.lrqWatch = '1';
     acts.append(a);
     if (how.stop) {

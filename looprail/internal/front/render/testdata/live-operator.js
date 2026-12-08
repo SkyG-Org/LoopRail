@@ -5,8 +5,8 @@
 // the same id without losing what was typed, with its recommended choice
 // first, empty sections left out, what it checked folded, and a fix field
 // whose edit survives a revision, can be undone, and Run fix posts; a
-// response that found no answer; the Ask Operator button and view, which
-// alone hold the ask box, and an answer as its turn's record brings it;
+// response that found no answer; the Ask Operator view, which alone
+// holds the ask box, and an answer as its turn's record brings it;
 // and, once the run ended and its events with it, the Self-reflect and a
 // question, each shown as waiting with a Stop that ends it, and then from
 // the turn the reply names; and, once the events drop, both greyed out
@@ -70,12 +70,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  markdownShows($('.rl-opall', line()), 'the whole note');
  check($('.rl-opnote', line()).getAttribute('aria-expanded') === 'true', 'the open note does not say so');
 
- // The Line view holds no ask box: the Ask Operator button opens the view
- // that does, with the operator's state and its note on the run.
+ // The Line view holds no ask box: the Ask Operator view does, with the
+ // operator's state and its note on the run.
  const panel = $('.opview');
  check(!visible(panel) && !visible($('.lop-box')), 'the ask box shows on the Line view');
- const opmode = $('.modes .opmode');
- check(visible(opmode) && opmode.textContent.includes('Ask Operator'), 'the Ask Operator button does not show');
 
  // A failure question opens the modal, with no operator's column before
  // it investigated; its revision brings the operator's response.
@@ -150,9 +148,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(ov.hidden && $('#requests').hidden, 'the failures stay');
 
  // The Ask Operator view shows the state, the note on the run and the ask box.
- location.hash = opmode.getAttribute('href');
+ location.hash = '#overview~operator';
  await until(() => visible(panel), 'the Ask Operator view');
- check(document.body.dataset.rail === 'off' && opmode.getAttribute('aria-current') === 'page', 'the Ask Operator view does not replace the Line');
+ check(document.body.dataset.rail === 'off', 'the Ask Operator view does not replace the Line');
  check($('.lop-note', panel).textContent === 'The run started.', 'the view does not show the run note');
  check($('.lop-idle', panel).textContent.includes('idle'), 'the idle operator shows as ' + $('.lop-nowbody', panel).textContent);
  check(!visible(named(panel, 'Self-reflect')), 'Self-reflect shows while the run goes');
