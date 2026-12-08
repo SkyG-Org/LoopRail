@@ -156,11 +156,12 @@
 {{ range .Groups }}<section class="dgroup" aria-labelledby="dg-{{ .ID }}">
 <h3 id="dg-{{ .ID }}">{{ .Head }}</h3>
 {{ with .Note }}<p class="dnote">{{ . }}</p>{{ end }}
-{{ if .Rows }}<table class="dtab"><tbody>{{ range .Rows }}<tr><th scope="row"><span class="dname">{{ .Name }}</span></th><td class="dval">{{ if .Secret }}<span class="dmask">••••</span><details class="dmore" data-keep="{{ .Keep }}"><summary>reveal</summary>{{ if .Tree }}{{ .Tree }}{{ else }}<pre>{{ .Full }}</pre>{{ end }}</details>{{ else }}<span class="dv">{{ .Value }}</span>{{ if or .Full .Tree }}<details class="dmore" data-keep="{{ .Keep }}"><summary>Show all</summary>{{ if .Tree }}{{ .Tree }}{{ else }}<pre>{{ .Full }}</pre>{{ end }}</details>{{ end }}{{ end }}</td><td class="dsrc">{{ with .Source }}<span class="pill">{{ . }}</span>{{ end }}{{ with .Note }}<span class="mut">{{ . }}</span>{{ end }}</td></tr>{{ end }}</tbody></table>{{ end }}
+{{ if .Rows }}<table class="dtab"><tbody>{{ range .Rows }}<tr><th scope="row"><span class="dname">{{ .Name }}</span></th><td class="dval">{{ if .Secret }}<span class="dmask">••••</span>{{ template "dmark" . }}<details class="dmore" data-keep="{{ .Keep }}"><summary>reveal</summary>{{ if .Tree }}{{ .Tree }}{{ else }}<pre>{{ .Full }}</pre>{{ end }}</details>{{ else }}<span class="dv">{{ .Value }}</span>{{ template "dmark" . }}{{ if or .Full .Tree }}<details class="dmore" data-keep="{{ .Keep }}"><summary>Show all</summary>{{ if .Tree }}{{ .Tree }}{{ else }}<pre>{{ .Full }}</pre>{{ end }}</details>{{ end }}{{ end }}{{ with .Note }}<p class="dsub">{{ . }}</p>{{ end }}</td></tr>{{ end }}</tbody></table>{{ end }}
 {{ with .Cut }}<p class="dnote">and {{ . }} more not shown</p>{{ end }}
 </section>{{ end }}
 </details>
 {{- end }}{{ end }}
+{{- define "dmark" }}{{ if .AtDefault }} <span class="dtag" title="The input's default, left as it was">default</span>{{ end }}{{ if .Default }}<details class="dmore ddef" data-keep="{{ .Keep }}:default"><summary>view default</summary><pre>{{ .Default }}</pre></details>{{ end }}{{ end }}
 {{- define "end" }}{{ with .Summary }}
 <section class="endwrap" aria-labelledby="end-h">
 <h2 id="end-h">How it ended</h2>
