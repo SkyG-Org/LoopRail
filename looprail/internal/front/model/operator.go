@@ -153,6 +153,22 @@ func ETAWords(status events.Operator, now time.Time) string {
 	return "about " + lo + " to " + hi + " more"
 }
 
+// ETASource says who made a status update's estimate, so every front says
+// it the same way: "operator's own", "computed" for looprail's, or nothing
+// for an update that does not say.
+func ETASource(eta *events.ETA) string {
+	if eta == nil {
+		return ""
+	}
+	switch eta.Source {
+	case events.ETAOperator:
+		return "operator's own"
+	case events.ETAComputed:
+		return "computed"
+	}
+	return ""
+}
+
 // duration says d in whole minutes up to two hours, rounded up, and in
 // hours to the half hour beyond.
 func duration(d time.Duration) string {

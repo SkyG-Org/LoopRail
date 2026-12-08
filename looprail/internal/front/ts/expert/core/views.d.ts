@@ -42,12 +42,15 @@ interface LooprailOperatorView {
 
 // LooprailOperatorStatus is a status update the operator posted: eta says
 // when the work ends, no earlier than from and no later than to, both
-// times, and what that rests on; with none the estimate is unknown.
+// times, and what that rests on; with none the estimate is unknown. Its
+// source is operator for the operator's own range and computed for
+// looprail's, and its check, on the operator's, is looprail's range when
+// the two differ by more than about 3 times.
 interface LooprailOperatorStatus {
   headline: string;
   detail?: string;
   worries?: string[];
-  eta?: { from: string; to: string; basis?: string };
+  eta?: { from: string; to: string; basis?: string; source?: string; check?: string };
   confidence?: string;
 }
 

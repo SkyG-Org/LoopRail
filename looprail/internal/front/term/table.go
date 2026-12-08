@@ -235,13 +235,16 @@ func noteLine(note string, width int, paint func(code, s string) string) string 
 	return paint(Cyan, fit("       operator: "+noteText(note), width))
 }
 
-// Estimate is a status update's estimate in words with its confidence:
-// "about 12 to 20 min more (medium confidence)", or "unknown" with no
-// estimate.
+// Estimate is a status update's estimate in words with its confidence and
+// who made it: "about 12 to 20 min more (medium confidence, operator's
+// own)", or "unknown" with no estimate.
 func Estimate(status events.Operator, now time.Time) string {
 	words := model.ETAWords(status, now)
 	if status.ETA == nil || status.Confidence == "" {
 		return words
+	}
+	if by := model.ETASource(status.ETA); by != "" {
+		return words + " (" + status.Confidence + " confidence, " + by + ")"
 	}
 	return words + " (" + status.Confidence + " confidence)"
 }

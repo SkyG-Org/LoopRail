@@ -102,7 +102,11 @@ func statusLines(s operator.Status) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "- Posted %s: %s\n", s.Time.UTC().Format(time.RFC3339), oneLine(s.Headline, digestLine))
 	if e := s.ETA; e != nil {
-		fmt.Fprintf(&b, "- Estimate: done between %s and %s, %s confidence\n", e.From.UTC().Format(time.RFC3339), e.To.UTC().Format(time.RFC3339), s.Confidence)
+		by := "looprail's, computed"
+		if e.Own() {
+			by = "your own"
+		}
+		fmt.Fprintf(&b, "- Estimate: done between %s and %s, %s confidence, %s\n", e.From.UTC().Format(time.RFC3339), e.To.UTC().Format(time.RFC3339), s.Confidence, by)
 	} else {
 		fmt.Fprintf(&b, "- Estimate: unknown, %s confidence\n", s.Confidence)
 	}

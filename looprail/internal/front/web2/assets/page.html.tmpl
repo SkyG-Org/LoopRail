@@ -86,7 +86,7 @@
 {{- define "ctl" }}{{ if .Controls.Live }}<span class="runcontrols">{{ if .Controls.Paused }}<button type="button" class="btn runpause" data-control="resume" title="Start new steps again">Resume</button>{{ else }}<button type="button" class="btn runpause" data-control="pause" title="Let the running steps finish, and start no new one">Pause</button>{{ end }}<button type="button" class="btn runkill" data-stop title="End the run now, its running steps with it">Stop…</button></span>{{ end }}{{ end }}
 {{- define "now" }}
 <div class="now {{ .Now.Class }}">
-<div class="nowmini"><span class="nowstep"><b>{{ .Now.Name }}</b>{{ with .Now.Verb }} <span class="mut">{{ . }}</span>{{ end }}{{ with .Now.Pause }} <span class="nowchip">{{ . }}</span>{{ end }}</span><span class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}</span>{{ template "bar" .Bar }}</div>
+<div class="nowmini"><span class="nowstep"><b>{{ .Now.Name }}</b>{{ with .Now.Verb }} <span class="mut">{{ . }}</span>{{ end }}{{ with .Now.Pause }} <span class="nowchip">{{ . }}</span>{{ end }}</span><span class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}{{ with .Time.Confidence }} <span class="conf op">{{ . }}</span>{{ end }}</span>{{ template "bar" .Bar }}</div>
 <div class="sline">
 <span class="sico">{{ .Now.Icon }}<span class="sr">{{ .Icon }}</span></span>
 <div class="smain">
@@ -97,7 +97,7 @@
 {{ with .Now.Note }}<p class="ssub note">{{ . }}</p>{{ end }}
 </div>
 <div class="seta">
-<p class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}</p>
+<p class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}{{ with .Time.Confidence }} <span class="conf op">{{ . }}</span>{{ end }}</p>
 {{ with .Time.Source }}<p class="eta2">{{ . }}</p>{{ end }}
 </div>
 </div>
@@ -121,7 +121,7 @@
 {{- end }}{{ end }}
 {{- define "time" }}
 <section class="time1" aria-label="Time">
-<p class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}</p>
+<p class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}{{ with .Time.Confidence }} <span class="conf op">{{ . }}</span>{{ end }}</p>
 {{ with .Time.Source }}<p class="eta2">{{ . }}</p>{{ end }}
 {{ with .Time.NotCounted }}<p class="eta3">{{ . }}</p>{{ end }}
 <p class="clockrow"><span>Run time {{ template "clock" .Time.Elapsed }}</span>{{ with .Time.Waited }} <span>Waited for you {{ template "clock" . }} <span class="mut">({{ $.Time.WaitedNote }})</span></span>{{ end }}{{ if .Time.Stopped }} <span class="stopped">Nothing runs now: the clock waits on you</span>{{ end }}</p>
@@ -190,7 +190,7 @@
 </section>{{ end }}
 {{ with .Time }}<section class="shsec" aria-labelledby="sh-time-h">
 <h3 id="sh-time-h">Time left</h3>
-<div class="shtimes"><div class="shest"><p class="shk"><span class="opby">Operator</span> estimates</p><p class="shv">{{ .Operator }}{{ with .Confidence }} <span class="conf op">{{ . }} confidence</span>{{ end }}</p>{{ with .Basis }}<p class="shb">Based on: {{ . }}</p>{{ end }}</div>
+<div class="shtimes"><div class="shest"><p class="shk"><span class="opby">Operator</span> estimates{{ with .By }} · {{ . }}{{ end }}</p><p class="shv">{{ .Operator }}{{ with .Confidence }} <span class="conf op">{{ . }} confidence</span>{{ end }}</p>{{ with .Basis }}<p class="shb">Based on: {{ . }}</p>{{ end }}{{ with .Check }}<p class="shb">Check: {{ . }}</p>{{ end }}</div>
 <div class="shest"><p class="shk">The page counted</p><p class="shv">{{ .Page }}</p>{{ with .Why }}<p class="shb">{{ . }}</p>{{ end }}</div></div>
 </section>{{ end }}
 {{ with .Worries }}<section class="shsec" aria-labelledby="sh-worries-h">

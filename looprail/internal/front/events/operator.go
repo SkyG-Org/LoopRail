@@ -23,12 +23,20 @@ type Operator struct {
 }
 
 // ETA is when a status update says the work ends: no earlier than From and
-// no later than To, and what that rests on.
+// no later than To, what that rests on, and who made the range.
 type ETA struct {
-	From  time.Time `json:"from"`
-	To    time.Time `json:"to"`
-	Basis string    `json:"basis,omitempty"`
+	From   time.Time `json:"from"`
+	To     time.Time `json:"to"`
+	Basis  string    `json:"basis,omitempty"`
+	Source string    `json:"source,omitempty"`
+	Check  string    `json:"check,omitempty"`
 }
+
+// The sources of a status update's estimate.
+const (
+	ETAOperator = "operator"
+	ETAComputed = "computed"
+)
 
 // The bounds of a status event's texts: its detail is cut to DetailMax
 // characters, it keeps the first WorriesMax worries, and each worry, as
@@ -72,6 +80,8 @@ func init() {
 			"eta.from":       {Type: "string", What: "The earliest the work ends, RFC 3339."},
 			"eta.to":         {Type: "string", What: "The latest the work ends, RFC 3339."},
 			"eta.basis":      {Type: "string", What: "What the estimate rests on, at most 300 characters. Absent when none."},
+			"eta.source":     {Type: "string", What: "Who made the range: operator for the operator's own estimate, computed for the one looprail computes from the run's timings, which an update falls back on when the operator gives none."},
+			"eta.check":      {Type: "string", What: "For the operator's own estimate: looprail's computed range when the two differ by more than about 3 times, at most 300 characters. Absent when they do not, or looprail has none."},
 			"confidence":     {Type: "string", What: "For status: how sure the operator is of the update: high, medium or low."},
 		},
 	})
