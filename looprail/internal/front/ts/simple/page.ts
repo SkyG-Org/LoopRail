@@ -740,40 +740,12 @@ async function control(action: Std.Control): Promise<void> {
 // asked is the latest question this page put to the operator, and what
 // came of it: its answer, or why there is none; neither while it waits.
 let asked: { question: string; answer?: string; error?: string } | null = null;
-// seen is the mark of the latest update this page counts as seen while the
-// browser stores none: null for none, undefined until the page finds the
-// control.
-let seen: string | null | undefined;
 
 // fresh writes how many of the operator's updates are new to this browser
 // on the control's badge. While the sheet is open and drawn, what it shows
 // is seen.
 function fresh(): void {
-  const ctl = document.querySelector<HTMLElement>('[data-op-open]');
-  const badge = ctl?.querySelector<HTMLElement>('[data-op-new]');
-  if (!ctl || !badge) return;
-  const updates = looprail.operator.marks(ctl.dataset.updates ?? '');
-  const key = looprail.operator.seenKey(ctl.dataset.run ?? '');
-  if (seen === undefined) seen = looprail.operator.firstSeen(updates);
-  if (document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.open && held.sheet === undefined) {
-    seen = updates.length > 0 ? updates[updates.length - 1] : null;
-    try {
-      if (seen !== null) localStorage.setItem(key, seen);
-    } catch {
-      // no storage: the mark lasts until the page reloads
-    }
-  }
-  const k = looprail.operator.unread(updates, storedSeen(key) ?? seen);
-  badge.hidden = k === 0;
-  badge.textContent = k > 0 ? k + ' new' : '';
-}
-
-function storedSeen(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+  looprail.opctl.fresh(!!document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.open && held.sheet === undefined);
 }
 
 // openSheet opens the briefing sheet, and counts the updates it shows as

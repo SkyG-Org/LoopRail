@@ -43,9 +43,10 @@ func TestLivePage(t *testing.T) {
 }
 
 // The live page run --web serves beside the Simple page switches to it
-// once, at simple, before the theme toggle, and draws the run's inputs and
-// its status bar from the Simple page's changes, at view; the live page
-// served by no server has neither, and is otherwise the same.
+// once, at simple, before the theme toggle, and draws the run's Ask
+// Operator control, right before the switch, its inputs and its status
+// bar from the Simple page's changes, at view; the live page served by no
+// server has none of them, and is otherwise the same.
 func TestLiveServedPageSwitchesToTheSimplePage(t *testing.T) {
 	page := livePage(t)
 	for _, gone := range []string{"simple-switch", `class="pageswitch"`, `data-view=`, `data-part=`, `data-el="status-bar"`} {
@@ -65,7 +66,7 @@ func TestLiveServedPageSwitchesToTheSimplePage(t *testing.T) {
 	if strings.Index(served, sw) > strings.Index(served, `id="theme-toggle"`) {
 		t.Error("the switch comes after the theme toggle")
 	}
-	for _, want := range []string{` data-view="view">`, `<span data-part="inputs"></span>`, `<div data-part="now"></div>`, `data-el="status-bar"`} {
+	for _, want := range []string{` data-view="view">`, `<div class="opwrap" data-part="op"></div>` + "\n" + sw, `<span data-part="inputs"></span>`, `<div data-part="now"></div>`, `data-el="status-bar"`} {
 		if !strings.Contains(served, want) {
 			t.Errorf("the served Expert page has no %s", want)
 		}
@@ -215,11 +216,29 @@ func TestLiveControl(t *testing.T) {
 // carries the open sections, as testdata/live-served.js checks.
 func TestLiveServedStatusBarHoldsTheControls(t *testing.T) {
 	browserTest(t)
+	liveServedScenario(t, "live-served.js")
+}
+
+// The Expert page run --web serves shows the Simple page's Ask Operator
+// control, which the Simple page's changes bring as the header's op part,
+// between its views and the page switch, as the Simple page shows it; its
+// badge counts the new updates, and a click opens the Ask Operator view,
+// as testdata/live-opctl.js checks.
+func TestLiveServedAskOperatorIsTheSimplePagesControl(t *testing.T) {
+	browserTest(t)
+	liveServedScenario(t, "live-opctl.js")
+}
+
+// liveServedScenario draws the Expert page run --web serves for ship.toml,
+// as liveFile does, with testdata/script, at a phone's size and a
+// desktop's.
+func liveServedScenario(t *testing.T, script string) {
+	t.Helper()
 	page, err := LiveServed("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := livePageFile(t, page, "ship.toml", "live-served.js")
+	file := livePageFile(t, page, "ship.toml", script)
 	for _, size := range []string{"390,844", "1400,1000"} {
 		t.Run(size, func(t *testing.T) {
 			t.Parallel()

@@ -1,8 +1,9 @@
 // live-opview.js draws the Ask Operator view of the live page, which
-// the Ask Operator button of the header's switch opens (page.js routes
-// #<view>~operator to it). The button shows only for a run with an
-// operator: a dot pulses on it while the operator takes a turn, and it
-// says in a few words what the turn is for. The view (.opview) holds, top
+// the header's Ask Operator control opens (page.js routes
+// #<view>~operator to it). The control is the Simple page's, which the
+// server draws for a run with an operator as the header's op part, and
+// live-opctl.js keeps its badge; on this page a click on it opens this
+// view in place of the Simple page's sheet. The view (.opview) holds, top
 // to bottom, the operator's state and its note on the run; its latest
 // status update, with its headline, detail, worries and estimate, and the
 // earlier updates folded under it, newest first, none before the first;
@@ -265,19 +266,6 @@ namespace looprail.opView {
       }
     });
     reflectBtn.addEventListener('click', reflect);
-  }
-
-  function paintButtons(o: LooprailOperatorView | undefined, running: LooprailOpTurn[]): void {
-    document.querySelectorAll<HTMLElement>('.modes .opmode').forEach((a) => {
-      a.hidden = !o;
-      const doing = a.querySelector<HTMLElement>('.opdoing');
-      const dot = a.querySelector('.opdot');
-      const cur = running[0];
-      const words = cur ? looprail.op.purpose(cur) + (running.length > 1 ? ' and ' + (running.length - 1) + ' more' : '') : '';
-      if (doing && doing.textContent !== words) doing.textContent = words;
-      if (dot) dot.classList.toggle('is-on', !!cur);
-      a.title = cur ? 'The operator is ' + words + ': watch it, ask it a question' : 'Ask the operator a question, and see what it did';
-    });
   }
 
   // turnSig is what paintNow redraws a running turn on: a tool line ends
@@ -549,8 +537,8 @@ namespace looprail.opView {
     const o = run.operator;
     const w: LooprailWork = live.work() || { current: null, running: [], queue: [] };
     const running = w.running || [];
-    paintButtons(o, running);
     view.hidden = !o;
+    paintControl();
     if (!o) return;
     let words = STATES[o.state || ''] || o.state || '';
     if (o.reflecting) words = 'reflects on the run';
@@ -596,8 +584,37 @@ namespace looprail.opView {
     paintFolds(histList, rest, (t) => 'h' + (t.n || t.id), title);
   }
 
+  // link is the address of the view, which page.js routes to it.
+  export function link(): string {
+    const modes = document.querySelector<HTMLElement>('.modes[data-view]');
+    return '#' + (modes?.dataset.view || 'overview') + '~operator';
+  }
+
+  // paintControl readies the header's Ask Operator control, which the
+  // server draws as it draws the Simple page's, and draws again as the run
+  // goes: on this page it opens this view, no dialog, and says it is the
+  // page shown while the view shows; what the view shows of the
+  // operator's updates is seen.
+  function paintControl(): void {
+    const ctl = looprail.opctl.control();
+    if (!ctl) return;
+    const on = document.body.dataset.mode === 'operator' && !!view && !view.hidden;
+    ctl.removeAttribute('aria-haspopup');
+    if (on) ctl.setAttribute('aria-current', 'page');
+    else ctl.removeAttribute('aria-current');
+    looprail.opctl.fresh(on);
+  }
+
   function start(): void {
     if (!live) return;
+    document.addEventListener('click', (e) => {
+      const ctl = e.target instanceof Element ? e.target.closest('[data-op-open]') : null;
+      if (!ctl) return;
+      e.preventDefault();
+      location.hash = link();
+    });
+    document.addEventListener('looprail-navigation', paintControl);
+    document.addEventListener('looprail-header', paintControl);
     looprail.kit.ready(() => {
       build();
       live.onOperator(paint);

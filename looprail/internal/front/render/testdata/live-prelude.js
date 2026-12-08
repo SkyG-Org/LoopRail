@@ -17,8 +17,8 @@ window.addEventListener('unhandledrejection', e => failed(e.reason && e.reason.m
 
 window.EventSource = /** @type {any} */ (class {
  // The scenario feeds the run's events; a stream of the Simple page's
- // changes, at view, gets nothing.
- constructor(url) { this.url = url; this.readyState = 1; this.handler = null; if (!String(url).startsWith('view')) window.feed = this; }
+ // changes, at view, gets nothing unless the scenario sends it parts.
+ constructor(url) { this.url = url; this.readyState = 1; this.handler = null; if (!String(url).startsWith('view')) window.feed = this; else window.viewFeed = this; }
  // The server sends the design first, so the page draws the looprail
  // before the scenario sends anything.
  set onmessage(fn) {
@@ -161,6 +161,19 @@ const push = async message => {
  await until(() => window.feed, 'the event source');
  window.feed.onmessage({ data: JSON.stringify(message) });
  await new Promise(resolve => requestAnimationFrame(resolve));
+};
+
+// sendParts delivers one change of the Simple page, the HTML of each of
+// parts by its name, to the header of an Expert page served beside it, and
+// waits until the header drew each.
+const sendParts = async parts => {
+ await until(() => window.viewFeed && window.viewFeed.onmessage, 'the view stream');
+ const drawn = new Set();
+ const mark = e => drawn.add(e.detail);
+ document.addEventListener('looprail-header', mark);
+ window.viewFeed.onmessage({ data: JSON.stringify({ parts }) });
+ await until(() => Object.keys(parts).every(n => drawn.has(n)), 'the parts drawn');
+ document.removeEventListener('looprail-header', mark);
 };
 
 const pass = () => { if (!document.body.dataset.failure) document.body.dataset.test = 'passed'; };
