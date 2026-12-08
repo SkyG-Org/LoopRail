@@ -31,12 +31,11 @@ func (w *Web) isExpertFirst() bool {
 }
 
 // simpleView is the Simple page as the run stands now, with the step or
-// item pin pinned, the question ask turned to and the header's sections
-// open names open.
-func (w *Web) simpleView(pin, ask, open string) web2.View {
+// item pin pinned and the header's sections open names open.
+func (w *Web) simpleView(pin, open string) web2.View {
 	w.mu.Lock()
-	in := web2.Input{Pin: pin, Ask: ask, Open: open, Retitle: w.mayRetitle(), Caps: w.caps, Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
-		Controls: w.view.run.Controls, Version: render.Version, UpdateURL: w.updateURL, Root: w.recorded}
+	in := web2.Input{Pin: pin, Open: open, Retitle: w.mayRetitle(), Caps: w.caps, Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
+		Version: render.Version, UpdateURL: w.updateURL, Root: w.recorded}
 	if pin != "" {
 		in.Lines = w.simpleLines()
 	}
@@ -80,8 +79,10 @@ func (w *Web) simpleLines() map[string][]web2.Line {
 	return out
 }
 
-// serveSimple serves the simple page, drawn whole as the run stands now:
-// it needs no script to show the run.
+// serveSimple serves the simple page, drawn whole as the run stands now.
+// It needs no script to show the run's progress, but its requests, its
+// controls, its outputs and its operator are the Expert page's, which its
+// scripts draw from the run's events.
 func (w *Web) serveSimple(rw http.ResponseWriter, r *http.Request) {
 	w.mu.Lock()
 	begun := w.page != nil
@@ -91,7 +92,7 @@ func (w *Web) serveSimple(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	page, err := web2.Page(w.simpleView(q.Get("pin"), q.Get("q"), q.Get("open")))
+	page, err := web2.Page(w.simpleView(q.Get("pin"), q.Get("open")))
 	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
@@ -109,7 +110,7 @@ func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store")
 	q := r.URL.Query()
-	pin, ask := q.Get("pin"), q.Get("q")
+	pin := q.Get("pin")
 	// A page that draws only some of the parts, as the Expert page draws
 	// the header's Ask Operator control, inputs and status bar, names them.
 	var only []string
@@ -138,7 +139,7 @@ func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 	rw.WriteHeader(http.StatusOK)
 	sent := map[string]string{}
 	push := func() (bool, error) {
-		u, err := web2.UpdateOf(w.simpleView(pin, ask, ""))
+		u, err := web2.UpdateOf(w.simpleView(pin, ""))
 		if err != nil {
 			return false, err
 		}

@@ -83,7 +83,13 @@
 //   toast(words)   Shows words for a moment in the toast, role="status".
 //
 // Esc and a click on the scrim close the open modal; Tab and focus stay
-// inside it.
+// inside it. The header's inputs stay pressable above the scrim, the
+// modal's top below them, so a value chip or +N there opens its viewer
+// above the modal. An ephemeral dialog of looprail.json.sheet, as the value
+// viewer, is no modal of the shell: it opens above the open modal, in the
+// top layer, out of the queue, and while it shows the shell leaves its
+// keys and its focus to it, never makes it inert, and busy() does not
+// count it. Both pages carry this script, from ts/common/.
 namespace looprail.modal {
   type Options = LooprailModalOptions;
 
@@ -99,6 +105,65 @@ namespace looprail.modal {
     'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
   const SIZES = new Set(['wide', 'bottom']);
   const TINTS = new Set(['fail', 'ask', 'out', 'io']);
+
+  // EPHEMERAL is an ephemeral dialog of looprail.json.sheet.
+  const EPHEMERAL = 'dialog.jv-dlg';
+
+  // ephemeral says an ephemeral dialog shows, so the open modal leaves the
+  // keys and the focus to it.
+  function ephemeral(): boolean {
+    return !!document.querySelector(EPHEMERAL + '[open]');
+  }
+
+  // KEEP is the header's row of inputs, which an open modal leaves
+  // pressable, so its fold, a value chip or +N works above the modal.
+  const KEEP = 'header.top .inrow';
+
+  function kept(t: EventTarget | null): boolean {
+    return t instanceof Element && !!t.closest(KEEP);
+  }
+
+  // around gives the page's elements a modal makes inert: every child of
+  // body but the shell's own, and around the header's row of inputs every
+  // sibling on the way down to it, so it alone stays pressable. A page
+  // fills the parts it swaps in in place, so they stay inert.
+  function around(): HTMLElement[] {
+    const keep = document.querySelector(KEEP);
+    const out: HTMLElement[] = [];
+    let kids = Array.from(document.body.children) as HTMLElement[];
+    for (;;) {
+      let down: HTMLElement | null = null;
+      for (const e of kids) {
+        if (e === keep || e.inert || e.classList.contains('lm-ov') || e.classList.contains('lm-toast') || e.matches(EPHEMERAL)) continue;
+        if (keep && e.contains(keep)) down = e;
+        else out.push(e);
+      }
+      if (!down) return out;
+      kids = Array.from(down.children) as HTMLElement[];
+    }
+  }
+
+  let watched: Element | null = null;
+  const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+    if (current) lift(current.ov);
+  });
+
+  // lift sets the room an open modal leaves at its top for the header's
+  // row of inputs while it shows, which the scrim does not cover; again
+  // when the row folds, unfolds or wraps.
+  function lift(ov: HTMLElement): void {
+    const row = document.querySelector(KEEP);
+    if (sized && row !== watched) {
+      if (watched) sized.unobserve(watched);
+      if (row) sized.observe(row);
+      watched = row;
+    }
+    const r = row && row.getClientRects().length ? row.getBoundingClientRect() : null;
+    const on = !!r && r.bottom > 0 && r.top < window.innerHeight;
+    document.body.classList.toggle('lm-keep', on);
+    if (on && r) ov.style.setProperty('--lm-top', Math.ceil(r.bottom) + 'px');
+    else ov.style.removeProperty('--lm-top');
+  }
 
   function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string): HTMLElementTagNameMap[K] {
     const e = document.createElement(tag);
@@ -235,15 +300,13 @@ namespace looprail.modal {
         current = m;
         wasBusy = true;
         opener = from && from !== document.body ? from : null;
-        // The page's top-level elements are HTML elements, which inert reaches.
-        inerted = (Array.from(document.body.children) as HTMLElement[]).filter(
-          (e) => !e.classList.contains('lm-ov') && !e.classList.contains('lm-toast') && !e.inert,
-        );
+        inerted = around();
         inerted.forEach((e) => {
           e.inert = true;
         });
         ov.hidden = false;
         document.body.classList.add('lm-open');
+        lift(ov);
         try {
           if (o.onOpen) o.onOpen();
         } catch (e) {
@@ -279,7 +342,7 @@ namespace looprail.modal {
       const inside = ov.contains(document.activeElement);
       current = null;
       ov.hidden = true;
-      document.body.classList.remove('lm-open');
+      document.body.classList.remove('lm-open', 'lm-keep');
       inerted.forEach((e) => {
         e.inert = false;
       });
@@ -361,13 +424,17 @@ namespace looprail.modal {
   document.addEventListener(
     'keydown',
     (e) => {
-      if (current && !current.ov.contains(e.target as Node | null)) current.key(e);
+      if (current && !current.ov.contains(e.target as Node | null) && !ephemeral()) current.key(e);
     },
     true,
   );
 
   document.addEventListener('focusin', (e) => {
-    if (current && !current.ov.contains(e.target as Node | null)) current.focusIn();
+    if (current && !current.ov.contains(e.target as Node | null) && !ephemeral() && !kept(e.target)) current.focusIn();
+  });
+
+  window.addEventListener('resize', () => {
+    if (current) lift(current.ov);
   });
 
   export function open(): LooprailModalPart | null {

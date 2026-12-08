@@ -26,9 +26,9 @@ type Input struct {
 	// Caps are the max_loops of the gates, by the design's step name, when
 	// the server loaded the looprail file; nil when it did not.
 	Caps map[string]int
-	// Pin is the loop path of the step or item a person pinned, and Ask the
-	// id of the question they turned to; each empty when none.
-	Pin, Ask string
+	// Pin is the loop path of the step or item a person pinned, empty when
+	// none is.
+	Pin string
 	// Lines are the last lines each step wrote in its run now, by its name
 	// in the events, as the server read them from its logs; nil when it
 	// read none. The Steps panel shows those of a running step.
@@ -38,8 +38,6 @@ type Input struct {
 	Over bool
 	Exit *int
 	Left string
-	// Controls says the page may pause, resume and stop the run.
-	Controls bool
 	// Version is looprail's, and UpdateURL a newer release's page, when
 	// one is out.
 	Version, UpdateURL string
@@ -70,9 +68,12 @@ type View struct {
 	Now              Now
 	Bar              Bar
 	// RunBar is the header's run bar: the state, the slots and the totals.
-	RunBar  RunBar
-	Layers  []Layer
-	Ask     *Ask
+	RunBar RunBar
+	Layers []Layer
+	// Asking is what the latest open request asks, which the page
+	// announces when a new one waits: its requests show in the Expert
+	// page's modals, which the page's scripts draw.
+	Asking  string
 	Time    TimeLine
 	Summary *Summary
 	// Details is the Run details card and the header's input chips, nil
@@ -80,8 +81,7 @@ type View struct {
 	Details *Details
 	// Steps is the Steps panel of the stop a person pinned, nil while none
 	// is.
-	Steps    *StepDetail
-	Controls Controls
+	Steps *StepDetail
 	// Operator is the run's operator, nil when the run has none.
 	Operator *Presence
 	// Auto is the address that releases a pin, empty while none is.
@@ -212,22 +212,10 @@ type Tile struct {
 	Selected, Current bool
 }
 
-// Summary is what the page says once the run ended.
+// Summary is what the page says once the run ended. The run's outputs
+// are in the Expert page's Outputs modal, which the page carries.
 type Summary struct {
-	Lines   []string
-	Outputs []Output
-}
-
-// Output is one output of the run. A Prose value is Markdown, which the
-// page renders; any other is data, shown clipped as it is.
-type Output struct {
-	Name, Value string
-	Prose       bool
-}
-
-// Controls are the buttons that pause, resume and stop the run.
-type Controls struct {
-	Live, Paused bool
+	Lines []string
 }
 
 // Most tiles the items card draws; more are a strip of cells.
@@ -276,20 +264,15 @@ func Build(in Input) View {
 	v.Details = b.details()
 	v.Steps = b.steps()
 	if in.Pin != "" && b.focus != nil && b.focus.Pinned {
-		v.Auto = b.href("", in.Ask)
+		v.Auto = b.href("")
 	}
-	if !in.Over {
-		v.Ask = b.asks()
-	}
-	// One form per request: the Steps panel holds a pinned failed step's.
-	if a, s := v.Ask, v.Steps; a != nil && a.Card != nil && s != nil && s.Card != nil && a.Card.ID == s.Card.ID {
-		a.Card, a.InPanel = nil, true
+	if n := len(b.run.Requests); n > 0 && !in.Over {
+		v.Asking = clip(firstPlain(b.run.Requests[n-1].Ask), 160)
 	}
 	v.Time = b.timeLine()
 	if b.ended {
 		v.Summary = b.summary()
 	}
-	v.Controls = Controls{Live: in.Controls && !in.Over, Paused: b.run.Pause != "" && !in.Over}
 	v.Title = b.title(v)
 	v.Favicon = template.URL(runIcon(v.Icon))
 	return v
@@ -605,7 +588,7 @@ func (b *builder) layers() []Layer {
 	each := b.snap.EachStep()
 	if f.Pinned && each == nil {
 		// With no items card, the run card carries the "auto" link.
-		out[0].Auto = b.href("", b.Ask)
+		out[0].Auto = b.href("")
 	}
 	if each != nil {
 		var on *progress.Item
@@ -618,7 +601,7 @@ func (b *builder) layers() []Layer {
 			l.Counts += fmt.Sprintf(" · round %d", each.S.Loops)
 		}
 		if f.Pinned {
-			l.Auto = b.href("", b.Ask)
+			l.Auto = b.href("")
 		}
 		if slices.ContainsFunc(each.Items, func(it *progress.Item) bool { return it.St == progress.Asking || it.St == progress.Failed }) {
 			l.Class = "amber"
@@ -670,7 +653,7 @@ func (b *builder) rail(f *progress.Frame, sel *progress.Node) *Rail {
 		}
 		s.Loop, s.Words, s.Current = n.Loop, stateWords[n.St], b.pinnedOn(n, nil)
 		if !f.Design {
-			s.Href = b.href(n.Loop, b.Ask)
+			s.Href = b.href(n.Loop)
 		}
 		switch {
 		case n.Hatch:
@@ -709,14 +692,14 @@ func (b *builder) tiles(n *progress.Node, on *progress.Item) *Tiles {
 	t := &Tiles{}
 	if len(n.Items) > mostTiles {
 		for _, it := range n.Items {
-			t.Cells = append(t.Cells, Cell{Class: segClass(it.St), Title: it.Name + " · " + stateWords[it.St], Href: b.href(it.Loop, b.Ask), Current: b.pinnedOn(n, it),
+			t.Cells = append(t.Cells, Cell{Class: segClass(it.St), Title: it.Name + " · " + stateWords[it.St], Href: b.href(it.Loop), Current: b.pinnedOn(n, it),
 				Name: it.Name, Words: stateWords[it.St]})
 		}
 		return t
 	}
 	for _, it := range n.Items {
 		tile := Tile{Label: tileLabel(it.Label), Class: "st-" + it.St, Title: it.Name + " · " + stateWords[it.St], Selected: it == on,
-			Href: b.href(it.Loop, b.Ask), Loop: it.Loop, Current: b.pinnedOn(n, it), Name: it.Name, Words: stateWords[it.St]}
+			Href: b.href(it.Loop), Loop: it.Loop, Current: b.pinnedOn(n, it), Name: it.Name, Words: stateWords[it.St]}
 		tile.Sub = stateWords[it.St]
 		if it.Frame != nil {
 			for _, x := range it.Frame.Nodes {
@@ -754,13 +737,10 @@ func (b *builder) pinnedOn(n *progress.Node, it *progress.Item) bool {
 // href is the page's address with the stop whose loop path is pin pinned
 // and the question ask turned to. With neither it is the Simple page's
 // own address, simple: ./ is the first page, which can be the Expert page.
-func (b *builder) href(pin, ask string) string {
+func (b *builder) href(pin string) string {
 	q := url.Values{}
 	if pin != "" {
 		q.Set("pin", pin)
-	}
-	if ask != "" {
-		q.Set("q", ask)
 	}
 	if len(q) == 0 {
 		return "simple"
@@ -851,13 +831,6 @@ func (b *builder) summary() *Summary {
 	}
 	if exit != nil {
 		s.Lines = append(s.Lines, fmt.Sprintf("Exit %d.", *exit))
-	}
-	for _, name := range sortedKeys(b.run.Outputs) {
-		out := Output{Name: name, Value: textOf(b.run.Outputs[name])}
-		if out.Prose = prose(out.Value); !out.Prose {
-			out.Value = clip(out.Value, 160)
-		}
-		s.Outputs = append(s.Outputs, out)
 	}
 	return s
 }

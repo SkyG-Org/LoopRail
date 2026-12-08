@@ -49,7 +49,7 @@
 .lp .tr-ji { display: flex; align-items: center; min-width: 0 }
 .lp .tr-ji.is-cur .tr-jump { color: var(--accent); border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)) }
 .lp .tr-jumps .tr-jraw { flex: none; margin: 0 8px; color: var(--accent) }
-.lp .tr-jrv { padding: 2px 8px 2px 28px; background: var(--card) }
+
 /* What a jump reached flashes once. */
 .lp .tr-host .is-flash { animation: tr-flash 1.2s ease-out }
 @keyframes tr-flash { from { background: color-mix(in srgb, var(--accent) 35%, var(--bg)) } }
@@ -84,6 +84,11 @@
 .tr-h.is-old .tr-run { color: var(--st-failed); border-color: color-mix(in srgb, var(--st-failed) 45%, var(--line)) }
 .tr-in, .tr-sum { flex: 1 1 0 }
 .tr-in, .tr-sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: .72rem var(--mono); color: var(--muted) }
+/* What an episode was given is the value component's, always a chip that
+   opens it whole: the header's one line has no room for a whole line, and
+   cuts it. */
+.tr-in .jv, .tr-jraw .jv { font: inherit; color: inherit; white-space: nowrap }
+.tr-in .jv-chip, .tr-jraw .jv-chip { padding: 0 .3rem; line-height: 1.3 }
 .tr-sum { font-style: italic }
 .tr-h .rl-st {
   flex: none; display: inline-flex; align-items: center; gap: .3rem; padding: 0 6px; border-radius: 3px; font: 650 .68rem/1.4 var(--sans); white-space: nowrap;

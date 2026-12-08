@@ -4,16 +4,25 @@
 // of the Now strip and the progress bar, whose inputs and status bar the
 // Expert page draws from it too; a stack of at most three cards (the run,
 // the items of its outermost for_each step, and the frame the run is at
-// now), the Steps panel of the stop a person pinned and the open requests,
-// and, when the run has an operator, the Ask Operator control of the title
-// row that opens the operator's briefing sheet, for a person who wants to
-// know what is happening and how long it will take. The server renders the
-// whole page from the run's model, and each change as the HTML of the
-// parts it changed, which the page's script only swaps in. Its script is
-// TypeScript, in ../ts/simple/, compiled to assets/gen/.
+// now), the Steps panel of the stop a person pinned, the "needs you" rows
+// of the open requests, and, when the run has an operator, the Ask
+// Operator control of the title row, which shows the Expert page's Ask
+// Operator view in place of the run, for a person who wants to know what
+// is happening and how long it will take. The server renders the page from
+// the run's model, and each change as the HTML of the parts it changed,
+// which the page's script swaps in. Its script is TypeScript, in
+// ../ts/simple/, compiled to assets/gen/.
 //
-// What the page reads, from the --std events through front/model, and
-// nothing else:
+// What a person answers or does is the Expert page's, drawn by the Expert
+// page's own scripts, which the page carries (render.SimpleScript) and
+// which read the run's events in the browser: the "needs you" rows and the
+// request, failure and migrate modals, the run's controls with the Stop
+// modal, the Outputs modal once the run ended, and the Ask Operator view.
+// So the page needs its script to show a request. Every value the page
+// shows is render.Value's, the one value component of the pages.
+//
+// What the server draws of the page reads, from the --std events through
+// front/model, and nothing else:
 //
 //	design   looprail, description, path, steps[].{step, kind, description, needs,
 //	         for_each, takes[].{step, output}, on_fail}
@@ -22,28 +31,23 @@
 //	         step takes), with its earlier runs as the model keeps them;
 //	         and for the Steps panel of a pinned step or item, error,
 //	         output, outputs, model and output_log (whether it names one)
-//	question id, step, item, ask, choices, failure.{summary, error, output},
-//	         about, source, kind, options, schema, default, proposal,
-//	         attachments (counted only)
-//	closed   id; the requests before the first step: migrate, confirm,
-//	         inputs, checkpoint, proceed
+//	question id, step, path, item, ask, failure.{summary, error} (counted,
+//	         and the Steps panel's row of a pinned step's request)
+//	closed   id
 //	limits   <key>.{max, in_use, waiting}
-//	run      state, pause, controls, title, dir, checkpoint, changes, inputs
+//	run      state, pause, title, dir, checkpoint, changes, inputs
 //	         (the run's own, and the pinned item's run's)
 //	step     tokens, added up across the run's steps
 //	design   state[].{name, schema, default}, steps[].runs.state
 //	state    run, loop_path, values, change.{step, op, name} (counted per entry)
 //	confirm  inputs[].{name, default, source}, while it is open
 //	inputs   fields[].{name, default}, while it is open
-//	done     exit, end, outputs
+//	done     exit, end
 //	run      operator (whether the run has one)
-//	operator kind (started, failed, note on the run, investigation and proposal
-//	         on a failed step, status), text, step, item, and a status's
-//	         headline, detail, worries, eta.{from, to, basis}, confidence
-//	operator_work running[].{id, kind, ask}
-//	question about (operator_command), command.{run, cwd},
-//	         failure.operator.{what_happened, likely_cause, confidence,
-//	         recommended, fix}
+//	operator kind (failed, note on the run, status), and a status's
+//	         headline, eta.{from, to}
+//	operator_work running[]
+//	question about (operator_command)
 //
 // What the page itself sees while it follows the run, which no event
 // times: when each question opened and closed, when an item of a step that
@@ -57,8 +61,6 @@
 // (Input.Root, Input.Title), and for a page with a stop pinned the last
 // lines each step wrote, from its logs (Input.Lines). The page's script
 // reads a step's whole output.log on Show log, through the content route.
-// When each status update of the operator came, which the page saw
-// (Waits): the sheet shows the time of each.
 //
 // Not used anywhere: timeout, step titles, phases, the content of any
 // step's outputs but a for_each list and the Steps panel's, the
@@ -91,8 +93,12 @@ var _ = run_go_generate_in_looprail_first
 var assets embed.FS
 
 // scripts are the compiled scripts the page carries, in order, under
-// assets/gen/.
-var scripts = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/values.js", "common/json.js", "common/content.js", "common/live-chips.js", "common/live-header.js", "common/live-opctl.js", "simple/page.js"}
+// assets/gen/: the shared modules, then the Expert page's scripts that
+// draw its modals, render.SimpleScript, then its own.
+var (
+	common  = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/values.js", "common/json.js", "common/content.js", "common/markdown.js", "common/live-chips.js", "common/live-header.js", "common/live-modal.js", "common/live-opctl.js"}
+	scripts = []string{"simple/page.js"}
+)
 
 func read(name string) string {
 	b, err := assets.ReadFile("assets/" + name)
@@ -103,9 +109,13 @@ func read(name string) string {
 }
 
 func pageScript() string {
-	parts := make([]string, len(scripts))
-	for i, name := range scripts {
-		parts[i] = read("gen/" + name)
+	var parts []string
+	for _, name := range common {
+		parts = append(parts, read("gen/"+name))
+	}
+	parts = append(parts, render.SimpleScript())
+	for _, name := range scripts {
+		parts = append(parts, read("gen/"+name))
 	}
 	return strings.Join(parts, "\n")
 }
@@ -122,6 +132,7 @@ type doc struct {
 	Tokens, CSS   template.CSS
 	JSONCSS       template.CSS
 	HeaderCSS     template.CSS
+	LiveCSS       template.CSS
 	JS, ThemeHead template.JS
 	Sprite        template.HTML
 }
@@ -129,13 +140,13 @@ type doc struct {
 // Page renders the whole page of v.
 func Page(v View) ([]byte, error) {
 	var b bytes.Buffer
-	err := tmpl.Execute(&b, doc{View: v, Tokens: render.Tokens(), JSONCSS: render.JSONStyle(), HeaderCSS: render.HeaderStyle(), CSS: pageCSS, JS: pageJS, ThemeHead: render.ThemeHead(), Sprite: render.Sprite()})
+	err := tmpl.Execute(&b, doc{View: v, Tokens: render.Tokens(), JSONCSS: render.JSONStyle(), HeaderCSS: render.HeaderStyle(), LiveCSS: render.SimpleStyle(), CSS: pageCSS, JS: pageJS, ThemeHead: render.ThemeHead(), Sprite: render.Sprite()})
 	return b.Bytes(), err
 }
 
 // Parts are the parts of the page a change redraws, by the data-part that
 // holds each.
-var Parts = []string{"head", "ident", "state", "slots", "runclock", "inputs", "now", "ctl", "op", "sheet", "ask", "time", "stack", "detail", "details", "end"}
+var Parts = []string{"head", "ident", "state", "slots", "runclock", "inputs", "now", "op", "time", "stack", "detail", "details", "end"}
 
 // Update is one change of the page, as the server sends it to the page's
 // script: the HTML of each part, and what the page shows beside them.
@@ -145,7 +156,7 @@ type Update struct {
 	Icon  string            `json:"icon"`
 	End   string            `json:"end"`
 	Needs int               `json:"needs"`
-	// Asking is what the request the page shows asks, which the page
+	// Asking is what the latest open request asks, which the page
 	// announces when a new one waits.
 	Asking string `json:"asking,omitempty"`
 }
@@ -155,9 +166,7 @@ type Update struct {
 // changes when what it shows does, not as its clocks count on.
 func UpdateOf(v View) (Update, error) {
 	u := Update{Parts: map[string]string{}, Title: v.Title, Icon: string(v.Favicon), End: v.End, Needs: v.Needs}
-	if v.Ask != nil && v.Ask.Card != nil {
-		u.Asking = clip(firstPlain(v.Ask.Card.Ask), 160)
-	}
+	u.Asking = v.Asking
 	untimed(&v)
 	d := doc{View: v}
 	for _, name := range Parts {
@@ -183,21 +192,6 @@ func untimed(v *View) {
 	}
 	v.Time.Elapsed = *untime(&v.Time.Elapsed)
 	v.Time.Waited = untime(v.Time.Waited)
-	if v.Ask != nil && v.Ask.Card != nil {
-		ask, card := *v.Ask, *v.Ask.Card
-		card.Since = untime(card.Since)
-		ask.Card, v.Ask = &card, &ask
-	}
-	if v.Operator != nil {
-		op := *v.Operator
-		op.Sheet.Needs = make([]*Card, len(op.Sheet.Needs))
-		for i, c := range v.Operator.Sheet.Needs {
-			card := *c
-			card.Since = untime(card.Since)
-			op.Sheet.Needs[i] = &card
-		}
-		v.Operator = &op
-	}
 }
 
 // fold is a chevron of the header: the section it folds, whether that

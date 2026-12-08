@@ -14,6 +14,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 )
 
@@ -211,8 +212,9 @@ func part(t *testing.T, v View, name string) string {
 	return u.Parts[name]
 }
 
-// A failed step that asks shows its error, escaped, and the card that
-// asks what to do; a question that comes while a person is pinned on a
+// A failed step that asks shows its error, escaped, and a row that opens
+// the failure modal of the Expert page's scripts, by its path; a question
+// that comes while a person is pinned on a
 // finished step still shows, and counts.
 func TestAPinnedPageStillAsks(t *testing.T) {
 	failed := replayEdited(t, "single_ticket", atLine(30), func(n int, v any) []any {
@@ -225,15 +227,15 @@ func TestAPinnedPageStillAsks(t *testing.T) {
 			Choices: []string{"retry", "skip", "stop"}, Failure: &events.Failure{Error: s.Error}}}
 	})
 	v := failed.view(Input{Pin: "existing"})
-	if v.Steps == nil || v.Steps.Card == nil || v.Steps.Card.ID != "q9" || !strings.HasPrefix(v.Steps.Error, "exit 1") || v.Steps.State != progress.Failed {
+	if v.Steps == nil || v.Steps.Asking == nil || !v.Steps.Asking.Fail || v.Steps.Asking.Path != "existing" || !strings.HasPrefix(v.Steps.Error, "exit 1") || v.Steps.State != progress.Failed {
 		t.Fatalf("the failed step: %+v", v.Steps)
 	}
 	html := part(t, v, "detail")
-	if strings.Contains(html, "<script>") || !strings.Contains(html, "exit 1: &lt;script&gt;") || !strings.Contains(html, `value="retry"`) {
-		t.Errorf("the failure is not escaped, or has no card: %s", html)
+	if strings.Contains(html, "<script>") || !strings.Contains(html, "exit 1: &lt;script&gt;") || !strings.Contains(html, `class="btn primary lv-answer" data-path="existing">Open the failure</button>`) {
+		t.Errorf("the failure is not escaped, or has no row that opens it: %s", html)
 	}
-	if v.Ask == nil || v.Ask.Card != nil || !v.Ask.InPanel || strings.Contains(part(t, v, "ask"), "data-reply-form") {
-		t.Errorf("the action area draws the panel's card a second time: %+v", v.Ask)
+	if strings.Contains(html, "data-reply-form") || strings.Contains(html, `value="retry"`) {
+		t.Errorf("the panel draws a card of the failure: %s", html)
 	}
 
 	asked := replayEdited(t, "single_ticket", atLine(400), func(n int, v any) []any {
@@ -246,8 +248,8 @@ func TestAPinnedPageStillAsks(t *testing.T) {
 	if v.Steps == nil || v.Steps.Name != "setup" || v.Now.Name != "setup" {
 		t.Errorf("the question moved the pin: %+v %q", v.Steps, v.Now.Name)
 	}
-	if v.Ask == nil || v.Ask.Card.ID != "q8" || v.Needs != 1 {
-		t.Errorf("a pinned page hides the question: %+v, %d", v.Ask, v.Needs)
+	if v.Needs != 1 || v.Asking != "Which way?" {
+		t.Errorf("a pinned page hides the question: %q, %d", v.Asking, v.Needs)
 	}
 	if v.Icon != icons.Waiting || !strings.HasPrefix(v.Title, "Needs you · ") {
 		t.Errorf("the tab of a pinned page waiting on a person: %s, %q", v.Icon, v.Title)
@@ -423,7 +425,7 @@ func TestPressingAStopInThePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	probe := `<style>#steps { max-height: 90px; overflow: auto; }</style><script>window.streams = [];
-window.EventSource = class { constructor(u) { this.url = u; window.streams.push(this); } close() { this.closed = true; } };
+window.EventSource = class { constructor(u) { this.url = u; if (/^view/.test(u)) window.streams.push(this); } close() { this.closed = true; } };
 window.fetches = [];
 window.fetch = function (u) { window.fetches.push(u); return Promise.resolve({ ok: false, json: function () { return Promise.resolve({ error: 'the run names no output.log of setup' }); } }); };
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -487,52 +489,42 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
 	browsertest.Browse(t, 4*time.Second, "390,844", "file://"+file)
 }
 
-// A step's output too long to draw whole shows as a bounded tree, never
-// as text: one level open, each list cut with how many more it leaves
-// out, each long string cut, and its secrets under Reveal, so no update
-// of the page carries it whole. A short one is a tree whole, and text that
-// is a JSON object or list is a tree too.
+// A step's output too long to draw whole is a chip whose viewer shows a
+// bounded tree, never text: one level open, each list cut with how many
+// more it leaves out, each long string cut, and its secrets masked, so no
+// update of the page carries it whole. A short one shows inline, text
+// that is a JSON object or list is its value, and other text is text.
 func TestAStepsLongOutputIsCut(t *testing.T) {
 	var big []any
 	for i := range 20000 {
 		big = append(big, map[string]any{"n": i, "token": "hunter2", "note": strings.Repeat("y", 5000)})
 	}
-	fs := facts("s", map[string]any{"big": big, "small": map[string]any{"a": 1, "b": []any{1, 2}}, "text": `{"entries": ["a", "b \"c\""]}`, "plain": "[WIP] not JSON"})
+	fs := facts(map[string]any{"big": big, "small": map[string]any{"a": 1, "b": []any{1, 2}}, "text": `{"entries": ["a", "b \"c\""]}`, "plain": "[WIP] not JSON"})
 	if len(fs) != 4 {
 		t.Fatalf("facts = %d, want 4", len(fs))
 	}
 	got := string(fs[0].Tree)
-	if len(got) > 2*treeMost || !strings.Contains(got, `class="jt jt-tree"`) || !strings.Contains(got, `data-open="1"`) ||
+	if len(got) > 2*render.ValueMost || !strings.Contains(got, `class="jv jv-chip"`) || !strings.Contains(got, `data-open="1"`) ||
 		!strings.Contains(got, "more not shown") || strings.Contains(got, strings.Repeat("y", 500)) {
-		t.Errorf("the long output is not a bounded tree: %d bytes, %.300s", len(got), got)
+		t.Errorf("the long output is not a chip of a bounded value: %d bytes, %.300s", len(got), got)
 	}
-	shown := regexp.MustCompile(` data-v="[^"]*"`).ReplaceAllString(got, "")
-	if n := strings.Count(shown, "hunter2"); n == 0 || n != strings.Count(shown, `</summary><span class="jt-str">&quot;hunter2`) {
-		t.Errorf("the long output shows a secret outside its Reveal: %.300s", shown)
+	if shown := regexp.MustCompile(` data-v="[^"]*"`).ReplaceAllString(got, ""); strings.Contains(shown, "hunter2") {
+		t.Errorf("the long output's line shows a secret: %.300s", shown)
 	}
-	if fs[1].Name != "plain" || fs[1].Tree != "" || fs[1].Value != "[WIP] not JSON" {
+	if text := string(fs[1].Tree); fs[1].Name != "plain" || text != `<span class="jv jv-line">[WIP] not JSON</span>` {
 		t.Errorf("text that is not JSON is not text: %+v", fs[1])
 	}
-	if !strings.Contains(string(fs[2].Tree), `class="jt jt-`) {
-		t.Errorf("the short output is not drawn as render.JSON draws it: %s", fs[2].Tree)
+	if text := string(fs[2].Tree); text != `<span class="jv jv-line">{&quot;a&quot;:1,&quot;b&quot;:[1,2]}</span>` {
+		t.Errorf("the short output is not inline: %s", text)
 	}
-	if text := string(fs[3].Tree); fs[3].Value != "" || !strings.Contains(text, `<span class="jt-key">&quot;entries&quot;</span>`) || strings.Contains(text, `\&quot;entries`) {
-		t.Errorf("text that is JSON is not a tree: %+v", fs[3])
-	}
-}
-
-// A bounded tree that cuts a secret's key past the words that name it a
-// secret still masks its value, in the tree and in what Copy copies.
-func TestABoundedTreeMasksASecretWhoseKeyItCuts(t *testing.T) {
-	key := "GOOGLE_APPLICATION_CREDENTIALS_PRIVATE_KEY"
-	got := cut(map[string]any{key: "hunter2-hunter2", "note": map[string]any{key: map[string]any{"pem": "hunter2"}}}, 3, 40, 3)
-	if html := string(valueTree("t", "v", got)); strings.Contains(html, "hunter2") {
-		t.Errorf("the cut key's value shows: %s", html)
+	if text := string(fs[3].Tree); !strings.Contains(text, `<span class="jv jv-line">{&quot;entries&quot;:[&quot;a&quot;,&quot;b \&quot;c\&quot;&quot;]}</span>`) {
+		t.Errorf("text that is JSON is not its value: %s", text)
 	}
 }
 
-// A step whose output is a JSON object or list shows it as a tree, as its
-// outputs show; any other output shows as text.
+// A step whose output is a JSON object or list shows it as the value
+// component draws it, as its outputs show; any other output shows as
+// text.
 func TestAJSONOutputIsATree(t *testing.T) {
 	design := &events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "a", Kind: "shell"}, {Step: "b", Kind: "shell"}}}
 	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
@@ -540,11 +532,11 @@ func TestAJSONOutputIsATree(t *testing.T) {
 		&events.Step{Event: "step", Step: "a", Status: "passed", Loops: 1, Started: &at, Finished: &at, Output: ` {"entries": [{"path": "internal/front/web2/details.go", "note": "line one\nline two"}, {"path": "internal/front/web2/steps.go"}]}`},
 		&events.Step{Event: "step", Step: "b", Status: "passed", Loops: 1, Started: &at, Finished: &at, Output: "{not json"})
 	a := Build(Input{Run: run, Waits: waits, Now: at, Pin: "a"})
-	if s := a.Steps; s == nil || s.Output != "" || !strings.Contains(string(s.OutputTree), `class="jt jt-tree"`) {
+	if s := a.Steps; s == nil || s.Output != "" || !strings.Contains(string(s.OutputTree), `class="jv jv-chip"`) {
 		t.Fatalf("the JSON output: %+v", a.Steps)
 	}
-	if html := part(t, a, "detail"); !strings.Contains(html, `<h4>Outputs</h4><div class="jt jt-tree"`) || strings.Contains(html, `class="lv-block">`) {
-		t.Errorf("the JSON output is not drawn as a tree: %s", html)
+	if html := part(t, a, "detail"); !strings.Contains(html, `<h4>Outputs</h4><button type="button" class="jv jv-chip"`) || strings.Contains(html, `class="lv-block">`) {
+		t.Errorf("the JSON output is not drawn as a chip: %s", html)
 	}
 	b := Build(Input{Run: run, Waits: waits, Now: at, Pin: "b"})
 	if s := b.Steps; s == nil || s.Output != "{not json" || s.OutputTree != "" {

@@ -11,12 +11,12 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 )
 
-// Presence is the run's operator on the page: the control under the Now
-// strip, and the briefing sheet it opens. The page draws it only when the
-// run has an operator.
+// Presence is the run's operator on the page: the control of the title
+// row, which shows the Expert page's Ask Operator view in the page, in
+// place of the run (../ts/expert/op/live-opview.ts). The page draws it
+// only when the run has an operator.
 type Presence struct {
 	// Word is what the operator does, in a word or three, and Class the
 	// same as a class: op-watching, op-busy, op-needs, op-done or op-stopped.
@@ -34,7 +34,6 @@ type Presence struct {
 	// every server that follows the run marks it the same.
 	Updates string
 	Run     string
-	Sheet   Sheet
 }
 
 // Ring is the ring around the operator's mark, each part in whole
@@ -46,68 +45,6 @@ type Ring struct {
 	Known             bool
 	Done, From, Width string
 }
-
-// Sheet is the briefing sheet: what needs a person, the operator's
-// updates, the time left, its worries and the questions put to it. A part
-// with nothing to show is left out.
-type Sheet struct {
-	// Stopped is why the operator failed, empty while it works: the sheet
-	// then keeps its updates and asks it nothing.
-	Stopped string
-	Needs   []*Card
-	Status  *Status
-	// Note is the operator's latest note on the run, shown before its
-	// first update.
-	Note    string
-	Time    *SheetTime
-	Worries []string
-	Ask     *OpAsk
-}
-
-// SheetTime is the time left as the operator estimates it, and as the page
-// counted it from what the run did.
-type SheetTime struct {
-	// Operator is the operator's estimate in words, Confidence how sure it
-	// is, By who made the range, Basis what it rests on and Check how far
-	// it is from looprail's, as plain text.
-	Operator, Confidence, By, Basis, Check string
-	// Page is the page's own estimate in words, and Why why it has none.
-	Page, Why string
-}
-
-// OpAsk is the part of the sheet that puts a person's question to the
-// operator: the questions it offers, and the answers it works on now.
-type OpAsk struct {
-	Chips   []string
-	Working []Working
-}
-
-// Working is a question the operator works on now, which Stop stops by its
-// turn's id.
-type Working struct {
-	ID, Ask string
-}
-
-// Status is the operator's latest status update. Headline and Detail are
-// the operator's Markdown, which the template renders, and At is when the
-// page saw it come, empty when it did not.
-type Status struct {
-	Headline, Detail, At string
-	// Earlier are the earlier updates, newest first.
-	Earlier []Earlier
-}
-
-// Earlier is an earlier update: its Markdown, and when the page saw it
-// come.
-type Earlier struct {
-	Headline, Detail, At string
-}
-
-// turnAnswer is the kind of the operator's turn that answers a person.
-const turnAnswer = "answer"
-
-// chips are the questions the sheet offers to put to the operator.
-var chips = []string{"What is happening?", "How long left?", "Why is this slow?"}
 
 // The words of the presence, and its classes.
 const (
@@ -132,17 +69,10 @@ func (b *builder) presence(v *View) *Presence {
 	if p.Run == "" {
 		p.Run = b.run.Dir
 	}
-	s := &p.Sheet
-	s.Status = b.status()
-	s.Note = op.Note
-	if !over {
-		s.Needs = b.operatorCards()
-	}
 	switch {
 	case op.State == model.OperatorFailed:
 		p.Word, p.Class = wordStopped, "op-stopped"
-		s.Stopped = op.Error
-	case len(s.Needs) > 0:
+	case !over && b.operatorNeeds():
 		p.Word, p.Class = wordNeeds, "op-needs"
 	case len(op.Running) > 0:
 		p.Word, p.Class = wordBusy, "op-busy"
@@ -153,10 +83,10 @@ func (b *builder) presence(v *View) *Presence {
 	}
 	line := "Watching the run"
 	switch {
-	case s.Stopped != "":
-		line = s.Stopped
-	case s.Status != nil:
-		line = s.Status.Headline
+	case op.State == model.OperatorFailed && op.Error != "":
+		line = op.Error
+	case op.Status != nil:
+		line = op.Status.Headline
 	case op.Note != "":
 		line = op.Note
 	}
@@ -168,18 +98,6 @@ func (b *builder) presence(v *View) *Presence {
 			p.Left = model.ETAWords(*op.Status, b.now)
 		}
 		p.Ring = b.ring(op.Status)
-		s.Time = b.sheetTime(op.Status)
-	}
-	if op.Status != nil {
-		s.Worries = op.Status.Worries
-	}
-	if op.State != model.OperatorFailed {
-		s.Ask = &OpAsk{Chips: chips}
-		for _, t := range op.Running {
-			if t.Kind == turnAnswer && t.Ask != "" {
-				s.Ask.Working = append(s.Ask.Working, Working{ID: t.ID, Ask: t.Ask})
-			}
-		}
 	}
 	return p
 }
@@ -203,43 +121,13 @@ func updateMarks(op *model.Operator) string {
 	return strings.Join(marks, " ")
 }
 
-// operatorCards are the open requests the sheet holds: each failure, with
-// the operator's response, and each command the operator asks a person to
-// run, drawn as the Ask area draws them.
-func (b *builder) operatorCards() []*Card {
-	var cards []*Card
-	for _, r := range b.order() {
-		if r.Kind == model.KindQuestion && (r.Failure != nil || r.About == events.AboutOperatorCommand) {
-			cards = append(cards, b.card(r))
-		}
-	}
-	return cards
-}
-
-// status is the operator's latest status update with the earlier ones,
-// nil before the first.
-func (b *builder) status() *Status {
-	op := b.run.Operator
-	if op == nil || op.Status == nil {
-		return nil
-	}
-	latest := op.Status
-	s := &Status{Headline: latest.Headline, Detail: latest.Detail, At: b.updateAt(0)}
-	for i := len(op.Statuses) - 1; i >= 0; i-- {
-		ev := op.Statuses[i]
-		s.Earlier = append(s.Earlier, Earlier{Headline: ev.Headline, Detail: ev.Detail, At: b.updateAt(len(op.Statuses) - i)})
-	}
-	return s
-}
-
-// updateAt is when the page saw the update back updates before the latest
-// come, as a clock shows it, empty when it did not see it.
-func (b *builder) updateAt(back int) string {
-	at, seen := b.waits.UpdateAt(back)
-	if !seen {
-		return ""
-	}
-	return at.Local().Format("15:04")
+// operatorNeeds says a request waits on a person that the operator is
+// part of: a failure, which the operator looks into, or a command the
+// operator asks a person to run.
+func (b *builder) operatorNeeds() bool {
+	return slices.ContainsFunc(b.run.Requests, func(r *model.Request) bool {
+		return r.Kind == model.KindQuestion && (r.Failure != nil || r.About == events.AboutOperatorCommand)
+	})
 }
 
 // ring is the ring of the update s: the run's time so far against the
@@ -259,33 +147,4 @@ func (b *builder) ring(s *events.Operator) Ring {
 	from := max(part(elapsed+s.ETA.From.Sub(b.now)), done)
 	pct := func(f float64) string { return fmt.Sprintf("%.0f", f) }
 	return Ring{Known: true, Done: pct(done), From: pct(from), Width: pct(100 - from)}
-}
-
-// sheetTime is the time left as the operator estimates it, beside the
-// page's own estimate.
-func (b *builder) sheetTime(s *events.Operator) *SheetTime {
-	t := &SheetTime{Operator: "unknown"}
-	if s != nil {
-		t.Operator, t.Confidence = model.ETAWords(*s, b.now), s.Confidence
-		if eta := model.LiveETA(s.ETA, b.now); eta != nil {
-			t.By, t.Basis, t.Check = model.ETASource(eta), plain(eta.Basis), plain(eta.Check)
-		}
-	}
-	e := b.snap.Estimate()
-	if e.Kind == progress.Unknown {
-		t.Page, t.Why = "unknown", whyWords[e.Why]
-		return t
-	}
-	t.Page = rangeWords(e)
-	return t
-}
-
-// whyWords say why the page has no estimate of its own.
-var whyWords = map[progress.Why]string{
-	progress.LittleWork: "Under 5 minutes of work so far: too little to go on.",
-	progress.NoSamples:  "No step has run twice yet and fewer than 2 items have finished, so there is nothing to measure from.",
-	progress.OneSample:  "One earlier pass of the step is not enough for a range.",
-	progress.Overran:    "The work already ran longer than every earlier pass or item.",
-	progress.MoreLeft:   "Steps are left that nothing measured yet.",
-	progress.Ended:      "The run ended.",
 }

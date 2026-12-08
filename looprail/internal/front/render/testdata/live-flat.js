@@ -91,7 +91,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   view('region[0]/zone[1]/probe', 'pending', { kind: 'shell-gate', loops: 1, attempts: [{ kind: 'retry', loop: 1, status: 'failed', started: at(11), finished: at(11.8), error: 'the probe failed' }] }),
   view('region[1]/zones', 'running', { started: at(13) })
  ];
- const inputs = { '': {}, 'region[0]/': { region: 'eu' }, 'region[1]/': { region: 'us' }, 'region[0]/zone[0]/': { region: 'eu', zone: 'a' }, 'region[0]/zone[1]/': { region: 'eu', zone: 'b' } };
+ const inputs = { '': {}, 'region[0]/': { region: 'eu' }, 'region[1]/': { region: 'us', note: 'a rollout note long enough that a line of eighty characters cannot hold it whole' }, 'region[0]/zone[0]/': { region: 'eu', zone: 'a' }, 'region[0]/zone[1]/': { region: 'eu', zone: 'b' } };
 
  const toggle = () => $('.lp .tr-views');
  const flat = () => $('.lp .tr-host.fl');
@@ -165,9 +165,9 @@ document.addEventListener('DOMContentLoaded', async function () {
   await until(() => flat().classList.contains('is-wide'), 'the table wide at 660 px');
   check(heads() === 'time,type,kind,name,step.id,inputs,text', 'the wide table heads ' + heads());
   const r = rowOf(mcp.id);
-  check($('.fl-k .mini.k-shell', r) && cell(r, 'n') === 'canary' && cell(r, 'id') === 'region[eu]/zone[eu/b]/canary r2' && cell(r, 'in') === 'region="eu", zone="b"' && cell(r, 'xt') === 'create_issue on tracker',
+  check($('.fl-k .mini.k-shell', r) && cell(r, 'n') === 'canary' && cell(r, 'id') === 'region[eu]/zone[eu/b]/canary r2' && cell(r, 'in') === '{"region":"eu","zone":"b"}' && cell(r, 'xt') === 'create_issue on tracker',
    'the wide row of the mcp call says ' + [cell(r, 'n'), cell(r, 'id'), cell(r, 'in'), cell(r, 'xt')].join(' | '));
-  check(cell(rowOf(tls.id), 'id') === 'check[tls]' && cell(rowOf(tls.id), 'in') === 'each="tls"', 'the wide row of tls says ' + cell(rowOf(tls.id), 'id') + ' | ' + cell(rowOf(tls.id), 'in'));
+  check(cell(rowOf(tls.id), 'id') === 'check[tls]' && cell(rowOf(tls.id), 'in') === '{"each":"tls"}', 'the wide row of tls says ' + cell(rowOf(tls.id), 'id') + ' | ' + cell(rowOf(tls.id), 'in'));
   check(!shown($('.fl-more', r)), 'a wide row opens under itself');
   const x1 = grip.getBoundingClientRect().left + 2;
   pointer('pointerdown', x1);
@@ -183,10 +183,19 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => rowOf(tls.id).classList.contains('is-sel') && $('.fl-more', rowOf(tls.id)), 'the selected row');
  const more = $('.fl-more', rowOf(tls.id));
  check(T.selected().id === tls.id && shown(more) && $('.mini.k-shell-gate', more) && more.textContent.includes('shell-gate') && $('b', more).textContent === 'check' &&
-  $('.fl-mid', more).textContent === 'check[tls]' && $('.fl-min', more).textContent === 'each="tls"', 'the selected row opens to ' + more.textContent);
+  $('.fl-mid', more).textContent === 'check[tls]' && $('.fl-min', more).textContent === '{"each":"tls"}', 'the selected row opens to ' + more.textContent);
  const tlsLine = () => $('.railhost .line .rl-r[data-node="check[1]"]');
  await until(() => tlsLine() && tlsLine().getClientRects().length > 0, 'tls shown on the Line');
  check(!$('.lio-ov:not([hidden])'), 'selecting a row opened the modal');
+ // A value chip in a row opens the viewer, and leaves the selection,
+ // follow-live and the Line as they were.
+ T.follow(true);
+ const zonesIn = rows().map(r => $('.fl-in .jv-chip', r)).find(b => b && b.closest('.fl-r').dataset.key === 'region[1]/zones'), n1 = drawn;
+ click(zonesIn);
+ const zonesView = $('dialog.jv-dlg[open]');
+ check(zonesView && T.selected().id === tls.id && T.follow() && drawn === n1 && M.sel.get('check') === 0 && zonesIn.isConnected, 'the input chip of us also pressed its row: ' + [!!zonesView, T.selected().id, T.follow(), drawn - n1]);
+ click($('.jv-close', zonesView));
+ T.follow(false);
  if (phone) {
   const r = rowOf(mcp.id), t = $('.fl-t', r).getBoundingClientRect(), x = $('.fl-x', r).getBoundingClientRect();
   check(x.top >= t.bottom - 1 && x.left - r.getBoundingClientRect().left < 20, 'a phone row is not two lines: ' + JSON.stringify([t, x]));

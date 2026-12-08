@@ -119,7 +119,7 @@ namespace looprail.trailFlat {
         '<span class="fl-mid">' +
         id(e, false) +
         '</span>' +
-        (e.input ? '<span class="fl-min">' + E(e.input) + '</span>' : '') +
+        (e.input ? '<span class="fl-min">' + looprail.json.value(e.given, { label: 'what ' + e.title + ' was given' }) + '</span>' : '') +
         '</div>'
       );
     }
@@ -151,10 +151,8 @@ namespace looprail.trailFlat {
         '</span><span class="fl-s" role="cell">' +
         id(e, true) +
         '</span>' +
-        '<span class="fl-in" role="cell" title="' +
-        E(e.input || '') +
-        '">' +
-        E(e.input || '') +
+        '<span class="fl-in" role="cell">' +
+        (e.input ? looprail.json.value(e.given, { label: 'what ' + e.title + ' was given', press: true }) : '') +
         '</span>' +
         '<span class="fl-x" role="cell"><span class="fl-xt">' +
         o.text +

@@ -142,8 +142,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  const ci = S.value(true, S.entry('ticket/', 'ci_green')), off = S.value(false, S.entry('ticket/', 'ci_green'));
  check(ci.matches('.lst-bool.is-on') && $('.lst-sw', ci) && ci.textContent === 'true' && !off.matches('.is-on') && off.textContent === 'false', 'the bool is ' + ci.outerHTML);
  check(S.value(2, S.entry('ticket/', 'passes')).matches('.lst-num') && S.value(2, S.entry('ticket/', 'passes')).textContent === '2', 'the number is wrong');
- check(S.value([1, 2], S.entry('ticket/', 'errors')).textContent === '2 items' && S.value([1], S.entry('ticket/', 'errors')).textContent === '1 item', 'the list is wrong');
- check(S.value([], S.entry('ticket/', 'errors')).matches('.lst-none') && S.value([], S.entry('ticket/', 'errors')).textContent === 'empty list', 'the empty list is wrong');
+ check(S.value([1, 2], S.entry('ticket/', 'errors')).textContent === '2 items: 1, 2' && S.value([1], S.entry('ticket/', 'errors')).textContent === '1 item: 1', 'the list is wrong');
+ const longList = S.value(Array.from({ length: 30 }, (_, i) => 'error number ' + i), S.entry('ticket/', 'errors'));
+ check(longList.matches('button.jv-chip') && longList.textContent.startsWith('30 items: error number 0, ') && longList.textContent.length <= 80, 'the long list is ' + longList.outerHTML);
+ check(S.value([], S.entry('ticket/', 'errors')).matches('.jv-line') && S.value([], S.entry('ticket/', 'errors')).textContent === 'empty list', 'the empty list is wrong');
  check(S.value('', S.entry('', 'summary')).textContent === 'empty' && S.value('All merged', S.entry('', 'summary')).textContent === 'All merged', 'the string is wrong');
  const url = S.value('https://github.com/acme/billing/pull/412', S.entry('ticket/', 'pr_url'));
  check(url.tagName === 'A' && url.getAttribute('href') === 'https://github.com/acme/billing/pull/412' && url.getAttribute('rel') === 'noreferrer', 'the URL is ' + url.outerHTML);

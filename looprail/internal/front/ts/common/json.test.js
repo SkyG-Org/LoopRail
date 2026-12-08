@@ -8,7 +8,7 @@ const J = require('../load.js').load('common/escape', 'common/kit', 'common/valu
 const cases = require('./json.cases.json');
 
 test('each shared case draws its markup', () => {
-  for (const c of cases) assert.equal(J.html(c.value, c.opts), c.html, c.name);
+  for (const c of cases) assert.equal(c.component ? J.value(c.value, c.component) : J.html(c.value, c.opts), c.html, c.name);
 });
 
 test('nothing draws nothing', () => {
@@ -61,4 +61,69 @@ test('copiedAs masks a secret-named value whole, and its nested secrets', () => 
   assert.equal(J.copiedAs('t', { a: 1 }, 'GITHUB_TOKEN'), '••••');
   assert.deepEqual(J.copiedAs('t', { db: { password: 'p' } }, 'config'), { db: { password: '••••' } });
   assert.deepEqual(J.copiedAs('t', { db: { password: 'p' } }), { db: { password: '••••' } });
+});
+
+test('text is a string as it is, anything else as compact JSON, its keys sorted', () => {
+  assert.equal(J.text('a <b>'), 'a <b>');
+  assert.equal(J.text(3), '3');
+  assert.equal(J.text(true), 'true');
+  assert.equal(J.text({ b: 1, a: [1, '<'] }), '{"a":[1,"<"],"b":1}');
+  assert.equal(J.text(null), 'null');
+});
+
+test('clip cuts at a word when it can, with an ellipsis', () => {
+  assert.equal(J.clip('short', 24), 'short');
+  assert.equal(J.clip('the quick brown fox jumps over the lazy dog', 24), 'the quick brown fox…');
+  assert.equal(J.clip('abcdefghijklmnopqrstuvwxyz0123', 24), 'abcdefghijklmnopqrstuvw…');
+});
+
+test('words says a list by its size and nothing as empty', () => {
+  assert.equal(J.words([]), 'empty list');
+  assert.equal(J.words([1]), '1 item');
+  assert.equal(J.words([1, 2]), '2 items');
+  assert.equal(J.words(''), 'empty');
+  assert.equal(J.words(null), 'empty');
+  assert.equal(J.words('', { type: 'array' }), 'empty list');
+  assert.equal(J.words(7), '7');
+});
+
+test('summary is a list by its count and its first items, cut to a line', () => {
+  assert.equal(J.summary(['a', 'b', 'c'], 40), '3 items: a, b, c');
+  assert.equal(J.summary(['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'], 30), '6 items: alpha, beta, gamma, …');
+  assert.equal(J.summary([{ n: 1 }], 40), '1 item: {"n":1}');
+  assert.equal(J.summary([], 40), 'empty list');
+  assert.equal(J.summary('the quick brown fox jumps over the lazy dog', 24), 'the quick brown fox…');
+});
+
+test('a value is long when its line does not hold it whole, or it is a secret', () => {
+  const long = (v, name) => J.long(J.lineOf(v, name), v, name);
+  const word = 'word '.repeat(8) + 'x'.repeat(60);
+  assert.equal(long([word, 'b']), true);
+  assert.equal(long(['b', word]), true);
+  assert.equal(long(['a', 'b']), false);
+  assert.equal(long([]), false);
+  assert.equal(long(['x…']), false);
+  assert.equal(long('', 'api_token'), false);
+  assert.equal(long('p', 'api_token'), true);
+  assert.equal(J.lineOf('p', 'api_token'), '••••');
+  assert.equal(long({ password: 'p' }), true);
+});
+
+test('the viewer gets a string cut to TEXT, and a value over MOST bounded, one level open', () => {
+  const v = (h) => J.parse(h.match(/data-v="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+  const text = 'word '.repeat(1000);
+  assert.equal(Array.from(v(J.value(text))).length <= J.TEXT, true);
+  const big = Array.from({ length: 3000 }, (_, i) => ({ n: i, s: 'y'.repeat(30) }));
+  const h = J.value(big);
+  assert.equal(h.includes('data-open="1"'), true);
+  assert.equal(J.compact(v(h)).length <= J.MOST, true);
+  assert.equal(J.value([1, 2]).includes('data-open'), false);
+});
+
+test('press makes a value its line holds a chip that shows the line, but not an empty one', () => {
+  assert.equal(J.value({ a: 1 }), '<span class="jv jv-line">{&quot;a&quot;:1}</span>');
+  const h = J.value({ a: 1 }, { label: 'x', press: true });
+  assert.equal(h.startsWith('<button type="button" class="jv jv-chip"'), true);
+  assert.equal(h.includes('title="{&quot;a&quot;:1}"') && h.endsWith('>{&quot;a&quot;:1}</button>'), true);
+  assert.equal(J.value(null, { press: true }).startsWith('<span class="jv jv-line">'), true);
 });

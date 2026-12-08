@@ -126,7 +126,10 @@ namespace looprail.trail {
     refold: number;
     more: number;
     shown: Episode[];
+    // input is what the episode was given, in words, and given the same as
+    // a value, which its header draws as looprail.json.value does.
     input: string;
+    given: unknown;
     crumbs: Crumb[];
     summary: string;
     record: string;
@@ -290,7 +293,6 @@ namespace looprail.trail {
     lastBlock: new Map<string, string>(),
     index: false,
     shut: new Set<string>(),
-    raw: new Set<string>(),
     flash: null as { id: string; until: number } | null,
   };
   let ui: Ui | null = null;
@@ -577,6 +579,7 @@ namespace looprail.trail {
       more: 0,
       shown: [],
       input: '',
+      given: undefined,
       crumbs: [],
       summary: '',
       record: '',
@@ -796,6 +799,7 @@ namespace looprail.trail {
         e.starved = 0;
         e.later = false;
         e.input = '';
+        e.given = undefined;
         list.push(e);
         if (!e.open) return;
         lay(e);
@@ -827,7 +831,9 @@ namespace looprail.trail {
       e.error = (h && h.error) || '';
     });
     list.forEach((e) => {
-      e.input = R.join(e.key, e.loop).input;
+      const j = R.join(e.key, e.loop);
+      e.input = j.input;
+      e.given = j.given;
       e.crumbs = chain(e);
       e.summary = M.settled(e.state) && !e.live ? R.summary(e.key, e.loop) : '';
       const st = R.status(e.key, e.loop);
@@ -1040,7 +1046,6 @@ namespace looprail.trail {
       if (shut) return;
       g.rows.forEach((r) => {
         const here = !!S.sel && S.sel.id === r.id;
-        const raw = !!r.item.raw && S.raw.has(r.id);
         h +=
           '<div class="tr-ji' +
           (here ? ' is-cur' : '') +
@@ -1060,9 +1065,8 @@ namespace looprail.trail {
           '</span><span class="tr-jtime">' +
           (r.t ? clock(r.t) : '') +
           '</span></button>' +
-          (r.item.raw ? '<button type="button" class="tr-jraw" data-act="jraw" data-raw="' + esc(r.id) + '" aria-expanded="' + raw + '" title="Show the raw value">{…}</button>' : '') +
+          (r.item.raw ? '<span class="tr-jraw">' + looprail.json.value(looprail.json.parse(r.item.raw), { label: 'the raw value of ' + r.name, chip: '{…}' }) + '</span>' : '') +
           '</div>';
-        if (raw) h += '<div class="tr-jrv">' + looprail.json.html(looprail.json.parse(r.item.raw), { id: 'trail|' + r.id }) + '</div>';
       });
     });
     return h + '</div>';
@@ -1474,10 +1478,6 @@ namespace looprail.trail {
         flip(S.shut, b.dataset.group || '');
         queue();
         break;
-      case 'jraw':
-        flip(S.raw, b.dataset.raw || '');
-        queue();
-        break;
       case 'view':
         show(b.dataset.view || '');
         break;
@@ -1508,6 +1508,9 @@ namespace looprail.trail {
   function click(ev: MouseEvent): void {
     if (!ui) return;
     const t = ev.target as Element;
+    // A value chip opens the value viewer and leaves the row, the follow and
+    // the Line as they are.
+    if (t.closest('.jv-chip')) return;
     const b = t.closest<HTMLElement>('[data-act]');
     if (b && (ui.head.contains(b) || ui.body.contains(b))) {
       act(b, ev);

@@ -247,6 +247,25 @@ func liveServedScenario(t *testing.T, script string) {
 	}
 }
 
+// On the Expert page run --web serves, the header's +N chip opens every
+// input of the run in a modal of its own, and over an open modal too: the
+// header's row of inputs stays pressable above the scrim, and Esc closes
+// the inputs modal alone, as testdata/live-inputs.js checks.
+func TestLiveServedInputsChipOpensEveryInput(t *testing.T) {
+	browserTest(t)
+	page, err := LiveServed("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := livePageFile(t, page, "ship.toml", "live-inputs.js")
+	for _, size := range []string{"390,844", "1400,1000"} {
+		t.Run(size, func(t *testing.T) {
+			t.Parallel()
+			browse(t, size, "file://"+file)
+		})
+	}
+}
+
 // Every element of the web inventory on the live page is found by its
 // data-el, as testdata/live-elements.js checks.
 func TestLiveElementsAreFoundByTheirName(t *testing.T) {

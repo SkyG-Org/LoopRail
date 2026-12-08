@@ -77,7 +77,26 @@ type assets struct {
 	// needs.
 	JSONCSS string
 	JSONJS  string
+	// SimpleCSS and SimpleJS are what the Simple page carries of the live
+	// page, to draw its modals and its Ask Operator view: simpleStyles,
+	// and markdown-it with simpleScripts.
+	SimpleCSS string
+	SimpleJS  string
 }
+
+// simpleScripts and simpleStyles are the live scripts and sheets the
+// Simple page carries, in the live page's order: live.js first, then the
+// rest by name. They draw the requests, failures and the offer to update
+// the files, with their modals; the run's controls and the Stop modal; the
+// Outputs modal; and the Ask Operator view, which shows the operator's
+// trails as live-detail.js draws a feed. The Simple page carries the
+// shared modules of ../ts/common/ itself, live-modal.js among them, and
+// HeaderStyle holds live.css and live-control.css.
+var (
+	simpleScripts = []string{"live.js", "live-answer.js", "live-ask.js", "live-confirm.js", "live-control.js", "live-detail.js", "live-failure.js",
+		"live-migrate.js", "live-opfeed.js", "live-opstatus.js", "live-opview.js", "live-outputs.js", "live-requests.js"}
+	simpleStyles = []string{"live-modal.css", "live-requests.css", "live-confirm.css", "live-ask.css", "live-migrate.css", "live-outputs.css", "live-operator.css"}
+)
 
 var pageAssets = loadAssets()
 
@@ -124,16 +143,18 @@ func loadAssets() assets {
 		styles = append(styles, f.Name())
 	}
 	return assets{
-		Template: read("assets/page.html.tmpl"),
-		CSS:      join(in("css", pageStyles)),
-		JS:       join(in("vendor", vendorScripts)) + "\n" + join(js(pageScripts)),
-		ThemeJS:  read(js([]string{"theme-head.js"})[0]),
-		LiveCSS:  join(in("css", liveNames(styles, "live.css"))),
-		LiveJS:   runIconsJS + join(js(liveNames(slices.Collect(maps.Keys(scripts)), "live.js"))),
-		StateCSS: join(in("css", stateStyles)),
-		StateJS:  join(js(stateScripts)),
-		JSONCSS:  read("assets/css/json.css"),
-		JSONJS:   join(js([]string{"escape.js", "values.js", "json.js"})),
+		Template:  read("assets/page.html.tmpl"),
+		CSS:       join(in("css", pageStyles)),
+		JS:        join(in("vendor", vendorScripts)) + "\n" + join(js(pageScripts)),
+		ThemeJS:   read(js([]string{"theme-head.js"})[0]),
+		LiveCSS:   join(in("css", liveNames(styles, "live.css"))),
+		LiveJS:    runIconsJS + join(js(liveNames(slices.Collect(maps.Keys(scripts)), "live.js"))),
+		StateCSS:  join(in("css", stateStyles)),
+		StateJS:   join(js(stateScripts)),
+		JSONCSS:   read("assets/css/json.css"),
+		JSONJS:    join(js([]string{"escape.js", "values.js", "json.js"})),
+		SimpleJS:  join(in("vendor", vendorScripts)) + "\n" + join(js(simpleScripts)),
+		SimpleCSS: join(in("css", simpleStyles)),
 	}
 }
 

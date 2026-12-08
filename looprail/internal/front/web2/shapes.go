@@ -1,7 +1,6 @@
 package web2
 
 import (
-	"encoding/json"
 	"fmt"
 	"html/template"
 	"regexp"
@@ -57,16 +56,3 @@ func inlineIcon(name string) template.HTML {
 
 // runIcon is the run icon name as a data URL, for the tab.
 func runIcon(name string) string { return render.RunIcon(name) }
-
-// textOf is a value as a line of text: a string as it is, anything else
-// as JSON.
-func textOf(v any) string {
-	if s, ok := v.(string); ok {
-		return s
-	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Sprint(v)
-	}
-	return string(b)
-}

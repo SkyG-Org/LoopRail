@@ -4,15 +4,16 @@
 // While the run goes, and when the looprail declares none or none has a
 // value, it shows nothing. Otherwise the run bar gets an Outputs (n)
 // button, beside the words that say the run is over, which stays for as
-// long as the page is open, also once looprail stopped serving it. The
-// button opens the Outputs modal: a row per output, its name, a Copy
-// button and its value whole, which scrolls, prose that is mostly text
-// agent steps gave as Markdown, any other string as it is and anything else,
-// or a secret's, as looprail.json draws it, masked until revealed, with
-// its folds as a reader left them across a redraw; Copy all, which copies
-// every output as one pretty JSON object keyed by name; and Close, where
-// focus lands. Copy and Copy all copy a secret, whole or at any depth, as
-// the mask until a reader reveals it in the tree.
+// long as the page is open, also once looprail stopped serving it, on the
+// Simple page at the start of the run bar's end. The button opens the
+// Outputs modal: a row per output, its name, a Copy button and its value,
+// prose that is mostly text agent steps gave as Markdown, and anything
+// else as looprail.json.value draws it, its line or a chip that opens it
+// whole in the value viewer, above the modal, a secret's masked; Copy all,
+// which copies every output as one pretty JSON object keyed by name; and
+// Close, where focus lands. Copy and Copy all copy a secret, whole or at
+// any depth, as the mask: the viewer's own Copy copies what a reader
+// revealed in it.
 // Focus goes back to the button once it closes. When the page sees the run
 // end with outputs, the modal goes into the shell's queue, and opens by
 // itself at most once per page: at once when no modal or dialog is open,
@@ -66,17 +67,10 @@ namespace looprail.liveOutputs {
     }
   }
 
-  // id names the tree of the output name, so its Copy and Copy all see
-  // what a reader revealed of it.
-  function id(name: string): string {
-    return 'out:' + name;
-  }
-
-  // copyOf is the output name as Copy copies it: masked as its tree shows
-  // it, a secret's whole and each secret at any depth, until a reader
-  // reveals it there.
+  // copyOf is the output name as Copy copies it: masked, a secret's whole
+  // and each secret at any depth.
   function copyOf(name: string): unknown {
-    return looprail.json.copiedAs(id(name), outputs[name], name);
+    return looprail.json.copiedAs('out:' + name, outputs[name], name);
   }
 
   // all is every output as one pretty JSON object keyed by name, each
@@ -163,18 +157,15 @@ namespace looprail.liveOutputs {
     return said * 2 >= whole;
   }
 
-  // value is the element that shows the output name whole: a secret's,
-  // masked until revealed, and anything else but text as looprail.json
-  // draws it, an agent's prose as Markdown and other text as it is. The
+  // value is the element that shows the output name: an agent's prose as
+  // Markdown, and anything else as looprail.json.value draws it, its line
+  // or a chip that opens it whole in the viewer, a secret's masked. The
   // row's Copy copies it as copyOf says.
   function value(name: string, texts: string[]): HTMLElement {
     const v = outputs[name];
-    const secret = looprail.values.secret(name);
-    if (!secret && typeof v === 'string') {
-      return agentSaid(v, texts) ? looprail.markdown.container(v, { cls: 'rout-value' }) : el('pre', 'rout-value', v);
-    }
+    if (!looprail.values.secret(name) && typeof v === 'string' && agentSaid(v, texts)) return looprail.markdown.container(v, { cls: 'rout-value' });
     const box = el('div', 'rout-json');
-    box.append(looprail.json.view(v, { id: id(name), name, copy: false }));
+    box.append(looprail.json.valueEl(v, { name }));
     return box;
   }
 
@@ -238,8 +229,10 @@ namespace looprail.liveOutputs {
   // This script may load before live-modal.js, so it makes its modal at
   // ready time, never as it loads.
   looprail.kit.ready(() => {
+    // The Simple page's run bar, which its server draws, has no words of
+    // the run's state: the button leads its end there.
     const bar = document.getElementById('runbar');
-    const words = bar && bar.querySelector('.runtext');
+    const words = bar && (bar.querySelector('.runtext') || bar.querySelector('.runend'));
     if (!live || !words || !looprail.modal) return;
     const open = button('Outputs (0)', 'btn runouts-open');
     const modal = looprail.modal.make({
@@ -268,7 +261,8 @@ namespace looprail.liveOutputs {
     open.addEventListener('click', () => {
       modal.open(open);
     });
-    words.after(open);
+    if (words.classList.contains('runtext')) words.after(open);
+    else words.prepend(open);
     ui = { open, modal };
     live.onPaint(paint);
   });

@@ -99,19 +99,17 @@ namespace looprail.detail {
     return t;
   }
 
-  // values lists name and value pairs, by name: short text inline, long or
-  // many-line text whole in a block, and anything else, or a secret's, as
-  // looprail.json draws it, its tree named by id and the name. live-io.js
-  // lists a node's values with it too.
-  export function values(obj: Record<string, unknown>, id: string): HTMLElement {
+  // values lists name and value pairs, by name, each value as
+  // looprail.json.value draws it: its line, or a chip that opens it whole
+  // in the viewer, a secret's masked. live-io.js lists a node's values with
+  // it too.
+  export function values(obj: Record<string, unknown>): HTMLElement {
     const dl = el('dl', 'lv-vals');
     Object.keys(obj)
       .sort()
       .forEach((k) => {
-        const v = obj[k];
         const dd = el('dd');
-        if (typeof v === 'string' && !looprail.values.secret(k)) dd.append(v.length > 80 || v.indexOf('\n') >= 0 ? el('pre', 'lv-block', v) : el('code', '', v));
-        else dd.append(looprail.json.view(v, { id: id + ':' + k, name: k }));
+        dd.append(looprail.json.valueEl(obj[k], { name: k }));
         dl.append(el('dt', '', k), dd);
       });
     return dl;
@@ -294,7 +292,7 @@ namespace looprail.detail {
       if (a.retry) d.append(el('p', 'lv-feedback', a.feedback ? 'A person retried it, saying: ' + a.feedback : 'A person retried it, with no feedback.'));
       if (a.error) d.append(el('pre', 'lv-err', a.error));
       if (a.output) d.append(output(v, a.output));
-      if (a.outputs && Object.keys(a.outputs).length) d.append(values(a.outputs, v.name + '|attempt|' + n));
+      if (a.outputs && Object.keys(a.outputs).length) d.append(values(a.outputs));
       if (!current && a.recent && a.recent.length) d.append(feed(a.recent, v.name + '|attempt|' + n + '|out', true));
       if (current && d.children.length === 1) d.append(el('p', 'lv-more', 'The attempt shown above.'));
       s.append(d);
@@ -351,7 +349,7 @@ namespace looprail.detail {
       const o = el('div', 'lv-part lv-outputs');
       o.append(el('h4', '', 'Outputs'));
       if (v.output) o.append(output(v, v.output));
-      if (outs) o.append(values(outs, v.name + '|out'));
+      if (outs) o.append(values(outs));
       x.append(o);
     }
     const spent = el('dl', 'lv-meta');

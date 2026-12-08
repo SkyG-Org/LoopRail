@@ -43,7 +43,7 @@ type StepDetail struct {
 	Description                     string
 	// Close is the address that unpins it and closes the panel.
 	Close string
-	// Ran is the value an item ran with, as render.JSON draws it, and
+	// Ran is the value an item ran with, as render.Value draws it, and
 	// RanCut says its event holds it cut short, so it cannot be drawn.
 	Ran    template.HTML
 	RanCut bool
@@ -56,13 +56,14 @@ type StepDetail struct {
 	Time  string
 	Facts []Fact
 	Error string
-	// Card is the open failure of the step, which asks what to do.
-	Card *Card
+	// Asking is the step's open request, as a row that opens its modal.
+	Asking *Asking
 	// Lines are the last lines a running step wrote.
 	Lines []Line
 	// Output is what the step gave back, cut, Prose when it is Markdown,
-	// and OutputTree that output as a tree, in place of Output, when it is
-	// a JSON object or list; Outputs are its named outputs.
+	// and OutputTree that output as render.Value draws it, in place of
+	// Output, when it is a JSON object or list; Outputs are its named
+	// outputs.
 	Output     string
 	Prose      bool
 	OutputTree template.HTML
@@ -88,13 +89,12 @@ type Line struct {
 	Kind, Text string
 }
 
-// Fact is one name and value of the panel, Block when the value shows
-// whole in a block of its own. At is the time a value that is one says,
-// in RFC 3339, which the page's script writes in the viewer's own time.
+// Fact is one name and value of the panel. At is the time a value that is
+// one says, in RFC 3339, which the page's script writes in the viewer's
+// own time.
 type Fact struct {
 	Name, Value, At string
-	Block           bool
-	// Tree is the value as render.JSON draws it, in place of Value.
+	// Tree is the value as render.Value draws it, in place of Value.
 	Tree template.HTML
 }
 
@@ -178,7 +178,7 @@ func (b *builder) steps() *StepDetail {
 	at := b.focus.At
 	n := at.Node
 	d := &StepDetail{Name: n.Name, Kind: n.D.Kind, State: at.St(), Shape: mini(n.D.Kind, 22), Description: n.D.Description,
-		Close: b.href("", b.Ask), Config: config(n)}
+		Close: b.href(""), Config: config(n)}
 	d.Words = stateWords[d.State]
 	d.Where = crumb(append(slices.Clone(at.Chain), progress.Link{Node: n, Item: at.Item}))
 	rail := n.D.Kind == spec.KindLooprail
@@ -187,7 +187,7 @@ func (b *builder) steps() *StepDetail {
 		d.Name = n.Name + " · " + at.Item.Name
 		switch {
 		case at.Item.Raw != "":
-			d.Ran = valueTree("ran:"+d.Where, "", render.ParseJSON(at.Item.Raw))
+			d.Ran = valueOf("the value "+d.Name+" ran with", render.ParseJSON(at.Item.Raw))
 		case at.Item.Cut:
 			d.RanCut = true
 		}
@@ -199,8 +199,8 @@ func (b *builder) steps() *StepDetail {
 		shell := n.D.Kind == spec.KindShell || n.D.Kind == spec.KindShellGate
 		b.ran(d, at, *r, shell && (at.Item != nil || n.D.ForEach == ""))
 	}
-	if q != nil && q.Failure != nil && !b.Over {
-		d.Card = b.card(q)
+	if q != nil && !b.Over {
+		d.Asking = asking(q)
 	}
 	switch f := at.Own(); {
 	case f != nil:
@@ -282,12 +282,12 @@ func (b *builder) ran(d *StepDetail, at *progress.Spot, r record, log bool) {
 	}
 	d.Error = r.err
 	if v, ok := parsedJSON(r.output); ok {
-		d.OutputTree = valueTree("output:"+d.Where, "", v)
+		d.OutputTree = valueOf("the output of "+d.Name, v)
 	} else {
 		d.Output = clip(r.output, outputWidth)
 		d.Prose = strings.HasPrefix(n.D.Kind, "agent") && prose(d.Output)
 	}
-	d.Outputs = facts(d.Where, r.outputs)
+	d.Outputs = facts(r.outputs)
 	if log {
 		if r.outputLog != "" {
 			d.Log = &LogRef{Step: n.Key}
@@ -358,24 +358,19 @@ func stamp(name string, t time.Time) Fact {
 	return Fact{Name: name, Value: t.Format("2 Jan 15:04:05") + " UTC", At: t.Format(time.RFC3339)}
 }
 
-// facts are the named values of m, in the order of their names: a long or
-// many-line text shows whole in a block, and a value that is not text,
-// text that is a JSON object or list, or a value whose name is a
-// secret's, as valueTree draws it, by the tree id at and its name.
-func facts(at string, m map[string]any) []Fact {
+// facts are the named values of m, in the order of their names, each as
+// render.Value draws it: a text that is a JSON object or list as its
+// value.
+func facts(m map[string]any) []Fact {
 	var out []Fact
 	for _, k := range sortedKeys(m) {
 		v := m[k]
 		if s, ok := v.(string); ok {
 			if parsed, ok := parsedJSON(s); ok {
 				v = parsed
-			} else if !secretName.MatchString(k) {
-				text := clip(s, fullWidth)
-				out = append(out, Fact{Name: k, Value: text, Block: len(text) > lineWidth || strings.Contains(text, "\n")})
-				continue
 			}
 		}
-		out = append(out, Fact{Name: k, Tree: valueTree("out:"+at+":"+k, k, v)})
+		out = append(out, Fact{Name: k, Tree: render.Value(v, render.ValueOpts{Name: k})})
 	}
 	return out
 }
@@ -482,7 +477,7 @@ func (b *builder) itemList(n *progress.Node) *ItemList {
 	}
 	l.Head = fmt.Sprintf("Items · %d", len(n.Items))
 	for i, it := range n.Items {
-		row := ItemRow{Href: b.href(it.Loop, b.Ask), Label: it.Name, State: it.St, Words: stateWords[it.St], Current: b.pinnedOn(n, it)}
+		row := ItemRow{Href: b.href(it.Loop), Label: it.Name, State: it.St, Words: stateWords[it.St], Current: b.pinnedOn(n, it)}
 		switch {
 		case it.Frame != nil:
 			for _, x := range it.Frame.Nodes {

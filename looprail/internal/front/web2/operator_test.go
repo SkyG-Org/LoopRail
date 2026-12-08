@@ -111,13 +111,13 @@ func long(t *testing.T) *replay {
 }
 
 // failing is single_ticket stopped at a failed step that the operator
-// investigated, with a command it asks a person to run, and then more.
-func failing(t *testing.T, more ...any) *replay {
+// investigated, with a command it asks a person to run.
+func failing(t *testing.T) *replay {
 	t.Helper()
 	base := replayRun(t, "single_ticket", atLine(smoothAt))
 	started := base.now.Add(-time.Minute)
 	const step, path = "code[0]/implement[0]/code", "code@1[0]/implement@1[0]/code"
-	return replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(smoothAt, append([]any{
+	return replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(smoothAt,
 		&events.Step{Event: "step", Step: step, LoopPath: path, Status: "failed", Loops: 2, Started: &started, Error: "exit 1"},
 		&events.Operator{Event: "operator", Kind: "investigation", Step: step, Text: "The fixture testdata/login.json was never copied", Verdict: "answer"},
 		&events.Operator{Event: "operator", Kind: "proposal", Step: step, Text: "A fix step that copies the fixture"},
@@ -126,66 +126,7 @@ func failing(t *testing.T, more ...any) *replay {
 				LikelyCause: "A stale cache", Confidence: "high", Recommended: &events.Recommendation{Choice: "fix", Text: "copy it first"},
 				Fix: &events.FixProposal{Number: 1, Kind: "shell", Description: "Copy the fixture", Commands: []string{"cp a b", "make test"}}}}},
 		&events.Question{Event: "question", ID: "qc", Ask: "Run make test to see the failure?", Choices: []string{"run", "run_edited", "decline"},
-			About: events.AboutOperatorCommand, Command: &events.CommandAsk{Run: "make test", Cwd: "/w/proj", Why: "to see the failure"}}},
-		more...)...))
-}
-
-// A question the sheet shows goes once it closes, though a person answers
-// in the sheet: what they typed in another that is still open stays, and
-// the one they type in goes as well once it closes.
-func TestTheSheetDropsAClosedQuestion(t *testing.T) {
-	browsertest.Chromium(t)
-	page, err := Page(failing(t).view(Input{}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var updates []Update
-	for _, closed := range [][]string{{"qf"}, {"qf", "qc"}} {
-		var more []any
-		for _, id := range closed {
-			more = append(more, &events.Closed{Event: "closed", ID: id})
-		}
-		u, err := UpdateOf(failing(t, more...).view(Input{}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		updates = append(updates, u)
-	}
-	check, err := json.Marshal(updates)
-	if err != nil {
-		t.Fatal(err)
-	}
-	script := `<script>
-window.EventSource = class { constructor() { window.stream = this; } close() {} };
-function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
-  var fail = function (why) { document.body.dataset.failure = why; };
-  try {
-    var sheet = document.querySelector('dialog[data-op-sheet]');
-    document.querySelector('[data-op-open]').click();
-    await wait(50);
-    var cmd = function () { return sheet.querySelector('form[data-reply-form][data-id="qc"]'); };
-    var box = cmd().elements.namedItem('text');
-    box.focus();
-    box.value = 'make test -v';
-    box.dispatchEvent(new Event('input', { bubbles: true }));
-    window.stream.onmessage({ data: JSON.stringify(window.check[0]) });
-    await wait(50);
-    if (sheet.querySelector('form[data-id="qf"]')) return fail('the closed failure stays in the sheet');
-    if (!cmd() || cmd().elements.namedItem('text').value !== 'make test -v' || cmd().dataset.dirty === undefined) return fail('the open command lost what was typed');
-    if (document.activeElement !== cmd().elements.namedItem('text')) return fail('the focus went to ' + (document.activeElement && document.activeElement.outerHTML.slice(0, 120)));
-    window.stream.onmessage({ data: JSON.stringify(window.check[1]) });
-    await wait(50);
-    if (cmd()) return fail('the closed command stays in the sheet while it is typed in');
-    document.body.dataset.test = 'passed';
-  } catch (e) { fail(String(e)); }
-}, 0); });</script>`
-	file := filepath.Join(t.TempDir(), "page.html")
-	html := strings.Replace(string(page), "<head>", "<head><script>window.check = "+string(check)+";</script>"+script, 1)
-	if err := os.WriteFile(file, []byte(html), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	browsertest.Browse(t, 3*time.Second, "1200,900", "file://"+file)
+			About: events.AboutOperatorCommand, Command: &events.CommandAsk{Run: "make test", Cwd: "/w/proj", Why: "to see the failure"}}))
 }
 
 // A run with no operator draws the page as before the operator had a
@@ -195,7 +136,7 @@ func TestARunWithNoOperatorDrawsThePageAsBefore(t *testing.T) {
 	if r.run.Operator != nil {
 		t.Fatal("the run has an operator")
 	}
-	v := r.view(Input{Controls: true})
+	v := r.view(Input{})
 	if v.Operator != nil {
 		t.Fatalf("a run with no operator shows one: %+v", v.Operator)
 	}
@@ -221,15 +162,15 @@ func TestARunWithNoOperatorDrawsThePageAsBefore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.Parts["op"] != "" || u.Parts["sheet"] != "" {
-		t.Errorf("an update of a run with no operator draws it: %q %q", u.Parts["op"], u.Parts["sheet"])
+	if u.Parts["op"] != "" {
+		t.Errorf("an update of a run with no operator draws it: %q", u.Parts["op"])
 	}
 }
 
 // Running smoothly: the control watches, with the latest headline and a
-// narrow end arc; the sheet holds Now, with both updates, and Time left,
-// and nothing needs a person or worries the operator. The update shows in
-// the sheet, not in the Now strip.
+// narrow end arc. The update shows on the control, not in the Now strip,
+// and the page draws no sheet of its own: the control shows the Expert
+// page's Ask Operator view.
 func TestTheOperatorWhileTheRunGoesSmoothly(t *testing.T) {
 	r := smooth(t)
 	p := r.view(Input{}).Operator
@@ -239,25 +180,14 @@ func TestTheOperatorWhileTheRunGoesSmoothly(t *testing.T) {
 	if w := ringWidth(t, p.Ring); w > 10 {
 		t.Errorf("the end arc of a narrow estimate is %v%% of the ring", w)
 	}
-	s := p.Sheet
-	if s.Status == nil || len(s.Status.Earlier) != 1 || s.Time == nil || s.Time.Confidence != "high" || len(s.Needs) != 0 || len(s.Worries) != 0 || s.Ask == nil {
-		t.Fatalf("sheet %+v", s)
-	}
 	parts := partsOf(t, r)
-	for _, want := range []string{`class="opctl op-watching" data-op-open data-updates="` + p.Updates + `"`, `<span class="opline">The coder is on round 2</span>`, `stroke-dasharray=`} {
+	for _, want := range []string{`class="opctl op-watching" data-op-open data-updates="` + p.Updates + `"`, `aria-pressed="false"`, `<span class="opline">The coder is on round 2</span>`, `stroke-dasharray=`} {
 		if !strings.Contains(parts["op"], want) {
 			t.Errorf("the control holds no %s:\n%s", want, parts["op"])
 		}
 	}
-	for _, want := range []string{`id="sh-now-h"`, `id="sh-time-h"`, `id="sh-ask-h"`, "Planning the change"} {
-		if !strings.Contains(parts["sheet"], want) {
-			t.Errorf("the sheet holds no %s:\n%s", want, parts["sheet"])
-		}
-	}
-	for _, not := range []string{`id="sh-needs-h"`, `id="sh-worries-h"`, `class="shstopped"`} {
-		if strings.Contains(parts["sheet"], not) {
-			t.Errorf("the sheet holds %s:\n%s", not, parts["sheet"])
-		}
+	if _, ok := parts["sheet"]; ok {
+		t.Error("the page draws a sheet of the operator")
 	}
 	if strings.Contains(parts["now"], "The coder is on round 2") || strings.Contains(parts["now"], "opby") {
 		t.Errorf("the Now strip shows the update the control shows:\n%s", parts["now"])
@@ -288,167 +218,88 @@ func TestTheUpdatesKeepTheirMarksAcrossServers(t *testing.T) {
 	}
 }
 
-// A long step with an estimate: the end arc is wide, the sheet's Time left
-// shows the operator's range beside the page's own estimate, and its
-// Worries list both.
+// A long step with an estimate: the end arc is wide, and the control says
+// the operator's range.
 func TestTheOperatorOnALongStep(t *testing.T) {
-	r := long(t)
-	p := r.view(Input{}).Operator
-	if p == nil {
-		t.Fatal("no presence")
+	p := long(t).view(Input{}).Operator
+	if p == nil || p.Left != "about 5 to 90 min more" {
+		t.Fatalf("presence %+v", p)
 	}
 	if w := ringWidth(t, p.Ring); w < 40 {
 		t.Errorf("the end arc of a wide estimate is %v%% of the ring", w)
 	}
-	tm := p.Sheet.Time
-	if tm == nil || tm.Operator != "about 5 to 90 min more" || tm.Confidence != "low" || tm.Basis != "one ticket of five passed" || tm.Page != "unknown" || tm.Why == "" {
-		t.Fatalf("time %+v", tm)
-	}
-	sheet := partsOf(t, r)["sheet"]
-	for _, want := range []string{
-		`<p class="shv">about 5 to 90 min more <span class="conf op">low confidence</span></p><p class="shb">Based on: one ticket of five passed</p>`,
-		`<p class="shk">The page counted</p><p class="shv">unknown</p><p class="shb">` + tm.Why,
-		`<li>The review gate sent ticket 2 back twice</li><li>The <code>e2e</code> suite is slow</li>`,
-	} {
-		if !strings.Contains(sheet, want) {
-			t.Errorf("the sheet holds no %s:\n%s", want, sheet)
-		}
-	}
 }
 
-// A failure the operator investigated: the control needs a person, and the
-// sheet holds the failure's card, with the operator's response, and the
-// command it asks to run, as the Ask area draws them.
+// A failure the operator investigated, and a command it asks a person to
+// run: the control needs a person. The page answers neither itself: the
+// Expert page's modals do.
 func TestTheOperatorOnAFailure(t *testing.T) {
 	r := failing(t)
 	v := r.view(Input{})
-	p := v.Operator
-	if p == nil || p.Word != "Needs you" || p.Class != "op-needs" || len(p.Sheet.Needs) != 2 {
+	if p := v.Operator; p == nil || p.Word != "Needs you" || p.Class != "op-needs" {
 		t.Fatalf("presence %+v", p)
 	}
-	fail, cmd := p.Sheet.Needs[0], p.Sheet.Needs[1]
-	if fail.ID != "qf" || !fail.Fail || len(fail.Buttons) != 4 || strings.Join(fail.OpLines, "|") != "The fixture testdata/login.json was never copied|A fix step that copies the fixture" {
-		t.Errorf("the failure's card %+v", fail)
+	page, err := Page(v)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if cmd.ID != "qc" || cmd.Shape != shapeCommand || cmd.TextValue != "make test" || cmd.Cwd != "/w/proj" {
-		t.Errorf("the command's card %+v", cmd)
-	}
-	parts := partsOf(t, r)
-	sheet, ask := parts["sheet"], parts["ask"]
-	card := regexp.MustCompile(`(?s)<form class="qc[^"]*" data-reply-form data-id="qf".*?</form>`).FindString(ask)
-	if card == "" || !strings.Contains(sheet, card) {
-		t.Errorf("the sheet does not hold the Ask area's card of the failure:\n%s\n---\n%s", card, sheet)
-	}
-	for _, want := range []string{
-		`<span class="opby">Operator</span> investigated · high confidence</p><div class="md"><p>The <strong>fixture</strong> was missing.</p>`,
-		`It recommends <b>fix</b>: copy it first`, "<pre class=\"opfix\">cp a b\nmake test\n</pre>",
-		`<span class="opby">Operator</span> The fixture testdata/login.json was never copied`,
-		`data-reply-form data-id="qc" data-shape="command"`, `<p class="qcons">Runs in <span class="opcwd">/w/proj</span></p>`,
-	} {
-		if !strings.Contains(sheet, want) {
-			t.Errorf("the sheet holds no %s:\n%s", want, sheet)
+	for _, not := range []string{"data-reply-form", "data-op-sheet", "qcons"} {
+		if strings.Contains(string(page), not) {
+			t.Errorf("the page draws %s", not)
 		}
-	}
-	if strings.Index(sheet, `id="sh-needs-h"`) > strings.Index(sheet, `id="sh-ask-h"`) {
-		t.Error("Needs you is not the sheet's first part")
-	}
-}
-
-// The sheet draws the operator's update as its own, its Markdown rendered
-// and its HTML escaped, with the earlier ones newest first, each at the
-// time the page saw it come; an update with no estimate says unknown.
-func TestTheSheetDrawsTheOperatorsUpdates(t *testing.T) {
-	now := replayRun(t, "single_ticket", atLine(smoothAt)).now
-	first := status("Planning the change", nil, "low")
-	second := &events.Operator{Event: "operator", Kind: "status", Headline: "**Tests** pass, review <b>next</b>",
-		Detail: "The coder finished round 2.\n\nThe gate sent it back once.", Worries: []string{"The `lint` gate is slow", "Flaky <i>e2e</i>"},
-		ETA: &events.ETA{From: now.Add(12 * time.Minute), To: now.Add(20 * time.Minute), Basis: "the *last* two rounds"}, Confidence: "medium"}
-	r := replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(100, first, second))
-	seen, _ := r.waits.UpdateAt(1)
-	at := seen.Local().Format("15:04")
-	sheet := partsOf(t, r)["sheet"]
-	for _, want := range []string{
-		`<h3 id="sh-now-h"><span class="opby">Operator</span> Now</h3>`,
-		`<b><strong>Tests</strong> pass, review &lt;b&gt;next&lt;/b&gt;</b>`,
-		`<div class="opdetail md"><p>The coder finished round 2.</p>`,
-		`<li>The <code>lint</code> gate is slow</li><li>Flaky &lt;i&gt;e2e&lt;/i&gt;</li>`,
-		`<p class="shv">about 12 to 20 min more <span class="conf op">medium confidence</span></p><p class="shb">Based on: the last two rounds</p>`,
-		`<h4 class="opsub">Earlier updates · 1</h4><ol class="opearlier"><li><p class="ophead"><time class="opat">` + at + `</time> Planning the change</p>`,
-	} {
-		if !strings.Contains(sheet, want) {
-			t.Errorf("the sheet holds no %s:\n%s", want, sheet)
-		}
-	}
-
-	r = replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(100, first, second, status("Waiting on the gate", nil, "low")))
-	p := r.view(Input{}).Operator
-	if p.Left != "unknown" || p.Ring.Known || p.Sheet.Time.Operator != "unknown" || len(p.Sheet.Status.Earlier) != 2 || p.Sheet.Status.Earlier[0].Headline != second.Headline {
-		t.Errorf("an update with no estimate, or the earlier ones newest first: %+v %+v", p, p.Sheet.Status)
-	}
-
-	ended := replayEdited(t, "single_ticket", nil, withEvents(100, first, second)).view(Input{}).Operator
-	if ended.Word != "Done" || ended.Left != "" || ended.Sheet.Time != nil || ended.Sheet.Status == nil {
-		t.Errorf("a run that ended: %+v", ended)
 	}
 }
 
 // Before its first update the control shows the operator's note, and
 // before either that it watches the run; an operator that works on a
-// question is looking into it, and the sheet offers to stop that turn;
-// an operator that failed has stopped, keeps its updates and is asked
-// nothing.
+// question is looking into it; an operator that failed has stopped. An
+// update with no estimate says unknown, and once the run ended the
+// operator is done.
 func TestTheOperatorsWords(t *testing.T) {
 	plainRun := replayRun(t, "single_ticket", atLine(smoothAt)).view(Input{}).Operator
 	if plainRun == nil || plainRun.Word != "Watching" || plainRun.Line != "Watching the run" || plainRun.Left != "unknown" || plainRun.Ring.Known {
 		t.Errorf("no update: %+v", plainRun)
 	}
 	noted := replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(100, &events.Operator{Event: "operator", Kind: "note", Text: "The run *looks* fine"})).view(Input{}).Operator
-	if noted.Line != "The run looks fine" || noted.Sheet.Note == "" {
+	if noted.Line != "The run looks fine" {
 		t.Errorf("a note: %+v", noted)
 	}
-
 	busy := replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(smoothAt, &events.OperatorWork{Event: "operator_work",
 		Running: []events.Turn{{ID: "t3", Kind: "answer", Ask: "How long left?"}, {ID: "t4", Kind: "note"}}}))
-	p := busy.view(Input{}).Operator
-	if p.Word != "Looking into it" || len(p.Sheet.Ask.Working) != 1 || p.Sheet.Ask.Working[0].ID != "t3" {
+	if p := busy.view(Input{}).Operator; p.Word != "Looking into it" {
 		t.Errorf("a turn running: %+v", p)
 	}
-	if sheet := partsOf(t, busy)["sheet"]; !strings.Contains(sheet, `The operator is answering “How long left?”</span> <button type="button" class="kill" data-op-stop="t3">Stop</button>`) {
-		t.Errorf("the sheet offers no Stop:\n%s", sheet)
-	}
-
 	failed := replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(smoothAt-50, status("Planning the change", nil, "low"),
 		&events.Operator{Event: "operator", Kind: "failed", Text: "the harness quit"}))
-	p = failed.view(Input{}).Operator
-	if p.Word != "Operator stopped" || p.Line != "the harness quit" || p.Sheet.Ask != nil || p.Sheet.Status == nil || p.Sheet.Stopped != "the harness quit" {
+	if p := failed.view(Input{}).Operator; p.Word != "Operator stopped" || p.Line != "the harness quit" {
 		t.Errorf("a failed operator: %+v", p)
 	}
-	if sheet := partsOf(t, failed)["sheet"]; strings.Contains(sheet, "data-op-ask") || !strings.Contains(sheet, "Planning the change") {
-		t.Errorf("the sheet of a failed operator:\n%s", sheet)
+	unknown := replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(100, status("Waiting on the gate", nil, "low"))).view(Input{}).Operator
+	if unknown.Left != "unknown" || unknown.Ring.Known {
+		t.Errorf("an update with no estimate: %+v", unknown)
+	}
+	ended := replayEdited(t, "single_ticket", nil, withEvents(100, status("Planning the change", nil, "low"))).view(Input{}).Operator
+	if ended.Word != "Done" || ended.Left != "" {
+		t.Errorf("a run that ended: %+v", ended)
 	}
 }
 
-// opCheck is what the sheet's test script does, as check() in it says.
+// opCheck is what the control's test script does, as check() in it says.
 type opCheck struct {
 	Run string `json:"run"`
-	// Later is the change the view stream sends once the operator works on
-	// the question and a third update came, as later draws it.
+	// Later is the change the view stream sends once a third update came,
+	// as later draws it.
 	Later *Update `json:"later,omitempty"`
 }
 
-// The control and the sheet in a browser, at a phone's width and on a
-// desktop, in the light and the dark: the control is a button that says
-// how many updates are new, and opens the sheet as a modal dialog named
-// by its heading, with each part named by its own; nothing is wider than
-// the screen, and at a phone's width the sheet sits at the bottom. Its
-// chips and its box ask the operator, and its answer shows as the
-// operator's. The turn's Stop and a new update come into the open sheet
-// while the focus stays on the chip, which keeps it, with what the box
-// holds; the badge counts none of what the sheet shows. Stop stops the
-// turn, and the failure's and the command's cards answer through the
-// page's answer path. Close gives the focus back to the control, whose
-// badge is gone, and under reduced motion nothing moves.
-func TestTheBriefingSheet(t *testing.T) {
+// The control in a browser, at a phone's width and on a desktop, in the
+// light and the dark: it is a button that says how many updates are new,
+// and shows the Ask Operator view in place of the run, which the address
+// names as #operator, with Back to the run; the badge counts none of what
+// the view shows, also as a new update comes; Back to the run, and the
+// control again, show the run, and give the focus back to the control;
+// and nothing is wider than the screen.
+func TestTheOperatorsControl(t *testing.T) {
 	browsertest.Chromium(t)
 	smoothPage, err := Page(smooth(t).view(Input{}))
 	if err != nil {
@@ -458,136 +309,65 @@ func TestTheBriefingSheet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	busy := replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(smoothAt, &events.OperatorWork{Event: "operator_work",
-		Running: []events.Turn{{ID: "t3", Kind: "answer", Ask: "How long left?"}}}))
-	busyPage, err := Page(busy.view(Input{}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	failPage, err := Page(failing(t).view(Input{}))
-	if err != nil {
-		t.Fatal(err)
-	}
 	const script = `<script>
-window.posts = [];
-window.EventSource = class { constructor() { window.stream = this; } close() {} };
-window.fetch = function (url, init) {
-  var body = JSON.parse(init.body);
-  window.posts.push(body);
-  var reply = body.operator === 'ask' ? { answer: 'About 10 min: the coder is on round 2.' } : { ok: true };
-  return Promise.resolve({ json: function () { return Promise.resolve(reply); } });
-};
+window.streams = [];
+window.EventSource = class { constructor(url) { this.url = url; window.streams.push(this); } close() {} };
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-function last() { return JSON.stringify(window.posts[window.posts.length - 1]); }
+function view() { return window.streams.filter(function (s) { return /^view/.test(s.url); }).pop(); }
 document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
   var fail = function (why) { document.body.dataset.failure = why; };
   try {
-    var run = window.check.run;
-    var ctl = document.querySelector('[data-op-open]'), sheet = document.querySelector('dialog[data-op-sheet]');
+    var ctl = document.querySelector('[data-op-open]');
     if (!(ctl instanceof HTMLButtonElement) || ctl.type !== 'button' || ctl.tabIndex < 0) return fail('the control is no button a key reaches');
-    if (ctl.getAttribute('aria-haspopup') !== 'dialog') return fail('the control does not say it opens a dialog');
+    if (ctl.getAttribute('aria-pressed') !== 'false') return fail('the control says it is pressed');
+    if (document.querySelector('dialog')) return fail('the page holds a dialog');
+    if (!window.streams.some(function (s) { return s.url === 'events'; })) return fail('the page does not follow the run\'s events');
     var badge = ctl.querySelector('[data-op-new]');
-    if (run === 'smooth' && (badge.hidden || badge.textContent !== '1 new')) return fail('the badge says ' + badge.textContent);
+    if (badge.hidden || badge.textContent !== '1 new') return fail('the badge says ' + badge.textContent);
     if (document.documentElement.scrollWidth > innerWidth) return fail('the page is ' + document.documentElement.scrollWidth + 'px wide');
     ctl.focus();
     ctl.click();
     await wait(50);
-    if (!sheet.open || !sheet.matches(':modal')) return fail('the sheet is not open as a modal');
-    if (!sheet.contains(document.activeElement)) return fail('the focus is not in the sheet');
-    var name = document.getElementById(sheet.getAttribute('aria-labelledby'));
-    if (!name || name.textContent !== 'The operator') return fail('the sheet is named ' + (name && name.textContent));
-    var secs = sheet.querySelectorAll('section');
-    for (var i = 0; i < secs.length; i++) {
-      var h = document.getElementById(secs[i].getAttribute('aria-labelledby'));
-      if (!h || !/^H[34]$/.test(h.tagName) || !h.textContent) return fail('a part of the sheet has no heading');
-    }
-    if (!badge.hidden) return fail('the badge stays once the sheet opened');
-    sheet.getAnimations().forEach(function (a) { a.finish(); });
-    var box = sheet.getBoundingClientRect();
-    if (box.right > innerWidth + 1 || sheet.scrollWidth > sheet.clientWidth + 1) return fail('the sheet is wider than the screen');
-    if (innerWidth < 600 && Math.abs(box.bottom - innerHeight) > 1) return fail('the sheet ends at ' + box.bottom + ' of ' + innerHeight);
-    var moving = getComputedStyle(sheet).animationName !== 'none';
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches === moving) return fail('the sheet moves: ' + getComputedStyle(sheet).animationName);
-    var fg = getComputedStyle(sheet).color, bg = getComputedStyle(sheet).backgroundColor;
-    if (fg === bg) return fail('the sheet draws its text in its background');
-    if (run === 'smooth') {
-      var form = sheet.querySelector('form[data-op-ask]');
-      var chip = form.querySelector('button[value="How long left?"]');
-      chip.focus();
-      form.requestSubmit(chip);
-      await wait(50);
-      if (last() !== JSON.stringify({ reply: 'operator', operator: 'ask', question: 'How long left?' })) return fail('the chip posted ' + last());
-      var answer = sheet.querySelector('[data-op-answer]');
-      if (!answer.textContent.includes('You asked: How long left?') || answer.querySelector('.opa .opby').textContent !== 'Operator' || !answer.textContent.includes('About 10 min')) return fail('the answer shows ' + answer.textContent);
-      var box = form.elements.namedItem('question');
-      box.value = 'Why is th';
-      box.dispatchEvent(new Event('input', { bubbles: true }));
-      chip.focus();
-      window.stream.onmessage({ data: JSON.stringify(window.check.later) });
-      await wait(50);
-      if (!sheet.querySelector('[data-op-stop="t3"]')) return fail('the turn shows no Stop while the focus is on the Ask form');
-      if (!sheet.textContent.includes('Review is next')) return fail('the sheet holds no new update');
-      form = sheet.querySelector('form[data-op-ask]');
-      if (document.activeElement !== form.querySelector('button[value="How long left?"]')) return fail('the focus moved to ' + (document.activeElement && document.activeElement.outerHTML));
-      if (form.elements.namedItem('question').value !== 'Why is th') return fail('the box lost what was typed');
-      ctl = document.querySelector('[data-op-open]');
-      badge = ctl.querySelector('[data-op-new]');
-      if (!badge.hidden) return fail('the badge counts an update the open sheet shows: ' + badge.textContent);
-      var marks = ctl.dataset.updates.split(' ');
-      if (marks.length !== 3 || localStorage.getItem('looprail-operator-seen:' + ctl.dataset.run) !== marks[2]) return fail('the browser keeps ' + localStorage.getItem('looprail-operator-seen:' + ctl.dataset.run) + ' of ' + marks);
-      sheet.querySelector('[data-op-stop]').click();
-      await wait(50);
-      if (last() !== JSON.stringify({ reply: 'operator', operator: 'stop', id: 't3' })) return fail('Stop posted ' + last());
-      form.elements.namedItem('question').value = 'Why is the gate slow?';
-      form.requestSubmit(form.querySelector('button.primary'));
-      await wait(50);
-      if (last() !== JSON.stringify({ reply: 'operator', operator: 'ask', question: 'Why is the gate slow?' })) return fail('the box posted ' + last());
-    }
-    if (run === 'busy') {
-      sheet.querySelector('[data-op-stop]').click();
-      await wait(50);
-      if (last() !== JSON.stringify({ reply: 'operator', operator: 'stop', id: 't3' })) return fail('Stop posted ' + last());
-    }
-    if (run === 'failing') {
-      if (ctl.querySelector('.opword').textContent !== 'Needs you') return fail('the control says ' + ctl.textContent);
-      var cards = sheet.querySelectorAll('form[data-reply-form]');
-      if (cards.length !== 2) return fail(cards.length + ' cards in the sheet');
-      cards[0].requestSubmit(cards[0].querySelector('button[value="retry"]'));
-      await wait(50);
-      if (last() !== JSON.stringify({ reply: 'answer', id: 'qf', action: 'retry' })) return fail('the failure posted ' + last());
-      cards[1].elements.namedItem('text').value = 'make test -v';
-      cards[1].requestSubmit(cards[1].querySelector('button[value="run_edited"]'));
-      await wait(50);
-      if (last() !== JSON.stringify({ reply: 'answer', id: 'qc', action: 'run_edited', text: 'make test -v' })) return fail('the command posted ' + last());
-    }
-    sheet.querySelector('[data-op-close]').click();
+    if (document.body.dataset.mode !== 'operator' || location.hash !== '#operator') return fail('the control did not show the view: ' + document.body.dataset.mode + ' ' + location.hash);
+    if (ctl.getAttribute('aria-pressed') !== 'true') return fail('the control does not say the view shows');
+    if (!badge.hidden) return fail('the badge stays once the view shows');
+    var back = document.querySelector('[data-op-back]');
+    if (!back || back.getClientRects().length === 0) return fail('Back to the run does not show');
+    var stack = document.querySelector('[data-part="stack"]');
+    if (stack.getClientRects().length !== 0) return fail('the run shows beside the view');
+    view().onmessage({ data: JSON.stringify(window.check.later) });
     await wait(50);
-    if (sheet.open) return fail('Close did not close the sheet');
+    ctl = document.querySelector('[data-op-open]');
+    badge = ctl.querySelector('[data-op-new]');
+    if (!badge.hidden) return fail('the badge counts an update the view shows: ' + badge.textContent);
+    if (ctl.getAttribute('aria-pressed') !== 'true') return fail('the control drawn again does not say the view shows');
+    var marks = ctl.dataset.updates.split(' ');
+    if (marks.length !== 3 || localStorage.getItem('looprail-operator-seen:' + ctl.dataset.run) !== marks[2]) return fail('the browser keeps ' + localStorage.getItem('looprail-operator-seen:' + ctl.dataset.run) + ' of ' + marks);
+    if (document.documentElement.scrollWidth > innerWidth) return fail('the view is ' + document.documentElement.scrollWidth + 'px wide');
+    back.click();
+    await wait(50);
+    if (document.body.dataset.mode || location.hash) return fail('Back to the run left the view: ' + document.body.dataset.mode + ' ' + location.hash);
     if (document.activeElement !== document.querySelector('[data-op-open]')) return fail('the focus went to ' + (document.activeElement && document.activeElement.outerHTML.slice(0, 120)) + ', not back to the control');
+    if (stack.getClientRects().length === 0) return fail('the run does not show again');
     document.body.dataset.test = 'passed';
   } catch (e) { fail(String(e)); }
 }, 0); });</script>`
-	for _, c := range []struct {
-		run  string
-		page []byte
-	}{{"smooth", smoothPage}, {"busy", busyPage}, {"failing", failPage}} {
-		check, err := json.Marshal(opCheck{Run: c.run, Later: &laterUpdate})
-		if err != nil {
-			t.Fatal(err)
-		}
-		file := filepath.Join(t.TempDir(), "page.html")
-		html := strings.Replace(string(c.page), "<head>", "<head><script>window.check = "+string(check)+";</script>"+script, 1)
-		if err := os.WriteFile(file, []byte(html), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		for _, look := range []struct {
-			size string
-			opts []browsertest.Option
-		}{{"390,844", nil}, {"390,844", []browsertest.Option{browsertest.Dark, browsertest.ReducedMotion}}, {"1200,900", []browsertest.Option{browsertest.Dark}}} {
-			t.Run(c.run+" "+look.size, func(t *testing.T) {
-				t.Parallel()
-				browsertest.Browse(t, 3*time.Second, look.size, "file://"+file, look.opts...)
-			})
-		}
+	check, err := json.Marshal(opCheck{Run: "smooth", Later: &laterUpdate})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "page.html")
+	html := strings.Replace(string(smoothPage), "<head>", "<head><script>window.check = "+string(check)+";</script>"+script, 1)
+	if err := os.WriteFile(file, []byte(html), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, look := range []struct {
+		size string
+		opts []browsertest.Option
+	}{{"390,844", nil}, {"1200,900", []browsertest.Option{browsertest.Dark}}} {
+		t.Run(look.size, func(t *testing.T) {
+			t.Parallel()
+			browsertest.Browse(t, 3*time.Second, look.size, "file://"+file, look.opts...)
+		})
 	}
 }

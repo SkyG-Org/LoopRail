@@ -215,5 +215,133 @@
       "open": 0
     },
     "html": "<div class=\"jt jt-tree\" data-jt=\"\" data-v=\"{&quot;a&quot;:{&quot;b&quot;:{&quot;c&quot;:&quot;a string long enough that its object cannot fit on one line at all&quot;}}}\" data-open=\"0\"><button type=\"button\" class=\"jt-copy\" aria-label=\"Copy the value as JSON\">Copy</button><details class=\"jt-n\" data-jk=\"f\"><summary><span class=\"jt-p\">{</span><span class=\"jt-c\">1 key</span><span class=\"jt-p jt-shut\">}</span></summary><div class=\"jt-kids\"><details class=\"jt-n\" data-jk=\"f/a\"><summary><span class=\"jt-key\">&quot;a&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-p\">{</span><span class=\"jt-c\">1 key</span><span class=\"jt-p jt-shut\">}</span></summary><div class=\"jt-kids\"><div class=\"jt-r\"><span class=\"jt-key\">&quot;b&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-p\">{</span><span class=\"jt-key\">&quot;c&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-str\">&quot;a string long enough that its object cannot fit on one line at all&quot;</span><span class=\"jt-p\">}</span></div></div><span class=\"jt-p jt-end\">}</span></details></div><span class=\"jt-p jt-end\">}</span></details></div>"
+  },
+  {
+    "name": "a value its line holds shows inline",
+    "value": "a <b> & \"c\"",
+    "component": {
+      "name": "title"
+    },
+    "html": "<span class=\"jv jv-line\">a &lt;b&gt; &amp; &quot;c&quot;</span>"
+  },
+  {
+    "name": "an empty string says empty",
+    "value": "",
+    "component": {
+      "name": "notes"
+    },
+    "html": "<span class=\"jv jv-line\">empty</span>"
+  },
+  {
+    "name": "nothing says empty",
+    "value": null,
+    "component": {},
+    "html": "<span class=\"jv jv-line\">empty</span>"
+  },
+  {
+    "name": "an empty value of a list's schema says empty list",
+    "value": "",
+    "component": {
+      "name": "files",
+      "schema": {
+        "type": "array"
+      }
+    },
+    "html": "<span class=\"jv jv-line\">empty list</span>"
+  },
+  {
+    "name": "a short list says its items",
+    "value": [
+      "a",
+      "b"
+    ],
+    "component": {
+      "name": "files"
+    },
+    "html": "<span class=\"jv jv-line\">2 items: a, b</span>"
+  },
+  {
+    "name": "an empty list",
+    "value": [],
+    "component": {},
+    "html": "<span class=\"jv jv-line\">empty list</span>"
+  },
+  {
+    "name": "an object whose line holds it shows inline as compact JSON",
+    "value": {
+      "a": [
+        true,
+        null
+      ],
+      "b": 2
+    },
+    "component": {},
+    "html": "<span class=\"jv jv-line\">{&quot;a&quot;:[true,null],&quot;b&quot;:2}</span>"
+  },
+  {
+    "name": "a long string is a chip with its line clipped",
+    "value": "The quick brown fox jumps over the lazy dog, and then it runs on far past the eightieth character of its line",
+    "component": {
+      "name": "summary"
+    },
+    "html": "<button type=\"button\" class=\"jv jv-chip\" data-v=\"&quot;The quick brown fox jumps over the lazy dog, and then it runs on far past the eightieth character of its line&quot;\" data-name=\"summary\" aria-haspopup=\"dialog\" aria-label=\"View all of summary\">The quick brown fox jumps over the lazy dog, and then it runs on far past the…</button>"
+  },
+  {
+    "name": "a list its line does not hold whole is a chip",
+    "value": [
+      "alpha",
+      "beta",
+      "gamma",
+      "delta",
+      "epsilon",
+      "zeta",
+      "eta",
+      "theta",
+      "iota",
+      "kappa",
+      "lambda",
+      "mu"
+    ],
+    "component": {
+      "name": "words"
+    },
+    "html": "<button type=\"button\" class=\"jv jv-chip\" data-v=\"[&quot;alpha&quot;,&quot;beta&quot;,&quot;gamma&quot;,&quot;delta&quot;,&quot;epsilon&quot;,&quot;zeta&quot;,&quot;eta&quot;,&quot;theta&quot;,&quot;iota&quot;,&quot;kappa&quot;,&quot;lambda&quot;,&quot;mu&quot;]\" data-name=\"words\" aria-haspopup=\"dialog\" aria-label=\"View all of words\">12 items: alpha, beta, gamma, delta, epsilon, zeta, eta, theta, iota, kappa, …</button>"
+  },
+  {
+    "name": "an object longer than the line is a chip",
+    "value": {
+      "n": 3,
+      "title": "The quick brown fox jumps over the lazy dog, and then it runs on far past the eightieth character of its line"
+    },
+    "component": {
+      "name": "report",
+      "label": "report of build"
+    },
+    "html": "<button type=\"button\" class=\"jv jv-chip\" data-v=\"{&quot;n&quot;:3,&quot;title&quot;:&quot;The quick brown fox jumps over the lazy dog, and then it runs on far past the eightieth character of its line&quot;}\" data-name=\"report\" data-label=\"report of build\" aria-haspopup=\"dialog\" aria-label=\"View all of report of build\">{&quot;n&quot;:3,&quot;title&quot;:&quot;The quick brown fox jumps over the lazy dog, and then it runs…</button>"
+  },
+  {
+    "name": "a secret's value is a chip that shows the mask",
+    "value": "hunter2",
+    "component": {
+      "name": "api_token"
+    },
+    "html": "<button type=\"button\" class=\"jv jv-chip\" data-v=\"&quot;hunter2&quot;\" data-name=\"api_token\" aria-haspopup=\"dialog\" aria-label=\"View all of api_token\">••••</button>"
+  },
+  {
+    "name": "a secret key inside a short value makes it a chip, masked in its line",
+    "value": {
+      "password": "p",
+      "user": "me"
+    },
+    "component": {
+      "name": "db"
+    },
+    "html": "<button type=\"button\" class=\"jv jv-chip\" data-v=\"{&quot;password&quot;:&quot;p&quot;,&quot;user&quot;:&quot;me&quot;}\" data-name=\"db\" aria-haspopup=\"dialog\" aria-label=\"View all of db\">{&quot;password&quot;:&quot;••••&quot;,&quot;user&quot;:&quot;me&quot;}</button>"
+  },
+  {
+    "name": "a chip with no name or label",
+    "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "component": {},
+    "html": "<button type=\"button\" class=\"jv jv-chip\" data-v=\"&quot;xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&quot;\" aria-haspopup=\"dialog\" aria-label=\"View the whole value\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…</button>"
   }
 ]

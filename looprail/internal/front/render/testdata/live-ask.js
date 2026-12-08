@@ -160,12 +160,23 @@ document.addEventListener('DOMContentLoaded', async function () {
  key(document.activeElement, 'Escape');
  await closed('a4');
 
- // A form's proposal shows its value as looprail.json draws it: a nested
- // value whole, never [object Object], and a secret field masked.
+ // A form's proposal shows its value as looprail.json.value draws it: a
+ // nested value's line, never [object Object], and a secret field masked,
+ // a chip that opens the value viewer above the modal, out of its queue,
+ // where Esc closes the viewer alone.
  await send(ask('a7', { question_kind: 'form', prompt: 'Configure it.', form: [{ name: 'name', type: 'string' }],
   proposal: { value: { db: { host: 'db.internal', ports: [5432, 5433] }, api_key: 'sk-1' } } }));
  const formProp = $('.lra-proposal', body());
- check(visible(formProp) && $('.lra-pvalue .jt', formProp) && !formProp.textContent.includes('[object Object]') && formProp.textContent.includes('"host"') && !formProp.innerText.includes('sk-1'), 'the form\'s proposal shows ' + (formProp && formProp.innerText));
+ const pchip = formProp && $('.lra-pvalue .jv-chip', formProp);
+ check(visible(formProp) && pchip && !formProp.textContent.includes('[object Object]') && formProp.textContent.includes('"host"') && !formProp.textContent.includes('sk-1'), 'the form\'s proposal shows ' + (formProp && formProp.innerText));
+ click(pchip);
+ const pview = $('dialog.jv-dlg[open]');
+ check(pview && pview.matches(':modal') && pview.contains(document.activeElement) && looprail.modal.openName() === 'requests', 'the chip opened no viewer over the modal');
+ check(pview.innerText.includes('db.internal') && !pview.innerText.includes('sk-1'), 'the viewer shows ' + pview.innerText);
+ key(document.activeElement, 'Escape');
+ check(looprail.modal.openName() === 'requests', 'Esc in the viewer closed the request modal');
+ click($('.jv-close', pview));
+ check(!$('dialog.jv-dlg') && looprail.modal.openName() === 'requests', 'Close closed more than the viewer');
  key(document.activeElement, 'Escape');
  await closed('a7');
 

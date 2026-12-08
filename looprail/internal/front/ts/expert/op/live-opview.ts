@@ -3,7 +3,8 @@
 // #<view>~operator to it). The control is the Simple page's, which the
 // server draws for a run with an operator as the header's op part, and
 // live-opctl.js keeps its badge; on this page a click on it opens this
-// view in place of the Simple page's sheet. The view (.opview) holds, top
+// view. The Simple page shows this view too, at #operator, and keeps its
+// control itself, in simple/page.ts. The view (.opview) holds, top
 // to bottom, the operator's state and its note on the run; its latest
 // status update, with its headline, detail, worries and estimate, and the
 // earlier updates folded under it, newest first, none before the first;
@@ -584,22 +585,30 @@ namespace looprail.opView {
     paintFolds(histList, rest, (t) => 'h' + (t.n || t.id), title);
   }
 
-  // link is the address of the view, which page.js routes to it.
+  // simple says the view is the Simple page's, which shows it at
+  // #operator and keeps the header's control itself.
+  function simple(): boolean {
+    return document.body.dataset.page === 'simple';
+  }
+
+  // link is the address of the view, which page.js routes to it, or the
+  // Simple page shows it at.
   export function link(): string {
+    if (simple()) return '#operator';
     const modes = document.querySelector<HTMLElement>('.modes[data-view]');
     return '#' + (modes?.dataset.view || 'overview') + '~operator';
   }
 
   // paintControl readies the header's Ask Operator control, which the
   // server draws as it draws the Simple page's, and draws again as the run
-  // goes: on this page it opens this view, no dialog, and says it is the
-  // page shown while the view shows; what the view shows of the
-  // operator's updates is seen.
+  // goes: on this page it opens this view, and says it is the page shown
+  // while the view shows, not that it is pressed as on the Simple page;
+  // what the view shows of the operator's updates is seen.
   function paintControl(): void {
     const ctl = looprail.opctl.control();
-    if (!ctl) return;
+    if (!ctl || simple()) return;
     const on = document.body.dataset.mode === 'operator' && !!view && !view.hidden;
-    ctl.removeAttribute('aria-haspopup');
+    ctl.removeAttribute('aria-pressed');
     if (on) ctl.setAttribute('aria-current', 'page');
     else ctl.removeAttribute('aria-current');
     looprail.opctl.fresh(on);
@@ -609,7 +618,7 @@ namespace looprail.opView {
     if (!live) return;
     document.addEventListener('click', (e) => {
       const ctl = e.target instanceof Element ? e.target.closest('[data-op-open]') : null;
-      if (!ctl) return;
+      if (!ctl || simple()) return;
       e.preventDefault();
       location.hash = link();
     });

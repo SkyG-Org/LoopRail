@@ -114,8 +114,11 @@
 //                         empty and empty list in words.
 //   value(v, decl)        A value drawn by its type: an enum with the
 //                         current value lit, a bool as a switch, a number,
-//                         a list as its count, a string, a URL as a link,
-//                         empty and empty list in words.
+//                         a URL as a link, and anything else as whole
+//                         draws it.
+//   whole(v, decl)        A value as looprail.json.value draws it: its line,
+//                         or a chip that opens it whole in the value
+//                         viewer, a secret's masked.
 //   chip(c)               A chip of what a step does with an entry, as a
 //                         button: c is { kind, entry, key, label, title },
 //                         kind write, read, file (reads the state file)
@@ -882,21 +885,32 @@ namespace looprail.state {
 
   // ---- drawing ----
 
-  // words is a value in words, as looprail.values says it, which the
-  // Simple page's Run details card says it by too. A secret's value, and
-  // the value under each secret key in it, say the mask.
+  // words is a value in words, as looprail.json.words says it. A secret's
+  // value, and the value under each secret key in it, say the mask.
   export function words(v: unknown, decl?: LooprailDesignState | null): string {
-    return looprail.values.words(looprail.json.hide(v, decl ? decl.name : undefined), decl ? decl.schema : undefined);
+    return looprail.json.words(looprail.json.hide(v, decl ? decl.name : undefined), decl ? decl.schema : undefined);
+  }
+
+  // whole is a value of the entry decl as looprail.json.value draws it:
+  // its line, or a chip that opens it whole in the viewer, a secret's
+  // masked.
+  export function whole(v: unknown, decl?: LooprailDesignState | null): HTMLElement {
+    const o: looprail.json.ValueOpts = {};
+    if (decl) {
+      o.name = decl.name;
+      o.schema = decl.schema;
+    }
+    return looprail.json.valueEl(v, o);
   }
 
   // value draws a value as its entry's schema says: the values of an enum with
-  // the one it holds on, a boolean as a switch, a number, a list by its size,
-  // and anything else as text, or an object as looprail.json draws it.
+  // the one it holds on, a boolean as a switch, a number, and anything
+  // else, a list, a text or an object, as looprail.json.value draws it.
   // Without a schema it goes by what the value is. The value of an entry
   // whose name is a secret's shows masked until a person reveals it.
   export function value(v: unknown, decl?: LooprailDesignState | null): HTMLElement {
     const name = decl ? decl.name : '';
-    if (looprail.values.secret(name) && given(v) && v !== '') return looprail.json.view(v, { id: 'st|' + name, name });
+    if (looprail.values.secret(name) && given(v) && v !== '') return whole(v, decl);
     const K = looprail.kit.schema;
     const sch = decl ? decl.schema : null;
     const choices = K.choices(sch);
@@ -922,7 +936,7 @@ namespace looprail.state {
       return out;
     }
     if (isNum && typeof v === 'number') return el('span', 'lst-val lst-num', String(v));
-    if (isList || Array.isArray(v)) return el('span', 'lst-val ' + (Array.isArray(v) && v.length ? 'lst-list' : 'lst-none'), words(Array.isArray(v) ? v : [], decl));
+    if (isList || Array.isArray(v)) return whole(Array.isArray(v) ? v : [], decl);
     if (!given(v) || v === '') return el('span', 'lst-val lst-none', 'empty');
     if (typeof v === 'string' && /^https?:\/\/\S+$/.test(v)) {
       const out = el('a', 'lst-val lst-str lst-url', v);
@@ -931,8 +945,7 @@ namespace looprail.state {
       out.target = '_blank';
       return out;
     }
-    if (typeof v === 'string') return el('span', 'lst-val lst-str', v);
-    return looprail.json.view(v, { id: 'st|' + name, name });
+    return whole(v, decl);
   }
 
   function icon(kind: string): SVGSVGElement {

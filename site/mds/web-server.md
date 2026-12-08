@@ -9,15 +9,15 @@ The server answers these routes under the address, and any other is status 404:
 | Route | What it is |
 | --- | --- |
 | `GET <address>` | The page [`web.first_page`](configuration.md#every-setting) names, the Simple page by default, and the address the browser opens. |
-| `GET <address>simple` | The Simple page, drawn whole on the server, whatever the setting. `?pin=<loop path>` pins a step or an item and opens its Steps panel, and `?q=<id>` turns to an open request. |
+| `GET <address>simple` | The Simple page, whatever the setting, drawn on the server with the Expert page's scripts that draw its requests and modals from `events`. `?pin=<loop path>` pins a step or an item and opens its Steps panel. |
 | `GET <address>expert` | The Expert page, whatever the setting. `?node=<loop path>` opens that step. |
-| `GET <address>view` | Each change of the Simple page, as server-sent events: the HTML of each part it changed, the first with every part, and the tab's title and icon. It takes the page's `pin` and `q`, and `parts=a,b` sends only those parts. |
-| `GET <address>events` | The run's state, then each change, as server-sent events. |
+| `GET <address>view` | Each change of the Simple page, as server-sent events: the HTML of each part it changed, the first with every part, and the tab's title and icon. It takes the page's `pin`, and `parts=a,b` sends only those parts. |
+| `GET <address>events` | The run's state, then each change, as server-sent events, which both pages follow. |
 | `POST <address>reply` | Every answer, input, continue, control and question to the operator, as a JSON object whose `reply` names it: `answer`, `control`, `migrate`, `operator` or `title`. |
 | `POST <address>upload?id=<question>&name=<file name>` | A file a person sends with their answer to the open agent's question `<question>`, posted as `application/octet-stream`. |
 | `GET <address>content?of=<what>` | What the events point to, named by `of`: `search`, a page of the log records; `output`, `brief`, `state` and `attachment`, below; and the operator's `note`, `transcript` and `lines`. |
 
-- The parts of `view` are `head`, `ident`, `state`, `slots`, `runclock`, `inputs`, `now`, `ctl`, `op`, `sheet`, `ask`, `time`, `stack`, `detail`, `details` and `end`. The Expert page follows `view?parts=inputs,now`, so the server draws its inputs and status bar as the Simple page's.
+- The parts of `view` are `head`, `ident`, `state`, `slots`, `runclock`, `inputs`, `now`, `op`, `time`, `stack`, `detail`, `details` and `end`. The Expert page follows `view?parts=inputs,now`, so the server draws its inputs and status bar as the Simple page's.
 - Both pages take `?open=`, the header's open sections, as [The header, live](looprail-page.md#the-header-live) says. Both post to `reply` and read `content` alike.
 - A reply's `values` names the inputs request's texts or, for an agent's question, its answer in the question kind's shape. The server checks it first: one that does not fit is status 422 with `errors` per field, and never reaches the run. `{"action": "decline"}` leaves the answer to the agent.
 - `{"reply": "answer", "id": "inputs", "cancel": true}`, `inputs` being the request's id, declines the inputs request instead. The run ends before any step with exit 130, any `values` are ignored, and the post is answered with status 200 once the run has taken it.

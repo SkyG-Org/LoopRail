@@ -59,3 +59,28 @@
 .jt-copy { position: sticky; top: 0; float: right; z-index: 1; margin: 0 0 .2rem .4rem; background: var(--jt-bg) }
 .jt-more { margin: .2rem 0 }
 .jt-copy:hover, .jt-more:hover { border-color: var(--jt-mute) }
+
+/* The value component (looprail.json.value, render.Value): a value its
+   line holds shows inline as that line; any other is a chip, a button
+   with the line, that opens the viewer. */
+.jv { font: .8rem/1.5 var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); color: var(--jt-fg); overflow-wrap: anywhere }
+.jv-line { white-space: pre-wrap }
+.jv-chip { display: inline-block; max-width: 100%; min-height: 0; margin: 0; padding: .05rem .4rem; text-align: left; white-space: pre-wrap; background: var(--jt-bg); border: 1px solid var(--jt-edge); border-radius: 3px; cursor: pointer }
+.jv-chip::after { content: " ⤢"; color: var(--jt-mute) }
+.jv-chip:hover { border-color: var(--jt-mute) }
+.jv-chip:focus-visible { outline: 2px solid var(--jt-key); outline-offset: 1px }
+
+/* The viewer, and every ephemeral dialog of looprail.json.sheet: a native
+   <dialog> in the top layer, above any modal of the live page. */
+.jv-dlg { z-index: 2147483000; width: min(64rem, 94vw); max-height: 88vh; padding: 0; overflow: auto; color: var(--fg, var(--jt-fg)); background: var(--card, var(--bg, #fff)); border: 1px solid var(--line, var(--jt-edge)); border-radius: 6px }
+.jv-dlg::backdrop { background: rgba(20, 12, 6, .45) }
+.jv-head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem 1rem; background: var(--card, var(--bg, #fff)); border-bottom: 1px solid var(--line, var(--jt-edge)) }
+.jv-head h2 { margin: 0; font: 650 .95rem var(--mono, ui-monospace, monospace); overflow-wrap: anywhere }
+.jv-sp { flex: 1 }
+.jv-head button { min-height: 2.2rem; padding: 0 .8rem; font: 600 .8rem var(--sans, system-ui, sans-serif); cursor: pointer }
+.jv-body { padding: .6rem 1rem 1rem }
+.jv-body .jt-tree { max-height: none }
+.jv-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .8rem/1.5 var(--mono, ui-monospace, monospace); color: var(--jt-fg); background: var(--jt-bg); padding: .5rem; border-radius: 3px }
+.jv-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem .9rem; margin: 0; align-items: baseline }
+.jv-rows dt { font: 650 .82rem var(--mono, ui-monospace, monospace); overflow-wrap: anywhere }
+.jv-rows dd { margin: 0; min-width: 0 }

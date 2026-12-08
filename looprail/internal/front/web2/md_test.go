@@ -4,8 +4,10 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 )
 
 // handler is a tag with an event handler, as onerror.
@@ -66,34 +68,14 @@ func TestMarkdownLetsNoHTMLThrough(t *testing.T) {
 	}
 }
 
-// The triage question of Planned Next (Simple) shows its heading, list and
-// code in the body, and one clean line wherever the page clips it. A
-// failure's error and output stay as written, and a prose output renders.
+// The triage question of Planned Next (Simple) is one clean line wherever
+// the page says it: the Now strip and what the page announces. A step's
+// description renders in its Steps panel, its heading, list and code.
 func TestMarkdownIsRenderedAndStripped(t *testing.T) {
 	ask := "# Planned Next (Simple) triage\n\n## Ready\n\n- #876 Make `--web2` render markdown\n- #877 Keep the *clock* still\n\n" +
 		strings.Repeat("Each ticket above is ready to start. ", 12) + "\nApprove?"
-	v := viewOf(t, events.Question{Event: "question", ID: "q1", Ask: ask, Choices: []string{"yes", "no"},
+	v := viewOf(t, "", &events.Question{Event: "question", ID: "q1", Ask: ask, Choices: []string{"yes", "no"},
 		Failure: &events.Failure{Summary: "The **tests** failed.", Error: "# not a heading `x`", Output: "## not a heading either"}})
-	b, err := Page(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	page := string(b)
-	for _, want := range []string{
-		`<h3 id="q-planned-next-simple-triage">Planned Next (Simple) triage</h3>`,
-		`<h4 id="q-ready">Ready</h4>`,
-		"<li>#876 Make <code>--web2</code> render markdown</li>",
-		"<em>clock</em>",
-		"ready to start.<br>\nApprove?",
-		"<summary>Planned Next (Simple) triage Ready #876 Make --web2 render markdown #877 Keep the clock still Each ticket",
-		"The <strong>tests</strong> failed.",
-		"# not a heading",
-		"<pre>## not a heading either</pre>",
-	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the page holds no %s", want)
-		}
-	}
 	if v.Now.Sub != "Planned Next (Simple) triage" {
 		t.Errorf("the Now strip says %q", v.Now.Sub)
 	}
@@ -104,24 +86,24 @@ func TestMarkdownIsRenderedAndStripped(t *testing.T) {
 	if u.Asking != "Planned Next (Simple) triage" {
 		t.Errorf("the page announces %q", u.Asking)
 	}
-	again, err := UpdateOf(viewOf(t, events.Question{Event: "question", ID: "q1", Ask: ask, Choices: []string{"yes", "no"},
-		Failure: &events.Failure{Summary: "The **tests** failed.", Error: "# not a heading `x`", Output: "## not a heading either"}}))
+	run := model.New()
+	run.Apply(&events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{
+		{Step: "build", Kind: "shell", Description: ask},
+	}})
+	b, err := Page(Build(Input{Run: run, Now: time.Now(), Pin: "build"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.Parts["ask"] != u.Parts["ask"] {
-		t.Errorf("the ask part changed between two builds:\n%s", firstDiff(u.Parts["ask"], again.Parts["ask"]))
-	}
-
-	ended := viewOf(t, &events.Done{Event: "done", End: "passed", Outputs: map[string]any{
-		"notes": "## Done\n\nAll **green**.", "id": "run-42", "data": map[string]any{"a": "b c"}}})
-	b, err = Page(ended)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{`<dd><div class="md"><h4 id="q-done">Done</h4>`, "All <strong>green</strong>.", "<dd>run-42</dd>", `<dd>{&#34;a&#34;:&#34;b c&#34;}</dd>`} {
-		if !strings.Contains(string(b), want) {
-			t.Errorf("the ended page holds no %s", want)
+	page := string(b)
+	for _, want := range []string{
+		`<h3 id="q-planned-next-simple-triage">Planned Next (Simple) triage</h3>`,
+		`<h4 id="q-ready">Ready</h4>`,
+		"<li>#876 Make <code>--web2</code> render markdown</li>",
+		"<em>clock</em>",
+		"ready to start.<br>\nApprove?",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page holds no %s", want)
 		}
 	}
 }

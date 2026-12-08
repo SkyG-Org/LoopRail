@@ -54,7 +54,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(!$('.rl-r-more', stop('check')) && !$('.lio-ov:not([hidden])'), 'pressing a row opened something');
  await tap($('.rl-iob', rows('check')[0]), () => $('.lio-ov:not([hidden]) .rl-io'), 'the row\'s modal');
  const io = $('.lio-ov:not([hidden]) .rl-io');
- check(io && !$('.rl-io', stop('check')) && io.textContent.includes('Ran with each') && $('.jt-text', io) && $('.jt-text', io).textContent === 'dns' && io.textContent.includes('ok'), 'the row\'s inputs and outputs are ' + (io && io.textContent));
+ check(io && !$('.rl-io', stop('check')) && io.textContent.includes('Ran with each') && $('.jv-line', io) && $('.jv-line', io).textContent === 'dns' && io.textContent.includes('ok'), 'the row\'s inputs and outputs are ' + (io && io.textContent));
  check($$('.lio-live .lv-l').map(e => e.textContent).join('|').includes('dns is fine'), 'the modal of the row has no stream');
  // The item passed, so its last message is whole, and renders as Markdown.
  const said = $$('.lio-live .lv-message').pop();

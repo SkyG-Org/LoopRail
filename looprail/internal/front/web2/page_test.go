@@ -15,90 +15,30 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(browsertest.Run(m)) }
 
-// pageCheck is what the test script does on a page: fill fields, click
-// the button value of the form, and compare what the page posted to post;
-// with reply, the server answers that instead of ok, and errs are the
-// texts the page shows then, by data-err. With blocked, the browser holds
-// the click, and the page posts nothing; with stop, the page confirms
-// Stop, then opens the dialog again and dismisses it.
+// pageCheck is what the test script does on a page: an update the view
+// stream sends, which it checks the page swaps in.
 type pageCheck struct {
-	Blocked bool              `json:"blocked,omitempty"`
-	Stop    bool              `json:"stop,omitempty"`
-	Fill    map[string]string `json:"fill,omitempty"`
-	Tick    []string          `json:"tick,omitempty"`
-	Click   string            `json:"click,omitempty"`
-	Post    any               `json:"post,omitempty"`
-	Reply   any               `json:"reply,omitempty"`
-	Errs    map[string]string `json:"errs,omitempty"`
-	Update  any               `json:"update,omitempty"`
+	Update any `json:"update,omitempty"`
 }
 
 // checkScript runs before the page's own: it stands in for the server's
-// reply route and its view stream, then does what window.check says.
+// view stream, then does what window.check says.
 const checkScript = `
-window.posts = [];
-window.EventSource = class { constructor(u) { window.stream = this; this.url = u; } close() {} };
-window.fetch = function (url, init) {
-  window.posts.push({ url: url, body: JSON.parse(init.body) });
-  return Promise.resolve({ json: function () { return Promise.resolve(window.check.reply || { ok: true }); } });
-};
-function sorted(v) {
-  if (Array.isArray(v)) return v.map(sorted);
-  if (v && typeof v === 'object') { var o = {}; Object.keys(v).sort().forEach(function (k) { o[k] = sorted(v[k]); }); return o; }
-  return v;
-}
-function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+window.EventSource = class { constructor(u) { if (/^view/.test(u)) window.stream = this; this.url = u; } close() {} };
 document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
   var c = window.check, fail = function (why) { document.body.dataset.failure = why; };
   try {
-    if (c.update) {
-      window.stream.onmessage({ data: JSON.stringify(c.update) });
-      if (document.title !== c.update.title) return fail('title ' + document.title);
-      if (!document.querySelector('[data-part="now"]').textContent.includes('swapped in')) return fail('the part was not swapped in');
-      document.body.dataset.test = 'passed';
-      return;
-    }
-    if (c.stop) {
-      var dlg = document.querySelector('[data-stop-dialog]');
-      document.querySelector('[data-stop]').click();
-      if (!dlg.open) return fail('the dialog did not open');
-      dlg.querySelector('button[value="kill"]').click();
-      await wait(50);
-      if (dlg.open) return fail('Stop the run left the dialog open');
-      document.querySelector('[data-stop]').click();
-      if (!dlg.open) return fail('the dialog did not open again');
-      dlg.close();
-      await wait(200);
-    } else {
-    var form = document.querySelector('form[data-reply-form]');
-    Object.keys(c.fill || {}).forEach(function (n) { var f = form.elements.namedItem(n); f.value = c.fill[n]; f.dispatchEvent(new Event('input', { bubbles: true })); });
-    (c.tick || []).forEach(function (v) { form.querySelector('input[value="' + v + '"]').checked = true; });
-    var b = document.querySelector('[data-control="' + c.click + '"], button[name="pick"][value="' + c.click + '"]');
-    if (!b) return fail('no button ' + c.click);
-    if (b.dataset.control) b.click(); else form.requestSubmit(b);
-    await wait(50);
-    if (c.blocked) {
-      if (window.posts.length !== 0) return fail('the page posted ' + JSON.stringify(window.posts[0].body) + ' past a blank required field');
-      document.body.dataset.test = 'passed';
-      return;
-    }
-    }
-    if (window.posts.length !== 1) return fail(window.posts.length + ' posts');
-    var got = JSON.stringify(sorted(window.posts[0].body)), want = JSON.stringify(sorted(c.post));
-    if (window.posts[0].url !== 'reply' || got !== want) return fail('posted ' + window.posts[0].url + ' ' + got + ', want ' + want);
-    var errs = c.errs || {};
-    for (var k in errs) {
-      var form = document.querySelector('form[data-reply-form]');
-      var e = form.querySelector('[data-err="' + k + '"]');
-      if (!e || e.textContent !== errs[k]) return fail('error ' + k + ': ' + (e && e.textContent));
-    }
+    window.stream.onmessage({ data: JSON.stringify(c.update) });
+    if (document.title !== c.update.title) return fail('title ' + document.title);
+    if (!document.querySelector('[data-part="now"]').textContent.includes('swapped in')) return fail('the part was not swapped in');
     document.body.dataset.test = 'passed';
   } catch (e) { fail(String(e)); }
 }, 0); });
 `
 
-// viewOf is the page of a run that went through evs.
-func viewOf(t *testing.T, evs ...any) View {
+// viewOf is the page of a run that went through evs, with the stop pin
+// pinned.
+func viewOf(t *testing.T, pin string, evs ...any) View {
 	t.Helper()
 	run := model.New()
 	run.Apply(&events.Run{Event: "run", State: events.RunRunning, Controls: true})
@@ -109,93 +49,66 @@ func viewOf(t *testing.T, evs ...any) View {
 	for _, ev := range evs {
 		run.Apply(ev)
 	}
-	return Build(Input{Run: run, Now: time.Now(), Controls: true})
+	return Build(Input{Run: run, Now: time.Now(), Pin: pin})
 }
 
-func TestTheScriptAnswersEachRequest(t *testing.T) {
+// An update of the view stream swaps the parts it holds in.
+func TestAnUpdateSwapsThePartsIn(t *testing.T) {
 	browsertest.Chromium(t)
 	started := time.Now()
 	running := &events.Step{Event: "step", Step: "ask", Status: "running", Loops: 1, Started: &started}
-	agent := func(kind string, more func(q *events.Question)) []any {
-		q := &events.Question{Event: "question", ID: "q1", Step: "ask", Ask: "Which?", Source: events.SourceAgent, Kind: kind,
-			Options: []events.Option{{ID: "a", Label: "A"}, {ID: "b"}}}
-		if more != nil {
-			more(q)
+	page, err := Page(viewOf(t, "", running))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check, err := json.Marshal(pageCheck{Update: map[string]any{"parts": map[string]string{"now": "<p>swapped in</p>"}, "title": "Needs you · demo", "icon": "", "end": "", "needs": 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := strings.Replace(string(page), "<head>", "<head><script>window.check = "+string(check)+";"+checkScript+"</script>", 1)
+	file := filepath.Join(t.TempDir(), "page.html")
+	if err := os.WriteFile(file, []byte(html), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	browsertest.Browse(t, 2*time.Second, "1000,900", "file://"+file)
+}
+
+// The page answers the run through the Expert page's scripts, which it
+// carries and which read the run's events, as testdata/simple-modals.js
+// checks with render's stand-in for the server: the request and failure
+// modals, the Steps panel's row, Stop, the value viewer over an open
+// modal, the +N chip's modal of every input and the Outputs modal.
+func TestTheExpertModalsAnswerTheRunOnThePage(t *testing.T) {
+	browsertest.Chromium(t)
+	started := time.Now()
+	evs := []any{
+		&events.Run{Event: "run", State: events.RunRunning, Controls: true, Inputs: map[string]map[string]any{"": {
+			"slug": "fix-login", "api_token": "hunter2", "files": []any{"a.go", "b.go"}, "notes": "short", "target": "unit"}}},
+		&events.Step{Event: "step", Step: "build", Status: "failed", Loops: 1, Started: &started, Error: "exit 1"},
+		&events.Question{Event: "question", ID: "f1", Step: "build", Ask: "Step build failed.", Choices: []string{"retry", "skip", "stop"}, Failure: &events.Failure{Error: "exit 1"}},
+	}
+	page, err := Page(viewOf(t, "build", evs...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var head strings.Builder
+	head.WriteString(`<script>window.testDesign = {"looprail":"demo","steps":[{"step":"build","kind":"shell"},{"step":"ask","kind":"agent","needs":["build"]}]};</script>`)
+	for _, name := range []string{filepath.Join("..", "render", "testdata", "live-prelude.js"), filepath.Join("testdata", "simple-modals.js")} {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
 		}
-		return []any{running, q}
+		head.WriteString("<script>" + string(b) + "</script>")
 	}
-	required := func(q *events.Question) {
-		q.Options = nil
-		q.Schema = json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}`)
+	html := strings.Replace(string(page), "<head>", "<head>"+head.String(), 1)
+	file := filepath.Join(t.TempDir(), "page.html")
+	if err := os.WriteFile(file, []byte(html), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range []struct {
-		name  string
-		evs   []any
-		check pageCheck
-	}{
-		{"an agent's choice", agent("choice", nil), pageCheck{Click: "b", Post: map[string]any{"reply": "answer", "id": "q1", "values": "b"}}},
-		{"an agent's confirm", agent("confirm", nil), pageCheck{Click: "no", Post: map[string]any{"reply": "answer", "id": "q1", "values": false}}},
-		{"an agent's free text", agent("text", nil), pageCheck{Fill: map[string]string{"text": "go on"}, Click: "send",
-			Post: map[string]any{"reply": "answer", "id": "q1", "values": "go on"}}},
-		{"an agent's multi_choice", agent("multi_choice", nil), pageCheck{Tick: []string{"a", "b"}, Click: "send",
-			Post: map[string]any{"reply": "answer", "id": "q1", "values": []string{"a", "b"}}}},
-		{"an agent's form, refused", agent("form", func(q *events.Question) {
-			q.Options = nil
-			q.Schema = json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}`)
-		}), pageCheck{Fill: map[string]string{"n": "x"}, Click: "send", Post: map[string]any{"reply": "answer", "id": "q1", "values": map[string]any{"n": "x"}},
-			Reply: map[string]any{"errors": []any{map[string]any{"field": "n", "msg": "is not a whole number"}}}, Errs: map[string]string{"n": "is not a whole number"}}},
-		{"left to the agent", agent("choice", nil), pageCheck{Click: "decline", Post: map[string]any{"reply": "answer", "id": "q1", "action": "decline"}}},
-		{"an agent's form left to the agent, blank", agent("form", required), pageCheck{Click: "decline", Post: map[string]any{"reply": "answer", "id": "q1", "action": "decline"}}},
-		{"an agent's form sent blank", agent("form", required), pageCheck{Click: "send", Blocked: true}},
-		{"an agent's form of text and option", agent("form", func(q *events.Question) {
-			q.Options = nil
-			q.Schema = json.RawMessage(`{"type":"object","properties":{"text":{"type":"string"},"option":{"type":"string"}}}`)
-		}), pageCheck{Fill: map[string]string{"text": "a", "option": "b"}, Click: "send",
-			Post: map[string]any{"reply": "answer", "id": "q1", "values": map[string]any{"text": "a", "option": "b"}}}},
-		{"the confirmation, cancelled", []any{&events.Confirm{Event: "confirm", Inputs: []events.ConfirmInput{{Name: "slug"}}}},
-			pageCheck{Click: "cancel", Post: map[string]any{"reply": "answer", "id": "confirm", "confirm": map[string]any{"start": false}}}},
-		{"stop once", []any{running}, pageCheck{Stop: true, Post: map[string]any{"reply": "control", "action": "kill"}}},
-		{"a human step's text", []any{running, &events.Question{Event: "question", ID: "q2", Step: "ask", Ask: "Why?"}},
-			pageCheck{Fill: map[string]string{"text": "because"}, Click: "send", Post: map[string]any{"reply": "answer", "id": "q2", "text": "because"}}},
-		{"a failure's retry", []any{&events.Step{Event: "step", Step: "build", Status: "failed", Loops: 1, Started: &started},
-			&events.Question{Event: "question", ID: "q3", Step: "build", Ask: "Step build failed.", Choices: []string{"retry", "skip", "stop"}, Failure: &events.Failure{Error: "exit 1"}}},
-			pageCheck{Click: "retry", Post: map[string]any{"reply": "answer", "id": "q3", "action": "retry"}, Reply: map[string]any{"error": "the run is not waiting for that"},
-				Errs: map[string]string{"": "the run is not waiting for that"}}},
-		{"the operator's queue", []any{&events.Question{Event: "question", ID: "q4", Ask: "Finish?", Choices: []string{"finish", "close"}, About: events.AboutOperatorQueue}},
-			pageCheck{Click: "close", Post: map[string]any{"reply": "answer", "id": "q4", "action": "close"}}},
-		{"the operator's command, edited", []any{&events.Question{Event: "question", ID: "q5", Ask: "Run make test?", Choices: []string{"run", "run_edited", "decline"},
-			About: events.AboutOperatorCommand, Command: &events.CommandAsk{Run: "make test", Cwd: "/w"}}},
-			pageCheck{Fill: map[string]string{"text": "make test -v"}, Click: "run_edited", Post: map[string]any{"reply": "answer", "id": "q5", "action": "run_edited", "text": "make test -v"}}},
-		{"the confirmation", []any{&events.Confirm{Event: "confirm", Inputs: []events.ConfirmInput{{Name: "slug", Value: "a"}}}},
-			pageCheck{Fill: map[string]string{"slug": "b"}, Click: "start", Post: map[string]any{"reply": "answer", "id": "confirm", "confirm": map[string]any{"start": true, "inputs": map[string]any{"slug": "b"}}}}},
-		{"the inputs, cancelled", []any{&events.Inputs{Event: "inputs", Fields: []events.Field{{Name: "slug"}}}},
-			pageCheck{Click: "cancel", Post: map[string]any{"reply": "answer", "id": "inputs", "cancel": true}}},
-		{"the inputs", []any{&events.Inputs{Event: "inputs", Fields: []events.Field{{Name: "slug"}}}},
-			pageCheck{Fill: map[string]string{"slug": "c"}, Click: "start", Post: map[string]any{"reply": "answer", "id": "inputs", "values": map[string]any{"slug": "c"}}}},
-		{"the offer to update", []any{&events.Migrate{Event: "migrate", File: "a.toml", From: "1.0.0", To: "2.0.0"}},
-			pageCheck{Click: "update", Post: map[string]any{"reply": "answer", "id": "migrate", "migrate": map[string]any{"update": true}}}},
-		{"the checkpoint", []any{&events.Checkpoint{Event: "checkpoint", Dir: "/r"}},
-			pageCheck{Click: "yes", Post: map[string]any{"reply": "answer", "id": "checkpoint", "continue": true}}},
-		{"pause", []any{running}, pageCheck{Click: "pause", Post: map[string]any{"reply": "control", "action": "pause"}}},
-		{"an update swaps the parts in", []any{running}, pageCheck{Update: map[string]any{"parts": map[string]string{"now": "<p>swapped in</p>"},
-			"title": "Needs you · demo", "icon": "", "end": "", "needs": 1}}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
+	for _, size := range []string{"390,844", "1200,900"} {
+		t.Run(size, func(t *testing.T) {
 			t.Parallel()
-			page, err := Page(viewOf(t, c.evs...))
-			if err != nil {
-				t.Fatal(err)
-			}
-			check, err := json.Marshal(c.check)
-			if err != nil {
-				t.Fatal(err)
-			}
-			html := strings.Replace(string(page), "<head>", "<head><script>window.check = "+string(check)+";"+checkScript+"</script>", 1)
-			file := filepath.Join(t.TempDir(), "page.html")
-			if err := os.WriteFile(file, []byte(html), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			browsertest.Browse(t, 2*time.Second, "1000,900", "file://"+file)
+			browsertest.Browse(t, 6*time.Second, size, "file://"+file)
 		})
 	}
 }
@@ -210,12 +123,26 @@ func TestTheHeaderAtAPhonesWidthAndADesktops(t *testing.T) {
 	browsertest.Chromium(t)
 	r := replayRun(t, "wave_tickets", atQuestion("q1")).named("/home/a/proj/.looprail/runs/20261206-0123456789ab", "checkpoint.json",
 		"Ship the header of the simple page with its chips", "/home/a/proj/.looprail/wave_tickets.toml")
-	page, err := Page(r.view(Input{Controls: true, Root: "/home/a/proj"}))
+	page, err := Page(r.view(Input{Root: "/home/a/proj"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe := `<script>window.EventSource = class { close() {} };
-document.addEventListener('DOMContentLoaded', function () { setTimeout(function () {
+	// The run's events offer its controls, which the Expert page's script
+	// draws in the status bar.
+	probe := `<script>window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 16); };
+window.EventSource = class {
+  constructor(u) { this.url = u; }
+  set onmessage(fn) {
+    if (this.url !== 'events') return;
+    setTimeout(function () {
+      fn({ data: JSON.stringify({ type: 'design', design: { looprail: 'wave_tickets', steps: [] } }) });
+      fn({ data: JSON.stringify({ type: 'snapshot', run: { state: 'running', controls: true }, steps: [], requests: [], limits: {} }) });
+    });
+  }
+  close() {}
+};
+function onPage(s) { var e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }
+document.addEventListener('DOMContentLoaded', function () { var tries = 0; (function ready() { if (!onPage('.runcontrols .runkill') && tries++ < 100) return setTimeout(ready, 20); if (!onPage('.runcontrols .runkill')) { document.body.dataset.failure = 'no controls: ' + (document.querySelector('.runcontrols') ? document.querySelector('.runcontrols').outerHTML : 'none'); return; } setTimeout(function () {
   var $ = function (s) { return document.querySelector(s); }, box = function (s) { return $(s).getBoundingClientRect(); };
   var fail = function (m) { if (!document.body.dataset.failure) document.body.dataset.failure = m; };
   var narrow = innerWidth < 700;
@@ -250,14 +177,14 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(function 
     if (narrow && getComputedStyle($('.nowbody .sline')).display !== 'none') fail('scrolled on a phone, the status bar keeps its full form');
     if (!document.body.dataset.failure) document.body.dataset.test = 'passed';
   }, 50);
-}, 0); });</script>`
+}, 0); })(); });</script>`
 	file := filepath.Join(t.TempDir(), "page.html")
 	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+probe, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, size := range []string{"390,844", "1440,900"} {
 		for _, opts := range [][]browsertest.Option{nil, {browsertest.Dark}} {
-			browsertest.Browse(t, 2*time.Second, size, "file://"+file, opts...)
+			browsertest.Browse(t, 4*time.Second, size, "file://"+file, opts...)
 		}
 	}
 }
@@ -319,7 +246,7 @@ func TestAFirstUpdateThatDrawsThePageTheSameSwapsNothing(t *testing.T) {
 	browsertest.Chromium(t)
 	r := replayRun(t, "wave_tickets", atQuestion("q1")).named("/home/a/proj/.looprail/runs/20261206-0123456789ab", "checkpoint.json",
 		"Ship the header", "/home/a/proj/.looprail/wave_tickets.toml")
-	v := r.view(Input{Controls: true, Root: "/home/a/proj"})
+	v := r.view(Input{Root: "/home/a/proj"})
 	page, err := Page(v)
 	if err != nil {
 		t.Fatal(err)
@@ -332,14 +259,14 @@ func TestAFirstUpdateThatDrawsThePageTheSameSwapsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe := `<script>window.EventSource = class { constructor() { window.stream = this; } close() {} };
+	probe := `<script>window.EventSource = class { constructor(u) { if (/^view/.test(u)) window.stream = this; } close() {} };
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
   var fail = function (why) { document.body.dataset.failure = why; };
   var swapped = [];
   var watch = new MutationObserver(function (ms) { ms.forEach(function (m) { swapped.push(m.target.dataset.part); }); });
   var parts = Array.from(document.querySelectorAll('[data-part]'));
-  if (parts.length < 8 || !document.querySelector('[data-part="ask"] form[data-reply-form]')) return fail('the page draws ' + parts.length + ' parts, or no request');
+  if (parts.length < 8) return fail('the page draws ' + parts.length + ' parts');
   parts.forEach(function (p) { watch.observe(p, { childList: true }); });
   var first = document.querySelector('[data-part="now"]').firstElementChild;
   window.stream.onmessage({ data: JSON.stringify(` + string(same) + `) });
@@ -375,7 +302,7 @@ func TestTheEstimateExplainsItselfOnlyInItsTip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe := `<script>window.EventSource = class { constructor() { window.stream = this; } close() {} };
+	probe := `<script>window.EventSource = class { constructor(u) { if (/^view/.test(u)) window.stream = this; } close() {} };
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
   var fail = function (why) { document.body.dataset.failure = why; };
@@ -450,7 +377,7 @@ func TestTheHeaderKeepsItsChipsAsItIsDrawnAnew(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe := `<script>window.EventSource = class { constructor() { window.stream = this; } close() {} };
+	probe := `<script>window.EventSource = class { constructor(u) { if (/^view/.test(u)) window.stream = this; } close() {} };
 window.copied = [];
 Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: function (t) { window.copied.push(t); return Promise.resolve(); } } });
 var heads = ` + string(sent) + `;
@@ -487,17 +414,19 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
 	browseProbe(t, page, probe, 4*time.Second)
 }
 
-// A large value's View all opens the value dialog: a tree with its folds,
-// its Copy and Expand all, its secrets masked, which a live update leaves
-// open and as it was, and Close gives the focus back to the View all drawn
-// since. Text shows as text, and a secret's value under a reveal. Without
-// the script, each value keeps its Show all.
-func TestViewAllOpensTheValueInADialog(t *testing.T) {
+// A long value of the Run details card is a chip that opens the value
+// viewer: a tree with its folds, Expand all and Copy, its secrets masked,
+// which a live update of the card leaves open and as it was, and Esc gives
+// the focus back to the chip drawn since. A value its line holds shows
+// inline, text shows as text, and a secret's value shows the mask on its
+// chip and under Reveal in the viewer.
+func TestAValueOpensInTheViewer(t *testing.T) {
 	browsertest.Chromium(t)
 	run := model.New()
 	run.Apply(&events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "build", Kind: "shell"}}})
 	run.Apply(&events.Run{Event: "run", State: events.RunRunning, Inputs: map[string]map[string]any{"": {
 		"body":        strings.Repeat("a long body of text ", 30),
+		"slug":        "fix-login",
 		"api_key":     map[string]any{"id": "k1", "value": "s3cret-key", "note": strings.Repeat("z", 90)},
 		"private_key": "-----BEGIN KEY----- " + strings.Repeat("pemsecret ", 40),
 		"config":      map[string]any{"db": map[string]any{"host": "db.internal", "token": "s3cret", "pool": map[string]any{"min": 1.0, "max": 9.0, "note": strings.Repeat("p", 70)}}, "note": strings.Repeat("x", 60)},
@@ -513,78 +442,89 @@ func TestViewAllOpensTheValueInADialog(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(page)
-	if !strings.Contains(html, `<details class="dmore dall" data-keep="in:config"><summary>Show all</summary><div class="jt jt-tree"`) ||
-		!strings.Contains(html, `<details class="dmore dall" data-keep="in:body"><summary>Show all</summary><pre>`) ||
-		!strings.Contains(html, `.dview { display: none`) {
-		t.Fatal("a value has no Show all to fall back on without the script")
+	for _, not := range []string{"data-value-dialog", "data-view-all", "Show all", "s3cret-key</"} {
+		if strings.Contains(html, not) {
+			t.Errorf("the page draws %s", not)
+		}
 	}
 	changed, err := json.Marshal(u.Parts["details"])
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe := `<script>window.EventSource = class { constructor() { window.stream = this; } close() {} };
+	probe := `<script>window.EventSource = class { constructor(u) { if (/^view/.test(u)) window.stream = this; } close() {} };
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+async function until(ok) { for (var i = 0; i < 150 && !ok(); i++) await wait(20); }
 function send(html) { window.stream.onmessage({ data: JSON.stringify({ parts: { details: html }, title: 'demo', icon: '', end: '', needs: 0 }) }); }
 document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
   var fail = function (why) { document.body.dataset.failure = why; };
-  var dlg = document.querySelector('dialog[data-value-dialog]');
-  var body = dlg.querySelector('[data-value-body]');
-  var expand = dlg.querySelector('[data-value-expand]');
-  var view = function (k) { return document.querySelector('[data-view-all="' + k + '"]'); };
-  var folds = function () { return Array.from(body.querySelectorAll('details.jt-n')); };
+  var chip = function (name) { return document.querySelector('#run-details .jv-chip[data-name="' + name + '"]'); };
+  var dlg = function () { return document.querySelector('dialog.jv-dlg[open]'); };
+  var folds = function () { return Array.from(dlg().querySelectorAll('details.jt-n')); };
+  var button = function (cls) { return dlg().querySelector('.' + cls); };
   document.querySelector('details#run-details').open = true;
   await wait(50);
-  view('in:config').focus();
-  view('in:config').click();
+  if (!document.querySelector('#run-details .jv-line') || document.querySelector('#run-details .jv-line').textContent !== 'fix-login') return fail('a short value does not show inline');
+  if (!chip('config') || chip('body').textContent.length > 81) return fail('a long value has no chip, or its line is longer than 80');
+  chip('config').focus();
+  chip('config').click();
   await wait(50);
-  var tree = body.querySelector('.jt-tree');
-  if (!dlg.open || !tree || !tree.querySelector('.jt-copy')) return fail('View all opened no dialog with a tree and its Copy');
-  if (dlg.querySelector('[data-value-name]').textContent !== 'config') return fail('the dialog is not named by the value');
-  if (dlg.innerText.includes('s3cret')) return fail('the dialog shows a secret');
+  if (!dlg() || !dlg().matches(':modal') || !dlg().querySelector('.jt-tree')) return fail('the chip opened no viewer with a tree');
+  if (document.getElementById(dlg().getAttribute('aria-labelledby')).textContent !== 'config') return fail('the viewer is not named by the value');
+  if (dlg().innerText.includes('s3cret')) return fail('the viewer shows a secret');
+  var expand = button('jv-expand');
   if (expand.hidden || folds().every(function (d) { return d.open; })) return fail('no Expand all, or nothing to expand');
   expand.click();
   await wait(50);
   if (!folds().every(function (d) { return d.open; }) || expand.textContent !== 'Collapse all') return fail('Expand all left a fold closed');
-  if (dlg.innerText.includes('s3cret')) return fail('Expand all revealed a secret');
-  if (tree.dataset.jt === document.querySelector('[data-keep="in:config"] .jt-tree').dataset.jt) return fail('the dialog\'s tree shares the card\'s tree id');
+  if (dlg().innerText.includes('s3cret')) return fail('Expand all revealed a secret');
+  var copied = [];
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: function (t) { copied.push(t); return Promise.resolve(); } } });
+  button('jv-copy').click();
+  await wait(50);
+  if (copied.length !== 1 || copied[0].includes('s3cret') || !copied[0].includes('db.internal')) return fail('Copy copied ' + copied[0]);
+  var open = dlg();
   send(` + string(changed) + `);
   await wait(50);
   if (!document.querySelector('details#run-details').textContent.includes('last set by build')) return fail('the card was not swapped');
-  if (!dlg.open || body.querySelector('.jt-tree') !== tree || !folds().every(function (d) { return d.open; })) return fail('the update closed or reset the dialog');
-  if (Array.from(document.querySelectorAll('[data-keep="in:config"] details.jt-n')).every(function (d) { return d.open; })) return fail('Expand all in the dialog opened the card\'s tree');
-  dlg.querySelector('[data-value-close]').click();
+  if (dlg() !== open || !folds().every(function (d) { return d.open; })) return fail('the update closed or reset the viewer');
+  open.querySelector('.jv-close').click();
+  await wait(20);
+  if (dlg() || open.isConnected) return fail('Close left the viewer open');
+  if (document.activeElement !== chip('config')) return fail('the focus did not go back to the chip drawn since, but to ' + (document.activeElement && document.activeElement.outerHTML.slice(0, 200)) + ' of ' + document.querySelectorAll('.jv-chip[data-name="config"]').length + ' open ' + document.querySelector('details#run-details').open);
+  chip('body').click();
   await wait(50);
-  if (dlg.open) return fail('Close left the dialog open');
-  if (document.activeElement !== view('in:config')) return fail('the focus did not go back to View all');
-  view('in:body').click();
+  if (!dlg() || !dlg().querySelector('pre.jv-text') || !dlg().textContent.includes('a long body of text') || !button('jv-expand').hidden) return fail('text does not show as text');
+  button('jv-close').click();
   await wait(50);
-  if (!dlg.open || !body.querySelector('pre') || !body.textContent.includes('a long body of text') || !expand.hidden) return fail('text does not show as text');
-  dlg.close();
-  view('in:api_key').click();
+  if (chip('api_key').textContent !== '••••') return fail('a secret\'s chip shows ' + chip('api_key').textContent);
+  chip('api_key').click();
   await wait(50);
-  var sec = body.querySelector('details.vdsec');
-  if (!dlg.open || !sec || sec.open || dlg.innerText.includes('s3cret-key')) return fail('a secret shows in the dialog');
+  var sec = dlg().querySelector('details.jt-sec');
+  if (!sec || sec.open || dlg().innerText.includes('s3cret-key')) return fail('a secret shows in the viewer');
+  copied.length = 0;
+  button('jv-copy').click();
+  await wait(50);
+  if (copied[0] !== '••••') return fail('Copy of a secret copied ' + copied[0]);
   sec.querySelector('summary').click();
   await wait(50);
-  if (!dlg.innerText.includes('s3cret-key')) return fail('the reveal shows nothing');
-  dlg.close();
-  if (!view('in:private_key')) return fail('a long secret text has no View all');
-  view('in:private_key').click();
+  if (!dlg().innerText.includes('s3cret-key')) return fail('Reveal shows nothing');
+  button('jv-close').click();
   await wait(50);
-  sec = body.querySelector('details.vdsec');
-  if (!dlg.open || !sec || sec.open || dlg.innerText.includes('pemsecret') || !sec.querySelector('pre')) return fail('a long secret text does not show as text under a reveal');
+  chip('api_key').click();
+  await wait(50);
+  if (dlg().innerText.includes('s3cret-key')) return fail('the viewer opened again shows the secret revealed before');
+  button('jv-close').click();
   document.body.dataset.test = 'passed';
 }, 0); });</script>`
 	browseProbe(t, page, probe, 4*time.Second)
 }
 
-// The Run details card is closed until a person opens it, here through
-// the header's +N chip. With the script it shows View all, not Show all;
-// laid out as without the script, it and a Show all opened in it stay
-// open as the card is swapped for a new one, as do the folds and reveals
-// of a value's tree in it, a reveal left closed stays closed, a card
-// closed again stays closed, and the open card fits a phone's width.
-func TestTheRunDetailsCardStaysOpenAcrossUpdates(t *testing.T) {
+// The Run details card is closed until a person opens it, and it stays
+// open or closed as a person left it as it is swapped for a new one. The
+// header's +N chip opens every input of the run in a modal of its own, a
+// secret's masked, with no move of the page, and the open card fits a
+// phone's width.
+func TestTheRunDetailsCardAndEveryInput(t *testing.T) {
 	browsertest.Chromium(t)
 	run := model.New()
 	run.Apply(&events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "build", Kind: "shell"}}})
@@ -610,42 +550,41 @@ func TestTheRunDetailsCardStaysOpenAcrossUpdates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe := `<script>window.EventSource = class { constructor() { window.stream = this; } close() {} };
+	probe := `<script>window.EventSource = class { constructor(u) { if (/^view/.test(u)) window.stream = this; } close() {} };
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+async function until(ok) { for (var i = 0; i < 150 && !ok(); i++) await wait(20); }
 function send(html) { window.stream.onmessage({ data: JSON.stringify({ parts: { details: html }, title: 'demo', icon: '', end: '', needs: 0 }) }); }
 document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
   var fail = function (why) { document.body.dataset.failure = why; };
   var card = function () { return document.querySelector('details#run-details'); };
-  var keep = function (k) { return document.querySelector('details[data-keep="' + k + '"]'); };
   if (!card() || card().open) return fail('the card is not drawn closed');
-  if (!document.querySelector('.inchip.more') || document.querySelector('.inchip.more').textContent !== '+3') return fail('no +3 chip');
+  var more = document.querySelector('.inchip.more');
+  if (!more || more.textContent !== '+3') return fail('no +3 chip');
   if (document.querySelector('.inchips').textContent.includes('hunter2')) return fail('a chip shows the secret');
-  document.querySelector('.inchip.more').click();
+  document.querySelector('.fold[data-fold="inputs"]').click();
   await wait(50);
-  if (!card().open) return fail('+3 did not open the card');
-  var shown = function (el) { return !!el && el.getClientRects().length > 0; };
-  if (shown(keep('in:body')) || !shown(document.querySelector('[data-view-all="in:body"]'))) return fail('the script shows Show all in place of View all');
-  // Show all, as a page without the script shows it, from here on.
-  document.documentElement.classList.remove('js');
-  keep('in:body').open = true;
-  keep('in:config').open = true;
+  var y = scrollY;
+  more.click();
   await wait(50);
-  var tree = function () { return keep('in:config').querySelector('.jt-tree'); };
-  var jk = function (k) { return Array.from(tree().querySelectorAll('[data-jk]')).filter(function (d) { return d.dataset.jk === k; })[0]; };
-  if (!tree() || tree().innerText.includes('s3cret')) return fail('the value is no tree, or shows its secret');
-  jk('s/db/token').querySelector('summary').click();
+  var dlg = document.querySelector('dialog.jv-dlg[open]');
+  if (!dlg || card().open || scrollY !== y || location.hash) return fail('+3 did not open the inputs in a modal of their own, or moved the page');
+  var names = Array.from(dlg.querySelectorAll('dt')).map(function (d) { return d.textContent; });
+  if (names.length !== 6 || dlg.innerText.includes('hunter2') || !dlg.innerText.includes('••••')) return fail('the modal shows ' + names + ': ' + dlg.innerText);
+  dlg.querySelector('.jv-chip[data-name="config"]').click();
   await wait(50);
-  if (!tree().innerText.includes('s3cret')) return fail('Reveal shows nothing');
-  jk('f/db').querySelector('summary').click();
+  var all = document.querySelectorAll('dialog.jv-dlg[open]');
+  if (all.length !== 2 || !all[1].querySelector('.jt-tree')) return fail('a chip in the modal did not open the viewer over it');
+  all[1].querySelector('.jv-close').click();
+  dlg.querySelector('.jv-close').click();
+  await wait(20);
+  if (document.activeElement !== document.querySelector('.inchip.more')) return fail('the focus did not go back to +3, but to ' + (document.activeElement && document.activeElement.outerHTML.slice(0, 200)));
+  card().open = true;
   await wait(50);
   var before = card();
   send(` + string(changed) + `);
   await wait(50);
   if (card() === before || !card().textContent.includes('last set by build')) return fail('the card was not swapped');
   if (!card().open) return fail('the card closed as it was swapped');
-  if (!keep('in:body').open) return fail('Show all closed as the card was swapped');
-  if (keep('in:db_password').open) return fail('a reveal opened');
-  if (!keep('in:config').open || jk('f/db').open || !jk('s/db/token').open) return fail('the tree lost a fold a person closed, or a secret they revealed');
   if (document.documentElement.scrollWidth > innerWidth) return fail('the page is ' + document.documentElement.scrollWidth + 'px wide');
   card().open = false;
   await wait(50);
@@ -662,11 +601,11 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
 }
 
 // At a desktop's width the panel takes at least 90% of the window, and at
-// a phone's it takes the window less its padding, as it always did. Prose,
-// a field's description among it, keeps to about 80 characters a line. Run details' inputs have no column
+// a phone's it takes the window less its padding, as it always did. Prose
+// keeps to about 80 characters a line. Run details' inputs have no column
 // of their own for a default: an input left at its default is marked
-// default after its value, one given in place of its default has view
-// default, which shows it, and a state entry's note is under its value.
+// default after its value, one given in place of its default says its
+// default under it, and a state entry's note is under its value.
 func TestThePageAtADesktopsWidthAndAPhones(t *testing.T) {
 	browsertest.Chromium(t)
 	n := events.DesignState{Name: "n", Schema: map[string]any{"type": "integer"}, Default: 0.0}
@@ -676,9 +615,7 @@ func TestThePageAtADesktopsWidthAndAPhones(t *testing.T) {
 		&events.Closed{Event: "closed", ID: "confirm"},
 		running(map[string]map[string]any{"": {"issue": 1.0, "draft": true}}),
 		&events.State{Event: "state", Values: map[string]any{"n": 0.0}},
-		&events.State{Event: "state", Values: map[string]any{"n": 1.0}, Change: &events.StateChange{Step: "build", Loop: 1, Op: "set", Name: "n"}},
-		&events.Question{Event: "question", ID: "q1", Step: "ask", Source: events.SourceAgent, Kind: "text",
-			Ask: strings.Repeat("Which of the two ways should the page take, now that it has the whole window to itself? ", 6)})
+		&events.State{Event: "state", Values: map[string]any{"n": 1.0}, Change: &events.StateChange{Step: "build", Loop: 1, Op: "set", Name: "n"}})
 	page, err := Page(Build(Input{Run: run, Now: time.Now(), Waits: w}))
 	if err != nil {
 		t.Fatal(err)
@@ -693,36 +630,29 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
     fail('the panel is ' + panel.width + 'px wide at ' + panel.left + 'px in a ' + w + 'px viewport');
   }
   if (innerWidth < 700 && Math.abs(panel.width - (w - 16)) > 1) fail('on a phone the panel is ' + panel.width + 'px of ' + w);
-  var sum = $('details.qtxt > summary'), ruler = document.createElement('span');
-  if (!sum) return fail('a long question is not folded');
+  var ruler = document.createElement('span'), md = document.createElement('div');
   ruler.style.cssText = 'display:inline-block;white-space:nowrap';
   ruler.textContent = '0'.repeat(80);
-  sum.append(ruler);
+  $('.panel').append(ruler);
   var most = box(ruler).width;
   ruler.remove();
-  if (box(sum).width > most + 1) fail('the long question\'s summary runs ' + box(sum).width + 'px wide, past 80ch, ' + most + 'px');
-  var fld = document.createElement('label'), desc = document.createElement('small');
-  fld.className = 'fld';
-  desc.textContent = sum.textContent;
-  fld.append(desc);
-  $('.panel').append(fld);
-  if (box(desc).width > most + 1) fail('a field\'s description runs ' + box(desc).width + 'px wide, past 80ch, ' + most + 'px');
-  fld.remove();
+  md.className = 'md';
+  md.textContent = 'Which of the two ways should the page take, now that it has the whole window to itself? '.repeat(6);
+  $('.panel').append(md);
+  if (box(md).width > most + 1) fail('prose runs ' + box(md).width + 'px wide, past 80ch, ' + most + 'px');
+  md.remove();
   $('details#run-details').open = true;
   await wait(50);
   var rows = Array.from(document.querySelectorAll('.dtab tr'));
   if (rows.length !== 3 || rows.some(function (r) { return r.cells.length !== 2; })) return fail('the card\'s rows have ' + rows.map(function (r) { return r.cells.length; }) + ' cells');
   var row = function (name) { return rows.filter(function (r) { return r.querySelector('.dname').textContent === name; })[0]; };
   var tag = row('issue').querySelector('.dtag');
-  if (!tag || tag.textContent !== 'default' || box(tag).left < box(row('issue').querySelector('.dv')).right) return fail('issue has no default marker after its value');
+  if (!tag || tag.textContent !== 'default' || box(tag).left < box(row('issue').querySelector('.jv')).right) return fail('issue has no default marker after its value');
   if (row('draft').querySelector('.dtag')) return fail('a given value is marked default');
-  var def = row('draft').querySelector('details.ddef');
-  if (!def || def.querySelector('summary').textContent !== 'view default' || def.open) return fail('draft has no closed view default');
-  def.querySelector('summary').click();
-  await wait(50);
-  if (!def.open || def.querySelector('pre').innerText !== 'false') return fail('view default shows ' + def.innerText);
+  var def = row('draft').querySelector('.dsub');
+  if (!def || def.textContent !== 'default false') return fail('draft says ' + (def && def.textContent));
   var note = row('n').querySelector('.dsub');
-  if (!note || note.textContent !== '1 change · last set by build' || box(note).top < box(row('n').querySelector('.dv')).bottom - 1) return fail('the state note is not under its value');
+  if (!note || note.textContent !== '1 change · last set by build' || box(note).top < box(row('n').querySelector('.jv')).bottom - 1) return fail('the state note is not under its value');
   if (document.documentElement.scrollWidth > w) fail('the page is ' + document.documentElement.scrollWidth + 'px wide in ' + w);
   if (!document.body.dataset.failure) document.body.dataset.test = 'passed';
 }, 0); });</script>`

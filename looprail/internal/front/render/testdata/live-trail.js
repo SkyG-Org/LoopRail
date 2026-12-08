@@ -103,7 +103,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   view('region[0]/zone[1]/probe', 'pending', { kind: 'shell-gate', loops: 1, attempts: [{ kind: 'retry', loop: 1, status: 'failed', started: at(11), finished: at(11.8), error: 'the probe failed' }] }),
   view('region[1]/zones', 'running', { started: at(13) })
  ];
- const inputs = { '': {}, 'region[0]/': { region: 'eu' }, 'region[1]/': { region: 'us' }, 'region[0]/zone[0]/': { region: 'eu', zone: 'a' }, 'region[0]/zone[1]/': { region: 'eu', zone: 'b' } };
+ const inputs = { '': {}, 'region[0]/': { region: 'eu' }, 'region[1]/': { region: 'us', note: 'a rollout note long enough that a line of eighty characters cannot hold it whole' }, 'region[0]/zone[0]/': { region: 'eu', zone: 'a' }, 'region[0]/zone[1]/': { region: 'eu', zone: 'b' } };
 
  await until(() => document.body.dataset.rail === 'on' && $('.rl-item[data-path="check"]'), 'the Line view');
  check(T && typeof T.view === 'function' && T.views().join() === 'episodes,flat' && T.current() === 'episodes', 'the trail offers no registry, or not the episodes and flat: ' + (T && T.views()));
@@ -128,10 +128,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  check($('.mini.k-shell', h) && $('.tr-name', h).textContent === 'plan' && $('.tr-run', h).textContent === 'run 1' && h.classList.contains('is-old'), 'plan run 1 says ' + h.outerHTML.slice(0, 300));
  const deep = ep('region[0]/zone[1]/canary', 2);
  check(deep && $('.mini.k-shell', deep) && $('.tr-name', deep).textContent === 'canary' && $$('.tr-crumbs .tr-cr', deep).map(b => b.textContent).join() === '…,eu/b', 'the canary of eu/b says ' + (deep && deep.textContent));
- check($('.tr-run', deep).textContent === 'run 2' && $('.tr-in', deep).textContent === 'region="eu", zone="b"' && $('.rl-st', deep).classList.contains('st-running') && $('.rl-time', deep).dataset.started === at(12), 'the canary\'s run, inputs, state or time are ' + deep.textContent);
+ check($('.tr-run', deep).textContent === 'run 2' && $('.tr-in', deep).textContent === '{"region":"eu","zone":"b"}' && $('.rl-st', deep).classList.contains('st-running') && $('.rl-time', deep).dataset.started === at(12), 'the canary\'s run, inputs, state or time are ' + deep.textContent);
  check(kids('region', 1).join() === 'region[0]~1,region[1]~1' && kids('region[0]', 1).sort().join() === ['region[0]/zone~1', 'region[0]/zones~1'].sort().join(), 'region nests ' + kids('region', 1) + ' and ' + kids('region[0]', 1));
  check(kids('region[0]/zone[1]', 1).join() === 'region[0]/zone[1]/canary~1,region[0]/zone[1]/probe~1,region[0]/zone[1]/canary~2', 'zone b nests ' + kids('region[0]/zone[1]', 1));
- check(ep('check[1]', 1) && $('.tr-name', ep('check[1]', 1)).textContent === 'tls' && $('.tr-in', ep('check[1]', 1)).textContent === 'each="tls"', 'the item tls says ' + (ep('check[1]', 1) || {}).textContent);
+ check(ep('check[1]', 1) && $('.tr-name', ep('check[1]', 1)).textContent === 'tls' && $('.tr-in', ep('check[1]', 1)).textContent === '{"each":"tls"}', 'the item tls says ' + (ep('check[1]', 1) || {}).textContent);
+ // The header's one line cuts what an episode was given, so even a value
+ // its line holds is a chip that opens it whole.
+ check($('.tr-in .jv-chip', ep('check[1]', 1)) && !$('.tr-in .jv-line', ep('check[1]', 1)), 'the item tls\'s input is no chip: ' + $('.tr-in', ep('check[1]', 1)).innerHTML);
  check(getComputedStyle(h).position === 'sticky' && getComputedStyle(ep('region[0]/zone[1]/canary', 2)).position !== 'sticky', 'the top three levels do not stick, or the fourth does');
 
  // Folded when quiet, open while running or failed.
@@ -263,6 +266,15 @@ document.addEventListener('DOMContentLoaded', async function () {
  const tlsRow = () => $('.rl-r[data-node="check[1]"]', line);
  await until(() => tlsRow() && tlsRow().getClientRects().length > 0, 'tls shown on the Line');
  check(!$('.lio-ov:not([hidden])'), 'a click in the trail opened the modal');
+ // A value chip in a header opens the viewer, and leaves the selection,
+ // follow-live and the Line as they were.
+ T.follow(true);
+ const zonesIn = $('.tr-in .jv-chip', ep('region[1]/zones', 1)), selBefore = T.selected().id, n1 = drawn;
+ click(zonesIn);
+ const zonesView = $('dialog.jv-dlg[open]');
+ check(zonesView && T.selected().id === selBefore && T.follow() && drawn === n1 && M.sel.get('check') === 0 && zonesIn.isConnected, 'the input chip of us also pressed its row: ' + [!!zonesView, T.selected().id, T.follow(), drawn - n1]);
+ click($('.jv-close', zonesView));
+ T.follow(false);
  // A row of a folded item: c3 passed in run 2, behind the fold of ten.
  await push({ type: 'record', record: rec(16, 'check', 'shell', 'call', "sh rollout.sh check 'c3' again", { item: 3, loop: 2, data: { index: 77 } }) });
  await tap($('[data-act="quiet"]', sec('check', 2)));
@@ -343,14 +355,18 @@ document.addEventListener('DOMContentLoaded', async function () {
  }
  const most = $$('.lp .tr-r').length;
  check(most <= 300 && most > rowsDrawn && $$('.lp .tr-gap [data-act="show"]').length, 'with every earlier row asked for, the trail draws ' + most + ' rows');
- // The index names x292 by its branch, cut in the middle, and shows its JSON on demand.
+ // The index names x292 by its branch, cut in the middle, and its raw
+ // value is a chip, {…}, that opens it in the value viewer.
  check(counts() === '✗ 6|↩ 2', 'with the failed items the jump bar says ' + counts());
  await tap($('.lp [data-act="jindex"]'));
- const rawBtn = $('.lp .tr-jraw'), full = 'bug/410/kill-a-step-s-process-group-at-once-when-the-timeout r2', jw = rawBtn && $('.tr-jw', rawBtn.previousElementSibling);
- check(jw && jw.textContent === looprail.trailNames.cut(full) && jw.textContent.includes('…') && jw.title === full && !$('.lp .tr-jrv'), 'the JSON item says ' + (jw && jw.textContent));
- await tap(rawBtn);
+ const rawBox = $('.lp .tr-jraw'), rawBtn = rawBox && $('.jv-chip', rawBox), full = 'bug/410/kill-a-step-s-process-group-at-once-when-the-timeout r2', jw = rawBox && $('.tr-jw', rawBox.previousElementSibling);
+ check(jw && jw.textContent === looprail.trailNames.cut(full) && jw.textContent.includes('…') && jw.title === full, 'the JSON item says ' + (jw && jw.textContent));
+ check(rawBtn && rawBtn.textContent === '{…}' && rawBtn.getAttribute('aria-haspopup') === 'dialog', 'the raw value is no chip: ' + (rawBox && rawBox.innerHTML));
+ click(rawBtn);
  // JSON cut short is no value: it shows as the text it is.
- check($('.lp .tr-jrv .jt-text') && $('.lp .tr-jrv').textContent === json, 'the JSON item shows ' + ($('.lp .tr-jrv') || {}).textContent);
+ const raw = $('dialog.jv-dlg[open]');
+ check(raw && $('.jv-text', raw) && $('.jv-text', raw).textContent === json, 'the JSON item shows ' + (raw && raw.textContent));
+ click($('.jv-close', raw));
  check(document.body.dataset.failure === undefined, document.body.dataset.failure || '');
  pass();
 });

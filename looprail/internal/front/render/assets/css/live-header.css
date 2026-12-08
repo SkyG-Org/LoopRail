@@ -90,12 +90,18 @@
 .blend .inrow [data-part="inputs"] { display: contents }
 .blend .inchips { display: flex; flex-wrap: wrap; gap: .3rem; min-width: 0; margin: 0 }
 .blend .inchip {
-  display: inline-block; max-width: 22rem; padding: 0 .6rem; font: .74rem/1.6 var(--mono); color: var(--muted);
-  background: var(--panel); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: inline-block; max-width: min(36rem, 100%); padding: 0 .6rem; font: .74rem/1.6 var(--mono); color: var(--muted);
+  background: var(--panel); border: 1px solid var(--line); border-radius: .8rem; overflow-wrap: anywhere;
 }
 .blend .inchip b { font-weight: 650; color: var(--fg) }
 .blend .inchip.more { color: var(--accent); font-weight: 650; text-decoration: none }
 .blend .inchip.more:hover { border-color: var(--edge) }
+button.inchip.more { cursor: pointer; min-height: 0 }
+/* An input's value is the value component's: its line, or a chip that
+   opens the viewer. The chip of the input wraps its line rather than cut
+   it, so a value that fits its line shows whole. */
+.blend .inchip .jv { font: inherit; color: var(--fg) }
+.blend .inchip .jv-chip { padding: 0 .3rem; vertical-align: baseline }
 
 /* the status bar: the Now strip and the progress bar, pinned under the
    title row; Pause and Stop… beside them, so a run can always be stopped */
@@ -176,8 +182,8 @@
 
 /* The operator: one control in the title row, Ask Operator, with its ring
    and, while it needs you or stopped, its word. The server draws it for
-   both pages alike, as the header's op part: on the Simple page it opens
-   the briefing sheet, on the Expert page the Ask Operator view. */
+   both pages alike, as the header's op part, and on both it shows the Ask
+   Operator view. */
 .opwrap:empty { display: none }
 .blend .hdr-right .opwrap { display: contents }
 .opctl {

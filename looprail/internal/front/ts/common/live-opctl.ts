@@ -5,9 +5,9 @@
 // server marks each update it keeps by its content, so a mark stays the
 // same across servers that follow the same run. Its name starts with live,
 // so the Expert page carries it in its live set only, and the Simple page
-// names it in web2's scripts. A click on the control is each page's own:
-// the Simple page opens its briefing sheet, the Expert page its Ask
-// Operator view.
+// names it in web2's scripts. A click on the control shows the Ask
+// Operator view on either page, each in its own way: the Simple page at
+// #operator, in place of the run, the Expert page as a view of its own.
 namespace looprail.opctl {
   // marks are the marks of the updates the server keeps, oldest first, as
   // the control's data-updates holds them.

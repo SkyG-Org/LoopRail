@@ -14,7 +14,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const run = 'r' + Date.now();
  // op is the part as web2's op template draws it, for the updates marked
  // updates.
- const op = updates => '<button type="button" class="opctl op-watching" data-op-open data-updates="' + updates + '" data-run="' + run + '" aria-haspopup="dialog" title="Coding the parser.">\n' +
+ const op = updates => '<button type="button" class="opctl op-watching" data-op-open data-updates="' + updates + '" data-run="' + run + '" aria-pressed="false" title="Coding the parser.">\n' +
   '<svg class="opring" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><g transform="rotate(-90 24 24)"><circle class="rtrack" cx="24" cy="24" r="20" pathLength="100"/></g><circle class="reye" cx="24" cy="24" r="9"/><circle class="rpupil" cx="24" cy="24" r="3.6"/></svg>\n' +
   '<span class="optext"><span class="opcta">Ask Operator</span><span class="sr">, the operator: </span><span class="opword">watching</span><span class="opline">Coding the parser.</span></span>\n' +
   '<span class="opnew" data-op-new hidden></span>\n</button>';
@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   steps: [{ name: 'code', path: 'code', kind: 'agent', status: 'running' }], requests: [], limits: {} });
  await sendParts({ op: op('a b') });
  check(visible(ctl()) && ctl().textContent.includes('Ask Operator'), 'the control does not show');
- check(!ctl().hasAttribute('aria-haspopup'), 'the control says it opens a dialog');
+ check(!ctl().hasAttribute('aria-pressed'), 'the control says it is a toggle');
  check(visible(badge()) && badge().textContent === '1 new', 'the badge says ' + badge().textContent);
  const look = getComputedStyle(ctl());
  check(look.cursor === 'pointer' && look.fontFamily === getComputedStyle(document.body).fontFamily && look.borderTopLeftRadius === '3px' && parseFloat(look.minHeight) === 40,
@@ -45,7 +45,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(ctl().getAttribute('aria-current') === 'page', 'the control is not current on its view');
  check(!visible(badge()), 'the badge shows on the view: ' + badge().textContent);
  await sendParts({ op: op('a b c') });
- check(ctl().getAttribute('aria-current') === 'page' && !ctl().hasAttribute('aria-haspopup'), 'the control drawn again lost its state');
+ check(ctl().getAttribute('aria-current') === 'page' && !ctl().hasAttribute('aria-pressed'), 'the control drawn again lost its state');
  check(!visible(badge()), 'an update the view shows counts as new');
 
  // Back on the Line, a new update counts.

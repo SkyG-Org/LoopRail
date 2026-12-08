@@ -54,8 +54,8 @@ func (l *rowList) code(label, text string) {
 }
 
 // json adds the value v of the file, text as code and anything else as
-// render.JSON draws it, its tree named by the card id and the label.
-func (l *rowList) json(label string, v any, id string) {
+// Value draws it.
+func (l *rowList) json(label string, v any) {
 	switch v := v.(type) {
 	case nil:
 		return
@@ -67,7 +67,7 @@ func (l *rowList) json(label string, v any, id string) {
 			return
 		}
 	}
-	l.add(&row{Label: label, Style: styleJSON, JSON: JSON(v, JSONOpts{ID: "cfg:" + id + ":" + label, Name: label})})
+	l.add(&row{Label: label, Style: styleJSON, JSON: Value(v, ValueOpts{Name: label})})
 }
 
 func (l *rowList) items(label string, items []string) {
@@ -97,7 +97,7 @@ func flowRows(s *spec.Step, then []string, ids map[string]string) []*row {
 	return l.rows
 }
 
-func configRows(s *spec.Step, id string) []*row {
+func configRows(s *spec.Step) []*row {
 	l := &rowList{}
 	l.text("cwd", s.Cwd)
 	l.agent(s)
@@ -115,10 +115,10 @@ func configRows(s *spec.Step, id string) []*row {
 	l.text("method", s.Method)
 	l.code("url", s.URL)
 	l.items("headers", headers(s))
-	l.json("body", s.Body, id)
+	l.json("body", s.Body)
 	l.code("command", strings.Join(s.Command, " "))
 	l.text("tool", s.Tool)
-	l.json("arguments", s.Arguments, id)
+	l.json("arguments", s.Arguments)
 	l.items("override", overrides(s))
 	return l.rows
 }
