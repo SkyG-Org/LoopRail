@@ -213,7 +213,7 @@ function pendingCard(st, p) {
     drafts.delete(key);
   });
   if (p.kind === "checkpoint") {
-    return el("div", { class: "card" }, head, ask, el("button", { class: "primary", onclick: () => provide({ continue: true }) }, "Continue"), el("button", { onclick: () => provide({ continue: false }) }, "Start over"));
+    return el("div", { class: "card" }, head, ask, el("button", { class: "primary", onclick: () => provide({ continue: true }) }, "Continue"), el("button", { onclick: () => provide({ continue: false }) }, p.id === "proceed" ? "Stop" : "Start over"));
   }
   if (p.kind === "inputs") {
     let fields = [];

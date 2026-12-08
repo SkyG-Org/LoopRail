@@ -14,7 +14,9 @@
 // carries its text as the run reads it. The inputs a run
 // asks for show in the same modal with only Inputs, a default in the
 // summary, Start and Cancel. A request answered elsewhere opens only from
-// its row, read-only, and the modal never opens over another.
+// its row, read-only, and the modal never opens over another. A review the
+// run took as it asked whether to continue from a checkpoint gives the
+// modal to that question.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
  const sorted = o => JSON.stringify(o, Object.keys(o).sort());
@@ -311,6 +313,25 @@ document.addEventListener('DOMContentLoaded', async function () {
  done(200);
  await until(() => $('.lm-toast').textContent === 'Sent: Start the run.' && $('.lm-toast').classList.contains('is-on'), 'the toast of the answer sent from a closed modal');
  await send({ type: 'closed', id: 'c6' });
+
+ // On a run with a checkpoint, the run takes Start once it asks whether
+ // to continue: the server sends that question, then closes the review,
+ // then answers the post. The modal moves on to the question, which takes
+ // the keys, and the review is gone with its row.
+ await send(request('c11'));
+ check(shown(), 'the review of a run with a checkpoint did not open');
+ const started = hold();
+ click(start());
+ await until(() => last() && last().id === 'c11', 'the Start of a run with a checkpoint posted');
+ await send({ type: 'request', request: { id: 'checkpoint', kind: 'checkpoint', dir: '/runs/ship', saved: '2026-11-09T10:00:00Z', finished: ['build'] } });
+ check(shown() && $('#lrc-title').textContent === 'Review the run before it starts', 'the checkpoint question replaced the review before it closed');
+ await send({ type: 'closed', id: 'c11' });
+ started(200);
+ await until(() => shown() && $('#lrc-title').textContent === 'Continue from the checkpoint?', 'the checkpoint question in the modal');
+ check(!row('c11') && !start(), 'the review stayed once the checkpoint question opened');
+ check(document.activeElement === named(sheet(), 'Continue'), 'Continue does not have the keys');
+ key(document.activeElement, 'Escape');
+ await send({ type: 'closed', id: 'checkpoint' });
 
  // The inputs a run asks for open in the same modal, with only Inputs.
  await send({ type: 'request', request: { id: 'in1', kind: 'inputs', fields: [

@@ -220,7 +220,7 @@
 {{ end }}{{ if .Options }}<fieldset class="opts"><legend class="sr">Pick any</legend>{{ range .Options }}<label><input type="checkbox" name="option" value="{{ .Value }}"> {{ .Label }}</label>{{ end }}</fieldset>{{ end }}
 {{ if .Text }}<label class="fld"><span class="fl">{{ or .TextLabel "Your answer" }}</span><textarea name="text" rows="3">{{ .TextValue }}</textarea></label>{{ end }}{{ with .Cwd }}<p class="qcons">Runs in <span class="opcwd">{{ . }}</span></p>{{ end }}
 <p class="err" data-err="" role="alert">{{ range .Errors }}{{ . }} {{ end }}</p>
-<div class="qacts">{{ range .Buttons }}<button type="submit" name="pick" value="{{ .Value }}"{{ if .Danger }} class="kill"{{ else if .Primary }} class="primary"{{ end }}>{{ .Label }}</button>{{ end }}{{ if .Node }}<span class="sp"></span><a class="linkish" href="expert?node={{ .Node }}">See {{ .NodeName }} on the Line</a>{{ end }}</div>
+<div class="qacts">{{ range .Buttons }}<button type="submit" name="pick" value="{{ .Value }}"{{ if .NoValidate }} formnovalidate{{ end }}{{ if .Danger }} class="kill"{{ else if .Primary }} class="primary"{{ end }}>{{ .Label }}</button>{{ end }}{{ if .Node }}<span class="sp"></span><a class="linkish" href="expert?node={{ .Node }}">See {{ .NodeName }} on the Line</a>{{ end }}</div>
 {{ with .Note }}<p class="qcons">{{ . }}</p>{{ end }}
 </form>
 {{- end }}

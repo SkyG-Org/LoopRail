@@ -111,13 +111,13 @@ func long(t *testing.T) *replay {
 }
 
 // failing is single_ticket stopped at a failed step that the operator
-// investigated, with a command it asks a person to run.
-func failing(t *testing.T) *replay {
+// investigated, with a command it asks a person to run, and then more.
+func failing(t *testing.T, more ...any) *replay {
 	t.Helper()
 	base := replayRun(t, "single_ticket", atLine(smoothAt))
 	started := base.now.Add(-time.Minute)
 	const step, path = "code[0]/implement[0]/code", "code@1[0]/implement@1[0]/code"
-	return replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(smoothAt,
+	return replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(smoothAt, append([]any{
 		&events.Step{Event: "step", Step: step, LoopPath: path, Status: "failed", Loops: 2, Started: &started, Error: "exit 1"},
 		&events.Operator{Event: "operator", Kind: "investigation", Step: step, Text: "The fixture testdata/login.json was never copied", Verdict: "answer"},
 		&events.Operator{Event: "operator", Kind: "proposal", Step: step, Text: "A fix step that copies the fixture"},
@@ -126,7 +126,66 @@ func failing(t *testing.T) *replay {
 				LikelyCause: "A stale cache", Confidence: "high", Recommended: &events.Recommendation{Choice: "fix", Text: "copy it first"},
 				Fix: &events.FixProposal{Number: 1, Kind: "shell", Description: "Copy the fixture", Commands: []string{"cp a b", "make test"}}}}},
 		&events.Question{Event: "question", ID: "qc", Ask: "Run make test to see the failure?", Choices: []string{"run", "run_edited", "decline"},
-			About: events.AboutOperatorCommand, Command: &events.CommandAsk{Run: "make test", Cwd: "/w/proj", Why: "to see the failure"}}))
+			About: events.AboutOperatorCommand, Command: &events.CommandAsk{Run: "make test", Cwd: "/w/proj", Why: "to see the failure"}}},
+		more...)...))
+}
+
+// A question the sheet shows goes once it closes, though a person answers
+// in the sheet: what they typed in another that is still open stays, and
+// the one they type in goes as well once it closes.
+func TestTheSheetDropsAClosedQuestion(t *testing.T) {
+	browsertest.Chromium(t)
+	page, err := Page(failing(t).view(Input{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var updates []Update
+	for _, closed := range [][]string{{"qf"}, {"qf", "qc"}} {
+		var more []any
+		for _, id := range closed {
+			more = append(more, &events.Closed{Event: "closed", ID: id})
+		}
+		u, err := UpdateOf(failing(t, more...).view(Input{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		updates = append(updates, u)
+	}
+	check, err := json.Marshal(updates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := `<script>
+window.EventSource = class { constructor() { window.stream = this; } close() {} };
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
+  var fail = function (why) { document.body.dataset.failure = why; };
+  try {
+    var sheet = document.querySelector('dialog[data-op-sheet]');
+    document.querySelector('[data-op-open]').click();
+    await wait(50);
+    var cmd = function () { return sheet.querySelector('form[data-reply-form][data-id="qc"]'); };
+    var box = cmd().elements.namedItem('text');
+    box.focus();
+    box.value = 'make test -v';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    window.stream.onmessage({ data: JSON.stringify(window.check[0]) });
+    await wait(50);
+    if (sheet.querySelector('form[data-id="qf"]')) return fail('the closed failure stays in the sheet');
+    if (!cmd() || cmd().elements.namedItem('text').value !== 'make test -v' || cmd().dataset.dirty === undefined) return fail('the open command lost what was typed');
+    if (document.activeElement !== cmd().elements.namedItem('text')) return fail('the focus went to ' + (document.activeElement && document.activeElement.outerHTML.slice(0, 120)));
+    window.stream.onmessage({ data: JSON.stringify(window.check[1]) });
+    await wait(50);
+    if (cmd()) return fail('the closed command stays in the sheet while it is typed in');
+    document.body.dataset.test = 'passed';
+  } catch (e) { fail(String(e)); }
+}, 0); });</script>`
+	file := filepath.Join(t.TempDir(), "page.html")
+	html := strings.Replace(string(page), "<head>", "<head><script>window.check = "+string(check)+";</script>"+script, 1)
+	if err := os.WriteFile(file, []byte(html), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	browsertest.Browse(t, 3*time.Second, "1200,900", "file://"+file)
 }
 
 // A run with no operator draws the page as before the operator had a

@@ -349,10 +349,14 @@
         },
         "continue": {
           "type": "boolean",
-          "description": "True continues from the checkpoint. False starts from the first step."
+          "description": "To a checkpoint event, true continues from the checkpoint and false starts from the first step. To a proceed event, true continues anyway and false ends the run."
+        },
+        "question": {
+          "type": "string",
+          "description": "The event the reply answers, checkpoint or proceed. Absent, it is checkpoint, so a proceed event needs it. While the other one waits, the reply gets not waiting. Any other value gets bad input."
         }
       },
-      "description": "Answers a checkpoint event.",
+      "description": "Answers a checkpoint or proceed event.",
       "required": [
         "continue"
       ]

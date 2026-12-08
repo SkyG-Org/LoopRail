@@ -81,6 +81,6 @@ func TestStdProceedContinuesWhenTold(t *testing.T) {
 	s := start(t, nil, "run", "--std", "--continue", "--dir", sp.dir, sp.wf, sp.inputs)
 	ev := s.next()
 	s.want(ev, map[string]any{"event": "proceed", "dir": sp.dir, "why": fmt.Sprintf("the brief %s changed since the checkpoint", brief)})
-	s.send(`{"continue":true}`)
+	s.send(`{"continue":true,"question":"proceed"}`)
 	wantContinued(t, s, sp.work)
 }
