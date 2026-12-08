@@ -249,7 +249,8 @@ def looprails [c: record] {
 # id of each rules.New call in rule_files, read from the Go source at the
 # merge-base and in the checkout, as one set, so a rule may move from one file
 # to the other. An id given as a constant, such as schema.RuleTable, is read
-# from its declaration in rule_const_file.
+# from its declaration in rule_const_file. TestTheLRPCheckReadsEveryLoadRule,
+# in looprail/internal/spec/, fails on a rules.New call outside rule_files.
 const schema_file = "looprail/looprail.schema.json"
 const since_file = "looprail/internal/spec/since.go"
 const rule_files = ["looprail/internal/spec/rules.go" "looprail/internal/spec/tmpl/rules.go"]
