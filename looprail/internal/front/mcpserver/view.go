@@ -338,9 +338,9 @@ type OperatorOutput struct {
 }
 
 // OperatorStatusOutput is the latest status update the run's operator
-// posted. The estimate's times are looprail's, from the run's timings, and
-// the judgement of them, the headline, the worries and the confidence, the
-// operator's.
+// posted. The estimate's times are the operator's own or, when it gave
+// none, looprail's, computed from the run's timings; the ETA's Source says
+// which.
 type OperatorStatusOutput struct {
 	Posted     time.Time  `json:"posted" jsonschema:"when the operator posted it"`
 	Headline   string     `json:"headline" jsonschema:"one line on how the run goes"`
@@ -353,9 +353,11 @@ type OperatorStatusOutput struct {
 
 // ETAOutput is the estimate of a status update.
 type ETAOutput struct {
-	From  time.Time `json:"from" jsonschema:"the earliest time the work ends"`
-	To    time.Time `json:"to" jsonschema:"the latest time the work ends"`
-	Basis string    `json:"basis,omitempty" jsonschema:"what the times rest on"`
+	From   time.Time `json:"from" jsonschema:"the earliest time the work ends"`
+	To     time.Time `json:"to" jsonschema:"the latest time the work ends"`
+	Basis  string    `json:"basis,omitempty" jsonschema:"what the times rest on"`
+	Source string    `json:"source,omitempty" jsonschema:"who made the range: operator for its own estimate, computed for the one looprail computes from the run's timings"`
+	Check  string    `json:"check,omitempty" jsonschema:"for the operator's own estimate: looprail's range when the two differ by more than about 3 times"`
 }
 
 // FollowOutput is the commands that follow the run.

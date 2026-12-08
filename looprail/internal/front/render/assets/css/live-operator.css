@@ -54,6 +54,8 @@
 .lop-conf.is-medium { border-color: var(--st-asking) }
 .lop-conf.is-low { border-color: var(--st-failed) }
 .lop-basis { color: var(--muted); font-size: .8rem }
+.lop-by { font-size: .78rem; font-style: italic; color: var(--muted) }
+.lop-check { flex-basis: 100% }
 .lop-earlier { margin-top: .4rem }
 .lop-earlier > summary { cursor: pointer; font-size: .82rem; color: var(--muted); min-height: 32px; display: flex; align-items: center; gap: .3rem }
 .lop-upn { font-variant-numeric: tabular-nums }

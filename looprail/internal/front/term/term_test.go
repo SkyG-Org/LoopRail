@@ -146,6 +146,12 @@ func TestAStatusLineIsTheOperatorsCutToTheWidth(t *testing.T) {
 	if got := StatusLine(s, now, 30, plain); got != "operator: Review is next. ·..." {
 		t.Errorf("cut to 30 the line is %q", got)
 	}
+	for source, by := range map[string]string{events.ETAOperator: "operator's own", events.ETAComputed: "computed"} {
+		s.ETA.Source = source
+		if got, want := Estimate(s, now), "about 12 to 20 min more (high confidence, "+by+")"; got != want {
+			t.Errorf("the %s estimate is %q, want %q", source, got, want)
+		}
+	}
 	s.ETA = nil
 	if got := StatusLine(s, now, 0, plain); got != "operator: Review is next. · unknown" {
 		t.Errorf("with no estimate the line is %q", got)

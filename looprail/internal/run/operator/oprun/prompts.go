@@ -139,21 +139,31 @@ working, write nothing. Never cancel anything. End the turn.
 `, headStuck, step, step, quiet.Round(time.Second))
 }
 
-// statusPrompt is the prompt of a routine status turn.
-func statusPrompt() string {
+// statusPrompt is the prompt of a status turn, queued because why, or
+// routinely when why is empty.
+func statusPrompt(why string) string {
+	if why != "" {
+		why = "\n" + why + " Revise your estimate with what it took.\n"
+	}
 	return fmt.Sprintf(`%s
-
+%s
 Post a status update of the run. Read how far it is with run.progress, how
-long it has left with run.eta, what the running step does now with
-step.activity, and the limits that could delay it with run.limits. Then
-post once with status.post: a headline of one line, a paragraph of detail,
-what worries you, if anything, and a confidence: high, medium or low. Its
-estimate is run.eta's range with your judgement added: never give a number
-run.eta did not give, and when run.eta says unknown, say the estimate is
-unknown. This turn has a budget of its own, %d seconds and %d tokens: read what
-you need, post and end the turn. A turn that runs out posts nothing. Never
-answer, cancel or resume anything.
-`, headStatus, int(statusTurn.Seconds()), statusTokens)
+long its finished steps took with run.timing, what the running step does now
+with step.activity, the limits that could delay it with run.limits, and
+looprail's own estimate with run.eta. Then post once with status.post: a
+headline of one line, a paragraph of detail, what worries you, if anything,
+a confidence, high, medium or low, and your own estimate of the time left:
+eta_from and eta_to, as durations from now, and eta_basis, what they rest
+on. Make that estimate even when run.eta says unknown: judge it from the
+finished steps' times, what the running step does, and the names and kinds
+of the steps left, and set the confidence to match. Leave the estimate out
+only when there is truly nothing to go on, such as no step having finished
+and nothing known of the running one; run.eta's range is then saved, or
+unknown. When your range and run.eta's differ by more than about 3 times,
+say why in the detail. This turn has a budget of its own, %d seconds and %d
+tokens: read what you need, post and end the turn. A turn that runs out posts
+nothing. Never answer, cancel or resume anything.
+`, headStatus, why, int(statusTurn.Seconds()), statusTokens)
 }
 
 func investigationPrompt(q engine.Question, seconds, tokens int) string {

@@ -1445,6 +1445,14 @@
             "basis": {
               "type": "string",
               "description": "What the estimate rests on, at most 300 characters. Absent when none."
+            },
+            "source": {
+              "type": "string",
+              "description": "Who made the range: operator for the operator's own estimate, computed for the one looprail computes from the run's timings, which an update falls back on when the operator gives none."
+            },
+            "check": {
+              "type": "string",
+              "description": "For the operator's own estimate: looprail's computed range when the two differ by more than about 3 times, at most 300 characters. Absent when they do not, or looprail has none."
             }
           },
           "description": "For status: when the operator estimates the work ends. Absent when that is unknown.",

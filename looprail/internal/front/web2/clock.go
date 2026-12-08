@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 )
 
@@ -73,11 +75,12 @@ func inWords(d time.Duration) string {
 // it is drawn from and what it leaves out, the run's clock and the time it
 // waited for a person, which no estimate counts.
 type TimeLine struct {
-	// Head is the estimate, Kind how it was made: Unknown, Range or
-	// Floor. Source says what it is drawn from, and NotCounted what it
-	// leaves out.
-	Head, Kind, Source, NotCounted string
-	Elapsed                        Clock
+	// Head is the estimate, Kind how it was made: Operator, Unknown,
+	// Range or Floor. Confidence is how sure the operator is of its own.
+	// Source says what it is drawn from, and NotCounted what it leaves
+	// out.
+	Head, Kind, Confidence, Source, NotCounted string
+	Elapsed                                    Clock
 	// Stopped says the run's clock waits on a person: nothing runs.
 	Stopped bool
 	// Waited is how long the run waited for a person, as the page saw it,
@@ -93,9 +96,13 @@ type TimeLine struct {
 	Done bool
 }
 
-// estimate is the time line's estimate, from what the run did so far, in
-// words: progress makes it, and never gives one number.
+// estimate is the time line's estimate: the operator's own, when its
+// latest status update gives one, else the page's, from what the run did
+// so far, in words: progress makes it, and never gives one number.
 func (b *builder) estimate(tl *TimeLine) {
+	if b.operatorEstimate(tl) {
+		return
+	}
 	tl.Head, tl.Kind = "Can't tell yet", "Unknown"
 	tl.NotCounted = "Not counted: steps after this one, more rounds if a gate sends the run back, and any time the run waits for you."
 	if known := b.knownWords(); known != "" {
@@ -128,6 +135,36 @@ func (b *builder) estimate(tl *TimeLine) {
 		tl.Head, tl.Kind = rangeWords(e), string(e.Kind)
 	}
 	b.unseenNote(tl, bs)
+}
+
+// operatorEstimate puts the operator's own estimate on the time line, with
+// its confidence, what it rests on and the page's own range for the whole
+// run beside it, when it has one, and says it did. An update whose estimate is looprail's, or none, leaves the
+// time line to the page's own.
+func (b *builder) operatorEstimate(tl *TimeLine) bool {
+	op := b.run.Operator
+	if op == nil || op.Status == nil || op.Status.ETA == nil || op.Status.ETA.Source != events.ETAOperator {
+		return false
+	}
+	s := op.Status
+	words := model.ETAWords(*s, b.now)
+	tl.Head, tl.Kind = strings.ToUpper(words[:1])+words[1:], "Operator"
+	if s.Confidence != "" {
+		tl.Confidence = s.Confidence + " confidence"
+	}
+	tl.Source = "The operator's own estimate"
+	if basis := plain(s.ETA.Basis); basis != "" {
+		tl.Source += ", from " + strings.TrimSuffix(basis, ".")
+	}
+	tl.Source += "."
+	if e := b.snap.RunEstimate(); e.Kind != progress.Unknown {
+		tl.Source += " From the run's timings alone: " + rangeWords(e) + "."
+	}
+	if c := plain(s.ETA.Check); c != "" {
+		tl.Source += " Check: " + strings.TrimSuffix(c, ".") + "."
+	}
+	tl.NotCounted = "Not counted: more rounds if a gate sends the run back, unless the operator allowed for them, and any time the run waits for you."
+	return true
 }
 
 // knownWords is what the page knows of what is left: the steps of the run

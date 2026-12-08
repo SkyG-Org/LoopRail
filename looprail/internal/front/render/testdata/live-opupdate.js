@@ -3,7 +3,7 @@
 // shows of them: no block before the first; the latest update, marked as
 // the operator's, with its headline, its detail as Markdown, each worry as
 // text and its estimate, unknown with no eta; then, after a second, the
-// time left as of now with its confidence and basis, and the first folded
+// time left as of now with its confidence, source, basis and check, and the first folded
 // under Earlier updates, a fold that stays open as a third comes, newest
 // first; and a status turn named in words in Now, on the Ask Operator
 // button and in History.
@@ -37,12 +37,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  // A second update says the time left as of now, and folds the first
  // under it.
  const at = Date.now();
- const eta = { from: new Date(at + 12 * 60e3 - 5000).toISOString(), to: new Date(at + 20 * 60e3 - 5000).toISOString(), basis: 'two steps left, each about 5 min' };
+ const eta = { from: new Date(at + 12 * 60e3 - 5000).toISOString(), to: new Date(at + 20 * 60e3 - 5000).toISOString(), basis: 'two steps left, each about 5 min', source: 'operator', check: 'looprail counts 40 to 70 min' };
  const second = { headline: 'Testing the parser.', worries: [], eta, confidence: 'high' };
  await send({ type: 'run', run: run({ status: second, statuses: [first] }) });
  check($('.lop-headline', now()).textContent === 'Testing the parser.' && !$('.lop-detail', now()) && !$('.lop-worries', now()), 'the second update shows as ' + now().textContent);
  check($('.lop-etaw', now()).textContent === 'about 12 to 20 min more' && $('.lop-conf', now()).textContent === 'high confidence' &&
-  $('.lop-basis', now()).textContent === 'two steps left, each about 5 min', 'the estimate shows as ' + $('.lop-eta', now()).textContent);
+  $('.lop-basis', now()).textContent === 'two steps left, each about 5 min' && $('.lop-by', now()).textContent === "operator's own" &&
+  $('.lop-check', now()).textContent === 'Check: looprail counts 40 to 70 min', 'the estimate shows as ' + $('.lop-eta', now()).textContent);
  const fold = () => /** @type {HTMLDetailsElement} */ ($('.lop-earlier', block));
  check(fold() && !fold().open && $('summary', fold()).textContent === 'Earlier updates 1', 'the earlier update is not folded: ' + (fold() && fold().outerHTML));
  fold().open = true;

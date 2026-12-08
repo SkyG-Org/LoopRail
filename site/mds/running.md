@@ -226,6 +226,7 @@ The Ask Operator view shows, top to bottom:
 
 - the operator's state and its note on the run;
 - its latest [status update](glossary.md#status-update), between the note and Now: its headline, its detail as Markdown, what worries it, and its estimate, the time left in words as of now, "about 12 to 20 min more", or "unknown" with none, with its confidence and what the estimate rests on. The earlier updates fold under "Earlier updates" with their count, newest first, each whole with its estimate as the times it gave, as "ends 14:05 to 14:20". Nothing shows before the first update;
+- beside the confidence, who made the estimate, "operator's own" or "computed", and, on the operator's own, the check when looprail's computed range and its are more than about 3 times apart, on the latest and each earlier update;
 - Now, every turn it takes at once, since it takes questions, investigations and notes side by side, each with its live trail of thoughts, messages and tool calls and its own Stop. A note turn on several steps shows those steps, and with no turn Now says the operator is idle;
 - Queued, the turns waiting behind them;
 - the box to ask it a question and, once the run ended, Self-reflect, each with a one-line status until the answer comes. The ask box shows nowhere else;

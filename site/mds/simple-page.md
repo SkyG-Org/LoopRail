@@ -40,7 +40,7 @@ The sheet's parts come in this order, and a part with nothing to show is left ou
 | ---- | ----- |
 | Needs you | Each open failure, with the operator's response, and each command it asks you to run. They are the cards of the page's own open requests, answered the same way, so an answer in one place clears both. |
 | Now | The latest update, then the earlier ones, newest first, each with the time the page saw it come. Its text is the operator's Markdown, marked as the operator's. |
-| Time left | The operator's estimate, its confidence and what it rests on. Beside it, the page's own estimate from [the time line](#the-time-line), or `unknown` and why. |
+| Time left | The operator's estimate, its confidence, whether it is its own judgement or computed from the run's timings, what it rests on, and the check when the two are over 3 times apart. Beside it, the page's own estimate from [the time line](#the-time-line), or `unknown` and why. |
 | Worries | What worries the operator, one per line. |
 | Ask the operator | `What is happening?`, `How long left?`, `Why is this slow?` and a box, each posted as [the operator's `ask` reply](web-server.md#the-operators-replies-and-content). The answer shows under it, marked as the operator's, and Stop stops the turn while it answers. A failed operator is asked nothing. |
 
@@ -77,5 +77,6 @@ Under the cards, a Run details card, closed until you open it, shows the run's i
 
 ## The time line
 
-- The time line never gives one number. It says `Can't tell yet` with what it knows, until the run did 5 minutes of work and a step ran twice or two items finished. Then it gives a range, from the fastest to the slowest of them, with where it comes from and what it leaves out.
+- When the operator's latest [status update](glossary.md#status-update) gives its own estimate, the time line shows that, marked `Operator`, with its confidence and what it rests on. The page's own range for the whole run, when it has one, and the update's check against it follow, and what neither counts: more rounds if a gate sends the run back, unless the operator allowed for them, and any time the run waits for you.
+- Otherwise the time line never gives one number. It says `Can't tell yet` with what it knows, until the run did 5 minutes of work and a step ran twice or two items finished. Then it gives a range, from the fastest to the slowest of them, with where it comes from and what it leaves out.
 - The time the run waits for you is taken out of every estimate, and shows apart, as the page measured it while it was open, since no event carries the time of a question. A page that began following the run after it started, as `runs status --web` does, says so: it knows the earlier passes and send-backs only as far as the run's record keeps them, and none of the time the run waited for you before then. An estimate drawn from passes or items that ran before then says they may hold such time.

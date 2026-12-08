@@ -1,6 +1,8 @@
 package oprun
 
 import (
+	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -25,8 +27,27 @@ func (o *Operator) statusTick() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.statusDue() {
-		o.push(&job{kind: operator.TurnStatus, prompt: statusPrompt(), limit: o.statusLimit, tokens: statusTokens}, false)
+		o.push(o.statusJob(""), false)
 	}
+}
+
+// statusJob is a status turn, queued because why, empty for a tick.
+func (o *Operator) statusJob(why string) *job {
+	return &job{kind: operator.TurnStatus, prompt: statusPrompt(why), limit: o.statusLimit, tokens: statusTokens}
+}
+
+// longStepEnded queues a status turn when ev is a step, not an item, that
+// ended after running longStep or more, so the update's estimate is revised
+// with what that step took. o.mu must be held.
+func (o *Operator) longStepEnded(ev engine.Event) {
+	if ev.Item != nil || ev.Started == nil || ev.Finished == nil || ev.Status == engine.Running {
+		return
+	}
+	took := ev.Finished.Sub(*ev.Started)
+	if took < longStep || !o.statusDue() {
+		return
+	}
+	o.push(o.statusJob(fmt.Sprintf("Step %s just ended, %s after it started.", ev.Step, took.Round(time.Second))), false)
 }
 
 // rearmStatus arms the status timer for the next tick, unless it was
@@ -116,9 +137,13 @@ const pastMove = time.Minute
 
 // moved says cur moved from last's estimate by a tenth or more of the time
 // left last gave, at either end, or by pastMove when last gave none. A
-// change between unknown and known moved.
+// change between unknown and known moved. The operator's own estimate is
+// not looprail's to compare cur with: it moved once its latest end passed.
 func moved(last operator.Status, cur *operator.Estimate, now time.Time) bool {
 	old := last.ETA
+	if old.Own() {
+		return !now.Before(old.To)
+	}
 	if old == nil || cur == nil {
 		return (old == nil) != (cur == nil)
 	}
@@ -155,7 +180,7 @@ func statusUpdate(s operator.Status) *engine.StatusUpdate {
 		u.Posted = time.Now().UTC()
 	}
 	if e := s.ETA; e != nil {
-		u.ETA = &engine.ETA{From: e.From, To: e.To, Basis: e.Basis}
+		u.ETA = &engine.ETA{From: e.From, To: e.To, Basis: e.Basis, Source: cmp.Or(e.Source, operator.SourceComputed), Check: e.Check}
 	}
 	return u
 }

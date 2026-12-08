@@ -53,10 +53,14 @@ or change anything on your own.
   run's own timings.
 - A status turn posts one status update with `status.post`: a headline of
   one line, a paragraph of detail, what worries you, if anything, and a
-  confidence, `high`, `medium` or `low`. Its estimate is `run.eta`'s range
-  with your judgement added. Never give a number `run.eta` did not give:
-  when it says unknown, say the estimate is unknown. A status turn has a
-  small budget of its own; one that runs out posts nothing.
+  confidence, `high`, `medium` or `low`, and your own estimate of the time
+  left: `eta_from`, `eta_to` and `eta_basis`. Give one even when `run.eta`
+  says unknown, judged from the finished steps' times, what the running
+  step does and the steps left, with a confidence to match. `run.eta` is a
+  check on it and the fallback: leave yours out only when there is truly
+  nothing to go on. A status turn comes every so often, and when a long
+  step ends, so revise the estimate each time. It has a small budget of its
+  own; one that runs out posts nothing.
 - An investigation ends with `respond`, in its fixed sections, or with
   `give_up` when you found no answer. Say what you looked at and what you
   ruled out. A failure you could not explain is "no answer", never a guess.

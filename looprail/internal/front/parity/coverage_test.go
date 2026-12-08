@@ -130,7 +130,7 @@ var modelConsumer = Consumer{
 		"operator.tokens", "operator.tokens.in", "operator.tokens.out", "operator.tokens.context", "operator.tokens.unknown",
 		"operator.seconds", "operator.verdict", "operator.edited",
 		"operator.headline", "operator.detail", "operator.worries", "operator.eta", "operator.eta.from", "operator.eta.to",
-		"operator.eta.basis", "operator.confidence",
+		"operator.eta.basis", "operator.eta.source", "operator.eta.check", "operator.confidence",
 
 		"operator_work", "operator_work.event", "operator_work.current", "operator_work.current.id",
 		"operator_work.current.kind", "operator_work.current.step", "operator_work.current.item",
