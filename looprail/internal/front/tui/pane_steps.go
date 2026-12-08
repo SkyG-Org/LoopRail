@@ -386,10 +386,10 @@ var runPrefix = regexp.MustCompile(`^run\[\d+\] \(.*?\):? `)
 // started; an open question on it asks.
 func itemOf(run *runmodel.Run, s *runmodel.Step, i int, rail bool) itemRow {
 	it := s.Item(i)
-	row := itemRow{Index: i, Label: runmodel.Label("", i), Status: runmodel.Pending}
+	row := itemRow{Index: i, Label: run.ItemLabel(s, i), Status: runmodel.Pending}
 	ran := false
 	if it != nil {
-		row.Label, row.Status, row.From, row.Log = runmodel.Label(it.Label, i), it.Status, it.Started, it.Log
+		row.Status, row.From, row.Log = it.Status, it.Started, it.Log
 		row.Tries = len(it.Attempts) + it.Dropped
 		ran = it.Status == runmodel.Running
 	}

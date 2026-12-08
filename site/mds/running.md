@@ -210,7 +210,7 @@ The Trail:
 
 - A quiet group folds, and a running, asking or failed one stays open, by the Line's own rules. A `for_each` folds its quiet items into one line, and a send-back is a divider before the next run.
 - It follows the run live until you scroll up, and a pill counts what is new. A crumb scopes the trail to a node, and clicking a row or a header opens its node on the Line.
-- A jump bar counts the failures and send-backs on one line, and opens their index, a list grouped by step that scrolls within itself. Clicking an entry jumps to it and flashes it. An item named by JSON says its step or branch, with `{…}` to show the raw value.
+- A jump bar counts the failures and send-backs on one line, and opens their index, a list grouped by step that scrolls within itself. Clicking an entry jumps to it and flashes it. An item named by JSON says its step or branch, with `{…}` to show the raw value. A string the run cut short says its item name, as `item 3`, never its cut value.
 - Its search looks through every record of the run within the scope, not only those the page holds, and says which hit of how many it shows.
 - A **flat** toggle shows the plain chronological table instead: the time, type, step.kind, step.name, step.id, inputs and text, all seven at 640 px or wider.
 - Its keys work on the Line, outside a field. `/` searches, `Enter` confirms, `n` and `N` walk the hits, and `Esc` clears the search, then the selection. `j` and `k` move the selection, `gg` and `G` go to the top and the bottom, and `G` follows the run again.

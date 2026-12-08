@@ -181,7 +181,8 @@ type stepView struct {
 	Items    []*itemView     `json:"items,omitempty"`
 	Recent   []liveLine      `json:"recent,omitempty"`
 	// Labels name the items of a for_each step's current loop by the values
-	// of each, as JSON. Lines are each item's own last lines, by index, so
+	// of each, as JSON: whole from the list once it is known, else as the
+	// item's event holds it, which may be cut short. Lines are each item's own last lines, by index, so
 	// a long list keeps every item's stream where Recent keeps the step's
 	// last lines only.
 	Labels []string           `json:"labels,omitempty"`
@@ -526,6 +527,7 @@ func (w *Web) changedStep(s *model.Step, run *model.Run) {
 	}
 	w.namedStartStates(s)
 	v := stepOf(s)
+	v.Labels = run.ItemLabels(s, v.Labels)
 	w.times[s.Name] = timesOf(s)
 	ls.fill(v, w.times[s.Name])
 	if _, ok := w.steps[s.Name]; !ok {

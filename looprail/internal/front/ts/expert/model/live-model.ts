@@ -396,7 +396,7 @@ namespace looprail.items {
 
   // borrow is the first title on the items of the steps of an item's run,
   // for an item with no value of its own, or none with a name in it,
-  // which shows as item 0.
+  // which shows as item 1.
   function borrow(kids: Run[]): loopback.Named | null {
     for (const k of kids) {
       const ls = k.labels || [];
@@ -476,7 +476,7 @@ namespace looprail.items {
     const raw = rec.labels ? rec.labels[i] : it && it.label;
     let n = loopback.named(raw, i);
     const b = !given(raw) || raw === '' || n.bare ? borrow(kids) : null;
-    if (b) n = { text: b.text, full: 'item ' + i + ' · ' + b.full, title: true };
+    if (b) n = { text: b.text, full: 'item ' + (i + 1) + ' · ' + b.full, title: true };
     return {
       index: i,
       raw,

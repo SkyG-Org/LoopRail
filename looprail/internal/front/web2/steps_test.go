@@ -288,7 +288,7 @@ func TestTheItemsOfAForEach(t *testing.T) {
 		t.Errorf("the ghost item: %+v %q", s, ghost.Now.Sub)
 	}
 	shell := r.view(Input{Pin: checks + "@1[0]"})
-	if s := shell.Steps; s == nil || s.State != progress.Passed || s.Pending || s.Name != "checks · conflicts" || !s.NoLog {
+	if s := shell.Steps; s == nil || s.State != progress.Passed || s.Pending || s.Name != "checks · item 1 of 22 · conflicts" || !s.NoLog {
 		t.Errorf("an item that runs no looprail: %+v", s)
 	}
 	if shell.Steps != nil && shell.Steps.Items != nil {

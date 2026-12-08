@@ -4,25 +4,26 @@
 // that sent an item's run back.
 //
 //   named(raw, i)       { text, full, title }: an item's name from its value
-//                       as JSON, which the run may have cut short so that it
-//                       does not parse. An object with a short id (id,
-//                       number, issue or ticket) is named by it, as 412;
-//                       else one with a title (title, name, summary,
-//                       merge_main or the first line of task) by it,
-//                       shortened, as #863 follow-ups; title is set for
-//                       either. Any other object or list is named by its
-//                       short words, as eu/b; one with none, or one cut
-//                       too short to read, as item i, with bare set, so
-//                       its JSON never shows; any other value by itself,
-//                       cut at WIDE, as is a plain name in brackets, such
-//                       as [auth] fix login. full is the name whole, or the JSON,
-//                       for a hover.
+//                       as JSON, by the rule model.Short has in Go, so the
+//                       terminal UI's rows name it the same. An object
+//                       with a short id (id, number, issue or ticket) is
+//                       named by it, as 412; else one with a title (title,
+//                       name, summary, merge_main or the first line of
+//                       task) by it, shortened, as #863 follow-ups; title
+//                       is set for either. Any other object or list is
+//                       named by its short words, as eu/b; one with none,
+//                       null and text that is not JSON, which is a value
+//                       the run cut short, as item N, N being i, counted
+//                       from 0, plus 1, with bare set, so its JSON never
+//                       shows; any other value by itself. A name is cut
+//                       at WIDE; full is the name whole, or the JSON of a
+//                       whole value, for a hover, never a value cut short.
 //   cutShort(text)      Whether a text that does not parse is an object
 //                       or a list the run cut short, not a plain name in
 //                       brackets; live-trail-names asks it too.
 //   short(title)        A title shortened: its issue and the words before
-//                       it, as #863 follow-ups, cut at SHORT, else the
-//                       title cut at WIDE.
+//                       it, as #863 follow-ups, else the title, cut at
+//                       WIDE.
 //   cap(max, n)         { text, known, left, hint }: a gate's max_loops in
 //                       words: max N, no cap for null, or cap not reported
 //                       for undefined, as a looprail drawn from the run's
@@ -35,8 +36,7 @@
 //
 // The page has it as looprail.loopback.
 namespace looprail.loopback {
-  export const WIDE = 48;
-  export const SHORT = 32;
+  export const WIDE = 24;
   const IDS = ['id', 'number', 'issue', 'ticket'];
   const TITLES = ['title', 'name', 'summary', 'merge_main', 'task'];
 
@@ -68,7 +68,9 @@ namespace looprail.loopback {
     return x !== undefined && x !== null;
   }
 
+  // clip is s on one line, cut to n, as model.Short's labels are.
   function clip(s: string, n: number): string {
+    s = s.replace(/\s+/g, ' ').trim();
     return s.length > n ? s.slice(0, n - 1).replace(/\s+$/, '') + '…' : s;
   }
 
@@ -90,29 +92,7 @@ namespace looprail.loopback {
       .replace(/\s*(?:\b(?:for|of|on|in)\s+)?#\d+\s*/i, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    return clip(r[0] + (head ? ' ' + head.toLowerCase() : ''), SHORT);
-  }
-
-  // unquote reads a JSON string's body, which may be cut in an escape.
-  function unquote(s: string): string {
-    try {
-      return JSON.parse('"' + s + '"');
-    } catch {
-      return s
-        .replace(/\\n/g, '\n')
-        .replace(/\\(.)/g, '$1')
-        .replace(/\\$/, '');
-    }
-  }
-
-  // fields reads the strings and numbers of an object's JSON field by
-  // field, for a value cut short; the last may be cut too.
-  function fields(s: string): Record<string, string | number> {
-    const out: Record<string, string | number> = {};
-    const re = /"((?:[^"\\]|\\.)*)"\s*:\s*(?:"((?:[^"\\]|\\.)*)"?|(-?\d+(?:\.\d+)?))/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(s))) out[unquote(m[1])] = given(m[2]) ? unquote(m[2]) : +m[3];
-    return out;
+    return clip(r[0] + (head ? ' ' + head.toLowerCase() : ''), WIDE);
   }
 
   function titled(o: Record<string, unknown>): string {
@@ -133,10 +113,18 @@ namespace looprail.loopback {
 
   // words names an object or a list by its short words, as eu-west/b for
   // a region and a zone, leaving out a long one such as an image's name.
+  // An object's words are in the order of its sorted keys, as model.Short
+  // reads them in Go.
   function words(o: Record<string, unknown> | unknown[]): string {
-    const w = Object.values(o)
-      .filter((x) => (typeof x === 'string' && x !== '') || typeof x === 'number')
-      .map(String);
+    const vals = Array.isArray(o)
+      ? o
+      : Object.keys(o)
+          .sort()
+          .map((k) => o[k]);
+    const w = vals
+      .filter((x) => typeof x === 'string' || typeof x === 'number')
+      .map((x) => String(x).replace(/\s+/g, ' ').trim())
+      .filter((x) => x !== '');
     const s = w.filter((x) => x.length <= 20);
     return s.length ? s.slice(0, 3).join('/') : w.length ? w[0] : '';
   }
@@ -161,7 +149,8 @@ namespace looprail.loopback {
   }
 
   export function named(raw: unknown, i: number): Named {
-    if (!given(raw)) return { text: 'item ' + i, full: 'item ' + i, title: false };
+    const item = 'item ' + (i + 1);
+    if (!given(raw)) return { text: item, full: item, title: false };
     const s = String(raw);
     let v: unknown;
     let ok = true;
@@ -170,19 +159,22 @@ namespace looprail.loopback {
     } catch {
       ok = false;
     }
-    const obj = ok ? (isObject(v) ? v : null) : /^\s*\{/.test(s) && cutShort(s) ? fields(s) : null;
+    // Text that is not JSON is a value the run cut short: it shows as
+    // item N, even on hover.
+    if (!ok || v === null) return { text: item, full: item, title: false, bare: true };
+    const obj = isObject(v) ? v : null;
     if (obj) {
       const k = id(obj);
       const t = titled(obj);
-      if (k) return { text: k, full: t ? k + ' · ' + t : k, title: true };
+      if (k) return { text: clip(k, WIDE), full: t ? k + ' · ' + t : k, title: true };
       if (t) return { text: short(t), full: t, title: true };
     }
-    const w = obj ? words(obj) : ok && Array.isArray(v) ? words(v) : '';
+    const w = obj ? words(obj) : Array.isArray(v) ? words(v) : '';
     if (w) return { text: clip(w, WIDE), full: w, title: false };
-    // A list or an object with no words of its own, whole or cut short,
-    // shows as item i, its JSON kept for the hover only.
-    if (ok ? !!v && typeof v === 'object' : cutShort(s)) return { text: 'item ' + i, full: s, title: false, bare: true };
-    const plain = ok && typeof v === 'string' ? v : s;
+    // A list or an object with no words of its own shows as item N, its
+    // JSON kept for the hover.
+    if (typeof v === 'object') return { text: item, full: s, title: false, bare: true };
+    const plain = typeof v === 'string' ? v : s;
     return { text: clip(plain, WIDE), full: plain, title: false };
   }
 

@@ -252,7 +252,7 @@ func TestTheFocusRule(t *testing.T) {
 		t.Errorf("the focus is %q %q, not the question", v.Now.Name, v.Now.Verb)
 	}
 	v := r.view(Input{Pin: "single-ticket@1[0]"})
-	if v.Now.Verb != "" || !strings.HasPrefix(v.Now.Where, "single-ticket main/901") || v.Auto == "" {
+	if v.Now.Verb != "" || !strings.HasPrefix(v.Now.Where, "single-ticket · item 1 of 3 · 901") || v.Auto == "" {
 		t.Errorf("pinned: %q %q in %q, auto %q", v.Now.Name, v.Now.Verb, v.Now.Where, v.Auto)
 	}
 	if tiles := v.Layers[1].Tiles.Tiles; !tiles[0].Selected || tiles[2].Selected {
@@ -662,7 +662,7 @@ func TestTheRunDetailsOfRealRuns(t *testing.T) {
 	for _, g := range d.Groups {
 		heads = append(heads, g.Head+": "+strings.Join(rowsOf(g), ", "))
 	}
-	want := []string{"Inputs: wave=1", "Inputs of single-ticket main/901: pr_token=••••, ticket=main/901", "State of single-ticket main/901: tries=1 (1 change · last set by single-ticket[0]/code)"}
+	want := []string{"Inputs: wave=1", "Inputs of single-ticket · item 1 of 3 · 901: pr_token=••••, ticket=main/901", "State of single-ticket · item 1 of 3 · 901: tries=1 (1 change · last set by single-ticket[0]/code)"}
 	if !slices.Equal(heads, want) {
 		t.Errorf("pinned: %q\nwant %q", heads, want)
 	}

@@ -510,7 +510,7 @@ func (b *builder) bar() Bar {
 			bar.Notes = append(bar.Notes, n.Name+": list not known yet · set by "+n.Src)
 		case len(n.Items) > 1:
 			for _, it := range n.Items {
-				seg.Cells = append(seg.Cells, Cell{Class: segClass(it.St), Title: it.Label + " · " + stateWords[it.St]})
+				seg.Cells = append(seg.Cells, Cell{Class: segClass(it.St), Title: it.Name + " · " + stateWords[it.St]})
 			}
 		}
 		bar.Segs = append(bar.Segs, seg)
@@ -709,14 +709,14 @@ func (b *builder) tiles(n *progress.Node, on *progress.Item) *Tiles {
 	t := &Tiles{}
 	if len(n.Items) > mostTiles {
 		for _, it := range n.Items {
-			t.Cells = append(t.Cells, Cell{Class: segClass(it.St), Title: it.Label + " · " + stateWords[it.St], Href: b.href(it.Loop, b.Ask), Current: b.pinnedOn(n, it),
-				Name: it.Label, Words: stateWords[it.St]})
+			t.Cells = append(t.Cells, Cell{Class: segClass(it.St), Title: it.Name + " · " + stateWords[it.St], Href: b.href(it.Loop, b.Ask), Current: b.pinnedOn(n, it),
+				Name: it.Name, Words: stateWords[it.St]})
 		}
 		return t
 	}
 	for _, it := range n.Items {
-		tile := Tile{Label: tileLabel(it.Label), Class: "st-" + it.St, Title: it.Label + " · " + stateWords[it.St], Selected: it == on,
-			Href: b.href(it.Loop, b.Ask), Loop: it.Loop, Current: b.pinnedOn(n, it), Name: it.Label, Words: stateWords[it.St]}
+		tile := Tile{Label: tileLabel(it.Label), Class: "st-" + it.St, Title: it.Name + " · " + stateWords[it.St], Selected: it == on,
+			Href: b.href(it.Loop, b.Ask), Loop: it.Loop, Current: b.pinnedOn(n, it), Name: it.Name, Words: stateWords[it.St]}
 		tile.Sub = stateWords[it.St]
 		if it.Frame != nil {
 			for _, x := range it.Frame.Nodes {
@@ -913,14 +913,14 @@ var stateWords = map[string]string{
 	progress.Again: "will run again", progress.Open: "not finished",
 }
 
-// crumb is the way down chain, as outer 900 › inner, each item named by its
-// label when its step has two items or more.
+// crumb is the way down chain, as outer · item 2 of 3 · 900 › inner, each
+// item named when its step has two items or more.
 func crumb(chain []progress.Link) string {
 	parts := make([]string, 0, len(chain))
 	for _, k := range chain {
 		p := k.Node.Name
 		if k.Item != nil && len(k.Node.Items) > 1 {
-			p += " " + k.Item.Label
+			p += " · " + k.Item.Name
 		}
 		parts = append(parts, p)
 	}

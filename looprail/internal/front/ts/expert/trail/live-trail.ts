@@ -927,8 +927,9 @@ namespace looprail.trail {
   }
 
   // said is what the index names an item episode e by: its value when the
-  // run cut it short, which looprail.trailNames reads field by field, else
-  // its title.
+  // run cut an object or a list short, which looprail.trailNames reads
+  // field by field, else its title, so a string cut short is named as its
+  // item is, never by its cut JSON.
   function said(e: Episode): string {
     const r = e.item && e.item.raw;
     if (typeof r !== 'string') return e.title;
@@ -936,7 +937,7 @@ namespace looprail.trail {
       JSON.parse(r);
       return e.title;
     } catch {
-      return r;
+      return looprail.loopback.cutShort(r) ? r : e.title;
     }
   }
 

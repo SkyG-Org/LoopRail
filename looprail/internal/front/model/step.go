@@ -452,48 +452,285 @@ func (it *Item) Stopped() bool {
 	return it.Status == Failed && strings.Contains(it.Error, "context canceled")
 }
 
-// Label is the name a front end shows for an item, from its value as JSON:
-// a string is itself, an object its short words, as eu-west/b, and an item
-// with no value item i.
-func Label(raw string, i int) string {
-	if raw == "" {
-		return fmt.Sprintf("item %d", i)
-	}
+// LabelMax is the most characters an item's short label holds; a longer
+// one is cut and ends in an ellipsis.
+const LabelMax = 24
+
+// Short is an item's short label, from its value as JSON, as the Expert
+// page's loopback.named gives it: a string is itself, a number or a
+// boolean its JSON. An object with a short id (id, number, issue or
+// ticket) is named by it, as 412, else one with a title (title, name,
+// summary, merge_main or the first line of task) by it, shortened as
+// shortTitle does; any other object, and a list, by its short words, as
+// eu-west/b. Each is cut to LabelMax. It is empty for an item with no
+// value, a value with no words, and text that is not JSON, such as a
+// value the run cut short.
+func Short(raw string) string {
 	var v any
-	if err := json.Unmarshal([]byte(raw), &v); err != nil {
-		return raw
+	if raw == "" || json.Unmarshal([]byte(raw), &v) != nil {
+		return ""
 	}
 	switch v := v.(type) {
 	case string:
-		return v
+		return clipLabel(v)
+	case float64, bool:
+		return clipLabel(raw)
 	case map[string]any:
+		if id := itemID(v); id != "" {
+			return clipLabel(id)
+		}
+		if t := itemTitle(v); t != "" {
+			return shortTitle(t)
+		}
 		keys := make([]string, 0, len(v))
 		for k := range v {
 			keys = append(keys, k)
 		}
 		slices.Sort(keys)
-		var words, short []string
-		for _, k := range keys {
-			switch w := v[k].(type) {
-			case string:
-				words = append(words, w)
-			case float64:
-				words = append(words, fmt.Sprint(w))
-			default:
-				continue
-			}
-			if w := words[len(words)-1]; len([]rune(w)) <= 20 {
-				short = append(short, w)
-			}
+		vals := make([]any, len(keys))
+		for i, k := range keys {
+			vals[i] = v[k]
 		}
-		switch {
-		case len(short) > 0:
-			return strings.Join(short[:min(3, len(short))], "/")
-		case len(words) > 0:
-			return words[0]
+		return words(vals)
+	case []any:
+		return words(v)
+	}
+	return ""
+}
+
+// itemID is an item's short id: its first of id, number, issue and
+// ticket that is a string or a number of 20 characters or fewer.
+func itemID(o map[string]any) string {
+	for _, k := range []string{"id", "number", "issue", "ticket"} {
+		var w string
+		switch x := o[k].(type) {
+		case string:
+			w = x
+		case float64:
+			w = fmt.Sprint(x)
+		}
+		if w != "" && len([]rune(w)) <= 20 {
+			return w
 		}
 	}
-	return raw
+	return ""
+}
+
+// itemTitle is an item's title: the first line, with no heading marks
+// and no ellipsis at its end, of its first of title, name, summary,
+// merge_main and task that has one.
+func itemTitle(o map[string]any) string {
+	for _, k := range []string{"title", "name", "summary", "merge_main", "task"} {
+		t, _ := o[k].(string)
+		t, _, _ = strings.Cut(t, "\n")
+		t = strings.TrimSpace(titleEnd.ReplaceAllString(headMarks.ReplaceAllString(t, ""), ""))
+		if t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+var (
+	headMarks = regexp.MustCompile(`^\s*#+\s*`)
+	titleEnd  = regexp.MustCompile(`(?:\s|…|\.\.\.)+$`)
+	issueRef  = regexp.MustCompile(`#\d+`)
+	issueWord = regexp.MustCompile(`(?i)\s*(?:\b(?:for|of|on|in)\s+)?#\d+\s*`)
+)
+
+// shortTitle is a title shortened, as the Expert page's loopback.short
+// does: its issue and the words before it, as #863 follow-ups, else the
+// title, cut to LabelMax.
+func shortTitle(t string) string {
+	ref := issueRef.FindString(t)
+	if ref == "" {
+		return clipLabel(t)
+	}
+	head, _, _ := strings.Cut(t, ":")
+	head = strings.Join(strings.Fields(issueWord.ReplaceAllString(head, " ")), " ")
+	if head != "" {
+		ref += " " + strings.ToLower(head)
+	}
+	return clipLabel(ref)
+}
+
+// words names a value by its short words, the first three of 20
+// characters or fewer joined by /, else by its first word, cut to
+// LabelMax.
+func words(vals []any) string {
+	var all, short []string
+	for _, x := range vals {
+		var w string
+		switch x := x.(type) {
+		case string:
+			w = x
+		case float64:
+			w = fmt.Sprint(x)
+		default:
+			continue
+		}
+		if w = strings.Join(strings.Fields(w), " "); w == "" {
+			continue
+		}
+		all = append(all, w)
+		if len([]rune(w)) <= 20 {
+			short = append(short, w)
+		}
+	}
+	switch {
+	case len(short) > 0:
+		return clipLabel(strings.Join(short[:min(3, len(short))], "/"))
+	case len(all) > 0:
+		return clipLabel(all[0])
+	}
+	return ""
+}
+
+// Label is the label a front end shows for the item i, counted from 1:
+// its short label, or item i when it has none.
+func Label(raw string, i int) string {
+	return cmpStr(Short(raw), fmt.Sprintf("item %d", i))
+}
+
+// Name is the whole name of the item i of of, counted from 1, as
+// item 3 of 6 · eu-west/b: item i of of, or item i when of is not known,
+// then its short label when it has one.
+func Name(raw string, i, of int) string {
+	name := fmt.Sprintf("item %d", i)
+	if of > 0 {
+		name += fmt.Sprintf(" of %d", of)
+	}
+	if s := Short(raw); s != "" {
+		name += " · " + s
+	}
+	return name
+}
+
+// List is the list the for_each step d of the design runs over in the run
+// of the looprail step at prefix, empty for the run itself, and whether it
+// is known yet, with the step that sets it: an earlier step's output,
+// once that step passed, or an input of the run.
+func (m *Run) List(d events.DesignStep, prefix string) ([]any, bool, string) {
+	for _, tk := range d.Takes {
+		from := tk.Step[strings.LastIndex(tk.Step, "/")+1:]
+		if !strings.Contains(d.ForEach, "steps."+from+".outputs."+tk.Output) {
+			continue
+		}
+		key := from
+		if prefix != "" {
+			key = prefix + "/" + from
+		}
+		s := m.Step(key)
+		if s == nil || s.Status != Passed {
+			return nil, false, from
+		}
+		list, ok := s.Outputs[tk.Output].([]any)
+		return list, ok, from
+	}
+	if r := inputRef.FindStringSubmatch(d.ForEach); r != nil {
+		if prefix != "" {
+			prefix += "/"
+		}
+		list, ok := m.Inputs[prefix][r[1]].([]any)
+		return list, ok, "the inputs"
+	}
+	return nil, false, "an earlier step"
+}
+
+var inputRef = regexp.MustCompile(`inputs\.([A-Za-z0-9_-]+)`)
+
+// ItemValue is the value of the item i, counted from 0, as JSON: the
+// list's when it is known, else the one its event holds, which is cut
+// to 300 characters, kept only when it is whole. It is empty when not
+// known, and cut says the event's was cut short.
+func ItemValue(list []any, i int, it *Item) (raw string, cut bool) {
+	if i < len(list) {
+		if b, err := json.Marshal(list[i]); err == nil {
+			return string(b), false
+		}
+	}
+	if it == nil || it.Label == "" {
+		return "", false
+	}
+	if json.Valid([]byte(it.Label)) {
+		return it.Label, false
+	}
+	return "", true
+}
+
+// ItemName is the whole name of the item i, counted from 0, of the
+// for_each step s, as Name gives it, from its list when it is known.
+func (m *Run) ItemName(s *Step, i int) string {
+	raw, of := m.itemValue(s, i)
+	return Name(raw, i+1, of)
+}
+
+// ItemLabel is the label of the item i, counted from 0, of the for_each
+// step s, as Label gives it, from its list when it is known: what a row
+// of the item shows, as the Expert page's does from ItemLabels.
+func (m *Run) ItemLabel(s *Step, i int) string {
+	raw, _ := m.itemValue(s, i)
+	return Label(raw, i+1)
+}
+
+// ItemLabels is labels, the labels of the items of the for_each step s
+// by their index, as their events hold them, with each its value from the
+// list, whole, when the list is known: what the Expert page names them
+// by, as a row of the terminal UI does.
+func (m *Run) ItemLabels(s *Step, labels []string) []string {
+	list, known := m.itemList(s)
+	if !known {
+		return labels
+	}
+	out := slices.Clone(labels)
+	for i := range out {
+		if out[i] == "" || i >= len(list) {
+			continue
+		}
+		if b, err := json.Marshal(list[i]); err == nil {
+			out[i] = string(b)
+		}
+	}
+	return out
+}
+
+// itemList is the list the for_each step s runs over, and whether it is
+// known yet.
+func (m *Run) itemList(s *Step) ([]any, bool) {
+	if m.Design == nil {
+		return nil, false
+	}
+	for _, d := range m.Design.Steps {
+		if d.Step == s.Path {
+			prefix := ""
+			if j := strings.LastIndex(s.Name, "/"); j >= 0 {
+				prefix = s.Name[:j]
+			}
+			list, known, _ := m.List(d, prefix)
+			return list, known
+		}
+	}
+	return nil, false
+}
+
+// itemValue is the value of the item i of s as ItemValue gives it, and
+// how many items its list holds, 0 while it is not known.
+func (m *Run) itemValue(s *Step, i int) (string, int) {
+	list, known := m.itemList(s)
+	raw, _ := ItemValue(list, i, s.Item(i))
+	if !known {
+		return raw, 0
+	}
+	return raw, len(list)
+}
+
+// clipLabel is s on one line, cut to LabelMax.
+func clipLabel(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > LabelMax {
+		return strings.TrimRight(string(r[:LabelMax-1]), " ") + "…"
+	}
+	return s
 }
 
 func (s *Step) clone() *Step {

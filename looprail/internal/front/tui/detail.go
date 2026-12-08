@@ -343,7 +343,7 @@ func (p *detailPane) View(st *State, width, height int) string {
 func (p *detailPane) head(st *State, sh shown, f facet) string {
 	name := sh.step.Name
 	if sh.item != nil {
-		name += " · " + runmodel.Label(sh.item.Label, sh.item.Index)
+		name += " · " + st.Run.ItemName(sh.step, sh.item.Index)
 	}
 	status := f.status
 	asking := f.kind == "current" && asks(st.Run, sh)
@@ -484,7 +484,7 @@ func (p *detailPane) facts(st *State, sh shown, f facet, width int) []string {
 		section("Inputs", body...)
 	}
 	if len(f.items) > 0 {
-		section(fmt.Sprintf("Items · %d", len(f.items)), itemLines(f.items, st)...)
+		section(fmt.Sprintf("Items · %d", len(f.items)), itemLines(sh.step, f.items, st)...)
 	}
 	return out
 }
@@ -565,10 +565,10 @@ func inputLines(run *runmodel.Run, sh shown, f facet, width int) []string {
 	return out
 }
 
-func itemLines(items []*runmodel.Item, st *State) []string {
+func itemLines(s *runmodel.Step, items []*runmodel.Item, st *State) []string {
 	var out []string
 	for _, it := range items {
-		parts := []string{pill(it.Status), runmodel.Label(it.Label, it.Index)}
+		parts := []string{pill(it.Status), st.Run.ItemName(s, it.Index)}
 		if t := spent(itemFacet(it), st.Now); t != "" {
 			parts = append(parts, faint.Render(t))
 		}
