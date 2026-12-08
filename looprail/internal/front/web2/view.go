@@ -419,7 +419,7 @@ func (b *builder) stepNow(v *View, n *Now) {
 	n.Name, n.Shape = l.Name, mini(l.D.Kind, 30)
 	var counts []string
 	if f.Tiles != nil && f.Tiles.Item != nil {
-		counts = append(counts, fmt.Sprintf("item %d of %d", f.Tiles.Item.Index+1, len(f.Tiles.Node.Items)))
+		counts = append(counts, f.Tiles.Item.Name)
 	}
 	if len(l.Items) > 1 {
 		counts = append(counts, fmt.Sprintf("%d of %d items finished", progress.ItemsPassed(l.Items), len(l.Items)))

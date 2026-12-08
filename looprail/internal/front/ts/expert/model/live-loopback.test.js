@@ -23,6 +23,11 @@ test('an item is named by its id or its title, short, and a value the run cut sh
     { name: 'a string', raw: '"dns"', want: { text: 'dns', full: 'dns', title: false } },
     { name: 'null', raw: 'null', want: bare },
     { name: 'no value', raw: null, want: { text: 'item 4', full: 'item 4', title: false } },
+    // These three model.Short in Go gives the same.
+    { name: 'a title with two issues', raw: '{"title":"Fix #871 and #872: x"}', want: { text: '#871 fix and', full: 'Fix #871 and #872: x', title: true } },
+    { name: 'a long string outside the BMP', raw: JSON.stringify('😀'.repeat(30)), want: { text: '😀'.repeat(WIDE - 1) + '…', full: '😀'.repeat(30), title: false } },
+    { name: 'a blank string', raw: '"  "', want: bare },
+    { name: 'an empty string', raw: '""', want: bare },
   ];
   for (const c of cases) assert.deepEqual(named(c.raw, 3), c.want, c.name);
 });

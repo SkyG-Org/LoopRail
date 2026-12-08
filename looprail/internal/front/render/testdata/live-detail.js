@@ -271,16 +271,18 @@ async function fanout() {
  const items = [
   { index: 0, label: '{"name":"a"}', status: 'passed', started: ago(10), ended: ago(8) },
   { index: 1, label: '{"name":"b"}', status: 'failed', started: ago(10), ended: ago(7), error: 'b broke' },
-  { index: 2, label: '{"name":"c"}', status: 'running', started: ago(10) }];
+  { index: 2, label: '{"commit":"c76f7b70c76f7b70","task":"check c, o…', status: 'running', started: ago(10) }];
  const check0 = { name: 'check', path: 'check', kind: 'shell-gate', status: 'running', started: ago(10), items, begun: { 0: ago(9), 1: ago(9), 2: ago(3) },
   recent: [{ item: 0, kind: 'log', text: 'checking a' }, { item: 1, kind: 'log', text: 'checking b' }, { item: 2, kind: 'log', text: 'checking c' }] };
  await send({ type: 'snapshot', run: { state: 'running', loop: 'fanout' }, requests: [], limits: {},
   steps: [{ name: 'list', path: 'list', kind: 'shell', status: 'passed', outputs: { checks: [{ name: 'a' }, { name: 'b' }, { name: 'c' }] } }, check0] });
  const shown = () => $$('.lv-item', lv());
  check(shown().length === 3, 'the for_each step shows ' + shown().length + ' items');
- const words = ['passed', 'failed', 'running'], names = ['a', 'b', 'c'];
+ // An item is named by its short label, and one the run cut short as
+ // item N, never by its JSON.
+ const words = ['passed', 'failed', 'running'], names = ['a', 'b', 'c'], named = ['a', 'b', 'item 3'];
  shown().forEach((u, i) => {
-  check($('.lv-name', u).textContent === items[i].label, 'item ' + i + ' is named ' + $('.lv-name', u).textContent);
+  check($('.lv-name', u).textContent === named[i],'item ' + i + ' is named ' + $('.lv-name', u).textContent);
   check($('.lv-st', u).textContent === words[i] && u.classList.contains('st-' + items[i].status), 'item ' + i + ' shows ' + $('.lv-st', u).textContent);
   const took = ['1s', '2s', '3s'][i], t = $('.lv-time', u);
   check(t && t.textContent === took, 'item ' + i + ' shows the time ' + (t && t.textContent) + ', not the ' + took + ' from its first line on');

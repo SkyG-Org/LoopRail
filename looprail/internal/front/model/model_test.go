@@ -634,6 +634,10 @@ func TestAnItemsLabelIsShort(t *testing.T) {
 		{`[[1],[2]]`, "item 3", "item 3 of 6"},
 		{`7`, "7", "item 3 of 6 · 7"},
 		{``, "item 3", "item 3 of 6"},
+		// These three the Expert page's loopback.named gives the same.
+		{`{"title":"Fix #871 and #872: x"}`, "#871 fix and", "item 3 of 6 · #871 fix and"},
+		{`"` + strings.Repeat("😀", 30) + `"`, strings.Repeat("😀", LabelMax-1) + "…", "item 3 of 6 · " + strings.Repeat("😀", LabelMax-1) + "…"},
+		{`"  "`, "item 3", "item 3 of 6"},
 	}
 	for _, c := range cases {
 		if got := Label(c.raw, 3); got != c.label {
