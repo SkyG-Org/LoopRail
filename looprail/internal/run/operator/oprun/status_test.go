@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -198,6 +199,52 @@ func TestATickQueuesAStatusTurnOnlyWhenTheRunMoved(t *testing.T) {
 	}
 }
 
+// TestALongStepsEndQueuesAStatusTurn holds the notes lane on the run's
+// start and ends steps: a short step queues no status turn, an item none,
+// and a step that ran longStep or more one whose prompt names it, without
+// waiting for status_every.
+func TestALongStepsEndQueuesAStatusTurn(t *testing.T) {
+	r := newFakeRun(t)
+	r.play(acptest.Play{When: headRunStarted, Wait: r.gate})
+	o := r.start(Config{StatusEvery: time.Hour})
+	defer func() {
+		r.open()
+		o.End(context.Background(), 0)
+	}()
+	now := time.Now()
+	end := func(step string, item *int, took time.Duration) {
+		t.Helper()
+		started := now.Add(-took)
+		o.Changed(engine.Event{Step: step, Item: item, Status: engine.Running, Loops: 1, Started: &started}, nil)
+		o.Changed(engine.Event{Step: step, Item: item, Status: engine.Passed, Loops: 1, Started: &started, Finished: &now}, nil)
+	}
+	end("short", nil, time.Minute)
+	zero := 0
+	end("each", &zero, 2*longStep)
+	if q, _ := o.statusJobs(); q != 0 {
+		t.Fatalf("%d status turns queued for a short step and an item", q)
+	}
+	end("build", nil, longStep)
+	if q, _ := o.statusJobs(); q != 1 {
+		t.Fatalf("%d status turns queued once a long step ended, want 1", q)
+	}
+	o.mu.Lock()
+	var prompt string
+	for _, j := range o.lanes[laneNotes].queue {
+		if j.kind == operator.TurnStatus {
+			prompt = j.prompt
+		}
+	}
+	o.mu.Unlock()
+	if !strings.Contains(prompt, "Step build just ended") {
+		t.Errorf("status prompt %q", prompt)
+	}
+	end("test", nil, longStep)
+	if q, _ := o.statusJobs(); q != 1 {
+		t.Errorf("%d status turns queued with one queued already, want 1", q)
+	}
+}
+
 func TestTheEstimateMovesByATenth(t *testing.T) {
 	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	now := at.Add(10 * time.Minute)
@@ -205,6 +252,10 @@ func TestTheEstimateMovesByATenth(t *testing.T) {
 	last := operator.Status{Time: at, ETA: &operator.Estimate{From: at.Add(50 * time.Minute), To: at.Add(100 * time.Minute)}}
 	est := func(from, to time.Duration) *operator.Estimate {
 		return &operator.Estimate{From: at.Add(from), To: at.Add(to)}
+	}
+	own := func(e *operator.Estimate) *operator.Estimate {
+		e.Source = operator.SourceOperator
+		return e
 	}
 	for name, tc := range map[string]struct {
 		last operator.Status
@@ -228,6 +279,10 @@ func TestTheEstimateMovesByATenth(t *testing.T) {
 		// Without a time, the update counts as posted now, past its end.
 		"no time":        {operator.Status{ETA: est(0, 0)}, est(30*time.Second, 30*time.Second), false},
 		"no time, moved": {operator.Status{ETA: est(0, 0)}, est(2*time.Minute, 2*time.Minute), true},
+		// The operator's own estimate moves only once its latest end passed.
+		"own, looprail's far off": {operator.Status{Time: at, ETA: own(est(20*time.Minute, 30*time.Minute))}, est(50*time.Minute, 100*time.Minute), false},
+		"own, looprail's unknown": {operator.Status{Time: at, ETA: own(est(20*time.Minute, 30*time.Minute))}, nil, false},
+		"own, its end passed":     {operator.Status{Time: at, ETA: own(est(5*time.Minute, 10*time.Minute))}, nil, true},
 	} {
 		if got := moved(tc.last, tc.cur, now); got != tc.want {
 			t.Errorf("%s: moved %v, want %v", name, got, tc.want)

@@ -68,8 +68,9 @@ type Sheet struct {
 // counted it from what the run did.
 type SheetTime struct {
 	// Operator is the operator's estimate in words, Confidence how sure it
-	// is and Basis what the estimate rests on, as plain text.
-	Operator, Confidence, Basis string
+	// is, By who made the range, Basis what it rests on and Check how far
+	// it is from looprail's, as plain text.
+	Operator, Confidence, By, Basis, Check string
 	// Page is the page's own estimate in words, and Why why it has none.
 	Page, Why string
 }
@@ -266,7 +267,7 @@ func (b *builder) sheetTime(s *events.Operator) *SheetTime {
 	if s != nil {
 		t.Operator, t.Confidence = model.ETAWords(*s, b.now), s.Confidence
 		if s.ETA != nil {
-			t.Basis = plain(s.ETA.Basis)
+			t.By, t.Basis, t.Check = sourceWords[s.ETA.Source], plain(s.ETA.Basis), plain(s.ETA.Check)
 		}
 	}
 	e := b.snap.Estimate()
@@ -276,6 +277,12 @@ func (b *builder) sheetTime(s *events.Operator) *SheetTime {
 	}
 	t.Page = rangeWords(e)
 	return t
+}
+
+// sourceWords say, beside "Operator estimates", who made its range.
+var sourceWords = map[string]string{
+	events.ETAOperator: "its own judgement",
+	events.ETAComputed: "computed from the run's timings",
 }
 
 // whyWords say why the page has no estimate of its own.

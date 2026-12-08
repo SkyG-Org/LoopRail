@@ -281,8 +281,8 @@ func statusUpdateOutput(u *engine.StatusUpdate, now time.Time) *OperatorStatusOu
 	out := &OperatorStatusOutput{Posted: u.Posted, Headline: u.Headline, Detail: u.Detail, Worries: u.Worries, Confidence: u.Confidence}
 	ev := events.Operator{Headline: u.Headline}
 	if u.ETA != nil {
-		out.ETA = &ETAOutput{From: u.ETA.From, To: u.ETA.To, Basis: u.ETA.Basis}
-		ev.ETA = &events.ETA{From: u.ETA.From, To: u.ETA.To, Basis: u.ETA.Basis}
+		out.ETA = &ETAOutput{From: u.ETA.From, To: u.ETA.To, Basis: u.ETA.Basis, Source: u.ETA.Source, Check: u.ETA.Check}
+		ev.ETA = &events.ETA{From: u.ETA.From, To: u.ETA.To, Basis: u.ETA.Basis, Source: u.ETA.Source, Check: u.ETA.Check}
 	}
 	out.Estimate = model.ETAWords(ev, now)
 	return out

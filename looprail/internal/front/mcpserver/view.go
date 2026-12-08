@@ -353,9 +353,11 @@ type OperatorStatusOutput struct {
 
 // ETAOutput is the estimate of a status update.
 type ETAOutput struct {
-	From  time.Time `json:"from" jsonschema:"the earliest time the work ends"`
-	To    time.Time `json:"to" jsonschema:"the latest time the work ends"`
-	Basis string    `json:"basis,omitempty" jsonschema:"what the times rest on"`
+	From   time.Time `json:"from" jsonschema:"the earliest time the work ends"`
+	To     time.Time `json:"to" jsonschema:"the latest time the work ends"`
+	Basis  string    `json:"basis,omitempty" jsonschema:"what the times rest on"`
+	Source string    `json:"source,omitempty" jsonschema:"who made the range: operator for its own estimate, computed for the one looprail computes from the run's timings"`
+	Check  string    `json:"check,omitempty" jsonschema:"for the operator's own estimate: looprail's range when the two differ by more than about 3 times"`
 }
 
 // FollowOutput is the commands that follow the run.

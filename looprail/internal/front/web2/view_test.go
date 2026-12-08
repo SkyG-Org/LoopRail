@@ -131,6 +131,33 @@ func TestTheTimeLineSaysWhenItCannotTell(t *testing.T) {
 	}
 }
 
+// On a straight-line run the page cannot tell, the operator's own estimate
+// is the time line's head, with its confidence and basis; an update whose
+// estimate is looprail's, or none, leaves the page's own.
+func TestTheTimeLineShowsTheOperatorsOwnEstimate(t *testing.T) {
+	r := replayRun(t, "ci_fix", atStep("checks[0]/tests", "running"))
+	eta := func(source string) *events.ETA {
+		return &events.ETA{From: r.now.Add(20 * time.Minute), To: r.now.Add(35 * time.Minute), Basis: "lint took 6 min; 4 steps left", Source: source}
+	}
+	r.run.Apply(status("Tests running", eta(events.ETAComputed), "high"))
+	if tl := r.view(Input{}).Time; !strings.HasPrefix(tl.Head, "Can't tell yet") || tl.Kind != "Unknown" {
+		t.Errorf("a computed estimate: %q [%s]", tl.Head, tl.Kind)
+	}
+	r.run.Apply(status("Tests running", eta(events.ETAOperator), "medium"))
+	tl := r.view(Input{}).Time
+	if tl.Head != "About 20 to 35 min more" || tl.Kind != "Operator" || tl.Confidence != "medium confidence" ||
+		tl.Source != "The operator's own estimate, from lint took 6 min; 4 steps left." || tl.NotCounted == "" {
+		t.Errorf("the operator's own estimate: %q [%s] %q %q", tl.Head, tl.Kind, tl.Confidence, tl.Source)
+	}
+	if op := r.view(Input{}).Operator; op == nil || op.Sheet.Time == nil || op.Sheet.Time.By != "its own judgement" {
+		t.Errorf("the sheet's time: %+v", op)
+	}
+	r.run.Apply(status("Tests running", nil, "low"))
+	if tl := r.view(Input{}).Time; tl.Kind != "Unknown" {
+		t.Errorf("no estimate: %q [%s]", tl.Head, tl.Kind)
+	}
+}
+
 // A step run again after a send-back is estimated from its earlier passes
 // as a range, with where it comes from and what it leaves out; one pass
 // is no range.

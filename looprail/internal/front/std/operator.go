@@ -42,7 +42,7 @@ func statusUpdate(out *events.Operator, u *engine.StatusUpdate) {
 		}
 	}
 	if u.ETA != nil {
-		out.ETA = &events.ETA{From: u.ETA.From.UTC(), To: u.ETA.To.UTC(), Basis: cut(strings.TrimSpace(u.ETA.Basis))}
+		out.ETA = &events.ETA{From: u.ETA.From.UTC(), To: u.ETA.To.UTC(), Basis: cut(strings.TrimSpace(u.ETA.Basis)), Source: u.ETA.Source, Check: cut(strings.TrimSpace(u.ETA.Check))}
 	}
 	out.Confidence = u.Confidence
 }

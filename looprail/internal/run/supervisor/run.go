@@ -622,7 +622,7 @@ func statusUpdate(ev *events.Operator, posted *time.Time) *engine.StatusUpdate {
 		u.Posted = *posted
 	}
 	if ev.ETA != nil {
-		u.ETA = &engine.ETA{From: ev.ETA.From, To: ev.ETA.To, Basis: ev.ETA.Basis}
+		u.ETA = &engine.ETA{From: ev.ETA.From, To: ev.ETA.To, Basis: ev.ETA.Basis, Source: ev.ETA.Source, Check: ev.ETA.Check}
 	}
 	return u
 }

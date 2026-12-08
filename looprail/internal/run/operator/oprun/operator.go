@@ -60,6 +60,10 @@ const (
 	statusTokens = 50000
 )
 
+// longStep is how long a step runs for its end to queue a status turn,
+// which revises the estimate without waiting for status_every.
+const longStep = 2 * time.Minute
+
 // Config is what an operator runs with.
 type Config struct {
 	// Dir is the run folder, and File the looprail, whose operator table
@@ -1053,7 +1057,7 @@ func stepKey(step string, item *int) string {
 // with no retry and no error, gets a plain note with no turn, as does one
 // skipped by its when before it started; one limited by its provider a turn
 // of its own; any other waits for a notes worker to take it with the others
-// that ended.
+// that ended. A step that ran longStep or more also queues a status turn.
 func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 	key := stepKey(ev.Step, ev.Item)
 	o.mu.Lock()
@@ -1091,6 +1095,7 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 		ended := ev
 		o.push(&job{kind: operator.TurnNote, step: ev.Step, ended: &ended}, false)
 	}
+	o.longStepEnded(ev)
 }
 
 // clean says ev is a step that passed on its first loop, with no retry and
