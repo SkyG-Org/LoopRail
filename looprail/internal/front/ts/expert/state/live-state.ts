@@ -35,6 +35,11 @@
 //   view(key)             The state view of a run, or null.
 //   values(key)           The whole state of a run now: its view's
 //                         values, or the defaults while no view came.
+//   itemLabel(raw, i)     The label of item i, from 0, whose value as JSON
+//                         is raw, as looprail.items names it on the live
+//                         page; item i+1 on a page looprail render wrote,
+//                         which carries no namer, so a value cut short
+//                         never shows.
 //   tree()                The runs with state, as a tree: the run itself
 //                         when it declares state, then each run of a
 //                         looprail step under the run it ran in, nested as
@@ -498,10 +503,14 @@ namespace looprail.state {
           if (it.index === i && it.label) raw = it.label;
         });
     });
+    return itemLabel(raw, i);
+  }
+
+  export function itemLabel(raw: string | null, i: number): string {
     // looprail.items is the live page's: a page looprail render wrote
     // carries none, so it is a check at run time.
     const M = (looprail as { items?: typeof looprail.items }).items;
-    return M && M.label ? M.label(raw, i) : raw === null ? 'item ' + i : raw;
+    return M && M.label ? M.label(raw, i) : 'item ' + (i + 1);
   }
 
   // order is where a node sorts among its siblings: its step's place in

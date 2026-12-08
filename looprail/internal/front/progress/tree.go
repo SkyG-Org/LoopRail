@@ -1,8 +1,6 @@
 package progress
 
 import (
-	"encoding/json"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -77,12 +75,15 @@ type Node struct {
 // Item is one item of a for_each step, Index from 0.
 type Item struct {
 	Index int
-	// Label is what the page calls it, and Raw its value as JSON, empty
-	// when not known yet.
-	Label, Raw string
-	St         string
-	It         *model.Item
-	Q          *model.Request
+	// Label is its short label, or item i, Name its whole name, as
+	// item 3 of 6 · eu-west/b, and Raw its value as JSON, empty when not
+	// known yet or cut. Cut says its event holds its value cut short and
+	// the list is not known.
+	Label, Name, Raw string
+	Cut              bool
+	St               string
+	It               *model.Item
+	Q                *model.Request
 	// Frame is the item's run, for a looprail step's item, and Loop names
 	// it.
 	Frame *Frame
@@ -202,7 +203,7 @@ func (t *Tree) fill(f *Frame, n *Node) {
 		n.St = t.own(n, n.Frame)
 		return
 	}
-	list, known, src := t.list(f, n)
+	list, known, src := t.Run.List(n.D, f.Prefix)
 	count := len(list)
 	if !known && n.S != nil {
 		for _, it := range n.S.Items {
@@ -210,21 +211,17 @@ func (t *Tree) fill(f *Frame, n *Node) {
 		}
 	}
 	n.Hatch, n.Src = !known && count == 0, src
+	of := 0
+	if known {
+		of = count
+	}
 	for i := range count {
 		it := &Item{Index: i, Loop: inner + "[" + strconv.Itoa(i) + "]"}
-		raw := ""
-		if i < len(list) {
-			if b, err := json.Marshal(list[i]); err == nil {
-				raw = string(b)
-			}
-		}
 		if n.S != nil {
 			it.It = n.S.Item(i)
 		}
-		if it.It != nil && it.It.Label != "" {
-			raw = it.It.Label
-		}
-		it.Label, it.Raw = model.Label(raw, i+1), raw
+		raw, cut := model.ItemValue(list, i, it.It)
+		it.Label, it.Name, it.Raw, it.Cut = model.Label(raw, i+1), model.Name(raw, i+1, of), raw, cut
 		if rail && n.S != nil {
 			it.Frame = t.frame(n.D.Step, n.Key+"["+strconv.Itoa(i)+"]", it.Loop)
 		}
@@ -236,35 +233,6 @@ func (t *Tree) fill(f *Frame, n *Node) {
 	}
 	n.St = t.own(n, nil)
 }
-
-// list is the list a for_each step runs over, once it is known, and the
-// step that sets it: an earlier step's output, once that step passed, or
-// an input of the run.
-func (t *Tree) list(f *Frame, n *Node) ([]any, bool, string) {
-	for _, tk := range n.D.Takes {
-		_, from := splitLast(tk.Step)
-		if !strings.Contains(n.D.ForEach, "steps."+from+".outputs."+tk.Output) {
-			continue
-		}
-		s := t.Run.Step(join(f.Prefix, from))
-		if s == nil || s.Status != model.Passed {
-			return nil, false, from
-		}
-		list, ok := s.Outputs[tk.Output].([]any)
-		return list, ok, from
-	}
-	if m := inputRef.FindStringSubmatch(n.D.ForEach); m != nil {
-		prefix := f.Prefix
-		if prefix != "" {
-			prefix += "/"
-		}
-		list, ok := t.Run.Inputs[prefix][m[1]].([]any)
-		return list, ok, "the inputs"
-	}
-	return nil, false, "an earlier step"
-}
-
-var inputRef = regexp.MustCompile(`inputs\.([A-Za-z0-9_-]+)`)
 
 // own is the state of a step from its own event, the question that names
 // it and, for a looprail step, the frames under it.

@@ -67,7 +67,7 @@ namespace looprail.detail {
   }
 
   function itemName(it: LooprailItemView): string {
-    return it.label || 'item ' + it.index;
+    return it.label || 'item ' + (it.index + 1);
   }
 
   function requestFor(v: LooprailStepView): LooprailRequestView | null {
