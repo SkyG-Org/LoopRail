@@ -337,11 +337,15 @@ func TestARunInterruptedInAnEarlierSessionIsKept(t *testing.T) {
 func TestTheRunsOwnRequests(t *testing.T) {
 	m, _ := replay(t,
 		`{"event":"run","state":"starting"}`,
+		`{"event":"confirm","file":"example.toml"}`,
 		`{"event":"inputs","fields":[{"name":"slug","type":"string"},{"name":"count","type":"int","default":2}]}`,
 		`{"event":"error","error":"bad input","field":"slug","message":"missing"}`,
 		`{"event":"error","error":"bad input","field":"count","message":"not a number","reply":"r1"}`,
 		`{"event":"error","error":"bad input","field":"control","message":"control is pause, resume or kill","reply":"r2"}`,
 	)
+	if got := ids(m.Requests); !slices.Equal(got, []string{KindInputs}) {
+		t.Fatalf("open at inputs: %v", got)
+	}
 	r := m.Request(KindInputs)
 	if r == nil || len(r.Fields) != 2 || len(r.Errors) != 1 || r.Errors[0].Field != "count" {
 		t.Fatalf("the inputs form %+v", r)
@@ -356,12 +360,23 @@ func TestTheRunsOwnRequests(t *testing.T) {
 		line, _ := events.Decode([]byte(l))
 		m.Apply(line)
 	}
-	if got := ids(m.Requests); !slices.Equal(got, []string{KindInputs, KindProceed}) || m.Request(KindProceed).Why == "" {
+	if got := ids(m.Requests); !slices.Equal(got, []string{KindProceed}) || m.Request(KindProceed).Why == "" {
 		t.Errorf("open %v", got)
 	}
 	m.Apply(&events.Run{Event: "run", State: events.RunRunning})
 	if len(m.Requests) != 0 {
 		t.Errorf("open once running %v", ids(m.Requests))
+	}
+}
+
+func TestCheckpointClosesConfirmation(t *testing.T) {
+	m, _ := replay(t,
+		`{"event":"run","state":"starting"}`,
+		`{"event":"confirm","file":"example.toml"}`,
+		`{"event":"checkpoint","dir":"/w/runs/x","saved":`+at(0)+`,"finished":["code"]}`,
+	)
+	if got := ids(m.Requests); !slices.Equal(got, []string{KindCheckpoint}) {
+		t.Fatalf("open at checkpoint: %v", got)
 	}
 }
 

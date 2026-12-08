@@ -141,10 +141,12 @@ func (m *Run) confirm(ev *events.Confirm, c *Change) {
 }
 
 func (m *Run) inputs(ev *events.Inputs, c *Change) {
+	m.drop(c, func(r *Request) bool { return r.Kind == KindConfirm })
 	m.open(&Request{ID: KindInputs, Kind: KindInputs, Fields: ev.Fields}, c)
 }
 
 func (m *Run) checkpoint(ev *events.Checkpoint, c *Change) {
+	m.drop(c, func(r *Request) bool { return r.Kind == KindConfirm || r.Kind == KindInputs })
 	saved := ev.Saved
 	finished := ev.Finished
 	if finished == nil {
