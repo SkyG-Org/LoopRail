@@ -616,7 +616,9 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
   var fail = function (why) { if (!document.body.dataset.failure) document.body.dataset.failure = why; };
   var $ = function (s) { return document.querySelector(s); }, box = function (e) { return e.getBoundingClientRect(); };
   var w = document.documentElement.clientWidth, panel = box($('.panel'));
-  if (innerWidth >= 1000 && panel.width < 0.9 * w) fail('the panel is ' + panel.width + 'px of ' + w);
+  if (innerWidth > 600 && (Math.abs(panel.width - 0.8 * w) > 1 || Math.abs(panel.left - 0.1 * w) > 1)) {
+    fail('the panel is ' + panel.width + 'px wide at ' + panel.left + 'px in a ' + w + 'px viewport');
+  }
   if (innerWidth < 700 && Math.abs(panel.width - (w - 16)) > 1) fail('on a phone the panel is ' + panel.width + 'px of ' + w);
   var sum = $('details.qtxt > summary'), ruler = document.createElement('span');
   if (!sum) return fail('a long question is not folded');

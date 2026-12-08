@@ -51,9 +51,7 @@ pre { font-family: var(--mono) }
 .tk { font-variant-numeric: tabular-nums; font-weight: 650 }
 .stopped { color: var(--st-asking); font-weight: 650 }
 
-/* the panel, as wide as the window less its padding; prose in it keeps
-   to about 80 characters a line */
-.simplewrap { padding: 14px 16px 30px }
+.simplewrap { width: 80%; margin-inline: auto; padding: 14px 0 30px }
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 1rem 1.2rem }
 .panel h2 { margin: 0; font-size: 1rem }
 .time1 { margin-top: .4rem; padding-top: .6rem; border-top: 1px solid var(--line) }
@@ -271,7 +269,7 @@ a.hlink[aria-current] .hlab { color: var(--fg); font-weight: 700 }
   .seta { flex: 1 1 100%; text-align: left }
   .clockrow, .ctl { justify-content: flex-start }
   .ssub.mut { display: none }
-  .simplewrap { padding: 10px 8px 30px }
+  .simplewrap { width: auto; padding: 10px 8px 30px }
   .lead { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .runchips { flex: 1 1 100%; margin-left: 0 }
   .panel { padding: .8rem .75rem }
