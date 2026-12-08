@@ -31,7 +31,7 @@ A file opts in with a top-level `[operator]` table, and a file without it has no
 | step outcome `limited` | Writes a note with the reset time and recommends resume once it has passed. |
 | no event for `stuck_after` | Checks the step, and writes a note if it is stuck. It never cancels. |
 | every `status_every` | Posts a status update of the run, unless nothing changed since the last one and the estimate has not moved a tenth of the time left that update gave, or a minute when it gave none, the run waits only for a person, or the run ended. See [Status updates](#status-updates). |
-| a step that ran a long time ends | Posts a status update with its estimate revised, unless the run waits only for a person or an update is in progress. |
+| a step that ran a long time ends | Posts a status update with its estimate revised, unless the run waits only for a person. |
 | a fix step it proposed fails | Investigates the failure again, with the fix step's log, and may propose a second fix step. After a second fix step fails, it proposes none. |
 | a person answers its request to run a command | Gets the exit code and the output once the command ran, or that a person declined it. |
 | a person asks a question | Answers from the run's state, its notes and the logs. |
