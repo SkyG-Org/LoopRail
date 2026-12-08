@@ -106,7 +106,7 @@ func piMCPEntry(t *testing.T, path string) piEntry {
 func (f installFixture) install(t *testing.T, args ...string) install.Report {
 	t.Helper()
 	var out, errOut lockedBuffer
-	code := runInstall(append([]string{"--json", "--project", f.project}, args...), &out, &errOut, selfCommand(t), selfCommand(t))
+	code := runInstall(append([]string{"--json", "--project", f.project}, args...), nil, &out, &errOut, selfCommand(t), selfCommand(t))
 	var r install.Report
 	if err := json.Unmarshal([]byte(out.String()), &r); err != nil {
 		t.Fatalf("exit %d: %v: %s %s", code, err, out.String(), errOut.String())
@@ -307,7 +307,7 @@ func TestInstallCommands(t *testing.T) {
 	run := func(args ...string) install.Report {
 		t.Helper()
 		var out, errOut lockedBuffer
-		if code := installCmd(append([]string{"--json", "--project", f.project}, args...), &out, &errOut); code != 0 {
+		if code := installCmd(append([]string{"--json", "--project", f.project}, args...), nil, &out, &errOut); code != 0 {
 			t.Fatalf("exit %d: %s %s", code, out.String(), errOut.String())
 		}
 		var r install.Report
@@ -550,7 +550,7 @@ func TestInstallLeavesBrokenFile(t *testing.T) {
 	bad := filepath.Join(f.project, ".mcp.json")
 	writeFile(t, bad, "{not json")
 	var out, errOut lockedBuffer
-	code := runInstall([]string{"--project", f.project}, &out, &errOut, selfCommand(t), selfCommand(t))
+	code := runInstall([]string{"--project", f.project}, nil, &out, &errOut, selfCommand(t), selfCommand(t))
 	if code != 1 {
 		t.Errorf("exit %d, want 1: %s %s", code, out.String(), errOut.String())
 	}
@@ -658,7 +658,7 @@ func TestInstallSkipsWhatIsNotFound(t *testing.T) {
 			}
 		}
 		var out, errOut lockedBuffer
-		if code := runInstall(append([]string{"--project", f.project}, args...), &out, &errOut, selfCommand(t), selfCommand(t)); code != 0 {
+		if code := runInstall(append([]string{"--project", f.project}, args...), nil, &out, &errOut, selfCommand(t), selfCommand(t)); code != 0 {
 			t.Fatalf("exit %d: %s", code, errOut.String())
 		}
 		for _, note := range []string{"Grok not found, skipped", "pi not found, skipped"} {
@@ -984,7 +984,7 @@ func TestInstallClaudeSettingsKeepsASharedGroupsMatcher(t *testing.T) {
 func TestInstallOldDirFlag(t *testing.T) {
 	f := newInstallFixture(t)
 	var out, errOut lockedBuffer
-	if code := runInstall([]string{"--dir", f.project}, &out, &errOut, selfCommand(t), selfCommand(t)); code != 0 || !strings.Contains(errOut.String(), "looprail: warning: --dir is deprecated: use --project\n") {
+	if code := runInstall([]string{"--dir", f.project}, nil, &out, &errOut, selfCommand(t), selfCommand(t)); code != 0 || !strings.Contains(errOut.String(), "looprail: warning: --dir is deprecated: use --project\n") {
 		t.Fatalf("install --dir: exit %d: %s", code, errOut.String())
 	}
 	if _, err := os.Stat(filepath.Join(f.project, ".mcp.json")); err != nil {

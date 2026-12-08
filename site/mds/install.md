@@ -35,7 +35,7 @@ looprail install            # this project
 looprail install --global   # your home folder
 ```
 
-`install` registers looprail's [MCP](../guide/#glossary-mcp) server and writes the `looprail` skill for each harness below. Restart the harness session afterwards.
+`install` registers looprail's [MCP](../guide/#glossary-mcp) server and writes the `looprail` skill for each harness below. In a project it also offers to [set up your editor](#set-up-your-editor). Restart the harness session afterwards.
 
 - `--project <path>` installs into another project, and `--json` prints what was written.
 - A project install runs `looprail` from `PATH`, so start the harness from the project's root. A global install runs the binary you installed with, so run it again after you move or upgrade that binary.
@@ -67,6 +67,15 @@ looprail install --global   # your home folder
 - goose reads no project config, so only `install --global` registers the server, in `~/.config/goose/config.yaml`. The skill goes in `.agents/skills/`.
 - A new entry gets `enabled: true` and `timeout: 300`. An existing entry keeps its own.
 - [goose](../guide/#agent-setup-goose) in the spec sets up the harness.
+
+### Set up your editor
+
+In a project at a terminal, `looprail install` asks whether to set up `tombi.toml`. Yes adds a `[[schemas]]` entry that gives the project's looprail files the JSON Schema. Most IDEs then give tab completion, field descriptions on hover and checks as you type.
+
+- `--tombi=yes` or `--tombi=no` answers without asking, for scripts and CI. With neither, with no terminal or with `--json`, `install` asks nothing.
+- An existing `tombi.toml` keeps its other keys and comments. Once you say yes, each later `install` keeps the entry current, and `--check` reports it.
+- A global install neither asks nor writes it.
+- [The JSON Schema](../guide/#format-the-json-schema) in the spec says how to add the entry by hand, and that tombi is the preferred formatter and linter for looprail files.
 
 ### Keep it current
 

@@ -1,6 +1,7 @@
 // Package install writes the looprail skill and MCP registration for each
 // harness it knows, and the pi extension, into a project folder or the home
-// directory.
+// directory, and, when a project opts in, the looprail schema's entry into
+// its tombi.toml.
 package install
 
 import (
@@ -212,6 +213,9 @@ type Options struct {
 	// In project scope it is run with no --dir, so from the folder the
 	// harness starts it in: the project.
 	Command []string
+	// Tombi is whether a project install writes the [[schemas]] entry for
+	// the looprail schema into tombi.toml. A global install never does.
+	Tombi Tombi
 }
 
 // File is one file install wrote or left as it was, or with --check one
@@ -286,6 +290,8 @@ func (f File) What() string {
 		what = "the progress hook and status line"
 	case KindManifest:
 		what = "the install manifest"
+	case KindTombi:
+		what = "the looprail schema for editors"
 	}
 	if len(f.Harnesses) > 0 {
 		what += " for " + joinNames(f.Harnesses)
@@ -457,6 +463,9 @@ func newPlan(o Options) *plan {
 			p.failed = append(p.failed, File{Path: filepath.Join(dir, ServerName), Kind: KindExtension, Harnesses: []string{h.Name}, Status: Failed, Error: err.Error()})
 		}
 	}
+	if !o.Global && (o.Tombi == TombiYes || o.Tombi == TombiKeep && TombiOptedIn(o)) {
+		p.items = append(p.items, tombiItem(o))
+	}
 	for _, h := range found {
 		if h.Settings == "" {
 			continue
@@ -566,6 +575,9 @@ func Install(o Options) Report {
 	var forget []string
 	left := p.leftConfigs(m)
 	forget = append(forget, left...)
+	if !o.Global && o.Tombi == TombiNo {
+		forget = append(forget, TombiPath(o))
+	}
 	for path := range p.retired(m) {
 		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
 			forget = append(forget, path)

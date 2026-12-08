@@ -22,7 +22,7 @@ Looprails
   spec                Print the looprail file format
 
 Setup
-  install             Add the skill and MCP server to your agents
+  install             Add looprail to your agents, and its schema to your editor
   mcp                 Serve the MCP tools on stdin and stdout
   statusline          Print the active runs for Claude Code's status line
   hook post-tool-use  Show a run's progress after a looprail tool call in Claude
