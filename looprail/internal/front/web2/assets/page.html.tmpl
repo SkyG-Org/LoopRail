@@ -226,7 +226,7 @@
 <div class="lay-h"><h2 id="steps-h" tabindex="-1">Steps</h2><span class="ttl">{{ .Name }}</span><span class="lv-st st-{{ .State }}">{{ .Words }}</span><span class="sp"></span><a class="quiet" href="{{ .Close }}" data-pin data-unpin>Close</a></div>
 <p class="sthead">{{ .Shape }}<span class="pill">{{ .Kind }}</span>{{ with .Where }}<span class="qpath">{{ . }}</span>{{ end }}</p>
 {{ with .Description }}<div class="md stdesc">{{ md . }}</div>{{ end }}
-{{ with .Ran }}<div class="rl-io"><div class="rl-io-part"><h4>Ran with each</h4>{{ . }}</div></div>{{ end }}
+{{ if .Ran }}<div class="rl-io"><div class="rl-io-part"><h4>Ran with each</h4>{{ .Ran }}</div></div>{{ else if .RanCut }}<div class="rl-io"><div class="rl-io-part"><h4>Ran with each</h4><p class="lv-more">value cut: the run sent it cut short, and its list is not known here</p></div></div>{{ end }}
 {{ if .Pending }}<p class="lv-more">{{ if eq .State "open" }}Not finished: no event of it has come yet.{{ else }}Not started: it has not run in this run yet.{{ end }}</p>{{ else }}
 <section class="lv st-{{ .State }}" aria-label="What it does in this run">
 <h3 class="lv-title">In this run <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ with .Time }} <span class="lv-time">{{ . }}</span>{{ end }}</h3>

@@ -195,10 +195,7 @@ namespace looprail.stateView {
         if (raw !== null) break;
       }
     }
-    // looprail.items is the live page's: a page looprail render wrote
-    // carries none, so it is a check at run time.
-    const M = (looprail as { items?: typeof looprail.items }).items;
-    return M && M.label ? M.label(raw, i) : raw === null ? 'item ' + i : raw;
+    return S().itemLabel(raw, i);
   }
 
   // who is the step a change names, with its run when it ran more than
@@ -209,7 +206,7 @@ namespace looprail.stateView {
     if (c.loop > 1) out.append(' ', S().el('span', 'stv-tag', 'run ' + c.loop));
     if (S().given(c.item)) {
       const t = S().el('span', 'stv-tag', itemOf(c.step, c.loop || 1, c.item));
-      t.title = 'item ' + c.item;
+      t.title = 'item ' + (c.item + 1);
       out.append(' ', t);
     }
     return out;

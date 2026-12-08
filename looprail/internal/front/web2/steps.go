@@ -43,8 +43,10 @@ type StepDetail struct {
 	Description                     string
 	// Close is the address that unpins it and closes the panel.
 	Close string
-	// Ran is the value an item ran with, as render.JSON draws it.
-	Ran template.HTML
+	// Ran is the value an item ran with, as render.JSON draws it, and
+	// RanCut says its event holds it cut short, so it cannot be drawn.
+	Ran    template.HTML
+	RanCut bool
 	// Config is what the design says of the step.
 	Config []Fact
 	// Pending says it has not run: the panel shows the design alone.
@@ -180,9 +182,12 @@ func (b *builder) steps() *StepDetail {
 	rail := n.D.Kind == spec.KindLooprail
 	q := n.Q
 	if at.Item != nil {
-		d.Name = n.Name + " · " + at.Item.Label
-		if at.Item.Raw != "" {
+		d.Name = n.Name + " · " + at.Item.Name
+		switch {
+		case at.Item.Raw != "":
 			d.Ran = valueTree("ran:"+d.Where, "", render.ParseJSON(at.Item.Raw))
+		case at.Item.Cut:
+			d.RanCut = true
 		}
 		q = at.Item.Q
 	}
@@ -466,7 +471,7 @@ func (b *builder) itemList(n *progress.Node) *ItemList {
 	}
 	l.Head = fmt.Sprintf("Items · %d", len(n.Items))
 	for i, it := range n.Items {
-		row := ItemRow{Href: b.href(it.Loop, b.Ask), Label: clip(it.Label, 60), State: it.St, Words: stateWords[it.St], Current: b.pinnedOn(n, it)}
+		row := ItemRow{Href: b.href(it.Loop, b.Ask), Label: it.Name, State: it.St, Words: stateWords[it.St], Current: b.pinnedOn(n, it)}
 		switch {
 		case it.Frame != nil:
 			for _, x := range it.Frame.Nodes {
@@ -518,7 +523,7 @@ func (b *builder) pinnedNow(v *View, n *Now) {
 	}
 	n.Name, n.Shape = at.Node.Name, mini(at.Node.D.Kind, 30)
 	if at.Item != nil {
-		n.Name += " " + tileLabel(at.Item.Label)
+		n.Name += " · " + at.Item.Name
 	}
 	n.Sub = b.howItWent(at)
 	n.Where = crumb(at.Chain)

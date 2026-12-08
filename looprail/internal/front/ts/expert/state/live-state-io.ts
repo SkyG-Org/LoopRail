@@ -515,7 +515,7 @@ namespace looprail.stateIO {
       .map((i) => {
         const it = (src.items || []).filter((x) => x.index === i)[0];
         const node = S.node(base + '[' + i + ']/');
-        const label = node && node.label !== null ? node.label : 'item ' + i;
+        const label = node && node.label !== null ? node.label : 'item ' + (i + 1);
         return { key: base + '[' + i + ']/', title: label + (loopSaid ? ' · ' + loopSaid : ''), ended: it ? settled(it.status) : settled(src.status) };
       });
   }

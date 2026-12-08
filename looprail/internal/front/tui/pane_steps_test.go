@@ -157,8 +157,8 @@ func TestTheItemRowsHoldTheModelsLabelsAndStates(t *testing.T) {
 		t.Fatalf("%d rows for %d items", len(rows), len(s.Items))
 	}
 	for n, it := range s.Items {
-		if rows[n].Index != it.Index || rows[n].Label != runmodel.Label(it.Label, it.Index) || rows[n].Status != it.Status {
-			t.Errorf("row %d is %+v, the model's item %d is %q %s", n, rows[n], it.Index, runmodel.Label(it.Label, it.Index), it.Status)
+		if rows[n].Index != it.Index || rows[n].Label != run.ItemLabel(s, it.Index) || rows[n].Status != it.Status {
+			t.Errorf("row %d is %+v, the model's item %d is %q %s", n, rows[n], it.Index, run.ItemLabel(s, it.Index), it.Status)
 		}
 	}
 }

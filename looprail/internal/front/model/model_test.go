@@ -155,7 +155,7 @@ func TestAForEachStepKeepsItsFailedItems(t *testing.T) {
 	if web.Status != Running || len(web.Attempts) != 1 || web.Attempts[0].Output != "FAIL web" || web.Attempts[0].Kind != KindRetry || web.Output != "" {
 		t.Errorf("web %+v", web)
 	}
-	if Label(web.Label, 1) != "web/eu-west" || Label("", 4) != "item 4" {
+	if Label(web.Label, 1) != "web" || Label("", 4) != "item 4" {
 		t.Errorf("web is labelled %q", Label(web.Label, 1))
 	}
 	if !db.Stopped() || web.Stopped() {
@@ -608,5 +608,81 @@ func TestTheOperatorsCommandsStandSideBySide(t *testing.T) {
 	m.Apply(&events.Closed{Event: "closed", ID: "q1"})
 	if got := ids(m.Requests); !slices.Equal(got, []string{"q2"}) {
 		t.Errorf("open %v", got)
+	}
+}
+
+// An item's label is short and never its JSON, by the rule the Expert
+// page's loopback.named has: its id, else its title, else its short
+// words; a value cut short, a list of lists or no value is item i, and a
+// long word is cut to LabelMax.
+func TestAnItemsLabelIsShort(t *testing.T) {
+	hash := strings.Repeat("c76f7b70", 5)
+	cases := []struct{ raw, label, name string }{
+		{`"dns"`, "dns", "item 3 of 6 · dns"},
+		{`{"region":"eu-west","zone":"b"}`, "eu-west/b", "item 3 of 6 · eu-west/b"},
+		{`{"commit":"` + hash + `","diff":"` + strings.Repeat("x", 80) + `"}`, hash[:LabelMax-1] + "…", "item 3 of 6 · " + hash[:LabelMax-1] + "…"},
+		{`{"commit":"` + hash + `","task":"main-checks.yml failed on main's last commit"}`, "main-checks.yml failed…", "item 3 of 6 · main-checks.yml failed…"},
+		{`{"id":412,"title":"Fix login"}`, "412", "item 3 of 6 · 412"},
+		{`{"title":"Fix #871: tests time out","zone":"b"}`, "#871 fix", "item 3 of 6 · #871 fix"},
+		{`{"task":"# Follow-ups for #863 ..."}`, "#863 follow-ups", "item 3 of 6 · #863 follow-ups"},
+		{`{"zone":"b","region":"eu"}`, "eu/b", "item 3 of 6 · eu/b"},
+		{`{"region":"eu","zone":"b`, "item 3", "item 3 of 6"},
+		{`[auth] fix login`, "item 3", "item 3 of 6"},
+		{`null`, "item 3", "item 3 of 6"},
+		{`{"commit":"c76f7b70","task":"main-checks.yml failed on main's last commit, o…`, "item 3", "item 3 of 6"},
+		{`["eu","b"]`, "eu/b", "item 3 of 6 · eu/b"},
+		{`[[1],[2]]`, "item 3", "item 3 of 6"},
+		{`7`, "7", "item 3 of 6 · 7"},
+		{``, "item 3", "item 3 of 6"},
+	}
+	for _, c := range cases {
+		if got := Label(c.raw, 3); got != c.label {
+			t.Errorf("Label(%s) = %q, want %q", c.raw, got, c.label)
+		}
+		if got := Name(c.raw, 3, 6); got != c.name {
+			t.Errorf("Name(%s) = %q, want %q", c.raw, got, c.name)
+		}
+	}
+	if got := Name(`"dns"`, 3, 0); got != "item 3 · dns" {
+		t.Errorf("an item of a list not known is %q", got)
+	}
+}
+
+// A front end with no tree names an item as the Simple page does: from its
+// list when it is known, else item i, never by the value its event holds
+// cut short.
+func TestAnItemIsNamedFromItsList(t *testing.T) {
+	hash := strings.Repeat("c76f7b70", 5)
+	cut := `{"commit":"` + hash + `","task":"main-checks.yml failed on main's last commit, o…`
+	item := 0
+	for _, known := range []bool{true, false} {
+		m := New()
+		m.Apply(&events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{
+			{Step: "fixes", Kind: "agent", ForEach: "{{ inputs.items }}"},
+		}})
+		r := &events.Run{Event: "run", State: events.RunRunning}
+		if known {
+			r.Inputs = map[string]map[string]any{"": {"items": []any{map[string]any{"commit": hash, "task": "main-checks.yml failed on main's last commit"}, "dns"}}}
+		}
+		m.Apply(r)
+		m.Apply(&events.Step{Event: "step", Step: "fixes", Status: Running, Loops: 1})
+		m.Apply(&events.Step{Event: "step", Step: "fixes", Item: &item, Status: Running, Loops: 1, Label: cut})
+		want, label := "item 1", "item 1"
+		if known {
+			label = "main-checks.yml failed…"
+			want = "item 1 of 2 · " + label
+		}
+		if got := m.ItemName(m.Step("fixes"), 0); got != want {
+			t.Errorf("known %v: %q, want %q", known, got, want)
+		}
+		if got := m.ItemLabel(m.Step("fixes"), 0); got != label {
+			t.Errorf("known %v: its label is %q, want %q", known, got, label)
+		}
+		// The Expert page gets the whole value too, so it names the item
+		// as the row does.
+		raws := m.ItemLabels(m.Step("fixes"), []string{cut})
+		if len(raws) != 1 || Label(raws[0], 1) != label {
+			t.Errorf("known %v: the Expert page's labels %q, named %q, want %q", known, raws, Label(raws[0], 1), label)
+		}
 	}
 }

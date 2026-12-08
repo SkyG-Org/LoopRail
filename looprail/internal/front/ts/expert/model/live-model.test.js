@@ -101,7 +101,7 @@ test('an item of an earlier run shows its label, state, last line and retries', 
   assert.deepEqual(M.indices(rec, false), [0, 1, 2]);
   const [a, b, c] = M.indices(rec, false).map(i => M.item(rec, i, false));
   assert.deepEqual([a.label, a.title, a.status, a.last, a.from, a.to, a.retries], ['412', '412', 'passed', 'done', 'b0', 'e0', 3]);
-  assert.deepEqual([b.label, b.status, b.last, b.stopped], ['item 1', 'failed', 'boom', false]);
+  assert.deepEqual([b.label, b.status, b.last, b.stopped], ['item 2', 'failed', 'boom', false]);
   assert.deepEqual([c.label, c.status, c.last, c.stopped, M.group(c)], ['c', 'failed', 'stopped when another item failed', true, 'stopped']);
   assert.equal(M.label('"dns"', 0), 'dns');
 });
