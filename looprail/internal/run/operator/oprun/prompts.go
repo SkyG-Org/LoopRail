@@ -112,6 +112,7 @@ End the turn.
 }
 
 // resetText finds when a usage limit resets in the error the harness gave.
+// An API error gives none.
 var resetText = regexp.MustCompile(`(?i)\bresets?\b[^.\n]*`)
 
 func stepLimitedPrompt(ev engine.Event) string {
@@ -121,11 +122,15 @@ func stepLimitedPrompt(ev engine.Event) string {
 	}
 	return fmt.Sprintf(`%s%s
 
-Step %s hit a usage, rate or billing limit of its provider. Its error: %s
+Step %s was refused by its provider, for a usage, rate or billing limit or
+with a 4xx or 5xx API error. Its error: %s
 When the limit resets: %s.
 
-Write a note on the step with notes.write that gives the reset time and
-recommends resuming the run once it has passed. End the turn.
+Write a note on the step with notes.write that says which it was. For a
+limit, give the reset time and recommend resuming the run once it has
+passed. An API error has no reset time: recommend resuming the run once the
+provider recovers, or fixing the request when the error says it is wrong.
+End the turn.
 `, headStepLimited, ev.Step, ev.Step, ev.Error, reset)
 }
 

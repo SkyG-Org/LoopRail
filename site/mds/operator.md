@@ -42,7 +42,7 @@ agent = { name = "watcher" }
 | A step ends | Writes one short paragraph and the issues it saw, from the step's status, failure summaries and the end of its log, which its turn is given; it reads the log only when that is not enough. Steps that end together share one turn, up to ten. No note when a step starts. |
 | A failure's question is posted | Investigates, then attaches its response to the question. |
 | A step's agent asks a person | Proposes an answer in the question's kind, with a note and its evidence, and the question is sent again under its id carrying it. A person accepts or overrides it: the run goes on only once they answer, and an answer first stops the proposal. A value that does not fit is dropped. |
-| A step's outcome is `limited` | Writes a note with the reset time, and recommends a [resume](glossary.md#resume) once it has passed. |
+| A step's outcome is `limited` | Writes a note that says whether a usage limit or a 4xx or 5xx API error stopped it. For a limit, it gives the reset time and recommends a [resume](glossary.md#resume) once it has passed. For an API error, it recommends a resume once the provider recovers, or a fix to the request. |
 | A running step has no event for `stuck_after` | Checks the slots and the end of the log, and writes a note if the step is stuck. It never cancels. |
 | Every `status_every`, and as a step that ran 2 minutes or more ends | Posts a status update of the run, unless nothing changed since the last one, the run waits only for a person, or the run ended: see [Status updates and estimates](#status-updates-and-estimates). |
 | A person asks a question | Answers from the status, its notes and the logs. |
