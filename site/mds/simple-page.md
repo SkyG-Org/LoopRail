@@ -21,6 +21,7 @@ The Simple page is for a person who wants to know what the run does now and how 
 - Below, at most three cards: the run's steps, the items of the outermost `for_each` step the run is in, and the steps of the run the focus is in, with the way down to it. The focus is a step that asks you, else a failure that asks, else the step running longest. Every stop and every item is a link that pins it and opens its [Steps panel](#the-steps-panel), and `auto` releases it.
 - The open request the focus has, or the first, shows with its buttons or fields, and a pager through the others. Each is answered through the reply route, as on the Expert page. See … on the Line opens the Expert page at that step, as `expert?node=<loop path>`.
 - Red marks only a failure that asks a person. A gate that sends the run back is amber, `sent back n times`, with `(max m)` only when `run --web` loaded the looprail file.
+- The page's panel takes the window's width, less a small margin, at a desktop's width as at a phone's. Its prose, as a question, a description or a note, keeps to about 80 characters a line.
 
 ## The operator
 
@@ -64,13 +65,13 @@ Pressing a stop pins it: a step that runs, passed, failed, was skipped or has no
 
 Under the cards, a Run details card, closed until you open it, shows the run's inputs and its [state](../../docs/LRPS/state.md). A run with neither shows no card and no chips.
 
-- Each input shows its value, and `given` or `default` when the page saw the confirmation or the inputs form ask for it. A page that did not, as `runs status --web` of a run that already started, says nothing of where a value came from.
-- Each state entry shows its value and how often it changed, with the step that changed it last, or `never changed` for an entry no step has written yet, or `at start` before the run's first state event.
+- Each input shows its name and its value. When the page saw the confirmation or the inputs form ask for it, a value left at its default is marked `default` after it, and a value given in place of a default has `view default`, which shows the default. A secret's default never shows. A page that did not see it asked, as `runs status --web` of a run that already started, says nothing of where a value came from.
+- Each state entry shows its value, and under it how often it changed, with the step that changed it last, or `never changed` for an entry no step has written yet, or `at start` before the run's first state event.
 - A pinned item's run shows its own inputs and state there too.
 - The header's Inputs show them as `name=value` chips, and `+n` for the rest, which opens the card. The Expert page's `+n` links to the card here.
 - A value is plain text, cut to a line, with Show all for the whole of it. A list shows its count and its first items. Show all shows a list or an object as a tree, as the Expert page draws a [JSON value](looprail-page.md#json-values).
 - The value of an input or entry whose name holds `token`, `secret`, `password` or `key`, in any case, shows as `••••` until you open its reveal. So does the value under such a key, at any depth, in a line and in a tree.
-- The card, its Show all and its reveals, and the folds and reveals of a tree, stay open or closed as the page swaps in each change.
+- The card, its Show all, view default and reveals, and the folds and reveals of a tree, stay open or closed as the page swaps in each change.
 
 ## The time line
 

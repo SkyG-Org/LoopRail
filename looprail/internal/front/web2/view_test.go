@@ -530,24 +530,31 @@ func running(inputs map[string]map[string]any) *events.Run {
 	return &events.Run{Event: "run", State: events.RunRunning, Inputs: inputs}
 }
 
-// rowsOf is each row of g as name=value, with its source or note.
+// rowsOf is each row of g as name=value, with its default marker, the
+// default its view default shows, or its note.
 func rowsOf(g Group) []string {
 	var out []string
 	for _, r := range g.Rows {
 		s := r.Name + "=" + r.Value
-		for _, more := range []string{r.Source, r.Note} {
-			if more != "" {
-				s += " (" + more + ")"
-			}
+		if r.AtDefault {
+			s += " (default)"
+		}
+		if r.Default != "" {
+			s += " (view default: " + r.Default + ")"
+		}
+		if r.Note != "" {
+			s += " (" + r.Note + ")"
 		}
 		out = append(out, s)
 	}
 	return out
 }
 
-// The Run details card shows the run's inputs and its state, with given or
-// default when the page saw them asked and the last writer of each entry;
-// with neither, there is no card and no chip.
+// The Run details card shows the run's inputs and its state: an input
+// left at its default is marked default, and one given in place of its
+// default has view default, when the page saw them asked, and each entry
+// has its last writer under its value; with neither, there is no card and
+// no chip.
 func TestTheRunDetailsCard(t *testing.T) {
 	n, failures := events.DesignState{Name: "n", Schema: map[string]any{"type": "integer"}, Default: 0.0},
 		events.DesignState{Name: "failures", Schema: map[string]any{"type": "array"}}
@@ -572,11 +579,15 @@ func TestTheRunDetailsCard(t *testing.T) {
 			wants:  []string{`<details class="layer rundetails" id="run-details" data-keep="details">`, `href="#run-details"`}, bans: []string{"State", "No inputs", " open"}},
 		{name: "inputs as the confirmation asked them", design: demoDesign(), evs: []any{
 			&events.Confirm{Event: "confirm", Inputs: []events.ConfirmInput{{Name: "slug", Value: "a", Source: "given"}, {Name: "issue", Default: 1.0, Value: 1.0, Source: "default"},
-				{Name: "draft", Default: false, Value: false, Source: "default"}}},
+				{Name: "draft", Default: false, Value: false, Source: "default"}, {Name: "branch", Default: "main", Value: "main", Source: "given"},
+				{Name: "api_token", Default: "old-token", Value: "t1", Source: "given"}}},
 			&events.Closed{Event: "closed", ID: "confirm"},
-			running(map[string]map[string]any{"": {"slug": "a", "issue": 1.0, "draft": true, "extra": "x"}})},
-			sum: "4 inputs", chips: []string{"slug=a", "issue=1", "draft=true", "+1"},
-			groups: map[string][]string{"Inputs": {"slug=a (given)", "issue=1 (default)", "draft=true (given)", "extra=x"}}},
+			running(map[string]map[string]any{"": {"slug": "a", "issue": 1.0, "draft": true, "branch": "main", "api_token": "t1", "extra": "x"}})},
+			sum: "6 inputs", chips: []string{"slug=a", "issue=1", "draft=true", "+3"},
+			groups: map[string][]string{"Inputs": {"slug=a", "issue=1 (default)", "draft=true (view default: false)", "branch=main", "api_token=••••", "extra=x"}},
+			wants: []string{`<span class="dv">1</span> <span class="dtag" title="The input's default, left as it was">default</span>`,
+				`<span class="dv">true</span><details class="dmore ddef" data-keep="in:draft:default"><summary>view default</summary><pre>false</pre></details>`},
+			bans: []string{"dsrc", "old-token"}},
 		{name: "inputs and state", design: demoDesign(n, failures), evs: []any{running(map[string]map[string]any{"": {}}),
 			&events.State{Event: "state", Values: map[string]any{"n": 0.0, "failures": []any{}}},
 			&events.State{Event: "state", Values: map[string]any{"n": 1.0, "failures": []any{}}, Change: &events.StateChange{Step: "build", Loop: 1, Op: "set", Name: "n"}},
@@ -584,7 +595,7 @@ func TestTheRunDetailsCard(t *testing.T) {
 			&events.State{Event: "state", Values: map[string]any{"n": 2.0, "failures": []any{map[string]any{"file": "a.go"}}}, Change: &events.StateChange{Step: "ask", Loop: 1, Op: "set", Name: "n"}},
 		}, sum: "0 inputs · 2 state entries",
 			groups: map[string][]string{"Inputs": nil, "State": {"n=2 (2 changes · last set by ask)", `failures=1 item: {"file":"a.go"} (1 change · last appended by ask)`}},
-			wants:  []string{"No inputs"}, bans: []string{`class="inchips"`}},
+			wants:  []string{"No inputs", `<span class="dv">2</span><p class="dsub">2 changes · last set by ask</p></td>`}, bans: []string{`class="inchips"`, "dsrc"}},
 		{name: "state declared, before its first event", design: demoDesign(n, failures), evs: []any{running(nil)}, sum: "2 state entries",
 			groups: map[string][]string{"State": {"n=0 (at start)", "failures=empty list (at start)"}}},
 		{name: "a long value", design: demoDesign(), evs: []any{running(map[string]map[string]any{"": {"body": long}})}, sum: "1 input",
@@ -664,13 +675,19 @@ func withInputs(inputs map[string]map[string]any, n int, evs ...any) edit {
 
 // Copies of real runs, with inputs in their run events and a state event
 // added, show them in the card; the pinned item's run shows its own under
-// it, and only while it is pinned.
+// it, and only while it is pinned. An entry's note is under its value,
+// with no third column.
 func TestTheRunDetailsOfRealRuns(t *testing.T) {
 	r := replayEdited(t, "file_issue", nil, withInputs(map[string]map[string]any{"": {"title": "Add a details card", "labels": []any{"ui"}}}, 10,
 		&events.State{Event: "state", Values: map[string]any{"rated": false}},
 		&events.State{Event: "state", Values: map[string]any{"rated": true}, Change: &events.StateChange{Step: "submitter", Loop: 1, Op: "set", Name: "rated"}}))
-	if d := r.view(Input{}).Details; d == nil || d.Sum != "2 inputs · 1 state entry" || !slices.Equal(rowsOf(d.Groups[1]), []string{"rated=true (1 change · last set by submitter)"}) {
+	v := r.view(Input{})
+	if d := v.Details; d == nil || d.Sum != "2 inputs · 1 state entry" || !slices.Equal(rowsOf(d.Groups[1]), []string{"rated=true (1 change · last set by submitter)"}) {
 		t.Errorf("file_issue: %+v", d)
+	}
+	if u, err := UpdateOf(v); err != nil || !strings.Contains(u.Parts["details"], `<span class="dv">true</span><p class="dsub">1 change · last set by submitter</p></td></tr>`) ||
+		strings.Count(u.Parts["details"], "<td") != 3 {
+		t.Errorf("file_issue's card: %v\n%s", err, u.Parts["details"])
 	}
 	r = replayEdited(t, "single_ticket", atLine(400), withInputs(map[string]map[string]any{"": {"issue": 927.0}, "implement/": {"issue": 927.0}}, 100))
 	if d := r.view(Input{}).Details; d == nil || len(d.Groups) != 1 || !slices.Equal(rowsOf(d.Groups[0]), []string{"issue=927"}) {
