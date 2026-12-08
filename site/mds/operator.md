@@ -234,7 +234,7 @@ It gets every tool below, and a file cannot narrow the list. Every result is at 
 | Tool | Kind | Returns |
 | ---- | ---- | ------- |
 | `run.status`, `run.events`, `run.question`, `run.capacity`, `run.inputs`, `run.outputs`, `run.file`, `run.brief` | read | The run's state and steps, its events, the open question, slots in use, inputs as recorded, a step's outputs, the file as loaded, a step's brief. |
-| `run.progress`, `run.timing`, `run.eta`, `step.activity`, `run.limits` | read | Step n of m, items, loops and send-backs. How long finished work took, waits for a person apart. The time the run and its running step have left, as the page computes it, or unknown and why. What a running step does now. Each limit's use and cap, and a provider limit's reset. |
+| `run.progress`, `run.timing`, `run.eta`, `step.activity`, `run.limits` | read | Step n of m, items, loops and send-backs. How long finished work took, waits for a person apart. The time the run and its running step have left, as the page computes it, or unknown and why. What a running step does now. Each limit's use and cap, and each step a provider refused, for a limit or a 4xx or 5xx API error, with the reset time the error gives, none for an API error. |
 | `log.read`, `log.search`, `log.summary`, `log.fix` | read | Log lines by range (at most 500 a call), matching lines, the failure summary, a fix step's log. |
 | `fs.glob` | read | Files that match a glob, with `**` for any folders, newest first. |
 | `fs.grep` | read | Lines that match a regular expression, with lines around them. It passes over binary files, `.git` and, in a git repo, the files git ignores. |

@@ -60,7 +60,7 @@ Nothing is added to a step. There are no tiers, no per-step access lists, no per
 | run started | Reads the file and briefs. Writes a "run started" note. |
 | step ended | Reads the step's log. Writes one short paragraph and a list of issues it saw, which the run shows on the step. No note when a step starts. |
 | failure question posted | Investigates, then responds in fixed sections: what happened; likely cause and how sure; recommended answer with feedback text; a fix step, when one helps; access it did not have; what else would help. The response is attached to the question. |
-| step outcome `limited` | Writes a note with the reset time and recommends resume once it has passed. |
+| step outcome `limited` | Writes a note that says whether a usage limit or a 4xx or 5xx API error stopped the step. For a limit, it gives the reset time and recommends resume once it has passed. For an API error, it recommends resume once the provider recovers, or a fix to the request. |
 | no event for `stuck_after` | Checks the step and writes a note if it is stuck. It never cancels. |
 | a person asks a question | Answers from the run's state, its notes and the logs. |
 | run ended | Writes a final note. A reflection becomes available. |
