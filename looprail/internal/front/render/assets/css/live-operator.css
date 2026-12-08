@@ -1,7 +1,7 @@
 /* The run's operator on the live page: the mark on what it wrote, the note
-   line under a stop of the Line, the Ask Operator button and view, and the
-   status line of a turn it takes. Its column in the failure modal is in
-   live-requests.css. */
+   line under a stop of the Line, the Ask Operator view, and the status
+   line of a turn it takes. The Ask Operator control is in live-header.css,
+   and its column in the failure modal in live-requests.css. */
 .op-mark {
   display: inline-block; padding: 0 .35rem; font: 700 .68rem/1.5 var(--sans); letter-spacing: .03em; text-transform: uppercase;
   color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 3px; vertical-align: .08em;
@@ -19,14 +19,7 @@
 .rl-opsub { font-weight: 650 }
 .rl-opissues { margin: 0; padding-left: 1.2rem }
 
-.modes a.opmode[hidden] { display: none }
-.modes a.opmode { gap: .4rem; max-width: 22rem }
-.opdot { flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--line) }
-.opdot.is-on { background: var(--st-running); animation: live-pulse 1.6s ease-in-out infinite }
-.opdoing { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500 }
-.opdoing:empty { display: none }
-.opdoing::before { content: "· " }
-@media (max-width: 899px) { .opdoing, .lop-status .lop-dot { display: none } }
+@media (max-width: 899px) { .lop-status .lop-dot { display: none } }
 
 .opview { display: none; padding: 1rem 1.25rem 2rem }
 /* The page does not scroll on a desktop, so the view scrolls itself. */
@@ -117,4 +110,4 @@
 .lop-status:hover .lop-pop, .lop-status:focus-within .lop-pop, .lop-status.is-open .lop-pop { display: block }
 @keyframes lop-spin { to { transform: rotate(360deg) } }
 @keyframes lop-in { from { opacity: 0 } }
-@media (prefers-reduced-motion: reduce) { .lop-spin, .opdot.is-on, .lop-now { animation: none } }
+@media (prefers-reduced-motion: reduce) { .lop-spin, .lop-now { animation: none } }

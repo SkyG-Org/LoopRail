@@ -5,8 +5,7 @@
 // text and its estimate, unknown with no eta; then, after a second, the
 // time left as of now with its confidence, source, basis and check, and the first folded
 // under Earlier updates, a fold that stays open as a third comes, newest
-// first; and a status turn named in words in Now, on the Ask Operator
-// button and in History.
+// first; and a status turn named in words in Now and in History.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
@@ -14,8 +13,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  const run = op => ({ state: 'running', loop: 'ship', dir: '/tmp/runs/ship-1', operator: Object.assign({}, operator, op) });
  await send({ type: 'snapshot', run: run({}), steps: [{ name: 'code', path: 'code', kind: 'agent', status: 'running' }], requests: [], limits: {} });
 
- const opmode = $('.modes .opmode'), panel = $('.opview');
- location.hash = opmode.getAttribute('href');
+ const panel = $('.opview');
+ location.hash = '#overview~operator';
  await until(() => visible(panel), 'the Ask Operator view');
 
  // A run with no update shows no block for one.
@@ -61,7 +60,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const started = new Date().toISOString();
  const turn = { id: 's1', kind: 'status', queued: started, started, lines: [] };
  await send({ type: 'op_work', work: { running: [turn] } });
- check($('.lop-turn strong', panel).textContent === 'writing a status update' && $('.opdoing', opmode).textContent === 'writing a status update',
+ check($('.lop-turn strong', panel).textContent === 'writing a status update',
   'the running status turn shows as ' + $('.lop-nowbody', panel).textContent);
  await send({ type: 'op_turn', turn: Object.assign({}, turn, { id: '', n: 3, lines: undefined, ended: new Date().toISOString(), outcome: 'done' }) });
  await send({ type: 'op_work', work: {} });

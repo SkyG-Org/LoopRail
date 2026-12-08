@@ -112,7 +112,7 @@ func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	pin := q.Get("pin")
 	// A page that draws only some of the parts, as the Expert page draws
-	// the header's inputs and status bar, names them.
+	// the header's Ask Operator control, inputs and status bar, names them.
 	var only []string
 	if ps := q.Get("parts"); ps != "" {
 		only = strings.Split(ps, ",")

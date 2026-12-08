@@ -241,10 +241,12 @@ namespace looprail.page {
     // and, on a live page that offers it, Operator the Ask Operator view.
     const modes = ['line', 'setup', 'state', 'operator', 'graph', 'steps', 'overview'];
 
-    // offers is whether the header of the view v has a link to its view of
-    // mode, shown or not yet: on a live page, or on a page looprail render
-    // wrote, State for a looprail that keeps state.
+    // offers is whether the view v has a view of mode: Operator on the live
+    // page, whose header's Ask Operator control opens it; else whether the
+    // header of v has a link to it, shown or not yet: on a live page, or on
+    // a page looprail render wrote, State for a looprail that keeps state.
     function offers(v: View, mode: string): boolean {
+      if (mode === 'operator') return !!(looprail as { live?: unknown }).live;
       return $$('.modes[data-view]').some((n) => n.dataset.view === v.id && !!$('[data-to="' + mode + '"]', n));
     }
 

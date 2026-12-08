@@ -24,7 +24,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const pen = () => /** @type {HTMLButtonElement} */ ($('.retitle', head()));
  check(visible(pen()) && !pen().disabled, 'the pencil does not show on the ended run');
 
- location.hash = $('.modes .opmode').getAttribute('href');
+ location.hash = '#overview~operator';
  const panel = $('.opview');
  await until(() => visible(panel), 'the Ask Operator view');
  const reflect = named(panel, 'Self-reflect');

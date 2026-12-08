@@ -5,13 +5,6 @@
 // row of inputs stays pressable above the scrim, its fold too, and the
 // modal starts below it; +N then opens the inputs above the Stop modal,
 // out of the modal queue, and Esc closes the inputs alone.
-const Feed = window.EventSource;
-/** @type {any} */
-let viewFeed = null;
-window.EventSource = /** @type {any} */ (class extends Feed {
- constructor(url) { super(url); if (String(url).startsWith('view')) viewFeed = this; }
-});
-
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
  const viewer = () => $('dialog.jv-dlg[open]');
@@ -29,8 +22,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   '<dt>target</dt><dd><span class="jv jv-line">unit</span></dd></dl></template>';
 
  await send({ type: 'snapshot', run, steps: [code], requests: [], limits: {} });
- await until(() => viewFeed && viewFeed.onmessage, 'the view stream');
- viewFeed.onmessage({ data: JSON.stringify({ parts: { inputs } }) });
+ await sendParts({ inputs });
  check(more(), 'the header drew no +N chip from the view stream');
 
  // +N opens every input, and the page stays where it is.

@@ -96,8 +96,8 @@ var assets embed.FS
 // assets/gen/: the shared modules, then the Expert page's scripts that
 // draw its modals, render.SimpleScript, then its own.
 var (
-	common  = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/values.js", "common/json.js", "common/content.js", "common/markdown.js", "common/live-chips.js", "common/live-header.js", "common/live-modal.js"}
-	scripts = []string{"simple/operator.js", "simple/page.js"}
+	common  = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/values.js", "common/json.js", "common/content.js", "common/markdown.js", "common/live-chips.js", "common/live-header.js", "common/live-modal.js", "common/live-opctl.js"}
+	scripts = []string{"simple/page.js"}
 )
 
 func read(name string) string {

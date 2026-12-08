@@ -32,8 +32,8 @@ func Live(updateURL string) ([]byte, error) {
 
 // LiveServed renders the page Live does as run --web serves it, beside the
 // Simple page: its header switches to the Simple page, at simple, and
-// draws the run's inputs and its status bar from the Simple page's changes,
-// at view.
+// draws the run's Ask Operator control, its inputs and its status bar
+// from the Simple page's changes, at view.
 func LiveServed(updateURL string) ([]byte, error) {
 	d := newLiveDoc()
 	d.UpdateURL, d.SimpleURL = updateURL, "simple"

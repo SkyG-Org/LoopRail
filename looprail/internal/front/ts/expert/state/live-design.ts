@@ -512,7 +512,7 @@ namespace looprail.liveDesign {
     let under = '<p class="lrline" data-view="' + VIEW + '"><a class="lrname" href="#' + VIEW + '~line" title="Show the line">' + E(d.looprail) + '</a>';
     under += '<span class="runid" hidden><span class="runsep" aria-hidden="true"> /</span> <code></code></span></p>';
     if (d.description) under += '\n<p class="lead" data-view="' + VIEW + '" title="' + E(d.description) + '" tabindex="0" role="button" aria-expanded="false">' + E(d.description) + '</p>';
-    let modes =
+    const modes =
       '<nav class="modes js-only" data-view="' +
       VIEW +
       '" aria-label="Views of ' +
@@ -522,8 +522,8 @@ namespace looprail.liveDesign {
       '~line" data-to="line">Line</a><a href="#' +
       VIEW +
       '~setup" data-to="setup">Setup</a>' +
-      stateLink();
-    modes += '<a class="opmode" href="#' + VIEW + '~operator" data-to="operator" hidden><span class="opdot" aria-hidden="true"></span>Ask Operator<span class="opdoing"></span></a></nav>';
+      stateLink() +
+      '</nav>';
     return { title, modes, under };
   }
 

@@ -20,8 +20,10 @@
 // scroll away, until the pane is back at its top.
 //
 // An Expert page served beside the Simple page, whose header names the
-// Simple page's changes in data-view, draws its inputs and its status bar
-// from them: the server draws both parts for the two pages alike.
+// Simple page's changes in data-view, draws its Ask Operator control, its
+// inputs and its status bar from them: the server draws the three parts
+// for the two pages alike. Each part drawn sends looprail-header, with
+// the part's name.
 //
 // The +N chip beside the inputs' chips opens every input of the run in an
 // ephemeral modal of looprail.json.sheet, on either page and without
@@ -140,6 +142,7 @@ namespace looprail.header {
         if (!at || shown[name] === html) return;
         shown[name] = html;
         at.innerHTML = html;
+        document.dispatchEvent(new CustomEvent('looprail-header', { detail: name }));
       });
     };
   }

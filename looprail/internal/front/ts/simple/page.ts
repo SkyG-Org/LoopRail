@@ -512,11 +512,6 @@ async function post(body: TitlePost): Promise<ReplyResult> {
   }
 }
 
-// seen is the mark of the latest update this page counts as seen while the
-// browser stores none: null for none, undefined until the page finds the
-// control.
-let seen: string | null | undefined;
-
 // operatorShown says the page shows the Ask Operator view, as the
 // address's #operator says.
 function operatorShown(): boolean {
@@ -527,31 +522,7 @@ function operatorShown(): boolean {
 // on the control's badge. While the Ask Operator view shows, what it
 // shows is seen.
 function fresh(): void {
-  const ctl = document.querySelector<HTMLElement>('[data-op-open]');
-  const badge = ctl?.querySelector<HTMLElement>('[data-op-new]');
-  if (!ctl || !badge) return;
-  const updates = looprail.operator.marks(ctl.dataset.updates ?? '');
-  const key = looprail.operator.seenKey(ctl.dataset.run ?? '');
-  if (seen === undefined) seen = looprail.operator.firstSeen(updates);
-  if (operatorShown()) {
-    seen = updates.length > 0 ? updates[updates.length - 1] : null;
-    try {
-      if (seen !== null) localStorage.setItem(key, seen);
-    } catch {
-      // no storage: the mark lasts until the page reloads
-    }
-  }
-  const k = looprail.operator.unread(updates, storedSeen(key) ?? seen);
-  badge.hidden = k === 0;
-  badge.textContent = k > 0 ? k + ' new' : '';
-}
-
-function storedSeen(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+  looprail.opctl.fresh(operatorShown());
 }
 
 // paintOperator says on the operator's control whether the view shows,
