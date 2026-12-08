@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
@@ -36,11 +37,12 @@ func (o *Operator) statusJob(why string) *job {
 	return &job{kind: operator.TurnStatus, prompt: statusPrompt(why), limit: o.statusLimit, tokens: statusTokens}
 }
 
-// longStepEnded queues a status turn when ev is a step, not an item, that
-// ended after running longStep or more, so the update's estimate is revised
-// with what that step took. o.mu must be held.
+// longStepEnded queues a status turn when ev is a step of the run, not an
+// item nor a step of a looprail step's child run, that ended after running
+// longStep or more, so the update's estimate is revised with what that step
+// took. o.mu must be held.
 func (o *Operator) longStepEnded(ev engine.Event) {
-	if ev.Item != nil || ev.Started == nil || ev.Finished == nil || ev.Status == engine.Running {
+	if ev.Item != nil || ev.Started == nil || ev.Finished == nil || ev.Status == engine.Running || o.inChild(ev.Step) {
 		return
 	}
 	took := ev.Finished.Sub(*ev.Started)
@@ -48,6 +50,19 @@ func (o *Operator) longStepEnded(ev engine.Event) {
 		return
 	}
 	o.push(o.statusJob(fmt.Sprintf("Step %s just ended, %s after it started.", ev.Step, took.Round(time.Second))), false)
+}
+
+// inChild says step is a step of a child run: flow's childOperator names it
+// key/step, or key[N]/step, under the looprail step key, which runs while
+// its child does. A step's own name may hold a slash, so a slash alone does
+// not say it. o.mu must be held.
+func (o *Operator) inChild(step string) bool {
+	for i := range len(step) {
+		if step[i] == '/' && o.status[step[:i]] == engine.Running {
+			return true
+		}
+	}
+	return false
 }
 
 // rearmStatus arms the status timer for the next tick, unless it was
@@ -180,7 +195,7 @@ func statusUpdate(s operator.Status) *engine.StatusUpdate {
 		u.Posted = time.Now().UTC()
 	}
 	if e := s.ETA; e != nil {
-		u.ETA = &engine.ETA{From: e.From, To: e.To, Basis: e.Basis, Source: cmp.Or(e.Source, operator.SourceComputed), Check: e.Check}
+		u.ETA = &engine.ETA{From: e.From, To: e.To, Basis: e.Basis, Source: cmp.Or(e.Source, events.ETAComputed), Check: e.Check}
 	}
 	return u
 }

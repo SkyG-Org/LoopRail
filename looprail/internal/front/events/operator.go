@@ -81,7 +81,7 @@ func init() {
 			"eta.to":         {Type: "string", What: "The latest the work ends, RFC 3339."},
 			"eta.basis":      {Type: "string", What: "What the estimate rests on, at most 300 characters. Absent when none."},
 			"eta.source":     {Type: "string", What: "Who made the range: operator for the operator's own estimate, computed for the one looprail computes from the run's timings, which an update falls back on when the operator gives none."},
-			"eta.check":      {Type: "string", What: "For the operator's own estimate: looprail's computed range when the two differ by more than about 3 times, at most 300 characters. Absent when they do not, or looprail has none."},
+			"eta.check":      {Type: "string", What: "For the operator's own estimate: a sentence with looprail's range, when the two ranges' middles are over 3 times apart, at most 300 characters. Absent when they are not, or looprail has none."},
 			"confidence":     {Type: "string", What: "For status: how sure the operator is of the update: high, medium or low."},
 		},
 	})

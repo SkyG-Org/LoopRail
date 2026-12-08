@@ -267,7 +267,7 @@ func (b *builder) sheetTime(s *events.Operator) *SheetTime {
 	if s != nil {
 		t.Operator, t.Confidence = model.ETAWords(*s, b.now), s.Confidence
 		if s.ETA != nil {
-			t.By, t.Basis, t.Check = sourceWords[s.ETA.Source], plain(s.ETA.Basis), plain(s.ETA.Check)
+			t.By, t.Basis, t.Check = model.ETASource(s.ETA), plain(s.ETA.Basis), plain(s.ETA.Check)
 		}
 	}
 	e := b.snap.Estimate()
@@ -277,12 +277,6 @@ func (b *builder) sheetTime(s *events.Operator) *SheetTime {
 	}
 	t.Page = rangeWords(e)
 	return t
-}
-
-// sourceWords say, beside "Operator estimates", who made its range.
-var sourceWords = map[string]string{
-	events.ETAOperator: "its own judgement",
-	events.ETAComputed: "computed from the run's timings",
 }
 
 // whyWords say why the page has no estimate of its own.

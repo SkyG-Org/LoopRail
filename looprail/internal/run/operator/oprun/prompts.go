@@ -159,10 +159,10 @@ finished steps' times, what the running step does, and the names and kinds
 of the steps left, and set the confidence to match. Leave the estimate out
 only when there is truly nothing to go on, such as no step having finished
 and nothing known of the running one; run.eta's range is then saved, or
-unknown. When your range and run.eta's differ by more than about 3 times,
-say why in the detail. This turn has a budget of its own, %d seconds and %d
-tokens: read what you need, post and end the turn. A turn that runs out posts
-nothing. Never answer, cancel or resume anything.
+unknown. When the middles of your range and run.eta's are more than about 3
+times apart, say why in the detail. This turn has a budget of its own, %d
+seconds and %d tokens: read what you need, post and end the turn. A turn that
+runs out posts nothing. Never answer, cancel or resume anything.
 `, headStatus, why, int(statusTurn.Seconds()), statusTokens)
 }
 

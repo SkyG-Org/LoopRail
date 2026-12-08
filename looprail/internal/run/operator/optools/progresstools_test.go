@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
@@ -380,7 +381,7 @@ func TestStatusOfSavesOnlyTheRunsEstimate(t *testing.T) {
 		Basis: progress.Basis{From: progress.Passes, Samples: []time.Duration{15 * time.Minute, 25 * time.Minute}, Fastest: 15 * time.Minute, Slowest: 25 * time.Minute, In: 5 * time.Minute}}
 	known := etaOut{Now: now, Run: viewEstimate(step, now), Step: viewEstimate(step, now)}
 	st := statusOf(in, nil, known)
-	if st.ETA == nil || !st.ETA.From.Equal(now.Add(10*time.Minute)) || !st.ETA.To.Equal(now.Add(20*time.Minute)) || st.ETA.Basis != known.Run.Says || st.ETA.Basis == "" || st.ETA.Source != operator.SourceComputed {
+	if st.ETA == nil || !st.ETA.From.Equal(now.Add(10*time.Minute)) || !st.ETA.To.Equal(now.Add(20*time.Minute)) || st.ETA.Basis != known.Run.Says || st.ETA.Basis == "" || st.ETA.Source != events.ETAComputed {
 		t.Errorf("a known run estimate saved as %+v", st.ETA)
 	}
 	unknown := etaOut{Now: now, Run: viewEstimate(progress.Estimate{Kind: progress.Unknown, Why: progress.MoreLeft}, now), Step: viewEstimate(step, now)}
@@ -407,6 +408,8 @@ func TestStatusOfSavesTheOperatorsOwnEstimate(t *testing.T) {
 		{"close to run.eta", "15m", "30m", known, false},
 		{"far below run.eta", "1m", "2m", known, true},
 		{"far above run.eta", "2h", "3h", known, true},
+		{"4 times run.eta, the ranges close", "50m", "70m", known, true},
+		{"3 times run.eta", "40m", "50m", known, false},
 		{"absolute times", now.Add(12 * time.Minute).Format(time.RFC3339), now.Add(18 * time.Minute).Format(time.RFC3339), known, false},
 	} {
 		in := statusPostIn{Headline: "Testing", Confidence: operator.ConfidenceMedium, ETAFrom: tc.from, ETATo: tc.to, ETABasis: "build took 10m; 4 steps left"}
@@ -415,7 +418,7 @@ func TestStatusOfSavesTheOperatorsOwnEstimate(t *testing.T) {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
 		st := statusOf(in, own, tc.eta)
-		if st.ETA == nil || st.ETA.Source != operator.SourceOperator || st.ETA.Basis != in.ETABasis || !st.ETA.From.Equal(own.From) || (st.ETA.Check != "") != tc.check {
+		if st.ETA == nil || st.ETA.Source != events.ETAOperator || st.ETA.Basis != in.ETABasis || !st.ETA.From.Equal(own.From) || (st.ETA.Check != "") != tc.check {
 			t.Errorf("%s: saved %+v", tc.name, st.ETA)
 		}
 	}

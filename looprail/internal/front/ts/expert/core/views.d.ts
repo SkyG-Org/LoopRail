@@ -44,8 +44,9 @@ interface LooprailOperatorView {
 // when the work ends, no earlier than from and no later than to, both
 // times, and what that rests on; with none the estimate is unknown. Its
 // source is operator for the operator's own range and computed for
-// looprail's, and its check, on the operator's, is looprail's range when
-// the two differ by more than about 3 times.
+// looprail's, and its check, on the operator's, is a sentence that gives
+// looprail's range, shown when the middles of the two ranges are more
+// than about 3 times apart.
 interface LooprailOperatorStatus {
   headline: string;
   detail?: string;

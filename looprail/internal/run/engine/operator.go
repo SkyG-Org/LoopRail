@@ -210,8 +210,9 @@ type StatusUpdate struct {
 
 // ETA is the earliest and the latest time a status update says the work
 // ends, and what it bases them on. Source is operator for the operator's
-// own range and computed for looprail's, and Check, on the operator's, is
-// looprail's range when the two differ by more than about 3 times.
+// own range and computed for looprail's, and Check, on the operator's, is a
+// sentence that gives looprail's range when the two differ by more than
+// about 3 times.
 type ETA struct {
 	From   time.Time `json:"from"`
 	To     time.Time `json:"to"`

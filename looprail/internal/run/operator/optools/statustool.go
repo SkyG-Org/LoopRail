@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 )
 
@@ -24,7 +25,7 @@ type statusPostIn struct {
 func (s *Server) statusTools() []tool {
 	return []tool{
 		{"status.post", typed(s.statusPost),
-			"In a status turn, once: post one status update on the run to operator/status.jsonl, with a headline, a detail, the worries, your confidence and your own estimate of the time left: eta_from, eta_to and eta_basis. Without them it saves run.eta's range at the time of the call, or unknown when run.eta says unknown. It answers with the update as saved, run.eta's range, and a check when your range and run.eta's differ by more than about 3 times."},
+			"In a status turn, once: post one status update on the run to operator/status.jsonl, with a headline, a detail, the worries, your confidence and your own estimate of the time left: eta_from, eta_to and eta_basis. Without them it saves run.eta's range at the time of the call, or unknown when run.eta says unknown. It answers with the update as saved, run.eta's range, and a check when the middles of your range and run.eta's are more than about 3 times apart."},
 	}
 }
 
@@ -136,7 +137,7 @@ func ownEstimate(in statusPostIn, now time.Time) (*operator.Estimate, error) {
 	if !to.After(now) {
 		return nil, fmt.Errorf("eta_to, %s, is not after now, %s", to.Format(time.RFC3339), now.Format(time.RFC3339))
 	}
-	return &operator.Estimate{From: from, To: to, Basis: basis, Source: operator.SourceOperator}, nil
+	return &operator.Estimate{From: from, To: to, Basis: basis, Source: events.ETAOperator}, nil
 }
 
 // endAt is when an estimate's end, as a duration from now or an RFC 3339
@@ -177,14 +178,15 @@ func statusOf(in statusPostIn, own *operator.Estimate, eta etaOut) operator.Stat
 		}
 		st.ETA = &mine
 	case known:
-		st.ETA = &operator.Estimate{From: *e.From, To: *e.To, Basis: e.Says, Source: operator.SourceComputed}
+		st.ETA = &operator.Estimate{From: *e.From, To: *e.To, Basis: e.Says, Source: events.ETAComputed}
 	}
 	return st
 }
 
 // apart says the range lo to hi and the range clo to chi are more than
-// farApart times apart: one's latest end times farApart is before the
-// other's earliest.
+// farApart times apart: the larger midpoint is more than farApart times
+// the smaller.
 func apart(lo, hi, clo, chi time.Duration) bool {
-	return hi*farApart < clo || chi*farApart < lo
+	a, b := (lo+hi)/2, (clo+chi)/2
+	return max(a, b) > farApart*min(a, b)
 }
