@@ -69,19 +69,7 @@ func TestSpecPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lrps, err := lrinfo.SpecPageText("proposals")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, p := range lrinfo.SpecPages()[1:] {
-		// The proposals page names each proposal's own page, so the index
-		// does not grow with every LRP.
-		if strings.HasPrefix(p.Name, "proposals/") {
-			if !strings.Contains(string(lrps), "| `"+p.Name+"` |") {
-				t.Errorf("the proposals page does not name the page %s", p.Name)
-			}
-			continue
-		}
 		if !strings.Contains(string(index), "| `"+p.Name+"` | `"+specdoc.ResourceURI+"/"+p.Name+"` |") {
 			t.Errorf("the index does not name the page %s with its resource", p.Name)
 		}
@@ -94,19 +82,7 @@ func TestSpecPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proposals, err := lrinfo.SpecPageText("proposals")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, p := range lrinfo.SpecPages()[1:] {
-		// The proposals page names each proposal's own page, so the index
-		// does not grow with every LRP.
-		if strings.HasPrefix(p.Name, "proposals/") {
-			if !strings.Contains(string(proposals), "| `"+p.Name+"` |") {
-				t.Errorf("the proposals page does not name the page %s", p.Name)
-			}
-			continue
-		}
 		if !strings.Contains(string(all), "\n## "+p.Title+"\n") {
 			t.Errorf("looprail spec --all has no section %q", p.Title)
 		}

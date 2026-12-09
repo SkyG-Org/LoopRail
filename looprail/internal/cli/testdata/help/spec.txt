@@ -1,8 +1,7 @@
 looprail spec - Print the looprail file format
 
-With no page, the index, which names every page but each proposal's own, which
-the proposals page names; with a page, such as kinds/api, that page; with --all,
-every page as one document.
+With no page, the index, which names every page; with a page, such as kinds/api,
+that page; with --all, every page as one document.
 
 A page that does not exist exits 2, naming the pages. --json prints the format
 as a JSON Schema instead.

@@ -380,13 +380,6 @@ func TestProposalsArePages(t *testing.T) {
 	if got := byName["changelog"].Path; got != "CHANGELOG.md" {
 		t.Errorf("the changelog is written to %s", got)
 	}
-	index := string(byName[IndexName].Text)
-	if !strings.Contains(index, "| [Proposals](proposals/README.md) |") {
-		t.Errorf("the index has no row for the proposals page:\n%s", index)
-	}
-	if strings.Contains(index, "| `proposals/0001` |") {
-		t.Error("the index has a row for one proposal, which the proposals page lists")
-	}
 }
 
 func TestABreakingProposalNeedsItsGuide(t *testing.T) {

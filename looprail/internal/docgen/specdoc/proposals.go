@@ -11,10 +11,8 @@ import (
 
 const (
 	proposalsName = "proposals"
-	// proposalPrefix starts the name of each proposal's own page.
-	proposalPrefix = proposalsName + "/"
-	changelogName  = "changelog"
-	lrpSource      = "looprail/lrp/"
+	changelogName = "changelog"
+	lrpSource     = "looprail/lrp/"
 )
 
 func proposalTitle(p lrp.Proposal) string { return lrp.ID(p.Number) + ": " + p.Title }
@@ -56,7 +54,7 @@ func recordDefs(s lrp.Set) []pageDef {
 		Summary: "Every proposal to change the format, an LRP, with its status, and the migration guides of the breaking versions.",
 	}, body: proposalIndex(s, byNumber)}}
 	for _, p := range s.Proposals() {
-		name := fmt.Sprintf(proposalPrefix+"%04d", p.Number)
+		name := fmt.Sprintf("proposals/%04d", p.Number)
 		out = append(out, pageDef{
 			Page: Page{Name: name, Path: name + ".md", Title: proposalTitle(p), Summary: proposalSummary(p)},
 			body: proposalPage(p, byNumber),

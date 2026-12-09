@@ -9,7 +9,9 @@ import (
 
 // The limits every generated page keeps outside fenced code, so a page
 // reads in short pieces, and the lines of a whole page, fenced code and
-// all, so no page needs to be let past the docs check.
+// all, so no page needs to be let past the docs check. The rows of the
+// index's table of pages are the one thing maxLines leaves out: it has a
+// row per page, so it grows with every proposal.
 const (
 	maxCell     = 300 // characters in one table cell
 	maxLine     = 600 // characters in one line that is not a table row
@@ -23,13 +25,55 @@ func TestPagesKeepTheLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range pages {
-		if e := overLength(string(p.Text)); e != "" {
+		text := string(p.Text)
+		if p.Name == IndexName {
+			if !strings.Contains(text, pageListHead) {
+				t.Errorf("%s (page %s): no table of pages, whose rows the length leaves out", p.Path, p.Name)
+			}
+			text = withoutPageRows(text)
+		}
+		if e := overLength(text); e != "" {
 			t.Errorf("%s (page %s): %s; split it, as a rule group is split in rules.Groups", p.Path, p.Name, e)
 		}
 		for _, e := range overLimits(string(p.Text)) {
 			t.Errorf("%s: %s", p.Path, e)
 		}
 	}
+}
+
+func TestTheRowsOfThePageTableDoNotCount(t *testing.T) {
+	body := strings.Repeat("a\n", maxLines-4)
+	rows := strings.Repeat("| [P](#p) | `p` | `r/p` | A page. |\n", maxLines)
+	if e := overLength(withoutPageRows(body + pageListHead + rows + "\nb\n")); e != "" {
+		t.Errorf("a full page with a long table of pages: want no error, got %q", e)
+	}
+	if e := overLength(withoutPageRows(body + "a\na\na\n" + pageListHead + rows)); e == "" {
+		t.Error("a page too long without its rows: want an error")
+	}
+	other := "| A | B |\n|---|---|\n" + strings.Repeat("| a | b |\n", maxLines)
+	if got := withoutPageRows(other); got != other {
+		t.Error("another table lost rows")
+	}
+}
+
+// withoutPageRows is a page without the rows of its table of pages, the
+// table pageList writes, which keeps its two lines of head.
+func withoutPageRows(text string) string {
+	i := strings.Index(text, pageListHead)
+	if i < 0 {
+		return text
+	}
+	i += len(pageListHead)
+	end := i
+	for end < len(text) && text[end] == '|' {
+		n := strings.IndexByte(text[end:], '\n')
+		if n < 0 {
+			end = len(text)
+			break
+		}
+		end += n + 1
+	}
+	return text[:i] + text[end:]
 }
 
 func TestOverLength(t *testing.T) {

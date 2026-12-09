@@ -2,7 +2,7 @@
 
 A looprail is a TOML (or JSON) file that runs steps in order: shell commands, gates, agents, decisions, questions for a person, and other looprail files. This guide says how an agent finds, runs, follows, answers, stops and resumes a run through this MCP server, and how it writes and changes a looprail. It names each tool's arguments, and leaves their values, defaults and limits to the tool's own argument table.
 
-The file format, every field with examples, is the spec, in pages. `get_looprail_file_spec` with no page returns its index, which says what a looprail is and names every page but each proposal's own, which the page `proposals` names, and with `page` one page, such as `kinds/api` or `rules/steps`. It is the resource `looprail://spec`, and each page `looprail://spec/<page>`.
+The file format, every field with examples, is the spec, in pages. `get_looprail_file_spec` with no page returns its index, which says what a looprail is and names every page, and with `page` one page, such as `kinds/api` or `rules/steps`. It is the resource `looprail://spec`, and each page `looprail://spec/<page>`.
 
 Before you run a `looprail` command you have not used, call `get_looprail_cli` with it, such as `{"command": "runs resume"}`. It gives the command's arguments, flags, exit codes and the shape of its `--json` output, as `looprail help --json` does. The resource `looprail://cli` holds every command.
 

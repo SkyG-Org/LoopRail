@@ -75,7 +75,7 @@ type SpecPage struct {
 }
 
 // Spec is the index of the looprail file format, byte for byte what
-// `looprail spec` prints. It names every page but each proposal's own, which the proposals page names.
+// `looprail spec` prints. It names every page.
 func Spec() ([]byte, error) { return SpecPageText(specdoc.IndexName) }
 
 // SpecPages lists every page of the format, the index first, in the order

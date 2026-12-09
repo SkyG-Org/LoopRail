@@ -15,6 +15,7 @@ This page states the rules every doc in this repo follows, and is the one place 
 
 - The check names the file, the line, the rule and the size of each break. Split a long file by subject, and a long cell, sentence or line into shorter ones.
 - A generated page breaks a rule in its source: fix the Go string or template, as [Find the file to edit](#1-find-the-file-to-edit) says, never the page.
+- The spec's pages are not files of the repo, and a test of their generator holds them to the same four limits. Its one exception is the index: the rows of its table of pages, one per page, do not count towards its length, so the index can list every proposal.
 
 These rules the check does not enforce:
 

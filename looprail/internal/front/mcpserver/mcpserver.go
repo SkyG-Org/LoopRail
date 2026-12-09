@@ -500,7 +500,7 @@ func (h *handlers) runDir(ctx context.Context, id string) (string, error) {
 }
 
 type specIn struct {
-	Page string `json:"page,omitempty" jsonschema:"the page to return, such as file, kinds/api or rules/steps; the index, which names every page but each proposal's own, when left out"`
+	Page string `json:"page,omitempty" jsonschema:"the page to return, such as file, kinds/api or rules/steps; the index, which names every page, when left out"`
 }
 
 func (h *handlers) spec(_ context.Context, _ *mcp.CallToolRequest, in specIn) (*mcp.CallToolResult, any, error) {
