@@ -55,6 +55,7 @@ A signal is taken or refused, and the sender is told which, and why when it is r
 
 - The first signal a waiting step takes settles it. A second one is refused, since the step has settled.
 - A refused signal changes nothing.
+- A signal can come before the run reaches the step, when the outside system is done first. It is refused, so a sender that may be early sends again until its signal is taken.
 
 ### A stopped run
 
@@ -114,4 +115,3 @@ The text above takes the first option of each.
 
 - **Signals to other waits.** Only a step on `until.signal` takes one, as above. Or any `wait` step does, so a file, command or API wait can be released by hand.
 - **Outputs.** A signal wait has none, as above. Or a signal carries values, which the step declares as outputs.
-- **A signal that comes early.** Refused, as above, so the sender tries again. This leaves a race when the outside system ends before the run reaches the step.
