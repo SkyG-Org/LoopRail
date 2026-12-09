@@ -109,7 +109,7 @@ namespace looprail.ask {
   }
 
   export function is(r: LooprailRequestView | null | undefined): boolean {
-    return !!r && r.kind === 'question' && (r.source === 'agent' || !!r.question_kind) && !r.elsewhere;
+    return !!r && r.kind === 'question' && !r.failure && (r.source === 'agent' || !!r.question_kind) && !r.elsewhere;
   }
   // agents tells whether r is a step's agent's question, which alone takes
   // files and decline; a human step's takes its value alone.

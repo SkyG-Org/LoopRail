@@ -24,17 +24,22 @@ import (
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 )
 
-// A question a step's agent asks draws the kind's own control in the
-// requests pane: y and n for confirm, numbered options for choice, which a
-// number sends, and for multi_choice, which a number toggles and Enter
-// sends, the form's fields for form, each with its error, and a text box
-// for text, or a kind this screen does not know, with the question's
-// default filled in. The files it shows are
-// listed with their label and size, and the operator's proposal shows as a
-// suggestion with its evidence. Ctrl+G lets the agent decide, Ctrl+O
-// answers with the proposal, and Ctrl+L takes the path of a file to send
-// with the answer. The text box and a field's line edit with none of the
-// three, so a key meant to edit the answer never sends or leaves it.
+// A typed question, one a step's agent asks or a human step's with input,
+// draws the kind's own control in the requests pane: y and n for confirm,
+// options for choice, which a number or Enter sends, and for multi_choice,
+// which a number or Space toggles and Enter sends, the form's fields for
+// form, each with its error, and a text box for text, or a kind this screen
+// does not know, with the question's default filled in. Options show under
+// a heading per group, ungrouped ones first and groups in the order each
+// first appears, numbered across the groups, the selected ones picked, and
+// the box keeps the option the keys are on in sight. The files it shows are
+// listed with their label and size. An agent's question also shows the
+// operator's proposal as a suggestion with its evidence: Ctrl+G lets the
+// agent decide, Ctrl+O answers with the proposal, and Ctrl+L takes the path
+// of a file to send with the answer. A human step's question takes none of
+// the three, as its answer is its value alone, and the quit prompt stops
+// the run. The text box and a field's line edit with none of the three, so
+// a key meant to edit the answer never sends or leaves it.
 
 // The keys of an agent's question, and the action that leaves its answer
 // to the agent.
@@ -57,18 +62,30 @@ var kindHeads = map[askhuman.Kind]string{
 	askhuman.KindText:        "Your answer",
 }
 
-// isAgent says r is a question a step's agent asks.
-func isAgent(r *runmodel.Request) bool {
-	return r != nil && r.Kind == runmodel.KindQuestion && r.Source == events.SourceAgent && r.Failure == nil
+// isTyped says r is a typed question, which draws its kind's control: one
+// a step's agent asks, or a human step's with input.
+func isTyped(r *runmodel.Request) bool {
+	return r != nil && r.Kind == runmodel.KindQuestion && r.Failure == nil && (r.Source == events.SourceAgent || r.QuestionKind != "")
 }
 
-// agentAsk is what a person enters for an agent's question: the option
-// the keys are on, or the field, len(fields) being the button, the options
-// picked, the fields, the text, and the files to send with the answer.
+// isAgent says r is a question a step's agent asks, which the agent may be
+// left to decide, the operator may propose an answer to, and files may be
+// sent with.
+func isAgent(r *runmodel.Request) bool {
+	return isTyped(r) && r.Source == events.SourceAgent
+}
+
+// agentAsk is what a person enters for a typed question: the option the
+// keys are on, as its place in order, or the field, len(fields) being the
+// button, the options picked, the fields, the text, and the files to send
+// with the answer. order is the options' indexes in the order they show,
+// and agent says an agent asks.
 type agentAsk struct {
 	shape  string
 	q      askhuman.Request
+	agent  bool
 	at     int
+	order  []int
 	picked []bool
 	fields []*askField
 	text   *textarea.Model
@@ -103,14 +120,14 @@ func (a *agentAsk) inputs() []*inputField {
 
 func (a *agentAsk) kind() askhuman.Kind { return a.q.EffectiveKind() }
 
-// askShape is what makes an agent's question draw its control again when
-// it changes.
+// askShape is what makes a typed question draw its control again when it
+// changes.
 func askShape(r *runmodel.Request) string {
-	b, _ := json.Marshal([]any{r.QuestionKind, r.Options, r.Schema, r.Default})
+	b, _ := json.Marshal([]any{r.Source, r.QuestionKind, r.Options, r.Schema, r.Default})
 	return string(b)
 }
 
-// askOf is the control of the agent's question r, made when it is first
+// askOf is the control of the typed question r, made when it is first
 // shown and made again when what it asks for changes.
 func (p *requestsPane) askOf(r *runmodel.Request) *agentAsk {
 	a := p.asks[r.ID]
@@ -125,25 +142,27 @@ func (p *requestsPane) askOf(r *runmodel.Request) *agentAsk {
 func newAgentAsk(r *runmodel.Request) *agentAsk {
 	q := askhuman.Request{Kind: askhuman.Kind(r.QuestionKind), Schema: r.Schema, Default: r.Default}
 	for _, o := range r.Options {
-		q.Options = append(q.Options, askhuman.Option{ID: o.ID, Label: o.Label, Description: o.Description})
+		q.Options = append(q.Options, askhuman.Option{ID: o.ID, Label: o.Label, Description: o.Description, Group: o.Group, Selected: o.Selected})
 	}
 	path := textinput.New()
 	path.Prompt = "> "
 	path.Cursor.SetMode(cursor.CursorStatic)
-	a := &agentAsk{shape: askShape(r), q: q, picked: make([]bool, len(r.Options)), bad: map[string]string{}, path: path}
+	a := &agentAsk{shape: askShape(r), q: q, agent: isAgent(r), order: optionOrder(r.Options), picked: make([]bool, len(r.Options)), bad: map[string]string{}, path: path}
+	// The default names what starts picked, and the selected options do
+	// when there is none.
 	switch a.kind() {
 	case askhuman.KindChoice:
-		for i, o := range r.Options {
-			if r.Default == o.ID {
-				a.at = i
+		for at, i := range a.order {
+			if o := r.Options[i]; r.Default == o.ID || r.Default == nil && o.Selected {
+				a.at = at
 			}
 		}
 	case askhuman.KindMultiChoice:
-		if list, ok := r.Default.([]any); ok {
-			for i, o := range r.Options {
-				for _, v := range list {
-					a.picked[i] = a.picked[i] || v == o.ID
-				}
+		list, _ := r.Default.([]any)
+		for i, o := range r.Options {
+			a.picked[i] = r.Default == nil && o.Selected
+			for _, v := range list {
+				a.picked[i] = a.picked[i] || v == o.ID
 			}
 		}
 	case askhuman.KindForm:
@@ -162,6 +181,25 @@ func newAgentAsk(r *runmodel.Request) *agentAsk {
 		a.text = &t
 	}
 	return a
+}
+
+// optionOrder are the indexes of the options in the order they show: those
+// with no group first, then each group's, the groups in the order each
+// first appears.
+func optionOrder(options []events.Option) []int {
+	var groups []string
+	byGroup := map[string][]int{}
+	for i, o := range options {
+		if _, seen := byGroup[o.Group]; !seen && o.Group != "" {
+			groups = append(groups, o.Group)
+		}
+		byGroup[o.Group] = append(byGroup[o.Group], i)
+	}
+	order := byGroup[""]
+	for _, g := range groups {
+		order = append(order, byGroup[g]...)
+	}
+	return order
 }
 
 // formFields are the fields of a form question, each with its default, or
@@ -236,7 +274,9 @@ func (a *agentAsk) typing() bool {
 	return false
 }
 
-// agentKey takes a key while the box shows the agent's question r.
+// agentKey takes a key while the box shows the typed question r. Only an
+// agent's question takes the keys that decline, use the proposal and add a
+// file; a human step's passes them to its control.
 func (p *requestsPane) agentKey(k tea.KeyMsg, r *runmodel.Request, st *State) (tea.Cmd, bool) {
 	a := p.askOf(r)
 	s := k.String()
@@ -254,22 +294,24 @@ func (p *requestsPane) agentKey(k tea.KeyMsg, r *runmodel.Request, st *State) (t
 		}
 		return nil, false
 	}
-	switch s {
-	case "esc":
+	if s == "esc" {
 		return nil, true
-	case keyDecline:
+	}
+	switch {
+	case !a.agent:
+	case s == keyDecline:
 		a.said = ""
 		return p.sendAgent(st, r, nil, func(m events.ReplyMeta) events.AnswerReply {
 			return events.AnswerReply{ReplyMeta: m, Answer: r.ID, Action: declined}
 		}), false
-	case keyProposal:
+	case s == keyProposal:
 		if r.Proposal == nil || r.Proposal.Value == nil && r.Proposal.Text == "" {
 			a.said = "The operator proposes no answer."
 			return nil, false
 		}
 		a.said = ""
 		return p.sendValue(st, r, a, proposalValue(r.Proposal)), false
-	case keyAddFile:
+	case s == keyAddFile:
 		a.adding, a.said = true, ""
 		a.path.Reset()
 		return a.path.Focus(), false
@@ -306,20 +348,25 @@ func (p *requestsPane) confirmKind(s string, r *runmodel.Request, a *agentAsk, s
 	return nil
 }
 
-// optionKey moves among the options, picks one by its number or Enter for
-// choice, and toggles one by its number or Space for multi_choice, which
-// Enter sends.
+// optionKey moves among the options in the order they show, picks one by
+// its number or Enter for choice, and toggles one by its number or Space
+// for multi_choice, which Enter sends. The numbers reach the first nine
+// options, and the arrows, Home and End every one.
 func (p *requestsPane) optionKey(s string, r *runmodel.Request, a *agentAsk, st *State) tea.Cmd {
 	multi := a.kind() == askhuman.KindMultiChoice
-	n := len(r.Options)
+	n := len(a.order)
 	switch s {
 	case "up", "k", "shift+tab":
 		a.at = max(a.at-1, 0)
 	case "down", "j", "tab":
 		a.at = min(a.at+1, max(n-1, 0))
+	case "home":
+		a.at = 0
+	case "end":
+		a.at = max(n-1, 0)
 	case " ":
 		if multi && a.at < n {
-			a.picked[a.at] = !a.picked[a.at]
+			a.picked[a.order[a.at]] = !a.picked[a.order[a.at]]
 		}
 	case "enter":
 		if multi {
@@ -332,7 +379,7 @@ func (p *requestsPane) optionKey(s string, r *runmodel.Request, a *agentAsk, st 
 			return p.sendValue(st, r, a, answer{values: ids})
 		}
 		if a.at < n {
-			return p.sendValue(st, r, a, answer{values: r.Options[a.at].ID})
+			return p.sendValue(st, r, a, answer{values: r.Options[a.order[a.at]].ID})
 		}
 	default:
 		i, err := strconv.Atoi(s)
@@ -340,11 +387,12 @@ func (p *requestsPane) optionKey(s string, r *runmodel.Request, a *agentAsk, st 
 			return nil
 		}
 		a.at = i - 1
+		o := a.order[a.at]
 		if multi {
-			a.picked[a.at] = !a.picked[a.at]
+			a.picked[o] = !a.picked[o]
 			return nil
 		}
-		return p.sendValue(st, r, a, answer{values: r.Options[a.at].ID})
+		return p.sendValue(st, r, a, answer{values: r.Options[o].ID})
 	}
 	return nil
 }
@@ -416,7 +464,10 @@ func (p *requestsPane) sendText(st *State, r *runmodel.Request, a *agentAsk) tea
 	if r.Default != nil {
 		return p.sendValue(st, r, a, answer{values: r.Default})
 	}
-	a.said = "Write an answer first, or " + keyDecline + " to let the agent decide."
+	a.said = "Write an answer first."
+	if a.agent {
+		a.said = "Write an answer first, or " + keyDecline + " to let the agent decide."
+	}
 	return nil
 }
 
@@ -543,8 +594,7 @@ func storeFile(dir, id, path string) (string, error) {
 	return askhuman.StoreUpload(dir, id, filepath.Base(path), f)
 }
 
-// settleAsks forgets what was entered for each agent's question that
-// closed.
+// settleAsks forgets what was entered for each typed question that closed.
 func (p *requestsPane) settleAsks(run *runmodel.Run) {
 	for id := range p.asks {
 		if run.Request(id) == nil {
@@ -562,14 +612,19 @@ func agentPrompt(r *runmodel.Request, q askhuman.Request) string {
 	return r.Ask
 }
 
-// agentBody draws the agent's question r: its prompt, the files it shows,
+// agentBody draws the typed question r: its prompt, the files it shows,
 // the operator's proposal, the kind's control, the files to send, and the
-// errors of a refused answer.
+// errors of a refused answer. The line the keys are on, an option or a
+// field, is the body's focusLine.
 func (p *requestsPane) agentBody(r *runmodel.Request, width int, focused bool) []string {
 	a := p.askOf(r)
 	lines := []string{Markdown(agentPrompt(r, a.q), width)}
 	if len(r.Attachments) > 0 {
-		lines = append(lines, "", labelStyle.Render("Files the agent shows"))
+		shows := "Files the step shows"
+		if a.agent {
+			shows = "Files the agent shows"
+		}
+		lines = append(lines, "", labelStyle.Render(shows))
 		for _, at := range r.Attachments {
 			lines = append(lines, "  • "+attachmentLine(at))
 		}
@@ -594,13 +649,21 @@ func (p *requestsPane) agentBody(r *runmodel.Request, width int, focused bool) [
 		refused = append(refused, "The run refused the answer: "+cmp.Or(e.Message, e.Error))
 	}
 	lines = append(lines, "", labelStyle.Render(cmp.Or(kindHeads[a.kind()], kindHeads[askhuman.KindText])))
+	above := lineCount(lines)
 	switch a.kind() {
 	case askhuman.KindConfirm:
 		lines = append(lines, yesNoRow(r.Default, focused))
 	case askhuman.KindChoice, askhuman.KindMultiChoice:
-		lines = append(lines, a.optionRows(r, width, focused)...)
+		rows, at := a.optionRows(r, width, focused)
+		if at >= 0 {
+			p.focusLine = above + at
+		}
+		lines = append(lines, rows...)
 	case askhuman.KindForm:
 		lines = append(lines, p.agentFields(a, runErrs, width, focused)...)
+		if focused {
+			p.focusLine += above
+		}
 	default:
 		a.text.SetWidth(max(width-2, 10))
 		lines = append(lines, a.text.View())
@@ -622,6 +685,12 @@ func (p *requestsPane) agentBody(r *runmodel.Request, width int, focused bool) [
 		lines = append(lines, errStyle.Render(why))
 	}
 	return lines
+}
+
+// lineCount is how many lines the drawn lines take, as one may hold
+// several.
+func lineCount(lines []string) int {
+	return len(strings.Split(strings.Join(lines, "\n"), "\n"))
 }
 
 // attachmentLine is a file a question shows: its label, its path and its
@@ -719,16 +788,24 @@ func yesNoRow(def any, focused bool) string {
 	return " " + seg("y", "Yes", reflect.DeepEqual(def, true)) + "  " + seg("n", "No", reflect.DeepEqual(def, false))
 }
 
-// optionRows are the options, numbered, each with its label, its id when
-// the label is not it, and its description under it; a multi_choice
-// option is boxed, ticked when picked.
-func (a *agentAsk) optionRows(r *runmodel.Request, width int, focused bool) []string {
-	var out []string
+// optionRows are the options in the order they show, each group's under
+// its heading, the first nine numbered across the groups, each with its
+// label, its id when the label is not it, and its description under it; a
+// multi_choice option is boxed, ticked when picked. at is the line of the
+// option the keys are on, -1 when the box does not have the keys.
+func (a *agentAsk) optionRows(r *runmodel.Request, width int, focused bool) (out []string, at int) {
+	at = -1
 	multi := a.kind() == askhuman.KindMultiChoice
-	for i, o := range r.Options {
+	group := ""
+	for pos, i := range a.order {
+		o := r.Options[i]
+		if o.Group != group {
+			group = o.Group
+			out = append(out, lipgloss.NewStyle().MaxWidth(width).Render("  "+groupStyle.Render(group)))
+		}
 		n := "   "
-		if i < 9 {
-			n = strconv.Itoa(i+1) + "  "
+		if pos < 9 {
+			n = strconv.Itoa(pos+1) + "  "
 		}
 		words := cmp.Or(o.Label, o.ID)
 		if multi {
@@ -743,7 +820,11 @@ func (a *agentAsk) optionRows(r *runmodel.Request, width int, focused bool) []st
 			id = faint.Render("  · " + o.ID)
 		}
 		row := "  " + n + words
-		if i == a.at && focused {
+		if pos == a.at && focused {
+			at = 0
+			if len(out) > 0 {
+				at = lineCount(out)
+			}
 			row = choiceMark.Render("▸") + " " + choiceOn.Render(n+words)
 		}
 		out = append(out, lipgloss.NewStyle().MaxWidth(width).Render(row+id))
@@ -751,8 +832,11 @@ func (a *agentAsk) optionRows(r *runmodel.Request, width int, focused bool) []st
 			out = append(out, faint.Render(wrap(o.Description, max(width-5, 10))))
 		}
 	}
-	return out
+	return out, at
 }
+
+// groupStyle is the heading of a group of options.
+var groupStyle = lipgloss.NewStyle().Bold(true).Underline(true)
 
 // agentFields draws a form question's fields as the inputs form does, each
 // error under its field, and the button that sends it.
@@ -773,8 +857,9 @@ func (p *requestsPane) agentFields(a *agentAsk, runErrs map[string]string, width
 	return append(lines, "", button)
 }
 
-// agentHints are the keys the footer names for an agent's question, the
-// ones that matter most first.
+// agentHints are the keys the footer names for a typed question, the ones
+// that matter most first: an agent's question adds the keys that decline,
+// use the proposal and add a file.
 func (p *requestsPane) agentHints(r *runmodel.Request) []string {
 	a := p.askOf(r)
 	if a.adding {
@@ -796,6 +881,9 @@ func (p *requestsPane) agentHints(r *runmodel.Request) []string {
 		}
 	default:
 		hints = []string{"enter sends", "esc answer later", "alt+enter new line"}
+	}
+	if !a.agent {
+		return hints
 	}
 	hints = append(hints, keyDecline+" agent decides")
 	if r.Proposal != nil {

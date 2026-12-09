@@ -33,9 +33,10 @@ func typed(source, kind string) bool {
 	return source == events.SourceAgent || kind != ""
 }
 
-// typedOf tells whether req is a typed question.
+// typedOf tells whether req is a typed question. A failure question never
+// is one: the failure view draws it.
 func typedOf(req *request) bool {
-	return req.Kind == model.KindQuestion && typed(req.Source, req.QuestionKind)
+	return req.Kind == model.KindQuestion && req.Failure == nil && typed(req.Source, req.QuestionKind)
 }
 
 // formField is a field of a form question as the page draws it, from the

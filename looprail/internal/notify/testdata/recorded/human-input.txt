@@ -1,0 +1,16 @@
+# default
+question.human  Looprail: wave needs an answer
+close:q1
+question.human  Looprail: wave needs an answer
+close:q2
+done.passed  Looprail: wave passed
+# all
+run.started  Looprail: wave started
+step.passed  Looprail: wave has a step that passed
+question.human  Looprail: wave needs an answer
+close:q1
+question.human  Looprail: wave needs an answer
+close:q2
+step.passed  Looprail: wave has a step that passed
+step.passed  Looprail: wave has a step that passed
+done.passed  Looprail: wave passed

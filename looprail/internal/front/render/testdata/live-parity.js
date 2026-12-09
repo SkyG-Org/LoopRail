@@ -4,8 +4,8 @@
 // the first failure shown in the failure modal, and reads the facts each
 // element of window.testElements shows: a list of { web, facts }, each a
 // data-el and the facts to read off it, as front/parity.toml names them.
-// The requests are read off the rows of #requests, and the questions a
-// step's agent asks off the request modal, which it opens from each such
+// The requests are read off the rows of #requests, and the typed
+// questions off the request modal, which it opens from each question's
 // row in turn. It puts what it read on the body as data-facts, JSON of
 // { <data-el>: { <fact>: [lines] } }, for front/parity's replay, which
 // reads the same facts off the TUI's panes and compares them. Each fact
@@ -70,11 +70,12 @@ document.addEventListener('DOMContentLoaded', async function () {
   // requests: what each open request is about, off its row: a failure or
   // a question and its step, operator, or the kind of request.
   requests: el => $$('.lrq-row', el).map(r => r.dataset.kind === 'failure' || r.dataset.kind === 'question' ? r.dataset.kind + ' ' + text($('.lrq-rowstep', r)) : r.dataset.kind || '?'),
-  // asks: each open question a step's agent asks, read off the request
-  // modal, opened from its row in turn: its kind by the control it draws,
-  // the ids of its options, and proposal when the operator's proposal
-  // shows.
-  asks: el => el.id !== 'requests' ? [] : $$('.lrq-qrow[data-source="agent"]', el).flatMap(r => {
+  // asks: each open typed question, a step's agent's or a human step's with
+  // input, read off the request modal, opened from its row in turn: its
+  // kind by the control it draws, the ids of its options, in the order they
+  // show, and proposal when the operator's proposal shows. A question with
+  // no kind draws no control, and reads as nothing.
+  asks: el => el.id !== 'requests' ? [] : $$('.lrq-qrow[data-kind="question"]', el).flatMap(r => {
    const c = shown(r);
    if (!c || !$('.lra-vbody', c)) return [];
    const kind = $('[data-lra="confirm"]', c) ? 'confirm' : $('.lra-choices input[type="radio"]', c) ? 'choice'

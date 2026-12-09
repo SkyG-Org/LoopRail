@@ -659,7 +659,7 @@ func (w *Web) requestOf(r *model.Request) *request {
 		w.confirmOf(v, r)
 		return v
 	}
-	if r.Kind == model.KindQuestion && typed(r.Source, r.QuestionKind) {
+	if r.Kind == model.KindQuestion && r.Failure == nil && typed(r.Source, r.QuestionKind) {
 		w.askedOf(v, r)
 		return v
 	}

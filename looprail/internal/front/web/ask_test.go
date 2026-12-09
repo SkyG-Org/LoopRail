@@ -117,6 +117,33 @@ func TestAnAgentsQuestionIsAnsweredWithValues(t *testing.T) {
 	}
 }
 
+// A human step's typed question goes to the page as a typed question, with
+// no source, and takes values in its kind's shape.
+func TestAStepsTypedQuestionIsAnsweredWithValues(t *testing.T) {
+	a := attachTo(t, t.TempDir())
+	ev := agentQuestion("q1", pickOne, nil, nil)
+	ev.Source = ""
+	a.feed(t, ev)
+	b, _ := json.Marshal(a.snapshot(t)["requests"])
+	var reqs []map[string]any
+	json.Unmarshal(b, &reqs)
+	if q := reqs[0]; q["prompt"] != "Which **database**?" || q["question_kind"] != "choice" || q["source"] != nil || len(q["options"].([]any)) != 2 {
+		t.Errorf("the question %v", q)
+	}
+	if p := answer(t, a.post("answer", `{"id":"q1","values":"mysql"}`, nil)); p.code != http.StatusUnprocessableEntity {
+		t.Errorf("a value that is no option: %d %v", p.code, p.body)
+	}
+	got := a.post("answer", `{"id":"q1","values":"lite"}`, nil)
+	r := a.reply(t, 1)
+	if r["values"] != "lite" || r["answer"] != "q1" {
+		t.Errorf("the choice reply %v", r)
+	}
+	a.feed(t, events.Closed{Event: "closed", ID: "q1", Reply: r["id"].(string)})
+	if p := answer(t, got); p.code != http.StatusOK {
+		t.Errorf("the choice: %d %v", p.code, p.body)
+	}
+}
+
 var lists = askhuman.Request{Prompt: "List the hosts.", Kind: askhuman.KindForm, Schema: json.RawMessage(
 	`{"type":"object","properties":{` +
 		`"ports":{"type":"array","items":{"type":"integer","minimum":1},"uniqueItems":true,"minItems":1},` +
