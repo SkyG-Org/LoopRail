@@ -24,6 +24,21 @@ import (
 // actionDecline is the action that leaves an agent's question to the agent.
 const actionDecline = "decline"
 
+// typed tells whether a question of source and kind wants an answer of a
+// kind, which the ask view draws and values answer: an agent's question,
+// or a human step's with input (LRP-0040), whose kind the run always sends.
+// Only an agent's question takes decline and files, and gets the operator's
+// proposal.
+func typed(source, kind string) bool {
+	return source == events.SourceAgent || kind != ""
+}
+
+// typedOf tells whether req is a typed question. A failure question never
+// is one: the failure view draws it.
+func typedOf(req *request) bool {
+	return req.Kind == model.KindQuestion && req.Failure == nil && typed(req.Source, req.QuestionKind)
+}
+
 // formField is a field of a form question as the page draws it, from the
 // form's schema.
 type formField struct {
@@ -100,7 +115,7 @@ func formFieldOf(f askhuman.Field) formField {
 	return out
 }
 
-// attachmentView is a file an agent's question shows, as the page links
+// attachmentView is a file a typed question shows, as the page links
 // it: by the question's id and its index, never by its path.
 type attachmentView struct {
 	Name  string `json:"name"`
@@ -116,14 +131,15 @@ type attachmentView struct {
 var images = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
 
 // askedOf fills the view v with what the typed question r asks, an
-// agent's or a human step's with input: the prompt alone, without the text
-// that tells a client which reads only ask how to answer, its kind and what
-// answers it, the files it shows and the operator's proposal. w.mu must be
-// held.
+// agent's or a human step's: the prompt alone, without the text that tells
+// a client which reads only ask how to answer, its kind and what answers
+// it, its options with their group and whether each starts selected, the
+// files it shows and, for an agent's, the operator's proposal. w.mu must
+// be held.
 func (w *Web) askedOf(v *request, r *model.Request) {
 	q := askhuman.Request{Kind: askhuman.Kind(r.QuestionKind), Schema: r.Schema, Default: r.Default}
 	for _, o := range r.Options {
-		q.Options = append(q.Options, askhuman.Option{ID: o.ID, Label: o.Label, Description: o.Description})
+		q.Options = append(q.Options, askhuman.Option(o))
 	}
 	v.question = &q
 	v.Source, v.QuestionKind, v.Options, v.Default, v.Proposal = r.Source, string(q.EffectiveKind()), r.Options, r.Default, r.Proposal
@@ -161,13 +177,24 @@ func mediaOf(a events.Attachment) string {
 	return t
 }
 
-// answerAgent answers the typed question req with what p posts: the
-// action decline, or values in the shape of the question's kind, checked
-// here as the run checks them, with the files a person uploaded for it and
-// p's text as a note beside them.
-func (w *Web) answerAgent(rw http.ResponseWriter, r *http.Request, req *request, p post) {
+// answerTyped answers the typed question req with what p posts: values in
+// the shape of the question's kind, checked here as the run checks them,
+// with the files a person uploaded for it and p's text as a note beside
+// them, or the action decline. A human step's question takes its value
+// alone: decline and a note are refused, and it has no files, as
+// serveUpload takes none for it.
+func (w *Web) answerTyped(rw http.ResponseWriter, r *http.Request, req *request, p post) {
 	id := attach.NewID()
-	if p.Action != nil && *p.Action == actionDecline {
+	step := req.Source != events.SourceAgent
+	declined := p.Action != nil && *p.Action == actionDecline
+	switch {
+	case step && declined:
+		respond(rw, http.StatusBadRequest, reply{Error: "a human step's question cannot be declined: " + takesStepTyped})
+		return
+	case step && p.Text != nil && strings.TrimSpace(*p.Text) != "":
+		respond(rw, http.StatusBadRequest, reply{Error: "a human step's question takes its value alone, with no note beside it"})
+		return
+	case declined:
 		w.answered(rw, r, id, req.ID, true, events.AnswerReply{ReplyMeta: events.ReplyMeta{ID: id}, Answer: req.ID, Action: actionDecline})
 		return
 	}
@@ -281,20 +308,20 @@ func (w *Web) answerAgent(rw http.ResponseWriter, r *http.Request, req *request,
 	}
 }
 
-// openAgent is a copy of the open typed question id, nil when none is.
-// w.mu must not be held.
-func (w *Web) openAgent(id string) *request {
+// openTyped is a copy of the open typed question id, an agent's or a human
+// step's, nil when none is. w.mu must not be held.
+func (w *Web) openTyped(id string) *request {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	req := w.open(id)
-	if req == nil || req.Kind != model.KindQuestion || req.question == nil {
+	if req == nil || !typedOf(req) {
 		return nil
 	}
 	return req
 }
 
 // serveAttachment answers content?of=attachment&id=<question>&index=<n>
-// with the file the open agent's question id shows at index n, from the
+// with the file the open typed question id shows at index n, from the
 // path the question holds: a path the page sends is never read. An image
 // shows in place, and any other file only downloads.
 func (w *Web) serveAttachment(rw http.ResponseWriter, q url.Values) {
@@ -303,9 +330,9 @@ func (w *Web) serveAttachment(rw http.ResponseWriter, q url.Values) {
 		respond(rw, http.StatusBadRequest, contentReply{Error: "an attachment is read as content?of=attachment&id=<question>&index=<number>"})
 		return
 	}
-	req := w.openAgent(q.Get("id"))
+	req := w.openTyped(q.Get("id"))
 	if req == nil {
-		respond(rw, http.StatusNotFound, contentReply{Error: "no agent's question " + q.Get("id") + " is open"})
+		respond(rw, http.StatusNotFound, contentReply{Error: "no question " + q.Get("id") + " that shows files is open"})
 		return
 	}
 	if n >= len(req.attached) {
@@ -353,7 +380,8 @@ type uploadReply struct {
 // stores it under the run folder's questions/<id>/, and the answer to the
 // question carries its path in files. A question takes askhuman.MaxUploads
 // files of askhuman.MaxUploadTotal bytes in all, those being stored among
-// them, and none while its answer is being sent.
+// them, and none while its answer is being sent. A human step's question
+// takes none.
 func (w *Web) serveUpload(rw http.ResponseWriter, r *http.Request) {
 	if err := sameOrigin(r); err != nil {
 		respond(rw, http.StatusForbidden, uploadReply{Error: err.Error()})
@@ -364,9 +392,13 @@ func (w *Web) serveUpload(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	req := w.openAgent(q.Get("id"))
+	req := w.openTyped(q.Get("id"))
 	if req == nil {
 		respond(rw, http.StatusConflict, uploadReply{Error: errNotWaiting.Error()})
+		return
+	}
+	if req.Source != events.SourceAgent {
+		respond(rw, http.StatusBadRequest, uploadReply{Error: "a human step's question takes no files: " + takesStepTyped})
 		return
 	}
 	reader := w.contentReader()

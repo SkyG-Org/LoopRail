@@ -112,6 +112,21 @@ document.addEventListener('DOMContentLoaded', async function () {
   await send({ type: 'closed', id: 'q2' });
   await until(() => rov().hidden, 'the request modal to close');
 
+  // A human step's typed question is the Expert page's too: its options
+  // under their groups' headings, the selected ones picked, which Send
+  // takes, and no Let the agent decide or Add files.
+  await send({ type: 'request', request: { id: 'q3', kind: 'question', question_kind: 'multi_choice', step: 'build', path: 'build', ask: 'Which ship?', default: ['b'],
+   options: [{ id: 'a', group: 'Now' }, { id: 'b', group: 'Later', selected: true }] } });
+  await until(() => !rov().hidden && $('.lra-choices', rsheet()), 'the step\'s question in the request modal');
+  check($$('.lra-glabel', rsheet()).map(l => l.textContent).join() === 'Now,Later' && $$('.lra-choices input:checked', rsheet()).map(b => b.value).join() === 'b',
+   'the step\'s question draws ' + rsheet().textContent);
+  check(!named(rsheet(), 'Let the agent decide') && !$('input[type="file"]', rsheet()), 'the step\'s question offers to decline or to add files');
+  click(named(rsheet(), 'Send the answer'));
+  await until(() => posted().length === 3, 'the step\'s answer posted');
+  check(posted()[2].id === 'q3' && JSON.stringify(posted()[2].values) === '["b"]', 'the step\'s answer posted ' + JSON.stringify(posted()[2]));
+  await send({ type: 'closed', id: 'q3' });
+  await until(() => rov().hidden, 'the request modal to close');
+
   // The run ends with outputs: the Outputs modal opens by itself.
   await send({ type: 'run', run: { state: 'done', loop: 'demo', exit: 0, verdict: 'every step passed', outputs: { report: 'done' } } });
   await until(() => $('.lm-ov[data-el="run-outputs"]') && !$('.lm-ov[data-el="run-outputs"]').hidden, 'the Outputs modal');

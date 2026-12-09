@@ -19,12 +19,13 @@ The server answers these routes under the address, and any other is status 404:
 
 - The parts of `view` are `head`, `ident`, `state`, `slots`, `runclock`, `inputs`, `now`, `op`, `time`, `stack`, `detail`, `details` and `end`. The Expert page follows `view?parts=inputs,now`, so the server draws its inputs and status bar as the Simple page's.
 - Both pages take `?open=`, the header's open sections, as [The header, live](looprail-page.md#the-header-live) says. Both post to `reply` and read `content` alike.
-- A reply's `values` names the inputs request's texts or, for an agent's question, its answer in the question kind's shape. The server checks it first: one that does not fit is status 422 with `errors` per field, and never reaches the run. `{"action": "decline"}` leaves the answer to the agent.
+- A reply's `values` names the inputs request's texts or, for a [typed question](glossary.md#typed-question), its answer in the question kind's shape. The server checks it first: one that does not fit is status 422 with `errors` per field, and never reaches the run. `{"action": "decline"}` leaves an agent's question to the agent.
+- A `human` step's typed question takes its `values` alone: `decline`, or `text` beside the values, is status 400 and never reaches the run.
 - `{"reply": "answer", "id": "inputs", "cancel": true}`, `inputs` being the request's id, declines the inputs request instead. The run ends before any step with exit 130, any `values` are ignored, and the post is answered with status 200 once the run has taken it.
 - `cancel` on a request of any other kind is status 400, with the error `only the inputs form takes cancel: …` followed by what that request takes.
 - An upload is stored under the run folder's `questions/<question>/`, its name made safe, and numbered when taken. A file over 20 MiB is refused. A question takes at most 10 files, 100 MiB in all, uploads still being sent among them, and an upload past either is status 413, with an error that names the limit.
 - An upload is answered with `{"ok": true, "files": [...]}`, the names of every file uploaded for the question so far. The question's answer then carries the stored paths in `files`.
-- An upload is refused from another site as a reply is. Any other content type is status 403, a question that is not an open agent's question is 409, and a file the store refuses is 422.
+- An upload is refused from another site as a reply is. Any other content type is status 403, a question that is not an open typed question is 409, a `human` step's is 400, and a file the store refuses is 422.
 - Once an answer to a question is sent, an upload to it is status 409, `the answer is already being sent`, so no file misses that answer. The question takes uploads again only when the run refuses the answer, even if the page that sent it left first. A refused upload leaves no file in the run folder.
 - A reloaded page gets the whole state, then live changes. That holds the run's design, its last 10 log records, and each new one comes as a `record` event. The page follows a search by the records it hears.
 - Every record the server sends, in the state, a `record` event or a search page, is the log record's keys plus `id`, a string. One record has the same `id` on every route, and no two records of a run share one, those of nested run folders included. The log files hold no `id`.
@@ -65,7 +66,7 @@ The server answers these routes under the address, and any other is status 404:
 - `content?of=brief&path=<path>` answers a brief the design names as `{"brief": "..."}`.
 - `content?of=state&path=<start_state>` answers the `start-state.json` a step event named in `start_state` as `{"state": {...}}`. That is what that run of the step, or of an item, saw of the run state at its start.
 - `output`, `brief` and `state` are status 404 for a file the run does not name.
-- `GET <address>content?of=attachment&id=<question>&index=<n>` answers the file the open agent's question shows at index `n`, read from the path the question holds, so a `path` the page sends is never read. An image goes out in place with its media type, any other file as `application/octet-stream` with a download disposition. It is status 404 once the question closed, for an index out of range, and for a question that is not an agent's.
+- `GET <address>content?of=attachment&id=<question>&index=<n>` answers the file the open typed question, an agent's or a `human` step's, shows at index `n`, read from the path the question holds, so a `path` the page sends is never read. An image goes out in place with its media type, any other file as `application/octet-stream` with a download disposition. It is status 404 once the question closed, for an index out of range, and for a question that is not typed.
 
 ## Before the file loads
 

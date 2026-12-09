@@ -64,6 +64,7 @@ func TestClassify(t *testing.T) {
 			`{"event":"question","id":"q1","step":"ci","ask":"Step ci failed","failure":{"error":"exit 1"}}`},
 			[]string{"hold:step.failed", "question.failure"}},
 		{"agent question", nil, []string{running, `{"event":"question","id":"q1","step":"plan","ask":"Which?","source":"agent","kind":"choice"}`}, []string{"question.agent"}},
+		{"human step's typed question", nil, []string{running, `{"event":"question","id":"q1","step":"pick","ask":"Which tickets next?","kind":"multi_choice","options":[{"id":"1412","group":"Worth doing","selected":true},{"id":"1398"}],"default":["1412"]}`}, []string{"question.human"}},
 		{"revised question off by default", nil, []string{running,
 			`{"event":"question","id":"q1","step":"ci","ask":"a","failure":{"error":"e"}}`,
 			`{"event":"question","id":"q1","step":"ci","ask":"a","failure":{"error":"e","operator":{"verdict":"answer","what_happened":"x"}}}`},

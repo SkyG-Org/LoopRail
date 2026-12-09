@@ -283,13 +283,13 @@ type request struct {
 	// the command an operator_command question asks a person to run.
 	About   string             `json:"about,omitempty"`
 	Command *events.CommandAsk `json:"command,omitempty"`
-	// Source is agent for a question a step's agent asks. A typed question,
-	// an agent's or a human step's with input, has the rest of these:
+	// Source is agent for a question a step's agent asks. The rest of these
+	// describe a typed question, an agent's or a human step's with input:
 	// Prompt is its ask without the text that tells a client that reads
 	// only ask how to answer, QuestionKind the shape of its answer, with
-	// Options, Form and Default, Attachments the files it shows, Proposal
-	// the answer the run's operator proposes and Uploads the names of the
-	// files a person sent with the answer so far.
+	// Options, Form and Default, Attachments the files it shows, and, for
+	// an agent's alone, Proposal the answer the run's operator proposes and
+	// Uploads the names of the files a person sent with the answer so far.
 	Source       string           `json:"source,omitempty"`
 	Prompt       string           `json:"prompt,omitempty"`
 	QuestionKind string           `json:"question_kind,omitempty"`
@@ -659,7 +659,7 @@ func (w *Web) requestOf(r *model.Request) *request {
 		w.confirmOf(v, r)
 		return v
 	}
-	if r.Kind == model.KindQuestion && r.Failure == nil && (r.Source == events.SourceAgent || r.QuestionKind != "") {
+	if r.Kind == model.KindQuestion && r.Failure == nil && typed(r.Source, r.QuestionKind) {
 		w.askedOf(v, r)
 		return v
 	}

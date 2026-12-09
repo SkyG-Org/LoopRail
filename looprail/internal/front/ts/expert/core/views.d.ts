@@ -405,10 +405,15 @@ interface LooprailRequestView {
   // command is the command an operator_command question asks a person to
   // run.
   command?: { run: string; cwd: string; why?: string };
+  // source is agent for a question a step's agent asks; question_kind
+  // marks a typed question, an agent's or a human step's with input, and
+  // the rest of these describe it.
   source?: string;
   prompt?: string;
   question_kind?: string;
-  options?: { id: string; label?: string; description?: string }[];
+  // options are a choice question's, each under its group's heading, and
+  // picked at the start when selected.
+  options?: { id: string; label?: string; description?: string; group?: string; selected?: boolean }[];
   form?: LooprailFormField[];
   default?: unknown;
   attachments?: LooprailAttachment[];

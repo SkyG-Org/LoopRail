@@ -599,6 +599,49 @@ func TestWatchShowsAnAgentsQuestion(t *testing.T) {
 	w.exit(t)
 }
 
+// A human step's typed question shows its kind, its options under their
+// groups with the selected ones marked and the looprail runs answer command,
+// with no decline, on the screen and as lines.
+func TestWatchShowsAStepsTypedQuestion(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "run")
+	run := startEvents(t, dir, "wf", "pick")
+	run.step("pick", engine.Running)
+	run.emit(events.Question{Event: "question", ID: "q1", Step: "pick", Ask: "Which tickets next?", Kind: engine.QuestionMultiChoice,
+		Options: []events.Option{{ID: "none", Label: "None of them"}, {ID: "1412", Label: "Fix login", Group: "Worth doing", Selected: true},
+			{ID: "1398", Group: "Worth doing"}, {ID: "1300", Group: "Later"}},
+		Default: []any{"1412"}})
+	answer := "looprail runs answer " + dir + ` --id q1 --value '["<option id>", ...]'`
+
+	var out lockedBuffer
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	screen := &watcher{dir: dir, out: &out, live: true, screen: screenOn(&out, true), poll: 5 * time.Millisecond}
+	code := make(chan int, 1)
+	go func() { code <- screen.run(ctx) }()
+	waitfor.WaitFor(t, "the step's question on the screen", func() bool {
+		return strings.Contains(lastScreen(out.String()), "  pick: Which tickets next?\n"+
+			"    kind: multi_choice (answer with a JSON list of option ids, or stop to end the run)\n"+
+			"    options:\n      - none: None of them\n      - 1412: Fix login [Worth doing] (selected)\n      - 1398 [Worth doing]\n      - 1300 [Later]\n"+
+			"    default: [\"1412\"]\n    answer: "+answer+"\n")
+	})
+	cancel()
+	<-code
+
+	w := startWatch(t, dir)
+	waitfor.WaitFor(t, "the step's question as lines", func() bool {
+		got := w.out.String()
+		return strings.Contains(got, "  pick asks a multi_choice question: Which tickets next? (answer: "+answer+")\n") &&
+			strings.Contains(got, "  pick  options: none (None of them)\n") &&
+			strings.Contains(got, "  pick  options under Worth doing: 1412 (Fix login) [selected], 1398\n") &&
+			strings.Contains(got, "  pick  options under Later: 1300\n")
+	})
+	run.done(0, rundir.EndPassed)
+	w.exit(t)
+	if out := w.out.String(); strings.Contains(out, "decline") || strings.Contains(out, "agent") || strings.Contains(out, "in the harness") {
+		t.Errorf("the step's question reads as an agent's or untyped:\n%s", out)
+	}
+}
+
 // On a small screen the question waiting keeps its answer command whole:
 // the steps give way first, a screen too small for the whole question shows
 // its ask and its answer command, and one too small for those shows only

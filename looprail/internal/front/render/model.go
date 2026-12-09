@@ -680,8 +680,8 @@ func builtinOutput(s *spec.Step, name string) string {
 		return "The body of the response, as text."
 	case s.Kind == spec.KindMCP && name == "text":
 		return "The text content of the tool's result."
-	case s.Kind == spec.KindHuman && name == "answer":
-		return "What the person answered."
+	case s.Kind == spec.KindHuman:
+		return humanOutput(s.Input, name)
 	case s.Kind == spec.KindAgentGate && name == "verdict":
 		return "What the gate decided."
 	}
@@ -695,6 +695,38 @@ func builtinOutput(s *spec.Step, name string) string {
 		return "How likely the decision model finds each answer to " + q + "."
 	}
 	return ""
+}
+
+// humanOutput says what the output name of a human step with input in
+// holds: answer, a value of the input's kind, and for a form one output per
+// field besides, which says what the field's schema says.
+func humanOutput(in *spec.HumanInput, name string) string {
+	kind := ""
+	if in != nil {
+		kind = in.Kind
+	}
+	switch {
+	case name == "answer" && kind == spec.InputConfirm:
+		return "Whether the person answered yes."
+	case name == "answer" && kind == spec.InputChoice:
+		return "The option the person picked, as its list gives it."
+	case name == "answer" && kind == spec.InputMultiChoice:
+		return "The options the person picked, as their list gives them, in its order."
+	case name == "answer" && kind == spec.InputForm:
+		return "The form the person filled in, an object of its fields."
+	case name == "answer":
+		return "What the person answered."
+	case kind != spec.InputForm:
+		return ""
+	}
+	props, _ := in.Schema["properties"].(map[string]any)
+	field, _ := props[name].(map[string]any)
+	for _, k := range []string{"description", "title"} {
+		if s, ok := field[k].(string); ok && s != "" {
+			return s
+		}
+	}
+	return "The form's field " + name + ", as the person filled it in."
 }
 
 func (c *card) write(name string) *write {
