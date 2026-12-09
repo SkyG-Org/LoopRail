@@ -42,3 +42,16 @@ func TestRunAppCarriesTheJSONView(t *testing.T) {
 		t.Error("the page holds a placeholder")
 	}
 }
+
+// A human step's typed question takes the same card, worded for a step:
+// its options under their groups, the selected ones picked, and stop in
+// place of decline.
+func TestRunAppShowsAStepsTypedQuestion(t *testing.T) {
+	page := AppHTML(RunAppURI)
+	for _, want := range []string{`p.source === "agent" || p.question_kind`, "function groupedOptions", `said("div", "muted", g)`,
+		"groupedOptions(p.options, ", `o.selected ? "primary"`, "filter((o) => o.selected)", `" asks a "`, `provide({ text: "stop" })`, "kids.flat(Infinity)"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page holds no %q", want)
+		}
+	}
+}
