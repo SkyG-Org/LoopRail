@@ -96,6 +96,37 @@
             "summary": "a test failed"
           },
           "answer": "{\"run_id\":\"release-3f9a01c2\",\"id\":\"q1\",\"action\":\"\u003cretry|skip|stop\u003e\"}"
+        },
+        {
+          "id": "q2",
+          "kind": "question",
+          "step": "ship",
+          "ask": "Which tickets next?",
+          "question_kind": "multi_choice",
+          "options": [
+            {
+              "id": "none",
+              "label": "None of them"
+            },
+            {
+              "id": "1412",
+              "label": "Fix login",
+              "group": "Worth doing",
+              "selected": true
+            },
+            {
+              "id": "1398",
+              "group": "Worth doing"
+            },
+            {
+              "id": "1300",
+              "group": "Later"
+            }
+          ],
+          "default": [
+            "1412"
+          ],
+          "answer": "{\"run_id\":\"release-3f9a01c2\",\"id\":\"q2\",\"values\":[\"\u003cnone|1412|1398|1300\u003e\", ...]}"
         }
       ],
       "operator": {

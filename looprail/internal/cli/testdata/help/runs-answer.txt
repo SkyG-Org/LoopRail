@@ -8,17 +8,17 @@ The action is one of the question's choices, such as retry, skip, stop, feedback
 or fix. Text goes with it: a retry's or feedback's text, or the edited command
 or brief of a fix the operator proposed.
 
---text alone gives a text answer. A step's agent's question also takes decline,
-leaving the answer to the agent. It and a human step's typed one take an answer
-of their kind, as runs status shows.
+--text alone gives a text answer. A typed question, a step's agent's or a human
+step's, takes an answer of its kind, as runs status shows it. Only an agent's
+takes decline, leaving it to the agent.
 
 An agent's text question takes --text, a confirm yes or no, a choice an option
 id, and a multi_choice or form --value with a JSON list of option ids or a JSON
 object of its fields.
 
---value takes a typed question's JSON value. An agent's also takes --text as a
-note and each --file, copied into the run folder; a human step's takes --value
-alone, and --text stop ends the run.
+--value takes any kind's JSON value. An agent's question takes --text beside it
+as a note, and --file. A human step's typed one takes --value alone, with no
+decline; --text stop alone ends the run.
 
 With one open question --id may be left out. It waits until the run records the
 answer, and exits 1, changing nothing, when the run takes none, saying why; the

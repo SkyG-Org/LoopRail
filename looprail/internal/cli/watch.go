@@ -208,10 +208,14 @@ func (w *watcher) changes(run *model.Run) {
 		key := questionLabel(q) + "\x00" + q.Ask
 		if !w.asked[key] {
 			w.asked[key] = true
-			if aq, ok := agentQuestionOf(q); ok {
-				w.line(run, "%s's agent asks a %s question: %s (answer: %s)", questionLabel(q), aq.Kind, firstLine(q.Ask), rundir.AnswerCommand(w.dir, q.ID, aq.Kind, q.Choices))
-				if len(aq.Options) > 0 {
-					w.line(run, "%s  options: %s", questionLabel(q), optionList(aq.Options))
+			if aq, ok := typedQuestionOf(q); ok {
+				asker := questionLabel(q)
+				if aq.Agent {
+					asker += "'s agent"
+				}
+				w.line(run, "%s asks a %s question: %s (answer: %s)", asker, aq.Kind, firstLine(q.Ask), w.typedAnswer(q, aq))
+				for _, l := range optionLines(aq.Options) {
+					w.line(run, "%s  %s", questionLabel(q), l)
 				}
 			} else {
 				w.line(run, "%s asks: %s (answer it in the harness)", questionLabel(q), firstLine(q.Ask))
@@ -350,13 +354,13 @@ func (w *watcher) waitingLines(run *model.Run, full bool) []string {
 				lines = append(lines, "    "+l)
 			}
 		}
-		if aq, ok := agentQuestionOf(q); ok {
+		if aq, ok := typedQuestionOf(q); ok {
 			if full {
 				for _, l := range aq.Lines() {
 					lines = append(lines, "    "+l)
 				}
 			}
-			lines = append(lines, "    answer: "+rundir.AnswerCommand(w.dir, q.ID, aq.Kind, q.Choices))
+			lines = append(lines, "    answer: "+w.typedAnswer(q, aq))
 		}
 	}
 	return lines
@@ -370,8 +374,8 @@ func (w *watcher) waitingLines(run *model.Run, full bool) []string {
 func (w *watcher) answerLines(run *model.Run) []string {
 	var answers, asks []string
 	for _, q := range waitingQuestions(run) {
-		if aq, ok := agentQuestionOf(q); ok {
-			answers = append(answers, questionLabel(q)+" answer: "+rundir.AnswerCommand(w.dir, q.ID, aq.Kind, q.Choices))
+		if aq, ok := typedQuestionOf(q); ok {
+			answers = append(answers, questionLabel(q)+" answer: "+w.typedAnswer(q, aq))
 			continue
 		}
 		ask := questionLabel(q) + " asks: " + firstLine(q.Ask) + " (answer it in the harness)"
@@ -492,15 +496,17 @@ func responseOf(q *model.Request) *events.OperatorResponse {
 	return q.Failure.Operator
 }
 
-// agentQuestionOf is what q shows besides its ask, and whether a step's
-// agent asks it.
-func agentQuestionOf(q *model.Request) (rundir.AgentQuestion, bool) {
-	if q.Source != events.SourceAgent {
+// typedQuestionOf is what q shows besides its ask, and whether q is typed:
+// a step's agent asks it, or a human step with input, which has a kind but
+// no source.
+func typedQuestionOf(q *model.Request) (rundir.AgentQuestion, bool) {
+	agent := q.Source == events.SourceAgent
+	if !agent && q.QuestionKind == "" {
 		return rundir.AgentQuestion{}, false
 	}
-	aq := rundir.AgentQuestion{Agent: true, Kind: rundir.KindOf(q.QuestionKind), Schema: q.Schema, Default: q.Default}
+	aq := rundir.AgentQuestion{Agent: agent, Kind: rundir.KindOf(q.QuestionKind), Schema: q.Schema, Default: q.Default}
 	for _, o := range q.Options {
-		aq.Options = append(aq.Options, engine.Option{ID: o.ID, Label: o.Label, Description: o.Description})
+		aq.Options = append(aq.Options, engine.Option{ID: o.ID, Label: o.Label, Description: o.Description, Group: o.Group, Selected: o.Selected})
 	}
 	for _, a := range q.Attachments {
 		aq.Attachments = append(aq.Attachments, engine.Attachment{Path: a.Path, Label: a.Label, Size: a.Size, Type: a.Type})
@@ -511,16 +517,42 @@ func agentQuestionOf(q *model.Request) (rundir.AgentQuestion, bool) {
 	return aq, true
 }
 
-// optionList is the options' ids, each with its label, on one line.
-func optionList(options []engine.Option) string {
-	parts := make([]string, len(options))
-	for i, o := range options {
-		parts[i] = o.ID
-		if o.Label != "" {
-			parts[i] += " (" + o.Label + ")"
-		}
+// typedAnswer is the looprail runs answer command that answers the typed
+// question q: a human step's takes its value with no text beside it.
+func (w *watcher) typedAnswer(q *model.Request, aq rundir.AgentQuestion) string {
+	if aq.Agent {
+		return rundir.AnswerCommand(w.dir, q.ID, aq.Kind, q.Choices)
 	}
-	return strings.Join(parts, ", ")
+	return rundir.StepAnswerCommand(w.dir, q.ID, aq.Kind, q.Choices)
+}
+
+// optionLines are the options, a line for each group: those with no group
+// first, then each group in the order it first appears, under its name.
+// Each option is its id with its label, marked when it starts selected.
+func optionLines(options []engine.Option) []string {
+	var groups []string
+	byGroup := map[string][]string{}
+	for _, o := range options {
+		if _, seen := byGroup[o.Group]; !seen && o.Group != "" {
+			groups = append(groups, o.Group)
+		}
+		part := o.ID
+		if o.Label != "" {
+			part += " (" + o.Label + ")"
+		}
+		if o.Selected {
+			part += " [selected]"
+		}
+		byGroup[o.Group] = append(byGroup[o.Group], part)
+	}
+	var out []string
+	if parts := byGroup[""]; len(parts) > 0 {
+		out = append(out, "options: "+strings.Join(parts, ", "))
+	}
+	for _, g := range groups {
+		out = append(out, "options under "+g+": "+strings.Join(byGroup[g], ", "))
+	}
+	return out
 }
 
 func questionLabel(q *model.Request) string {
