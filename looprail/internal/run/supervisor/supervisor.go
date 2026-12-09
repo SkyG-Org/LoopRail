@@ -819,10 +819,14 @@ func (a Answer) kind() (string, error) {
 
 // check says what is wrong with a as the answer to the question q before
 // it is sent: an action q does not offer, decline aside for an agent's
-// question, or values or files for a question that is not an agent's.
+// question, values or files for a question that is not typed, or files for
+// a human step's typed question. The run checks the value itself.
 func (a Answer) check(q Request) error {
-	if !q.Agent() && (a.Values != nil || len(a.Files) > 0) {
-		return fmt.Errorf("question %s is not an agent's question and takes no values or files; answer it with text or action", q.ID)
+	if !q.Typed() && (a.Values != nil || len(a.Files) > 0) {
+		return fmt.Errorf("question %s is not an agent's question or a human step's typed one, and takes no values or files; answer it with text or action", q.ID)
+	}
+	if q.Typed() && !q.Agent() && len(a.Files) > 0 {
+		return fmt.Errorf("%s question %s is a human step's and takes no files; answer it with values", q.KindName(), q.ID)
 	}
 	if a.Action == nil || slices.Contains(q.Choices, *a.Action) || q.Agent() && *a.Action == engine.ActionDecline {
 		return nil

@@ -139,6 +139,68 @@
       ],
       "type": "object"
     },
+    "human-attachment": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "description": "What the file is shown as. Unset, its name.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The file's path: a template, rendered as plain text. A relative path is from the step's `cwd`.",
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "human-input": {
+      "additionalProperties": false,
+      "description": "The kind of answer the step asks for, under the rules of the `ask_human` tool.",
+      "properties": {
+        "attachments": {
+          "description": "Files shown with the question, at most 10. Each is looked up when the question is asked, and one that is missing, larger than 20 MiB, or outside the step's working directory and the run's folders fails the step.",
+          "items": {
+            "$ref": "#/$defs/human-attachment"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "default": {
+          "additionalProperties": true,
+          "description": "The answer an empty reply takes, for `text`, `confirm` and `form`: a whole answer of the kind. A `choice` or `multi_choice` takes none: its default is its options with `selected = true`."
+        },
+        "kind": {
+          "description": "The kind of the answer: `text`, a string; `confirm`, a boolean; `choice`, the option picked; `multi_choice`, the options picked, in the order of the options; `form`, an object the schema accepts.",
+          "enum": [
+            "text",
+            "confirm",
+            "choice",
+            "multi_choice",
+            "form"
+          ],
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": true,
+          "description": "The options of a `choice` or `multi_choice`: a list written in the file, all strings or all tables, or one reference to a list, as `for_each` takes. A table option has an `id`, and may have `label`, `description`, `group`, `selected` and other fields. See [Options](#options)."
+        },
+        "schema": {
+          "additionalProperties": {
+            "additionalProperties": true
+          },
+          "description": "A `form`'s JSON Schema: a flat object of fields in the form subset of `ask_human`. See [Forms](#forms).",
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
     "input": {
       "additionalProperties": false,
       "properties": {
@@ -746,6 +808,7 @@
               "command": false,
               "decision-model": false,
               "headers": false,
+              "input": false,
               "looprail": {
                 "const": ""
               },
@@ -818,6 +881,7 @@
               "idle_limit": {
                 "const": ""
               },
+              "input": false,
               "looprail": {
                 "const": ""
               },
@@ -870,6 +934,7 @@
               "command": false,
               "decision-model": false,
               "headers": false,
+              "input": false,
               "looprail": {
                 "const": ""
               },
@@ -942,6 +1007,7 @@
               "idle_limit": {
                 "const": ""
               },
+              "input": false,
               "looprail": {
                 "const": ""
               },
@@ -1005,6 +1071,7 @@
               "idle_limit": {
                 "const": ""
               },
+              "input": false,
               "looprail": {
                 "const": ""
               },
@@ -1147,6 +1214,7 @@
               "idle_limit": {
                 "const": ""
               },
+              "input": false,
               "looprail": {
                 "const": ""
               },
@@ -1204,6 +1272,7 @@
               "idle_limit": {
                 "const": ""
               },
+              "input": false,
               "looprail": {
                 "const": ""
               },
@@ -1272,6 +1341,7 @@
               "idle_limit": {
                 "const": ""
               },
+              "input": false,
               "looprail": {
                 "minLength": 1
               },
@@ -1458,6 +1528,10 @@
           ],
           "description": "Longest silent wait on background tasks, or `unlimited`; unset, `1h`. Past it, a JSON reply [stops them](#background-tasks), and none fails.",
           "type": "string"
+        },
+        "input": {
+          "$ref": "#/$defs/human-input",
+          "description": "The kind of answer a human step asks for, and what goes with it: its options, a form's schema, a default and files to show. Unset, the reply is text. A step sets `choices` or `input`, not both. See [Input](#input)."
         },
         "kind": {
           "description": "What the step does. See [Kinds](#kinds).",

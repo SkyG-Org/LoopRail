@@ -49,6 +49,8 @@ declare namespace Std {
     id: string;
     label?: string;
     description?: string;
+    group?: string;
+    selected?: boolean;
   }
 
   interface Failure {

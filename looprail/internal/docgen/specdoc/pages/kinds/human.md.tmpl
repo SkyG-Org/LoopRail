@@ -4,6 +4,44 @@ A human step asks a person a question.
 - **Choices.** The person is offered `choices` to pick from. An answer naming one with `action` sets `answer` to it. Text answers still work.
 - **Stop.** The reply `stop`, in any letter case, ends the run at once, with no failover.
 
+## Input
+
+`input` asks for an answer of a kind, under the rules of the agent's `ask_human` tool, so a person answers a step's question and an agent's the same way. A step sets `choices` or `input`, not both.
+
+{% table "human-input" %}
+
+{% table "human-attachment" %}
+
+| `kind` | Needs | `answer` is |
+| ------ | ----- | ----------- |
+| `text` | | The reply, a string |
+| `confirm` | | Whether the person said yes, a boolean |
+| `choice` | `options` | The option picked, as `options` gives it: a string, or the whole object |
+| `multi_choice` | `options` | The options picked, each as `options` gives it, in the order of the options |
+| `form` | `schema` | An object the schema accepts, and one output per field |
+
+- **Answering.** A value answers the question: a boolean, an option's id, a list of ids or the form's object. It may also be given as text: `yes` or `no`, one id, ids separated by commas or a JSON list, or a JSON object.
+- **An answer that does not fit** is refused, naming what is wrong, and the question goes on waiting.
+- **An empty reply** takes the default, and with none is refused. An empty list picks no option, and is no empty reply.
+- **A value alone.** Text beside a value, a file, and declining are refused: the step has no agent to leave the question to.
+- **Stop.** The reply `stop`, given as text with no value, ends the run, for every kind.
+- **Attachments** are looked up when the question is asked. A file that is missing, too large or outside the step's working directory and the run's folders fails the step, and its failover applies.
+
+### Options
+
+- **Written** in the file: all strings, each its own id and label, or all tables, each with an `id`. A table may set `label`, `description`, `group`, the heading the option is shown under, and `selected`, whether it starts picked. Its other fields are shown to nobody, and `answer` carries them.
+- **Referenced**: one reference to a list, by the rules of a `for_each` reference, checked against the list's `items` at load and item by item when the step runs. A list that does not fit fails the step, and its failover applies.
+- **Ids** are distinct, not blank, have no spaces around them, and are not `stop` in any case. A `choice` has at most one option selected.
+- **Empty.** A `multi_choice` over an empty list asks nobody, and sets `answer = []`. A `choice` over one fails the step.
+- **Default.** The options with `selected = true` are what an empty reply picks. A `choice` or `multi_choice` takes no `default`.
+- **String options** make `answer` of a `choice` an enum a `when` can compare. An object option is an object, which no `when` compares.
+
+### Forms
+
+- `schema` is the form subset of `ask_human`: an object of fields, each a `string`, `number`, `integer`, `boolean` or `array`, whose items are one of the four others, an enum of strings, or an object whose properties are, shown as a grid.
+- A field's `default` is what it shows at first. A field left blank is left out of the answer, and has no output.
+- A field may not be named `answer`.
+
 {% examples "human" %}
 
-{% lrps 12 %}
+{% lrps 12 40 %}

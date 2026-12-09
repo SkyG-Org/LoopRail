@@ -63,6 +63,9 @@ func (v *validator) refs(s *Step) {
 	if s.Kind == KindAPI || s.Kind == KindMCP {
 		v.requestRefs(sc, s)
 	}
+	if s.Kind == KindHuman && s.Input != nil {
+		v.humanRefs(sc, s)
+	}
 }
 
 func (v *validator) forEach(s *Step, sc *scope) {
@@ -77,23 +80,36 @@ func (v *validator) forEach(s *Step, sc *scope) {
 		v.add(field, ruleForEachSingle)
 		return
 	}
-	d, ok := v.ref(scope{step: s}, field, r)
+	d, ok := v.listRef(s, field, r, func() { v.add(field, ruleForEachList, r) })
 	if !ok {
-		return
-	}
-	if d == nil && v.unloaded(r) {
-		s.ForEachRef = &r
-		sc.each = true
-		return
-	}
-	if d == nil || !isArray(d) {
-		v.add(field, ruleForEachList, r)
 		return
 	}
 	s.ForEachRef = &r
 	sc.each = true
+	if d == nil {
+		return
+	}
 	sc.item = d.Schema.Items()
 	sc.fields, sc.closed = v.itemShape(r)
+}
+
+// listRef checks r as one reference to a list, by the rules of a for_each
+// reference: it resolves from step s, and names an array. notList reports
+// one that names something else. The declaration is nil when what r names
+// is not known until the looprail it comes from loads.
+func (v *validator) listRef(s *Step, field string, r tmpl.Ref, notList func()) (*Declaration, bool) {
+	d, ok := v.ref(scope{step: s}, field, r)
+	if !ok {
+		return nil, false
+	}
+	if d == nil && v.unloaded(r) {
+		return nil, true
+	}
+	if d == nil || !isArray(d) {
+		notList()
+		return nil, false
+	}
+	return d, true
 }
 
 func (v *validator) template(sc scope, field, text string) tmpl.Template {

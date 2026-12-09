@@ -498,7 +498,7 @@ func agentQuestionOf(q *model.Request) (rundir.AgentQuestion, bool) {
 	if q.Source != events.SourceAgent {
 		return rundir.AgentQuestion{}, false
 	}
-	aq := rundir.AgentQuestion{Kind: rundir.KindOf(q.QuestionKind), Schema: q.Schema, Default: q.Default}
+	aq := rundir.AgentQuestion{Agent: true, Kind: rundir.KindOf(q.QuestionKind), Schema: q.Schema, Default: q.Default}
 	for _, o := range q.Options {
 		aq.Options = append(aq.Options, engine.Option{ID: o.ID, Label: o.Label, Description: o.Description})
 	}

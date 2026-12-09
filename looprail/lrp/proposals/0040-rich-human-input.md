@@ -2,9 +2,9 @@
 lrp: 40
 title: Rich input for human steps
 author: Ariel Sosnovsky
-status: draft
+status: implemented
 type: feature
-since:
+since: 1.2.1
 supersedes:
 migration:
 ---
@@ -53,14 +53,15 @@ A `human` step may set `input`, a table. `ask` stays on the step, and is what th
 - **An answer that does not fit** is refused, naming what is wrong, and the question goes on waiting. The step ends only with an answer that fits, or with `stop`.
 - **An empty reply** takes the default. With no default it is refused. A `multi_choice` answer that is an empty list is an answer that picks none, not an empty reply.
 - **No declining.** `ask_human` lets a person leave a question to the agent. A human step has no agent to leave it to.
-- **`stop`.** The reply `stop`, in any case, given as text, ends the run at once with no failover, for every kind.
+- **A value alone.** A person gives no text and no files beside a value. Text beside a value, or a file, is refused, and the question goes on waiting. Files a person gives stay a feature of an agent's `ask_human` question.
+- **`stop`.** The reply `stop`, in any case, given as text with no value, ends the run at once with no failover, for every kind. A `confirm`, `choice`, `multi_choice` or `form` question offers no stop control of its own.
 
 ### Options
 
 `options` is a list of options. It is one of:
 
 - **a list written in the file**, taken as written, with no references;
-- **one reference to a list a step produced**, by the rules of a `for_each` reference ([LRP-0020](#lrp-0020-for-each)): an `array` output, or a for_each step's `steps.<name>.outputs`. Nothing else may stand in the string.
+- **one reference to a list**, by the rules of a `for_each` reference ([LRP-0020](#lrp-0020-for-each)): an `array` output of a step, a for_each step's `steps.<name>.outputs`, or an `array` entry of the state, `{{ state.<name> }}` ([LRP-0029](#lrp-0029-run-state)). Nothing else may stand in the string.
 
 An option is one of:
 
@@ -101,7 +102,9 @@ An option is one of:
 `schema` is a table holding the JSON Schema of a flat object, in the form subset of `ask_human`:
 
 - The top has `type = "object"` and `properties`, with at least one, and may hold `required`, `title`, `description` and `additionalProperties = false`.
-- Each property has one `type` of `string`, `number`, `integer`, `boolean` or `array`, and may hold `title`, `description`, `default`, and `enum`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`, `pattern`, `items`, `minItems`, `maxItems` and `uniqueItems` as its type allows. An `enum` is a list of strings, and an `array`'s `items` is an enum of strings.
+- Each property has one `type` of `string`, `number`, `integer`, `boolean` or `array`, and may hold `title`, `description`, `default`, and `enum`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`, `pattern`, `items`, `minItems`, `maxItems` and `uniqueItems` as its type allows. An `enum` is a list of strings.
+- An `array`'s `items` is one of `string`, `number`, `integer` or `boolean`, with `title`, `description` and the keywords its type allows, or an enum of strings. Or it is an `object`, shown as a grid, whose `properties` each have one of those four types, and which may hold `title`, `description`, `required` and `additionalProperties`: `false`, `true` or the schema of one of the four types.
+- This is the subset of `ask_human`, so a step's form and an agent's take the same schemas.
 - Inside the subset the load rules of a schema hold ([LRP-0031](#lrp-0031-json-schema-declarations-and-named-acp-agents-only)). Where the two differ, the subset wins for this field: a property may hold `default` and `description`, and no property is an object.
 - A property's `default` is what its field shows at first, and puts no value into an answer that leaves the field out. A field left blank is left out of the answer, and a blank required field is refused.
 
@@ -113,8 +116,6 @@ A human step still declares no outputs. It sets these, and the schema of each is
 | ------ | -------- | ----- |
 | `answer` | Always | The answer, by [the kinds](#the-kinds-lrp-0040) |
 | `<property>` | `kind` is `form` | One output per property of the schema, holding that field of the answer. A field left out of the answer has no value. Its schema is the property's, without `title`, `description` and `default`. |
-| `note` | Always | What the person wrote beside the value, a string. It is `""` when they wrote nothing, and for `text`, where the text is the value. |
-| `files` | Always | The paths of the files the person gave with the answer, a list of strings, which later steps may read. It is `[]` when they gave none. |
 
 The schema of `answer` is derived too:
 
@@ -125,7 +126,7 @@ The schema of `answer` is derived too:
 - **Whole options.** An object in `answer` holds every field the option had, `selected` among them as it was given, whether or not the person kept it picked.
 - **`for_each`.** `for_each = "{{ steps.<name>.outputs.answer }}"` over a `multi_choice` runs once per option picked. `{{ each.<field> }}` is checked against the same shape as the source list's. A `looprail` step takes the fields named as the child's static inputs, and leaves the others out ([LRP-0015](#lrp-0015-looprail-steps)).
 - **`when`.** A `confirm` answer is a boolean, so `when = "{{ steps.<name>.outputs.answer }}"` needs no comparison. A `choice` over string options is an enum, so comparing it with a string that is no option fails at load ([LRP-0019](#lrp-0019-conditional-steps)). A `choice` over objects is an object, which a `when` cannot compare with a string.
-- **Elsewhere** a list or an object is written as JSON, and is one quoted word in a shell command ([LRP-0018](#lrp-0018-templates-and-references)).
+- **Elsewhere** a list or an object is written as JSON ([LRP-0018](#lrp-0018-templates-and-references)). In a shell command a list of strings is one quoted word per element ([LRP-0021](#lrp-0021-shell-quoting)), and an object, or a list of them, cannot stand there: a `for_each` reads its fields.
 - **`state_update`** ([LRP-0032](#lrp-0032-state-from-outputs)) takes any of them as `{{ outputs.<output> }}`, checked by its own rules against these schemas.
 - **A human step with `for_each`** asks one question per item. Its entries hold the item's fields plus these outputs, as for any step.
 
@@ -133,8 +134,7 @@ The schema of `answer` is derived too:
 
 - `path` is a template rendered as plain text. A relative path is from the step's `cwd`.
 - Once its symlinks are followed, each file must be a regular file inside the step's working directory or a folder of the run, and at most 20 MiB. A question shows at most 10 files. These are the limits of `ask_human`.
-- A file is looked up when the question is asked. One that is missing, too large or outside those folders fails the step, and nobody is asked.
-- A file the person gives with an answer is at most 20 MiB.
+- A file is looked up when the question is asked. One that is missing, too large or outside those folders fails the step, and its failover applies, and nobody is asked.
 
 ### Load rules
 
@@ -147,7 +147,7 @@ Each of these fails at load, with a message that names the field and what is wro
 | `human-options-shape` | `options` is neither a list nor one reference; a written list mixes strings and objects; or an entry is neither. |
 | `human-options-ref` | The reference names no list, by the rules of `for_each`; or a list whose `items` cannot be options: a type other than `string` and `object`, `properties` with no `id`, or one of the five fields with another type. |
 | `human-option` | A written option has no `id`, or one that is blank, no string, has spaces around it, is listed twice or is `stop` in any case; its `label`, `description` or `group` is no string, or its `selected` no boolean; or a `choice` has more than one option selected. |
-| `human-form` | `schema` is set and `kind` is not `form`; a `form` has no `schema`; `schema` is outside the form subset; or a property is named `answer`, `note` or `files`, which every human step sets. |
+| `human-form` | `schema` is set and `kind` is not `form`; a `form` has no `schema`; `schema` is outside the form subset; or a property is named `answer`, which every human step sets. |
 | `human-default` | `default` is set on a `choice` or `multi_choice`, which take `selected` on their options, or does not fit the kind. |
 | `human-attachments` | `attachments` holds more than 10 entries, one with no `path` or a blank one, or a key other than `path` and `label`. |
 
@@ -229,7 +229,7 @@ In a JSON file, `input` is the same table as an object. Say `curate` ends with:
 ```
 
 - `pick` shows `1412` under **Worth doing**, picked already, and `1398` under **Not worth doing**. An empty reply takes `1412`.
-- The person picks both and writes "1398 only if time allows". `answer` is the two options, whole, in the order of the list, `note` is what they wrote, and `files` is `[]`.
+- The person picks both. `answer` is the two options, whole, in the order of the list.
 - `work` runs twice, as `work[0]` with `number = 1412` and `title = "Retry on 503"`, and as `work[1]` with 1398's. The other fields are no inputs of the child, so they are left out.
 - Had the person picked none, or `curate` returned no option, `answer` would be `[]` and `work` skipped, as a step whose `for_each` list is empty is.
 
@@ -292,8 +292,6 @@ input = {
 
 Every file that loads today still loads and means the same. A human step with no `input` asks as before, offers its `choices` as before, takes any text, and sets `answer` to a string.
 
-One thing is new for such a step, which no file that loaded could have used: it sets `note`, which is `""`, and `files`, which is `[]` unless the person gave files. A reference to `steps.<name>.outputs.note` or `.files` of a human step failed at load before and loads now.
-
 `answer` is no longer always a string: its schema follows `input`, and stays `{ type = "string" }` when `input` is unset.
 
-The page on outputs ([LRP-0017](#lrp-0017-outputs)), which names a human step's `answer`, gains the new outputs when this LRP is implemented. Implemented on spec 1.2.0 it makes 1.2.1, and the field and outputs above are since that version.
+The page on outputs ([LRP-0017](#lrp-0017-outputs)), which names a human step's `answer`, gains the outputs of a form and the derived schema of `answer` when this LRP is implemented. Implemented on spec 1.2.0 it makes 1.2.1, and the field and outputs above are since that version.

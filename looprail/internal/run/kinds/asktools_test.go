@@ -202,6 +202,8 @@ func TestAskHumanRefusesABadRequestAndAsksNothing(t *testing.T) {
 	for _, args := range []map[string]any{
 		{"prompt": "Fill it in.", "kind": "form", "schema": map[string]any{"type": "object", "properties": map[string]any{"a": map[string]any{"type": "object"}}}},
 		{"prompt": "Which?", "kind": "choice"},
+		{"prompt": "Which?", "kind": "choice", "options": []any{map[string]any{"id": "a", "group": "Now"}}},
+		{"prompt": "Which?", "kind": "choice", "options": []any{map[string]any{"id": "a", "selected": true}}},
 		{"prompt": " "},
 	} {
 		if r := call(bench.cs, AskHumanTool, args); !r.isErr {

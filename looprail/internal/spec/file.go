@@ -344,6 +344,7 @@ type Step struct {
 	Questions     map[string]*Question    `toml:"questions"`
 	Ask           string                  `toml:"ask"`
 	Choices       []string                `toml:"choices"`
+	Input         *HumanInput             `toml:"input"`
 	Method        string                  `toml:"method"`
 	URL           string                  `toml:"url"`
 	Headers       map[string]string       `toml:"headers"`
@@ -632,6 +633,8 @@ type order struct {
 	derived []string
 	outputs []string
 	state   []string
+	// props are the properties of each human step's form, by step.
+	props map[string][]string
 }
 
 func Parse(data []byte, src Source) (*File, error) {
@@ -810,6 +813,19 @@ func undecoded(md toml.MetaData) Errors {
 				rule = ruleDeclFieldRemoved
 				args = []any{k[i]}
 			}
+		case len(k) >= 4 && k[0] == "step" && k[2] == "input":
+			switch {
+			case slices.Contains(inputValueKeys, k[3]):
+				continue
+			case k[3] == "attachments" && len(k) >= 5:
+				k = k[:5]
+				rule = ruleHumanAttachments
+				args = []any{fmt.Sprintf("%q is not a field of an attachment; use path or label", k[4])}
+			default:
+				k = k[:4]
+				rule = ruleHumanInput
+				args = []any{fmt.Sprintf("%q is not a field of input; use %s", k[3], joinOr(inputKeys))}
+			}
 		case len(k) >= 4 && k[0] == "step" && k[2] == "override":
 			k = k[:4]
 			rule = ruleOverrideStep
@@ -860,6 +876,8 @@ func tomlOrder(md toml.MetaData) order {
 			ord.outputs = append(ord.outputs, k[1])
 		case len(k) == 2 && k[0] == "state":
 			ord.state = append(ord.state, k[1])
+		case len(k) == 6 && k[0] == "step" && k[2] == "input" && k[3] == "schema" && k[4] == "properties":
+			ord.addProp(k[1], k[5])
 		}
 	}
 	return ord
@@ -917,6 +935,9 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 		}
 		s := raw.Step[name][0]
 		s.Name, s.Field = name, field
+		if s.Input != nil {
+			s.Input.propOrder = ord.props[name]
+		}
 		f.Steps = append(f.Steps, s)
 	}
 	f.Limits, errs = raw.Limits.resolve(errs, f.DecisionProviders)
@@ -1034,7 +1055,35 @@ func jsonOrder(data []byte) (order, error) {
 	ord.derived = jsonKeys(top.Inputs.Derived)
 	ord.outputs = jsonKeys(top.Outputs)
 	ord.state = jsonKeys(top.State)
+	var steps map[string]json.RawMessage
+	if json.Unmarshal(top.Step, &steps) == nil {
+		for name, raw := range steps {
+			var one []json.RawMessage
+			if json.Unmarshal(raw, &one) == nil && len(one) == 1 {
+				raw = one[0]
+			}
+			var s struct {
+				Input struct {
+					Schema struct {
+						Properties json.RawMessage `json:"properties"`
+					} `json:"schema"`
+				} `json:"input"`
+			}
+			if json.Unmarshal(raw, &s) == nil {
+				for _, p := range jsonKeys(s.Input.Schema.Properties) {
+					ord.addProp(name, p)
+				}
+			}
+		}
+	}
 	return ord, nil
+}
+
+func (o *order) addProp(step, prop string) {
+	if o.props == nil {
+		o.props = map[string][]string{}
+	}
+	o.props[step] = append(o.props[step], prop)
 }
 
 // jsonKeys lists an object's keys in the order they are written.

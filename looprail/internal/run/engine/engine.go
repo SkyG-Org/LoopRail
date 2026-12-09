@@ -386,12 +386,13 @@ type Question struct {
 	// Source is SourceAgent for a question a step's agent asks, and empty
 	// for a failure's, a human step's or the operator's.
 	Source string
-	// Kind is the shape of the answer an agent's question wants, one of
-	// the Question* kinds, with Options for a choice, Schema for a form,
-	// Default for the answer it suggests and Attachments for the files it
-	// shows. Ask and Choices stay filled, for a front end that reads only
-	// those. Prompt is the agent's own prompt, without the answer
-	// instructions and options Ask adds to it.
+	// Kind is the shape of the answer a typed question wants, one of the
+	// Question* kinds: an agent's, or a human step's with input. It comes
+	// with Options for a choice, Schema for a form, Default for the answer an
+	// empty reply takes and Attachments for the files it shows. Ask and
+	// Choices stay filled, for a front end that reads only those. Prompt is
+	// the prompt as asked, without the answer instructions and options Ask
+	// adds to it.
 	Prompt      string
 	Kind        string
 	Options     []Option
@@ -416,6 +417,14 @@ type Question struct {
 // SourceAgent is the Source of a question a step's agent asks.
 const SourceAgent = "agent"
 
+// Typed tells whether q wants an answer of a kind: a step's agent's
+// question, or a human step's with input. A typed question takes values,
+// and its Check says whether an answer fits. Only an agent's question
+// takes decline and files, and gets the operator's proposal.
+func (q Question) Typed() bool {
+	return q.Kind != "" || q.Source == SourceAgent
+}
+
 // The kinds of an agent's question.
 const (
 	QuestionText        = "text"
@@ -430,6 +439,8 @@ type Option struct {
 	ID          string `json:"id"`
 	Label       string `json:"label,omitempty"`
 	Description string `json:"description,omitempty"`
+	Group       string `json:"group,omitempty"`
+	Selected    bool   `json:"selected,omitempty"`
 }
 
 // Attachment is a file a question shows: its path, a label, its size in

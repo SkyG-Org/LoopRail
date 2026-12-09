@@ -452,8 +452,10 @@ func requestOutput(st supervisor.Status, q supervisor.Request) RequestOutput {
 			r.Schema = schema
 		}
 	}
-	if q.Agent() {
+	if q.Typed() {
 		r.QuestionKind = q.KindName()
+	}
+	if q.Agent() {
 		r.Decline = declineCall(st.ID, q)
 	}
 	if f := q.Failure; f != nil {

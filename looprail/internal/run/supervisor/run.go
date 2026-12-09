@@ -61,7 +61,8 @@ type Request struct {
 	Failure *engine.Failure `json:"failure,omitempty"`
 	About   string          `json:"about,omitempty"`
 	// Source is agent for a question a step's agent asks. QuestionKind is
-	// the shape of the answer it wants, with its Options, the form's
+	// the shape of the answer a typed question wants, an agent's or a human
+	// step's with input, with its Options, the form's
 	// schema in Schema, its Default and the Attachments it shows, by path
 	// and never by content, and Proposal the answer the run's operator
 	// proposes, which only a person decides to give.
@@ -78,7 +79,13 @@ func (q Request) Agent() bool {
 	return q.Kind == KindQuestion && q.Source == engine.SourceAgent
 }
 
-// KindName is the kind of an agent's question, text when it names none.
+// Typed says the request is a question of a kind, which takes values: an
+// agent's, or a human step's with input.
+func (q Request) Typed() bool {
+	return q.Kind == KindQuestion && (q.Source == engine.SourceAgent || q.QuestionKind != "")
+}
+
+// KindName is the kind of a typed question, text when it names none.
 func (q Request) KindName() string {
 	return cmp.Or(q.QuestionKind, engine.QuestionText)
 }
@@ -586,7 +593,7 @@ func (r *run) handleQuestion(ev *events.Question) {
 	req := Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Item: ev.Item, Ask: ev.Ask, Choices: ev.Choices, Failure: failure(ev.Failure), About: ev.About,
 		Source: ev.Source, QuestionKind: ev.Kind, Schema: ev.Schema, Default: ev.Default}
 	for _, o := range ev.Options {
-		req.Options = append(req.Options, engine.Option{ID: o.ID, Label: o.Label, Description: o.Description})
+		req.Options = append(req.Options, engine.Option(o))
 	}
 	for _, a := range ev.Attachments {
 		req.Attachments = append(req.Attachments, engine.Attachment{Path: a.Path, Label: a.Label, Size: a.Size, Type: a.Type})

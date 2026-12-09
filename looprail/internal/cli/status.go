@@ -26,8 +26,8 @@ func init() {
 		summary: "Show a run's state, or follow it live", example: "looprail runs status --watch a-028aac4ddb2f",
 		details: []string{
 			"A run id is one looprail runs lists, under --project. It prints the operator's note under each step, and its latest status update: headline, estimate in words and confidence, or unknown.",
-			"Under Waiting on you, it lists each question the run waits on: its id, step, ask and choices, and for an agent's question its kind, options or form fields, attachments and the operator's proposal.",
-			"A failure's question also shows its error, summary and the operator's response, any fix whole. Each shows the answer command that answers it, and an agent's those that decline it or give the proposal.",
+			"Under Waiting on you, it lists each question the run waits on: its id, step, ask and choices, and for an agent's question or a human step's typed one its kind, options or form fields and attachments, and for an agent's the operator's proposal.",
+			"A failure's question also shows its error, summary and the operator's response, any fix whole. Each shows the answer command that answers it, and an agent's those that decline it or give the proposal; a human step's typed question has neither.",
 			"Once the run ended, it lists the outputs, each value whole, of its passed steps if it failed, as get_looprail_status does. --watch and the web pages get them at the end, and a --detach run keeps them.",
 			"--watch follows the run until it ends: at a terminal it redraws the steps and the questions waiting, otherwise it prints a line per step change. --web follows it on the pages run --web serves.",
 			"--watch and --web exit 0 when the run passed and 1 when it failed or its process died, and then print how to continue it. Ctrl-C stops watching, never the run.",

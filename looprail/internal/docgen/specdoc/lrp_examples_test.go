@@ -347,3 +347,70 @@ func TestLRP0030And0035ExamplesFailAsTheyAreRemoved(t *testing.T) {
 		})
 	}
 }
+
+// LRP-0040's files load as written, with the steps, agent, brief and child
+// looprail they name added, and each file its text says fails to load fails
+// with the rule it breaks.
+func TestLRP0040ExamplesLoad(t *testing.T) {
+	var files []string
+	for _, p := range embeddedLRPs(t).Proposals() {
+		if p.Number == 40 {
+			for _, m := range tomlBlockRe.FindAllStringSubmatch(p.Body, -1) {
+				files = append(files, m[1])
+			}
+		}
+	}
+	if len(files) != 3 {
+		t.Fatalf("LRP-0040 has %d TOML examples, want the tickets, the channel and the form", len(files))
+	}
+	tickets, channel, form := files[0], files[1], files[2]
+	const top = "\n[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"x\"\n"
+	const fetch = "\n[[step.fetch]]\nkind = \"shell\"\ndescription = \"Fetches the tickets.\"\nrun = [\"true\"]\n"
+	const curator = "\n[agents.curator]\nlifetime = \"step\"\n\n[[agents.curator.llm]]\nprovider = \"claude\"\n"
+	child := "[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"ticket\"\n\n[inputs.static]\n" +
+		"number = { description = \"The ticket's number.\", schema = { type = \"integer\" } }\n" +
+		"title = { description = \"The ticket's title.\", schema = { type = \"string\" } }\n\n" +
+		"[[step.work]]\nkind = \"shell\"\ndescription = \"Works on the ticket.\"\nrun = [\"echo {{ inputs.number }} {{ inputs.title }}\"]\n"
+	withChild := map[string]string{"looprails/ticket.toml": child, "briefs/curate.md": "Sort the tickets.\n"}
+	swap := func(text, from, to string) string {
+		t.Helper()
+		if !strings.Contains(text, from) {
+			t.Fatalf("the example has no %q", from)
+		}
+		return strings.Replace(text, from, to, 1)
+	}
+	const options = `options = ["stable", "beta", "internal"]`
+	for _, tt := range []struct {
+		name, text, rule, err string
+	}{
+		{name: "tickets", text: top + fetch + tickets + curator},
+		{name: "channel", text: top + channel},
+		{name: "form", text: top + form},
+		{name: "choices beside input", text: top + swap(channel, "ask = ", "choices = [\"yes\", \"no\"]\nask = "), rule: "human-input", err: "choices or input, not both"},
+		{name: "no kind", text: top + swap(channel, "kind = \"choice\",\n", ""), rule: "human-input", err: "step.channel.input.kind: is required"},
+		{name: "not a kind", text: top + swap(channel, `kind = "choice"`, `kind = "multiple"`), rule: "human-input", err: `"multiple" is not a kind of input`},
+		{name: "mixed options", text: top + swap(channel, options, `options = ["stable", { id = "beta" }]`), rule: "human-options-shape", err: "all strings or all objects"},
+		{name: "an id twice", text: top + swap(channel, options, `options = ["beta", "beta"]`), rule: "human-option", err: `"beta", which is listed twice`},
+		{name: "stop", text: top + swap(channel, options, `options = ["Stop", "go"]`), rule: "human-option", err: `"Stop", which ends the run`},
+		{name: "no id", text: top + swap(channel, options, `options = [{ label = "Stable" }]`), rule: "human-option", err: "options[0]: has no id"},
+		{name: "two selected", text: top + swap(channel, options, `options = [{ id = "a", selected = true }, { id = "b", selected = true }]`), rule: "human-option", err: "a choice has at most one option selected"},
+		{name: "a choice's default", text: top + swap(channel, options, options+`, default = "beta"`), rule: "human-default", err: "a choice question takes no default"},
+		{name: "not a value", text: top + swap(channel, "!= 'internal'", "== 'nightly'"), rule: "when-enum-value", err: `"nightly" is not one of the values of steps.channel.outputs.answer (stable, beta, internal)`},
+		{name: "a field named answer", text: top + swap(form, "notify = { type", "answer = { type = \"string\" },\n      notify = { type"), rule: "human-form", err: "answer is an output every human step sets"},
+		{name: "an object field", text: top + swap(form, `notify = { type = "boolean"`, `notify = { type = "object"`), rule: "human-form", err: `may not be "object": a form is flat`},
+		{name: "a format", text: top + swap(form, `title = "Version",`, `title = "Version", format = "semver",`), rule: "human-form", err: `keyword "format" is outside the form subset`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := example{Name: tt.name, TOML: tt.text, Files: withChild}.load()
+			if tt.rule == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.err) || !slices.Equal(brokenRules(err), []string{tt.rule}) {
+				t.Errorf("err = %v (rules %v), want %q from %s alone", err, brokenRules(err), tt.err, tt.rule)
+			}
+		})
+	}
+}

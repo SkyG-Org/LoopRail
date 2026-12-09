@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -137,6 +138,45 @@ func TestProvideAnswersAnAgentsQuestion(t *testing.T) {
 	}
 	if len(r.pending) != 2 || r.pending[0].ID != "q3" || r.pending[1].ID != "q4" {
 		t.Errorf("pending after the answers: %+v", r.pending)
+	}
+}
+
+// A human step's typed question is pending with its kind and its options'
+// groups, takes values, and refuses files and decline, which only an
+// agent's question takes.
+func TestProvideAnswersAStepsTypedQuestion(t *testing.T) {
+	s := New(Config{Scope: t.TempDir()})
+	s.discover.Do(func() {})
+	r := newRun("x-1", t.TempDir(), "/wf.toml")
+	var sent []map[string]any
+	r.proc = &proc{pid: 1, exited: make(chan struct{}), reply: func(b []byte) error {
+		var line map[string]any
+		json.Unmarshal(b, &line)
+		sent = append(sent, line)
+		s.mu.Lock()
+		feed(t, r, `{"event":"closed","id":"`+line["answer"].(string)+`","reply":"`+line["id"].(string)+`"}`)
+		r.version++
+		s.mu.Unlock()
+		return nil
+	}}
+	s.add(r)
+	feed(t, r, `{"event":"question","id":"q1","step":"pick","ask":"Which?","kind":"multi_choice","options":[{"id":"a","group":"Now"},{"id":"b","group":"Later","selected":true}],"default":["b"]}`)
+	q := r.pending[0]
+	if !q.Typed() || q.Agent() || q.KindName() != "multi_choice" || q.Options[1].Group != "Later" || !q.Options[1].Selected {
+		t.Errorf("the question %+v", q)
+	}
+	ctx := context.Background()
+	if _, err := s.Provide(ctx, r.id, "q1", Answer{Values: []any{"a"}, Files: []string{"/w/x"}}); err == nil || !strings.Contains(err.Error(), "takes no files") {
+		t.Errorf("files: %v", err)
+	}
+	if _, err := s.Provide(ctx, r.id, "q1", Answer{Action: ptr("decline")}); err == nil {
+		t.Error("decline answered a human step's question")
+	}
+	if _, err := s.Provide(ctx, r.id, "q1", Answer{Values: []any{"a", "b"}}); err != nil {
+		t.Fatalf("values: %v", err)
+	}
+	if len(sent) != 1 || !reflect.DeepEqual(sent[0]["values"], []any{"a", "b"}) || len(r.pending) != 0 {
+		t.Errorf("sent %v, pending %+v", sent, r.pending)
 	}
 }
 

@@ -80,8 +80,8 @@ func (f *File) loadRuns(base string, chain []string) Errors {
 
 // childRefs checks again, now that the looprails the file runs have
 // loaded, what refers to their outputs: the references of the steps that
-// name a looprail step, the state_update of each looprail step, and the
-// entries of [outputs].
+// name a looprail step, or a human step whose answer comes from one, the
+// state_update of each looprail step, and the entries of [outputs].
 func (f *File) childRefs() Errors {
 	v := &validator{f: f, byName: map[string]*Step{}}
 	for _, s := range f.Steps {
@@ -91,8 +91,13 @@ func (f *File) childRefs() Errors {
 		}
 	}
 	v.graph()
+	v.optionOutputs()
+	fromChild := v.fromChild()
+	namesChild := func(r tmpl.Ref) bool {
+		return r.Parts[0] == "steps" && len(r.Parts) >= 2 && fromChild[r.Parts[1]]
+	}
 	for _, s := range f.Steps {
-		if slices.ContainsFunc(s.Refs(), v.namesLooprail) {
+		if slices.ContainsFunc(s.Refs(), namesChild) {
 			v.refs(s)
 		}
 		if s.Child != nil {
@@ -103,12 +108,21 @@ func (f *File) childRefs() Errors {
 	return v.errs
 }
 
-func (v *validator) namesLooprail(r tmpl.Ref) bool {
-	if r.Parts[0] != "steps" || len(r.Parts) < 2 {
-		return false
+// fromChild names the steps whose outputs the looprails the file runs
+// decide: each looprail step, and each human step whose options reference
+// the outputs of one of these, directly or through another human step.
+func (v *validator) fromChild() map[string]bool {
+	out := map[string]bool{}
+	for _, s := range v.upstreamFirst() {
+		switch {
+		case s.Kind == KindLooprail:
+			out[s.Name] = true
+		case s.Kind == KindHuman && s.Input != nil && s.Input.OptionsRef != nil:
+			r := s.Input.OptionsRef
+			out[s.Name] = r.Parts[0] == "steps" && len(r.Parts) >= 2 && out[r.Parts[1]]
+		}
 	}
-	s := v.byName[r.Parts[1]]
-	return s != nil && s.Kind == KindLooprail
+	return out
 }
 
 func (f *File) runsLooprails() bool {

@@ -458,6 +458,87 @@ run = ["echo shipping"]
 `,
 	},
 	{
+		Name: "human-pick-list", Section: "human",
+		Title: "A person picks from a list a step produced, and a step runs once per pick with the fields of the option.",
+		TOML: `
+[metadata]
+spec_version = "1.2.1"
+name = "pick"
+
+[[step.list]]
+kind = "shell"
+description = "Lists the packages."
+run = ["./list-packages.sh"]
+
+[step.list.outputs]
+packages = {
+  description = "One option per package, selected when it changed.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["id", "selected", "path"],
+      properties = { id = { type = "string" }, selected = { type = "boolean" }, path = { type = "string" } }
+    }
+  }
+}
+
+[[step.pick]]
+kind = "human"
+description = "Asks which packages to test."
+needs = ["list"]
+ask = "Which packages should be tested? The changed ones are picked."
+input = { kind = "multi_choice", options = "{{ steps.list.outputs.packages }}" }
+
+[[step.test]]
+kind = "shell"
+description = "Tests one package."
+needs = ["pick"]
+for_each = "{{ steps.pick.outputs.answer }}"
+run = ["go test {{ each.path }}"]
+`,
+	},
+	{
+		Name: "human-release-form", Section: "human",
+		Title: "A form sets one output per field, and a confirm answer is a boolean a `when` reads as it is.",
+		TOML: `
+[metadata]
+spec_version = "1.2.1"
+name = "release"
+
+[[step.plan]]
+kind = "human"
+description = "Asks how to release."
+ask = "How should this release go out?"
+input = {
+  kind = "form",
+  default = { version = "1.4.0" },
+  schema = {
+    type = "object",
+    required = ["version"],
+    properties = {
+      version = { type = "string", title = "Version", pattern = "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+      notes = { type = "string", title = "Release notes" }
+    }
+  }
+}
+
+[[step.approve]]
+kind = "human"
+description = "Asks whether to publish."
+needs = ["plan"]
+ask = "Publish {{ steps.plan.outputs.version }}?"
+input = { kind = "confirm", default = true }
+
+[[step.publish]]
+kind = "shell"
+description = "Publishes the release."
+needs = ["plan", "approve"]
+when = "{{ steps.approve.outputs.answer }}"
+run = ["./publish.sh {{ steps.plan.outputs.version }}"]
+`,
+	},
+	{
 		Name: "agent-env", Section: "agent",
 		Title: "An agent step's `env` is merged over the environment the harness gets.",
 		TOML: `

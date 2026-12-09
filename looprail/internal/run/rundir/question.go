@@ -9,10 +9,13 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
-// AgentQuestion is what a step's agent's question shows besides its ask:
-// the kind of answer it wants, its options or its form's schema, its
-// default, the files it shows and the answer the run's operator proposes.
+// AgentQuestion is what a typed question shows besides its ask: the kind
+// of answer it wants, its options or its form's schema, its default, the
+// files it shows and the answer the run's operator proposes. Agent marks a
+// step's agent's question, which a person may decline; a human step's with
+// input takes no decline.
 type AgentQuestion struct {
+	Agent       bool
 	Kind        string
 	Options     []engine.Option
 	Schema      json.RawMessage
@@ -21,15 +24,23 @@ type AgentQuestion struct {
 	Proposal    *engine.Proposal
 }
 
-// Agent is q's agent question, and whether a step's agent asks q.
-func (q Question) Agent() (AgentQuestion, bool) {
-	if q.Source != engine.SourceAgent {
+// Typed is what q shows besides its ask, and whether q is typed: a step's
+// agent asks it, or a human step with input.
+func (q Question) Typed() (AgentQuestion, bool) {
+	agent := q.Source == engine.SourceAgent
+	if !agent && q.Kind == "" {
 		return AgentQuestion{}, false
 	}
-	return AgentQuestion{Kind: KindOf(q.Kind), Options: q.Options, Schema: q.Schema, Default: q.Default, Attachments: q.Attachments, Proposal: q.Proposal}, true
+	return AgentQuestion{Agent: agent, Kind: KindOf(q.Kind), Options: q.Options, Schema: q.Schema, Default: q.Default, Attachments: q.Attachments, Proposal: q.Proposal}, true
 }
 
-// KindOf is the kind of an agent's question, text when it names none.
+// Agent is q's agent question, and whether a step's agent asks q.
+func (q Question) Agent() (AgentQuestion, bool) {
+	aq, ok := q.Typed()
+	return aq, ok && aq.Agent
+}
+
+// KindOf is the kind of a typed question, text when it names none.
 func KindOf(kind string) string {
 	if kind == "" {
 		return engine.QuestionText
@@ -37,7 +48,7 @@ func KindOf(kind string) string {
 	return kind
 }
 
-// kindHows say how each kind of agent's question is answered.
+// kindHows say how each kind of typed question is answered.
 var kindHows = map[string]string{
 	engine.QuestionText:        "answer with text",
 	engine.QuestionConfirm:     "answer yes or no",
@@ -53,8 +64,10 @@ var kindHows = map[string]string{
 func (q AgentQuestion) Lines() []string {
 	kind := KindOf(q.Kind)
 	out := []string{"kind: " + kind}
-	if how := kindHows[kind]; how != "" {
+	if how := kindHows[kind]; how != "" && q.Agent {
 		out[0] += " (" + how + ", or decline)"
+	} else if how != "" {
+		out[0] += " (" + how + ", or stop to end the run)"
 	}
 	if len(q.Options) > 0 {
 		out = append(out, "options:")
@@ -65,6 +78,12 @@ func (q AgentQuestion) Lines() []string {
 			}
 			if o.Description != "" {
 				line += " (" + oneLine(o.Description) + ")"
+			}
+			if o.Group != "" {
+				line += " [" + oneLine(o.Group) + "]"
+			}
+			if o.Selected {
+				line += " (selected)"
 			}
 			out = append(out, line)
 		}
@@ -131,8 +150,8 @@ func formLines(schema json.RawMessage) []string {
 }
 
 // AnswerCommand is the looprail runs answer command that answers the question
-// id of the run named run, which offers choices. kind is the kind of a
-// step's agent's question, and empty for any other question.
+// id of the run named run, which offers choices. kind is the kind of a typed
+// question, an agent's or a human step's, and empty for any other question.
 func AnswerCommand(run, id, kind string, choices []string) string {
 	cmd := "looprail runs answer " + shellWord(run) + " --id " + id
 	switch kind {
@@ -145,6 +164,12 @@ func AnswerCommand(run, id, kind string, choices []string) string {
 		return cmd + " --text <answer>"
 	}
 	return cmd + " <" + strings.Join(choices, " | ") + "> [text]"
+}
+
+// StepAnswerCommand is AnswerCommand for a human step's typed question of
+// kind, which takes its value with no text beside it.
+func StepAnswerCommand(run, id, kind string, choices []string) string {
+	return strings.TrimSuffix(AnswerCommand(run, id, kind, choices), " [text]")
 }
 
 // CommandAnswers are the looprail runs answer commands that answer the

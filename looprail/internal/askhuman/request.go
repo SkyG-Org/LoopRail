@@ -33,6 +33,8 @@ type Option struct {
 	ID          string `json:"id"`
 	Label       string `json:"label,omitempty"`
 	Description string `json:"description,omitempty"`
+	Group       string `json:"group,omitempty"`
+	Selected    bool   `json:"selected,omitempty"`
 }
 
 // Attachment is a file shown with a question. A tool call gives its path and

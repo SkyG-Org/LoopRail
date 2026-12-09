@@ -164,7 +164,7 @@ A question, of kind `question`, is answered by its id. When a step runs for each
 {"run_id": "release-3f9a01c2", "id": "q2", "text": "continue"}
 ```
 
-What the text does is the step's business. For a human step it is the step's `answer` output, and `stop` ends the run at that step.
+What the text does is the step's business. For a human step with no `input` it is the step's `answer` output; with `input`, `answer` is a value of the input's kind, and a form also sets one output per field: see the typed question below. `stop` ends the run at that step.
 
 A question may carry `choices`: answer it with one of them as `action`. The `action` argument says what each choice does, and the `text` argument what text it takes and what it costs. An action the question does not offer is refused, and the question still waits. Plain `text` still answers any question.
 
@@ -176,7 +176,7 @@ A failed step's choices depend on the step. When a gate's agent, or the agent of
 {"run_id": "release-3f9a01c2", "id": "q3", "action": "feedback", "text": "The test needs the fixture from testdata; use it."}
 ```
 
-A step offers its retries as many times per loop as its `max_retries` says, and then only lets you go on past it or stop. A step's `retries` holds each retry's feedback. A human step that declares `choices` offers those, and the chosen one becomes its `answer`.
+A step offers its retries as many times per loop as its `max_retries` says, and then only lets you go on past it or stop. A step's `retries` holds each retry's feedback. A human step that declares `choices` offers those, and the chosen one becomes its `answer`. A human step with `input` asks a typed question instead, described below.
 
 A question a step's agent asks has `source` `agent` and a `question_kind`. `get_looprail_status` gives its `options` or its form's `schema`, its `default` and the `attachments` it shows by path, size and type. It also gives the operator's `proposal`, with `proposed`, the call that gives it, and the calls that answer the question and that leave it to the agent.
 
@@ -187,6 +187,8 @@ Answer an agent's question with `values` in its kind's shape. `text` beside `val
 ```
 
 An answer the run refuses, such as `values` of the wrong shape, is an error that says why, and the question still waits. `text` or `action` alone still answers an agent's question that takes a single value: its text, yes or no, or an option id. The operator's proposal is the user's to give: give it only when the user takes it, with the request's `proposed` call.
+
+A human step with `input` asks a typed question too: it has a `question_kind` but no `source`, with its `options`, each maybe under a `group` and `selected`, its form's `schema` and its `default`. Answer it with `values` alone: it takes no `text` beside them, no `files` and no decline. `text` `stop` alone ends the run at that step.
 
 A checkpoint, of kind `checkpoint`, is answered with `continue` and its own `id`:
 

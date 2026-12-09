@@ -40,9 +40,9 @@ func init() {
 		details: []string{
 			"Answers from another terminal a question a run waits on, with no MCP server, through the run folder, which the process running the run reads. Any front end may have started it, run --std included.",
 			"The action is one of the question's choices, such as retry, skip, stop, feedback or fix. Text goes with it: a retry's or feedback's text, or the edited command or brief of a fix the operator proposed.",
-			"--text alone gives a text answer. A step's agent's question also takes decline, which leaves the answer to the agent, and an answer of its kind, as looprail runs status shows it.",
+			"--text alone gives a text answer. A step's agent's question also takes decline, which leaves the answer to the agent, and an answer of its kind, as looprail runs status shows it. A human step's typed question takes an answer of its kind too, but no decline.",
 			"An agent's text question takes --text, a confirm yes or no, a choice an option id, and a multi_choice or form --value with a JSON list of option ids or a JSON object of its fields.",
-			"--value takes any kind's JSON value, with --text beside it as a note, and each --file copies a file into the run folder for the agent.",
+			"--value takes any kind's JSON value, with --text beside it as a note for an agent's question, and each --file copies a file into the run folder for the agent. A human step's typed question, one with input, takes --value alone: no --text beside it, no --file and no decline; --text stop ends the run.",
 			"With one open question --id may be left out. It waits until the run records the answer, and exits 1, changing nothing, when the run takes none, saying why; the question then still waits.",
 		},
 		arguments: []argument{
@@ -74,7 +74,7 @@ func answerFlags(fs *flag.FlagSet) *answerOptions {
 	fs.StringVar(&o.project, "project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
 	fs.StringVar(&o.id, "id", "", "`question` the id of the open question to answer, as looprail runs status prints it; needed only when more than one waits")
 	fs.StringVar(&o.text, "text", "", "`text` the answer's text: alone, a text answer; with an action, the note, feedback or edited fix that goes with it; with --value, a note beside it")
-	fs.StringVar(&o.value, "value", "", "`json` the answer to a step's agent's question as a JSON value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the fields for form")
+	fs.StringVar(&o.value, "value", "", "`json` the answer to a step's agent's question, or a human step's typed one, as a JSON value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the fields for form")
 	fs.Func("file", "`path` a file to give a step's agent's question with the answer, copied into the run folder (repeatable)", func(s string) error {
 		o.files = append(o.files, s)
 		return nil
@@ -207,26 +207,39 @@ func pickQuestionOn(dir string, a *answerRequest, errs *ui.Out) (rundir.Question
 
 // checkAnswer says what is wrong with a as the answer to q, empty when
 // nothing is, and turns an action a question with no choices cannot take
-// into its text. An agent's question takes decline whatever its choices,
-// and a value or files only it takes. A value of null is no answer.
+// into its text. A typed question, an agent's or a human step's with
+// input, takes a value. An agent's question takes decline whatever its
+// choices, and files, and a note beside its answer; a human step's takes
+// its answer alone. A value of null is no answer.
 func checkAnswer(q rundir.Question, a *answerRequest) string {
 	if a.HasValue && a.Value == nil {
 		return "--value null gives no answer; give a value, --text or an action"
 	}
-	agent, isAgent := q.Agent()
-	if !isAgent && (a.HasValue || len(a.Files) > 0) {
-		return fmt.Sprintf("question %s is not a step's agent's question and takes no --value or --file: answer it with an action or --text", q.ID)
+	typed, isTyped := q.Typed()
+	isAgent := isTyped && typed.Agent
+	if !isTyped && (a.HasValue || len(a.Files) > 0) {
+		return fmt.Sprintf("question %s is not a step's agent's question or a human step's typed one, and takes no --value or --file: answer it with an action or --text", q.ID)
 	}
 	what := "question " + q.ID
-	if isAgent {
-		what = agent.Kind + " question " + q.ID
+	if isTyped {
+		what = typed.Kind + " question " + q.ID
+	}
+	if isTyped && !isAgent {
+		switch {
+		case len(a.Files) > 0:
+			return fmt.Sprintf("%s is a human step's and takes no --file: answer it with %s", what, kindAnswer(typed.Kind))
+		case a.Text != "" && (a.HasValue || a.Action != ""):
+			return fmt.Sprintf("%s is a human step's and takes its answer alone, with no --text beside it", what)
+		}
 	}
 	switch {
 	case a.Action == "", isAgent && a.Action == engine.ActionDecline:
 	case len(q.Choices) == 0 && a.Text == "":
 		a.Action, a.Text = "", a.Action
 	case len(q.Choices) == 0 && isAgent:
-		return fmt.Sprintf("%s offers no action but decline: answer it with %s", what, kindAnswer(agent.Kind))
+		return fmt.Sprintf("%s offers no action but decline: answer it with %s", what, kindAnswer(typed.Kind))
+	case len(q.Choices) == 0 && isTyped:
+		return fmt.Sprintf("%s offers no action: answer it with %s", what, kindAnswer(typed.Kind))
 	case len(q.Choices) == 0:
 		return fmt.Sprintf("%s offers no action: answer it with --text alone", what)
 	case !slices.Contains(q.Choices, a.Action) && isAgent:
@@ -237,7 +250,7 @@ func checkAnswer(q rundir.Question, a *answerRequest) string {
 	return ""
 }
 
-// kindAnswer says how an agent's question of kind is answered.
+// kindAnswer says how a typed question of kind is answered.
 func kindAnswer(kind string) string {
 	switch kind {
 	case engine.QuestionMultiChoice:
@@ -262,8 +275,10 @@ func openList(open []rundir.Question) string {
 	var b strings.Builder
 	for _, q := range open {
 		fmt.Fprintf(&b, "\n  %s  %s", q.ID, questionOf(q))
-		if agent, ok := q.Agent(); ok {
-			fmt.Fprintf(&b, "  the agent's %s question", agent.Kind)
+		if typed, ok := q.Typed(); ok && typed.Agent {
+			fmt.Fprintf(&b, "  the agent's %s question", typed.Kind)
+		} else if ok {
+			fmt.Fprintf(&b, "  a %s question", typed.Kind)
 		}
 		if len(q.Choices) > 0 {
 			fmt.Fprintf(&b, "  choices: %s", strings.Join(q.Choices, ", "))
