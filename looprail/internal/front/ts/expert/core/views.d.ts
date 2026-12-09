@@ -342,6 +342,36 @@ interface LooprailFormField {
   enum?: string[];
   required?: boolean;
   default?: unknown;
+  // items, min_items, max_items and unique_items are an array's, which
+  // live-grid.js draws as a grid.
+  items?: LooprailFormItems;
+  min_items?: number;
+  max_items?: number;
+  unique_items?: boolean;
+}
+
+// LooprailFormItems is what an array field's items are: a primitive type,
+// with the values of a string enum and its bounds, or an object, whose
+// properties are the grid's columns, and whose other keys, when it allows
+// them, are what extra says: a type of '' for any value.
+interface LooprailFormItems extends LooprailFormValue {
+  columns?: (LooprailFormValue & { name: string; title?: string; description?: string; required?: boolean })[];
+  extra?: LooprailFormValue;
+}
+
+// LooprailFormValue is the type of a list's item, or of a property of an
+// object item, with its enum and its bounds, which the grid checks as it is
+// typed.
+interface LooprailFormValue {
+  type: string;
+  enum?: string[];
+  minimum?: number;
+  maximum?: number;
+  exclusive_minimum?: number;
+  exclusive_maximum?: number;
+  min_length?: number;
+  max_length?: number;
+  pattern?: string;
 }
 
 interface LooprailAttachment {

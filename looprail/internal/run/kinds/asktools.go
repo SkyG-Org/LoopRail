@@ -666,7 +666,7 @@ type askInput struct {
 	Prompt      string          `json:"prompt" jsonschema:"The one precise question, with what the person needs to answer it."`
 	Kind        string          `json:"kind,omitempty" jsonschema:"The shape of the answer: text, the default, confirm for yes or no, choice for one option's id, multi_choice for a list of option ids, or form for an object of the fields schema describes."`
 	Options     []askOption     `json:"options,omitempty" jsonschema:"The options of a choice or multi_choice question."`
-	Schema      map[string]any  `json:"schema,omitempty" jsonschema:"A form question's JSON Schema: an object whose properties are of type string, number, integer, boolean or array, with required, title, description, default, enum, minimum, maximum, minLength, maxLength, pattern, items, minItems, maxItems and uniqueItems."`
+	Schema      map[string]any  `json:"schema,omitempty" jsonschema:"A form question's JSON Schema: an object whose properties are of type string, number, integer, boolean or array, with required, title, description, default, enum, minimum, maximum, minLength, maxLength, pattern, items, minItems, maxItems and uniqueItems. An array's items are of type string, number, integer or boolean, or an object whose properties are each of those types, and whose additionalProperties, true when left out, is true, false or the schema of one of those types."`
 	Default     any             `json:"default,omitempty" jsonschema:"The answer an empty reply takes: a whole answer of the kind."`
 	Attachments []askAttachment `json:"attachments,omitempty" jsonschema:"Up to 10 files to show with the question, each at most 20 MB."`
 }

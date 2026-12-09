@@ -34,6 +34,70 @@ type formField struct {
 	Enum        []string `json:"enum,omitempty"`
 	Required    bool     `json:"required,omitempty"`
 	Default     any      `json:"default,omitempty"`
+	// Items, MinItems, MaxItems and UniqueItems are an array's, which the
+	// page draws as a grid.
+	Items       *formItems `json:"items,omitempty"`
+	MinItems    *int       `json:"min_items,omitempty"`
+	MaxItems    *int       `json:"max_items,omitempty"`
+	UniqueItems bool       `json:"unique_items,omitempty"`
+}
+
+// formItems is what an array field's items are: a primitive type, with the
+// values of a string enum and its bounds, or an object, whose properties
+// are the grid's columns, and whose other keys, when it allows them, are
+// what Extra says: a Type of "" for any value.
+type formItems struct {
+	formValue
+	Columns []formColumn `json:"columns,omitempty"`
+	Extra   *formValue   `json:"extra,omitempty"`
+}
+
+// formColumn is a property of an array field's object items.
+type formColumn struct {
+	Name string `json:"name"`
+	formValue
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+}
+
+// formValue is the type of an item, or of a property of an object item,
+// with its enum and its bounds, which the grid checks as it is typed.
+type formValue struct {
+	Type             string   `json:"type"`
+	Enum             []string `json:"enum,omitempty"`
+	Minimum          *float64 `json:"minimum,omitempty"`
+	Maximum          *float64 `json:"maximum,omitempty"`
+	ExclusiveMinimum *float64 `json:"exclusive_minimum,omitempty"`
+	ExclusiveMaximum *float64 `json:"exclusive_maximum,omitempty"`
+	MinLength        *int     `json:"min_length,omitempty"`
+	MaxLength        *int     `json:"max_length,omitempty"`
+	Pattern          string   `json:"pattern,omitempty"`
+}
+
+func formValueOf(f askhuman.Field) formValue {
+	return formValue{Type: f.Type, Enum: f.Enum, Minimum: f.Minimum, Maximum: f.Maximum,
+		ExclusiveMinimum: f.ExclusiveMinimum, ExclusiveMaximum: f.ExclusiveMaximum,
+		MinLength: f.MinLength, MaxLength: f.MaxLength, Pattern: f.Pattern}
+}
+
+// formFieldOf is the field f of a form's schema as the page draws it.
+func formFieldOf(f askhuman.Field) formField {
+	out := formField{Name: f.Name, Type: f.Type, Title: f.Title, Description: f.Description,
+		Enum: f.Enum, Required: f.Required, Default: f.Default,
+		MinItems: f.MinItems, MaxItems: f.MaxItems, UniqueItems: f.UniqueItems}
+	if it := f.Items; it != nil {
+		out.Items = &formItems{formValue: formValueOf(it.Field)}
+		for _, c := range it.Columns {
+			out.Items.Columns = append(out.Items.Columns, formColumn{Name: c.Name, formValue: formValueOf(c),
+				Title: c.Title, Description: c.Description, Required: c.Required})
+		}
+		if it.Extra != nil {
+			extra := formValueOf(*it.Extra)
+			out.Items.Extra = &extra
+		}
+	}
+	return out
 }
 
 // attachmentView is a file an agent's question shows, as the page links
@@ -69,8 +133,7 @@ func (w *Web) askedOf(v *request, r *model.Request) {
 	if q.EffectiveKind() == askhuman.KindForm {
 		if form, err := askhuman.ParseForm(r.Schema); err == nil {
 			for _, f := range form.Fields {
-				v.Form = append(v.Form, formField{Name: f.Name, Type: f.Type, Title: f.Title, Description: f.Description,
-					Enum: f.Enum, Required: f.Required, Default: f.Default})
+				v.Form = append(v.Form, formFieldOf(f))
 			}
 		}
 	}

@@ -11,7 +11,9 @@
 // evidence and Use this answer, so nothing is sent without a click; the
 // answer's control, the kind's: a radio button per option for choice and a
 // checkbox per option for multi_choice, each with its label and
-// description, the form's fields for form, each with its error, and a text
+// description, the form's fields for form, each with its error, a list
+// field as the grid of live-grid.js, which sends nothing while it flags a
+// problem and flags in place an item the server refused, and a text
 // box for text, with the question's default filled in; and Add files,
 // which sends files with the answer and lists them. The foot holds Yes and
 // No for confirm, else Send the answer, and Let the agent decide, which
@@ -42,21 +44,19 @@
 namespace looprail.ask {
   type Asked = looprail.requests.Asked;
 
-  // Checks is the box of checkboxes of a form's array field with values to
-  // pick from.
-  type Checks = HTMLDivElement;
-
-  // Field is a form field drawn: its field, its control and its error.
+  // Field is a form field drawn: its field, its control and its error. An
+  // array field's control is the root of its grid, which live-grid.js draws.
   export interface Field {
     f: LooprailFormField;
-    input: HTMLInputElement | HTMLSelectElement | Checks;
+    input: HTMLInputElement | HTMLSelectElement | HTMLElement;
+    grid?: looprail.grid.Grid;
     err: HTMLElement;
   }
 
-  // FormValue is a form field's value as the answer gives it: the boxes
-  // checked, true or false, or the text typed, which the server reads by
-  // the field's type.
-  type FormValue = string[] | boolean | string;
+  // FormValue is a form field's value as the answer gives it: a grid's
+  // list, true or false, or the text typed, which the server reads by the
+  // field's type.
+  type FormValue = unknown[] | boolean | string;
 
   // The answers, in the shape of the question's kind, as serveAnswer in
   // web/ask.go reads them: the text of a text question or the id of a
@@ -72,9 +72,8 @@ namespace looprail.ask {
   type Answer = TextAnswer | ConfirmAnswer | MultiAnswer | FormAnswer | ProposalAnswer | Decline;
 
   // Entered is what a control holds, to draw it again as it was: the text
-  // or the id picked, the ids checked, or a form's text and boxes checked
-  // by field.
-  type Entered = string | string[] | Record<string, string | string[]>;
+  // or the id picked, the ids checked, or a form's text and grids by field.
+  type Entered = string | string[] | Record<string, string | looprail.grid.State>;
 
   // Kept is what was entered, and the errors and the message that show.
   interface Kept {
@@ -119,8 +118,8 @@ namespace looprail.ask {
     if (!kept[id]) kept[id] = { entered: null, errors: null, msg: '' };
     return kept[id];
   }
-  function isChecks(input: Field['input']): input is Checks {
-    return input.tagName === 'DIV';
+  function isLine(input: Field['input']): input is HTMLInputElement | HTMLSelectElement {
+    return input instanceof HTMLInputElement || input instanceof HTMLSelectElement;
   }
 
   // prompt is the question's Markdown, whose links open in a new tab.
@@ -242,31 +241,17 @@ namespace looprail.ask {
     const lab = el('label', 'lrq-flabel');
     const values = f.enum || [];
     let input: Field['input'];
+    let grid: looprail.grid.Grid | undefined;
     wrap.dataset.field = f.name;
     lab.append(el('span', 'lrq-name', f.title || f.name));
     if (f.title) lab.append(' ', el('code', 'lrq-type', f.name));
     if (f.required) lab.append(' ', el('span', 'lrq-req', 'required'));
     wrap.append(lab);
     if (f.description) wrap.append(el('p', 'lrq-desc', f.description));
-    if (f.type === 'array' && values.length) {
-      const checks = el('div', 'lra-checks');
-      checks.setAttribute('role', 'group');
-      const picked: unknown[] = Array.isArray(value) ? value : [];
-      values.forEach((v, i) => {
-        const o = el('label', 'lra-opt');
-        const box = el('input');
-        box.type = 'checkbox';
-        box.value = v;
-        box.id = id + '-' + i;
-        box.checked = picked.indexOf(v) >= 0;
-        o.htmlFor = box.id;
-        o.append(box, el('span', 'lra-olabel', v));
-        checks.append(o);
-      });
-      lab.htmlFor = '';
+    if (f.type === 'array') {
       lab.id = id + '-l';
-      checks.setAttribute('aria-labelledby', lab.id);
-      input = checks;
+      grid = looprail.grid.make(looprail.grid.specOf(f), value, lab.id);
+      input = grid.root;
     } else if (values.length || f.type === 'boolean') {
       const select = el('select', 'lrq-input');
       const none = el('option', '', 'Choose a value');
@@ -294,7 +279,7 @@ namespace looprail.ask {
       line.value = given(value) ? String(value) : '';
       input = line;
     }
-    if (!isChecks(input)) {
+    if (isLine(input)) {
       input.id = id;
       lab.htmlFor = id;
       input.name = f.name;
@@ -305,23 +290,21 @@ namespace looprail.ask {
     input.setAttribute('aria-describedby', err.id);
     wrap.append(input, err);
     holder.append(wrap);
-    return { f: f, input: input, err: err };
+    return { f: f, input: input, grid: grid, err: err };
   }
 
   function checked(root: ParentNode): string[] {
     return Array.from(root.querySelectorAll<HTMLInputElement>('input:checked')).map((b) => b.value);
   }
 
-  // valueOf reads a form field: a list of the boxes checked, true or false,
-  // or the text typed, which the server reads by the field's type;
-  // undefined when it is left empty.
+  // valueOf reads a form field: its grid's list, true or false, or the
+  // text typed, which the server reads by the field's type; undefined when
+  // it is left empty.
   function valueOf(x: Field): FormValue | undefined {
     const f = x.f;
     const input = x.input;
-    if (isChecks(input)) {
-      const picked = checked(input);
-      return picked.length ? picked : undefined;
-    }
+    if (x.grid) return x.grid.result().value;
+    if (!isLine(input)) return undefined;
     if (f.type === 'boolean') return input.value === 'true' ? true : input.value === 'false' ? false : undefined;
     const v = input.value;
     if (f.type !== 'string' && !v.trim()) return undefined;
@@ -339,8 +322,11 @@ namespace looprail.ask {
     }
     if (k === 'multi_choice') return checked(body.querySelector('.lra-choices') || body);
     if (k === 'form') {
-      const o: Record<string, string | string[]> = {};
-      for (const x of c.fields || []) o[x.f.name] = isChecks(x.input) ? checked(x.input) : x.input.value;
+      const o: Record<string, string | looprail.grid.State> = {};
+      for (const x of c.fields || []) {
+        if (x.grid) o[x.f.name] = x.grid.state();
+        else if (isLine(x.input)) o[x.f.name] = x.input.value;
+      }
       return o;
     }
     if (k === 'text') {
@@ -364,11 +350,9 @@ namespace looprail.ask {
       for (const x of c.fields || []) {
         const w = v[x.f.name];
         if (w === undefined) continue;
-        if (isChecks(x.input))
-          x.input.querySelectorAll('input').forEach((b) => {
-            b.checked = Array.isArray(w) && w.indexOf(b.value) >= 0;
-          });
-        else x.input.value = String(w);
+        if (x.grid) {
+          if (typeof w === 'object') x.grid.restore(w);
+        } else if (isLine(x.input) && typeof w === 'string') x.input.value = w;
       }
     } else if (k === 'text') {
       const ta = body.querySelector<HTMLTextAreaElement>('textarea.lra-text');
@@ -470,7 +454,8 @@ namespace looprail.ask {
   function showErrors(c: Asked, errs: LooprailFieldError[] | null | undefined, focus: boolean): void {
     const general: string[] = [];
     const byName = new Map<string, Field>();
-    let first: Field['input'] | null = null;
+    const placed = new Map<string, looprail.grid.Problem[]>();
+    let first: Field | null = null;
     for (const x of c.fields || []) {
       x.err.textContent = '';
       x.input.removeAttribute('aria-invalid');
@@ -481,12 +466,18 @@ namespace looprail.ask {
       if (x) {
         x.err.textContent = x.err.textContent ? x.err.textContent + ' ' + e.msg : e.msg;
         x.input.setAttribute('aria-invalid', 'true');
-        if (!first) first = x.input;
+        if (!first) first = x;
+        const at = x.grid ? looprail.grid.placed(e.msg) : null;
+        // The grid finds the column by its key, as it holds the columns the
+        // person added.
+        if (at) placed.set(x.f.name, (placed.get(x.f.name) || []).concat({ row: at.item, col: -1, key: at.prop, msg: at.msg }));
       } else if (e) general.push(e.msg);
     }
+    // A grid flags the items the server named in place.
+    for (const x of c.fields || []) if (x.grid) x.grid.mark(placed.get(x.f.name) || []);
     keptOf(c.r.id).errors = errs && errs.length ? errs : null;
     say(c, general.join('\n'));
-    if (focus && first) (isChecks(first) ? first.querySelector('input') : first)?.focus();
+    if (focus && first) (first.grid ? first.grid.first() : first.input)?.focus();
   }
 
   // post sends an answer, what as the toast says it, through
@@ -525,8 +516,11 @@ namespace looprail.ask {
       const values: Record<string, FormValue> = {};
       const errs: LooprailFieldError[] = [];
       for (const x of c.fields || []) {
+        // A grid with a problem flagged sends nothing until it is fixed.
+        const n = x.grid ? x.grid.result().problems.length : 0;
         const v = valueOf(x);
-        if (v !== undefined) values[x.f.name] = v;
+        if (n) errs.push({ field: x.f.name, msg: n === 1 ? 'has a problem to fix, listed under it' : 'has ' + n + ' problems to fix, listed under it' });
+        else if (v !== undefined) values[x.f.name] = v;
         else if (x.f.required) errs.push({ field: x.f.name, msg: 'is required' });
       }
       if (errs.length) {
@@ -560,7 +554,8 @@ namespace looprail.ask {
   export function key(c: Asked, e: KeyboardEvent): boolean {
     if (e.key !== 'Enter' || e.isComposing || kindOf(c.r) === 'confirm') return false;
     if (!(e.target instanceof Element) || !c.view || !c.view.body.contains(e.target)) return false;
-    const line = e.target instanceof HTMLInputElement && e.target.type === 'text' && !!e.target.closest('.lra-answer');
+    // Enter in a grid's cell moves down, which live-grid.js does.
+    const line = e.target instanceof HTMLInputElement && e.target.type === 'text' && !!e.target.closest('.lra-answer') && !e.target.closest('.lrg');
     if (!(e.ctrlKey || e.metaKey) && !(line && !e.altKey && !e.shiftKey)) return false;
     e.preventDefault();
     if (!c.busy) submit(c);
