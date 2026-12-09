@@ -151,6 +151,11 @@ var modelConsumer = Consumer{
 	},
 	Ignores: map[string]string{
 		"closed.reply": "which reply closed a question matters only to the process that sent it, which knows its own ids; the model only closes the question",
+
+		"question.waiting_on":  "every question waits on a person today, so the model shows each as one; wait is planned by LRP-0041 (wait steps), draft",
+		"question.description": "planned by LRP-0041 (wait steps), draft, for a wait step's entry, and never sent today",
+		"question.until":       "planned by LRP-0041 (wait steps), draft, for a wait step's entry, and never sent today",
+		"question.since":       "planned by LRP-0041 (wait steps), draft, for a wait step's entry, and never sent today",
 	},
 }
 

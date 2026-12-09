@@ -78,7 +78,7 @@ func TestQuestionsCarryIDsAndAnswersFindThem(t *testing.T) {
 	}
 	for i, want := range []string{"q1", "q2", "q3"} {
 		go ask("review", i)
-		if ev := out.next(); ev["event"] != "question" || ev["id"] != want || ev["item"] != float64(i) {
+		if ev := out.next(); ev["event"] != "question" || ev["id"] != want || ev["item"] != float64(i) || ev["waiting_on"] != "human" {
 			t.Fatalf("event %v, want id %s", ev, want)
 		}
 	}
@@ -195,12 +195,12 @@ func TestARevisedQuestionIsSentAgainAndTakesFix(t *testing.T) {
 }
 
 // With no operator, a failure question goes out as it always has, in the
-// words clients see.
+// words clients see, and says it waits on a person.
 func TestAQuestionWithNoOperatorIsUnchanged(t *testing.T) {
 	var buf bytes.Buffer
 	s := New(strings.NewReader(""), &buf)
 	s.Ask(context.Background(), failureQuestion())
-	want := `{"event":"question","id":"q1","step":"test","ask":"Step test failed: exit 1. Continue, or stop?","choices":["retry","skip","stop"],"failure":{"error":"exit 1"}}` + "\n"
+	want := `{"event":"question","id":"q1","step":"test","ask":"Step test failed: exit 1. Continue, or stop?","choices":["retry","skip","stop"],"failure":{"error":"exit 1"},"waiting_on":"human"}` + "\n"
 	if buf.String() != want {
 		t.Errorf("got  %s\nwant %s", buf.String(), want)
 	}

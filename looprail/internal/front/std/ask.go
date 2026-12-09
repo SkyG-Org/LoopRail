@@ -108,7 +108,8 @@ func questionID(n int) string {
 func questionEvent(id string, q engine.Question) events.Question {
 	return events.Question{Event: "question", ID: id, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: failure(q.Failure), About: q.About,
 		Command: commandAsk(q.Command), Source: q.Source, Kind: q.Kind, Options: attach.OptionsOf(q.Options), Schema: q.Schema, Default: q.Default,
-		Attachments: attach.AttachmentsOf(q.Attachments), Proposal: attach.ProposalOf(q.Proposal)}
+		Attachments: attach.AttachmentsOf(q.Attachments), Proposal: attach.ProposalOf(q.Proposal),
+		WaitingOn: events.WaitingOnHuman}
 }
 
 func commandAsk(c *engine.CommandAsk) *events.CommandAsk {

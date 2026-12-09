@@ -87,7 +87,7 @@ func TestEveryReplyHasAHandler(t *testing.T) {
 	var out bytes.Buffer
 	s := New(strings.NewReader(`{"nope":1}`+"\n"), &out)
 	<-s.eof
-	if want := `{"event":"error","error":"bad input","message":"expected inputs, continue, answer, control, operator or title"}` + "\n"; out.String() != want {
+	if want := `{"event":"error","error":"bad input","message":"expected inputs, continue, answer, control, operator, title or signal"}` + "\n"; out.String() != want {
 		t.Errorf("got  %s\nwant %s", out.String(), want)
 	}
 }

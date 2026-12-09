@@ -130,7 +130,7 @@ run = ["if [ -f %[1]s/tried ]; then touch %[1]s/passed; else touch %[1]s/tried; 
 	var report struct {
 		Waiting []rundir.Question `json:"waiting"`
 	}
-	if err := json.Unmarshal([]byte(out), &report); code != 0 || err != nil || len(report.Waiting) != 1 || report.Waiting[0].ID != q.ID {
+	if err := json.Unmarshal([]byte(out), &report); code != 0 || err != nil || len(report.Waiting) != 1 || report.Waiting[0].ID != q.ID || report.Waiting[0].WaitingOn != rundir.WaitingOnHuman {
 		t.Errorf("status --json: exit %d %v %+v %s", code, err, report, errOut)
 	}
 

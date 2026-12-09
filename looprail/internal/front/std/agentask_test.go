@@ -54,7 +54,7 @@ func TestAnAgentsQuestionCarriesEveryFieldAndChecksItsAnswer(t *testing.T) {
 	ev := out.next()
 	want := `{"event":"question","id":"q1","step":"code","ask":"How many?","source":"agent","kind":"form",` +
 		`"options":[{"id":"a","label":"A","description":"The first."}],"schema":{"type":"object","properties":{"n":{"type":"integer"}}},` +
-		`"default":{"n":1},"attachments":[{"path":"/w/plan.md","label":"plan","size":12,"type":"text/markdown"}]}`
+		`"default":{"n":1},"attachments":[{"path":"/w/plan.md","label":"plan","size":12,"type":"text/markdown"}],"waiting_on":"human"}`
 	if g := asJSON(t, ev); g != asJSON(t, decode(t, want)) {
 		t.Errorf("question\ngot  %s\nwant %s", g, want)
 	}
