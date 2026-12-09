@@ -121,7 +121,7 @@ func TestNormalStatusLeavesOutTheDetails(t *testing.T) {
 	if run.LastOutput != nil || run.Follow != nil || run.Exit != nil || run.LastEvent != nil {
 		t.Errorf("normal carries the details: %+v", run)
 	}
-	if len(run.Steps) != 4 || run.Steps[0].Accepted == nil || run.Operator == nil || run.Tokens == nil || run.Changes == nil || len(run.Pending) != 1 || run.Steps[1].Files != nil {
+	if len(run.Steps) != 4 || run.Steps[0].Accepted == nil || run.Operator == nil || run.Tokens == nil || run.Changes == nil || len(run.Pending) != 2 || run.Steps[1].Files != nil {
 		t.Errorf("normal lacks a part: %+v", run)
 	}
 }

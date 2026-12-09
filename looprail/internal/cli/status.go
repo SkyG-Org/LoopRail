@@ -26,8 +26,8 @@ func init() {
 		summary: "Show a run's state, or follow it live", example: "looprail runs status --watch a-028aac4ddb2f",
 		details: []string{
 			"A run id is one looprail runs lists, under --project. It prints the operator's note under each step, and its latest status update: headline, estimate in words and confidence, or unknown.",
-			"Under Waiting on you, it lists each question the run waits on: its id, step, ask and choices, and for an agent's question or a human step's typed one its kind, options or form fields and attachments, and for an agent's the operator's proposal.",
-			"A failure's question also shows its error, summary and the operator's response, any fix whole. Each shows the answer command that answers it, and an agent's those that decline it or give the proposal; a human step's typed question has neither.",
+			"Under Waiting on you, it lists each question the run waits on: its id, step, ask and choices. A typed question, an agent's or a human step's, adds its kind, options or form fields and attachments.",
+			"A failure's question also shows its error, summary and the operator's response, any fix whole. Each shows its answer command, and an agent's those that decline it or give the operator's proposal.",
 			"Once the run ended, it lists the outputs, each value whole, of its passed steps if it failed, as get_looprail_status does. --watch and the web pages get them at the end, and a --detach run keeps them.",
 			"--watch follows the run until it ends: at a terminal it redraws the steps and the questions waiting, otherwise it prints a line per step change. --web follows it on the pages run --web serves.",
 			"--watch and --web exit 0 when the run passed and 1 when it failed or its process died, and then print how to continue it. Ctrl-C stops watching, never the run.",
@@ -64,7 +64,7 @@ func statusFlags(fs *flag.FlagSet) *statusOptions {
 	o := &statusOptions{}
 	fs.StringVar(&o.project, "project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
 	fs.BoolVar(&o.asJSON, "json", false, "print the record and checkpoint as JSON, with the open questions in waiting and, once the run ended, its outputs in state.outputs")
-	fs.BoolVar(&o.watch, "watch", false, "follow the run until it ends, with each question's kind, options, proposal and answer command, and exit 0 when it passed or 1 when it failed")
+	fs.BoolVar(&o.watch, "watch", false, "follow the run until it ends, with each typed question's kind, options under their groups, proposal and answer command, and exit 0 when it passed or 1 when it failed")
 	fs.BoolVar(&o.web, "web", false, "follow the run on the Simple and Expert pages served on 127.0.0.1 until it ends, and exit as --watch does")
 	fs.BoolVar(&o.web2, "web2", false, "deprecated: the old name of --web")
 	fs.StringVar(&o.addr, "addr", "", "with --web, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")

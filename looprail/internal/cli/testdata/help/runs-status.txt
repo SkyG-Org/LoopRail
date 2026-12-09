@@ -5,12 +5,12 @@ note under each step, and its latest status update: headline, estimate in words
 and confidence, or unknown.
 
 Under Waiting on you, it lists each question the run waits on: its id, step, ask
-and choices, and for an agent's question its kind, options or form fields,
-attachments and the operator's proposal.
+and choices. A typed question, an agent's or a human step's, adds its kind,
+options or form fields and attachments.
 
 A failure's question also shows its error, summary and the operator's response,
-any fix whole. Each shows the answer command that answers it, and an agent's
-those that decline it or give the proposal.
+any fix whole. Each shows its answer command, and an agent's those that decline
+it or give the operator's proposal.
 
 Once the run ended, it lists the outputs, each value whole, of its passed steps
 if it failed, as get_looprail_status does. --watch and the web pages get them at
@@ -40,9 +40,9 @@ Flags
                   state.outputs
   --project path  the project, whose runs folder (.tmp/agents/looprail/runs, or
                   LOOPRAIL_RUN_DIR) holds the runs (default .)
-  --watch         follow the run until it ends, with each question's kind,
-                  options, proposal and answer command, and exit 0 when it
-                  passed or 1 when it failed
+  --watch         follow the run until it ends, with each typed question's kind,
+                  options under their groups, proposal and answer command, and
+                  exit 0 when it passed or 1 when it failed
   --web           follow the run on the Simple and Expert pages served on
                   127.0.0.1 until it ends, and exit as --watch does
   --web2          deprecated: the old name of --web

@@ -31,7 +31,13 @@ func goldenStatus() supervisor.Status {
 			Detail: "The test step failed twice on the same missing file.", Worries: []string{"the fixture may be gone for good"}, Confidence: "medium",
 			ETA: &engine.ETA{From: *at(12), To: *at(20), Basis: "2 steps left, each about 4 min"}}},
 		Pending: []supervisor.Request{{ID: "q1", Kind: supervisor.KindQuestion, Step: "test", Choices: []string{engine.ActionRetry, engine.ActionSkip, engine.ActionStop},
-			Failure: &engine.Failure{Error: "exit 1", Summary: "a test failed", Output: "FAIL TestLogin\n", Log: "/p/.looprail/runs/release-3f9a01c2/logs/0003"}}},
+			Failure: &engine.Failure{Error: "exit 1", Summary: "a test failed", Output: "FAIL TestLogin\n", Log: "/p/.looprail/runs/release-3f9a01c2/logs/0003"}},
+			// A human step's typed question, with its options under groups
+			// and one selected.
+			{ID: "q2", Kind: supervisor.KindQuestion, Step: "ship", Ask: "Which tickets next?", QuestionKind: engine.QuestionMultiChoice,
+				Options: []engine.Option{{ID: "none", Label: "None of them"}, {ID: "1412", Label: "Fix login", Group: "Worth doing", Selected: true},
+					{ID: "1398", Group: "Worth doing"}, {ID: "1300", Group: "Later"}},
+				Default: []any{"1412"}}},
 		Limited: []string{"code"},
 		Errors:  []string{"a warning"},
 		Output:  []string{"\x1b[1mbuilding\x1b[0m", "[session/create] sessionId=1 x", "done"},

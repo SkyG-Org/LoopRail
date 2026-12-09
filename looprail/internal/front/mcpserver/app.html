@@ -64,7 +64,7 @@ function el(tag, attrs, ...kids) {
     if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
     else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v === true ? "" : v);
   }
-  for (const k of kids.flat()) if (k !== undefined && k !== null) n.append(k.nodeType ? k : String(k));
+  for (const k of kids.flat(Infinity)) if (k !== undefined && k !== null) n.append(k.nodeType ? k : String(k));
   return n;
 }
 
@@ -222,7 +222,7 @@ function pendingCard(st, p) {
       inputFields(fields, d, key), el("button", { class: "primary", onclick: () => provide({ inputs: d.values }) }, "Send inputs"));
   }
   const answer = el("textarea", { placeholder: "Your answer", "data-key": key + " text", oninput: (e) => { d.raw.text = e.target.value; } }, d.raw.text);
-  if (p.source === "agent") return agentCard(p, d, key, provide, answer);
+  if (p.source === "agent" || p.question_kind) return typedCard(p, d, key, provide, answer);
   const choices = (p.choices || []).map((c) => el("button", { onclick: () => provide(answer.value ? { action: c, text: answer.value } : { action: c }) }, c));
   return el("div", { class: "card" }, head, ask, answer, el("button", { class: "primary", onclick: () => provide({ text: answer.value }) }, "Answer"), choices);
 }
@@ -236,12 +236,27 @@ function said(tag, cls, s) {
   return n;
 }
 
-// agentCard is the card of a step's agent's question: its ask, the files
-// it shows and the operator's proposal, then the answer of its kind, and
-// decline, which leaves the answer to the agent.
-function agentCard(p, d, key, provide, answer) {
-  const kind = p.question_kind || "text";
-  const head = el("div", { class: "row" }, el("b", {}, p.id), said("span", "muted", "the agent's " + kind + " question" + (p.step ? " · step " + p.step : "")));
+// groupedOptions are the options, each drawn by draw, those with no group
+// first, then each group under its heading, in the order it first appears.
+function groupedOptions(options, draw) {
+  const groups = [], byGroup = new Map();
+  for (const o of options || []) {
+    const g = o.group || "";
+    if (!byGroup.has(g)) { byGroup.set(g, []); if (g) groups.push(g); }
+    byGroup.get(g).push(o);
+  }
+  return [(byGroup.get("") || []).map(draw), groups.map((g) => [said("div", "muted", g), byGroup.get(g).map(draw)])].flat(Infinity);
+}
+
+// typedCard is the card of a typed question: its ask, the files it shows
+// and the operator's proposal, then the answer of its kind, with its options
+// under their groups and the selected ones picked. A step's agent's question
+// also takes decline, which leaves the answer to the agent; a human step's
+// takes its values alone, and stop, which ends the run.
+function typedCard(p, d, key, provide, answer) {
+  const kind = p.question_kind || "text", agent = p.source === "agent";
+  const asker = agent ? "the agent's " + kind + " question" + (p.step ? " · step " + p.step : "") : (p.step ? "step " + p.step + " asks a " : "a ") + kind + " question";
+  const head = el("div", { class: "row" }, el("b", {}, p.id), said("span", "muted", asker));
   const files = (p.attachments || []).map((a) => said("div", "muted", "file: " + a.path + " (" + a.size + " bytes" + (a.type ? ", " + a.type : "") + ")" + (a.label ? ": " + a.label : "")));
   let proposal = null;
   if (p.proposal) {
@@ -254,17 +269,20 @@ function agentCard(p, d, key, provide, answer) {
   }
   let form;
   if (kind === "confirm") {
-    form = [el("button", { class: "primary", onclick: () => provide({ values: true }) }, "Yes"), el("button", { onclick: () => provide({ values: false }) }, "No")];
+    const no = p.default === false;
+    form = [el("button", { class: no ? "" : "primary", onclick: () => provide({ values: true }) }, "Yes"), el("button", { class: no ? "primary" : "", onclick: () => provide({ values: false }) }, "No")];
   } else if (kind === "choice") {
-    form = (p.options || []).map((o) => {
-      const b = said("button", "", o.label || o.id);
+    // The selected option is the one an empty answer takes.
+    form = groupedOptions(p.options, (o) => {
+      const b = said("button", o.selected ? "primary" : "", o.label || o.id);
       if (o.description) b.title = o.description;
       b.addEventListener("click", () => provide({ values: o.id }));
       return b;
     });
   } else if (kind === "multi_choice") {
-    d.raw.picked = d.raw.picked || {};
-    form = [(p.options || []).map((o) => el("div", { class: "row" },
+    // The selected options start picked, until the person changes one.
+    if (!d.raw.picked) d.raw.picked = Object.fromEntries((p.options || []).filter((o) => o.selected).map((o) => [o.id, true]));
+    form = [groupedOptions(p.options, (o) => el("div", { class: "row" },
       el("input", { type: "checkbox", "data-key": key + " " + o.id, checked: !!d.raw.picked[o.id], onchange: (e) => { d.raw.picked[o.id] = e.target.checked; } }),
       said("span", "", o.label || o.id), o.description ? said("span", "muted", o.description) : null)),
       el("button", { class: "primary", onclick: () => provide({ values: (p.options || []).filter((o) => d.raw.picked[o.id]).map((o) => o.id) }) }, "Answer")];
@@ -274,10 +292,11 @@ function agentCard(p, d, key, provide, answer) {
     form = [said("div", "muted", "Fields (JSON Schema):"), looprail.json.view(p.schema, { id: "schema:" + p.id }), box,
       el("button", { class: "primary", onclick: () => { let v; try { v = JSON.parse(box.value); } catch (err) { alert("The answer is not JSON: " + err.message); return; } provide({ values: v }); } }, "Answer")];
   } else {
-    form = [answer, el("button", { class: "primary", onclick: () => provide({ text: answer.value }) }, "Answer")];
+    form = [answer, el("button", { class: "primary", onclick: () => provide(agent ? { text: answer.value } : { values: answer.value }) }, "Answer")];
   }
-  return el("div", { class: "card" }, head, p.ask ? said("pre", "", p.ask) : null, files, proposal, form,
-    el("button", { onclick: () => provide({ action: "decline" }) }, "Decline: leave it to the agent"));
+  const leave = agent ? el("button", { onclick: () => provide({ action: "decline" }) }, "Decline: leave it to the agent")
+    : el("button", { onclick: () => provide({ text: "stop" }) }, "Stop: end the run at this step");
+  return el("div", { class: "card" }, head, p.ask ? said("pre", "", p.ask) : null, files, proposal, form, leave);
 }
 
 function changesText(c) {

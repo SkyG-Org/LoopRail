@@ -37,7 +37,7 @@ A run waits on a pending request of one of three kinds:
 | Kind | Carries | Answer with |
 | --- | --- | --- |
 | `inputs` | the form's schema | `inputs` |
-| `question` | the question id, its choices and, for a failure, what failed; a step's agent's question with its kind, its options or its form's schema, its default, its attachments and the operator's proposal | `action`, `text` or both; an agent's question also takes `values` in its kind's shape, `files`, or the action `decline`, and `action` or `text` alone answers only a `text`, `confirm` or `choice` one |
+| `question` | the question id, its choices and, for a failure, what failed; a step's agent's question with its kind, its options or its form's schema, its default, its attachments and the operator's proposal; a human step's typed question (one with `input`) with its kind and no `source`, its options, each with its `group` and `selected`, its form's schema and its default | `action`, `text` or both; an agent's question also takes `values` in its kind's shape, `files`, or the action `decline`, and `action` or `text` alone answers only a `text`, `confirm` or `choice` one; a human step's typed question takes `values` alone, with no `files` and no decline, and `text` `stop` alone ends the run |
 | `checkpoint` | the request id, `checkpoint` or `proceed`; the mismatch is the request `proceed`, which takes a `continue` answer only when the call's `id` names it | `continue`, true or false |
 
 - A question leaves the pending requests when its step, or its item of a `for_each` step, stops running without an answer, as when the step times out.
@@ -170,6 +170,8 @@ A client that declares the extension `io.modelcontextprotocol/ui` (MCP Apps) get
 | --- | --- |
 | `ui://looprail/runs` | The looprails, each with a form for its inputs and Start, and the runs the status listing gives, those another process runs included, each opening its run view. |
 | `ui://looprail/run` | One live run: state, tokens, changes (lines added and removed, files read), steps, pending requests with forms to answer them, checkpoint, errors, last events and last output, with Cancel and Resume. |
+
+The run app answers a typed question with a form of its kind, its options under their groups, groups in the order each first appears and options with none first. A selected option starts picked. A step's agent's question also has Decline, which leaves the answer to the agent. A human step's typed question has no Decline and takes no files: its Stop ends the run at that step.
 
 On a run another process runs, the run app refuses answering and Cancel while its process lives, and the run's note in the view says so.
 
