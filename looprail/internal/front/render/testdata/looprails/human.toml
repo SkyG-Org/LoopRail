@@ -1,0 +1,34 @@
+[metadata]
+spec_version = "1.2.1"
+name = "human"
+description = "Asks a person typed questions."
+
+[[step.release]]
+kind = "human"
+description = "Asks for the release's details."
+ask = "Fill in the release."
+input = {
+  kind = "form",
+  schema = {
+    type = "object",
+    properties = {
+      name = { type = "string", description = "The release's name." },
+      count = { type = "integer", title = "How many" },
+    },
+    required = ["name"],
+  },
+  attachments = [{ path = "notes.md", label = "The notes" }],
+}
+
+[[step.pick]]
+kind = "human"
+description = "Picks the tickets that ship."
+needs = ["release"]
+ask = "Which tickets ship?"
+input = {
+  kind = "multi_choice",
+  options = [
+    { id = "a", group = "Now" },
+    { id = "b", group = "Later", selected = true },
+  ],
+}

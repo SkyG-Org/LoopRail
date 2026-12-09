@@ -149,6 +149,36 @@ func TestPageLinksLand(t *testing.T) {
 	}
 }
 
+// A human step's choices and input show in its configuration as the file
+// writes them, and what it writes says what its typed answer and each of a
+// form's fields hold.
+func TestAHumanStepShowsItsInput(t *testing.T) {
+	ship := body(filePage(t))
+	if !strings.Contains(ship, "<dt>choices</dt>\n<dd><code>ship</code>, <code>hold</code></dd>") {
+		t.Error("the approve step shows no choices")
+	}
+	page, err := HTML(loadFixture(t, "human.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := body(string(page))
+	for _, want := range []string{
+		"<dt>input.kind</dt>\n<dd><code>form</code></dd>",
+		`<dt>input.schema</dt>`, `data-name="input.schema"`,
+		"<dt>input.attachments</dt>\n<dd><code>notes.md (The notes)</code></dd>",
+		"<dt>input.kind</dt>\n<dd><code>multi_choice</code></dd>",
+		`<dt>input.options</dt>`, `{&quot;group&quot;:&quot;Later&quot;,&quot;id&quot;:&quot;b&quot;,&quot;selected&quot;:true}`,
+		`<code class="ref">answer</code><span class="type">object, required name</span><p class="idesc">The form the person filled in, an object of its fields.</p>`,
+		`<code class="ref">name</code><span class="type">string</span><p class="idesc">The release&#39;s name.</p>`,
+		`<code class="ref">count</code><span class="type">integer</span><p class="idesc">How many</p>`,
+		`<code class="ref">answer</code><span class="type">array of object</span><p class="idesc">The options the person picked, as their list gives them, in its order.</p>`,
+	} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the page of human.toml has no %s", want)
+		}
+	}
+}
+
 // Every style and script in assets/ is on the page, in a known place, and a
 // live one on the live page only, but those that draw [state], which the
 // page of a looprail that keeps state carries too.

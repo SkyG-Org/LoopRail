@@ -9,15 +9,16 @@ or fix. Text goes with it: a retry's or feedback's text, or the edited command
 or brief of a fix the operator proposed.
 
 --text alone gives a text answer. A step's agent's question also takes decline,
-which leaves the answer to the agent, and an answer of its kind, as looprail
-runs status shows it.
+leaving the answer to the agent. It and a human step's typed one take an answer
+of their kind, as runs status shows.
 
 An agent's text question takes --text, a confirm yes or no, a choice an option
 id, and a multi_choice or form --value with a JSON list of option ids or a JSON
 object of its fields.
 
---value takes any kind's JSON value, with --text beside it as a note, and each
---file copies a file into the run folder for the agent.
+--value takes a typed question's JSON value. An agent's also takes --text as a
+note and each --file, copied into the run folder; a human step's takes --value
+alone, and --text stop ends the run.
 
 With one open question --id may be left out. It waits until the run records the
 answer, and exits 1, changing nothing, when the run takes none, saying why; the
@@ -50,10 +51,10 @@ Flags
   --text text     the answer's text: alone, a text answer; with an action, the
                   note, feedback or edited fix that goes with it; with --value,
                   a note beside it
-  --value json    the answer to a step's agent's question as a JSON value of its
-                  kind: a string for text, true or false for confirm, an option
-                  id for choice, a list of option ids for multi_choice, an
-                  object of the fields for form
+  --value json    the answer to a step's agent's question, or a human step's
+                  typed one, as a JSON value of its kind: a string for text,
+                  true or false for confirm, an option id for choice, a list of
+                  option ids for multi_choice, an object of the fields for form
 
 Exit codes
   0  The run took the answer and recorded it.

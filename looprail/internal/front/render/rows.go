@@ -111,6 +111,8 @@ func configRows(s *spec.Step) []*row {
 	l.code("state", s.State)
 	l.code("run", strings.Join(s.Run, "\n"))
 	l.code("ask", s.Ask)
+	l.items("choices", s.Choices)
+	l.input(s.Input)
 	l.code("accept", s.Accept)
 	l.text("method", s.Method)
 	l.code("url", s.URL)
@@ -121,6 +123,28 @@ func configRows(s *spec.Step) []*row {
 	l.json("arguments", s.Arguments)
 	l.items("override", overrides(s))
 	return l.rows
+}
+
+// input adds the fields of a human step's input (LRP-0040) as the file
+// writes them: its kind, its options, a list or the reference to one, a
+// form's schema, its default and the files it shows.
+func (l *rowList) input(in *spec.HumanInput) {
+	if in == nil {
+		return
+	}
+	l.text("input.kind", in.Kind)
+	l.json("input.options", in.Options)
+	l.json("input.schema", in.Schema)
+	l.json("input.default", in.Default)
+	var files []string
+	for _, a := range in.Attachments {
+		f := a.Path
+		if a.Label != "" {
+			f += " (" + a.Label + ")"
+		}
+		files = append(files, f)
+	}
+	l.items("input.attachments", files)
 }
 
 func (l *rowList) onFail(s *spec.Step) {

@@ -79,3 +79,12 @@ func TestLiveAsk(t *testing.T) {
 	browserTest(t)
 	liveScenario(t, "ship.toml", "live-ask.js")
 }
+
+// The live page draws a human step's typed question as it does an agent's,
+// worded for the step, with its options under their groups' headings and
+// the selected ones picked, and with no Let the agent decide and no Add
+// files, as testdata/live-ask-human.js says.
+func TestLiveAskHuman(t *testing.T) {
+	browserTest(t)
+	liveScenario(t, "ship.toml", "live-ask-human.js")
+}
