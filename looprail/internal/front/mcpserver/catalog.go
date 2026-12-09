@@ -163,7 +163,7 @@ func toolSpecs() []toolSpec {
 			}},
 		{"Return the looprail file format, its index or one of its pages.",
 			[]string{
-				"The index says what a looprail is, shows a first looprail, and names every page with the value of page that returns it and its resource.",
+				"The index says what a looprail is, shows a first looprail, and names every page with the value of page that returns it and its resource. The page proposals names each proposal's own page.",
 				"The index is the resource " + SpecURI + ", and each page the same text as the resource " + SpecURI + "/<page>.",
 				"A page that does not exist is an error that lists the pages.",
 			},

@@ -532,12 +532,14 @@ func article(typ string) string {
 	return "a"
 }
 
-// pageList is the index's table of every other page.
+// pageList is the index's table of every other page but the proposals'
+// own: the Proposals page lists each with its page name, and a row per
+// LRP here would grow the index with every proposal.
 func (r *renderer) pageList() string {
 	var b strings.Builder
 	b.WriteString("| Page | `page` | Resource | What it holds |\n|---|---|---|---|\n")
 	for _, p := range r.list {
-		if p.Name == IndexName {
+		if p.Name == IndexName || strings.HasPrefix(p.Name, proposalPrefix) {
 			continue
 		}
 		fmt.Fprintf(&b, "| [%s](#%s) | `%s` | `%s/%s` | %s |\n", p.Title, slug(p.Title), p.Name, ResourceURI, p.Name, cell(p.Summary))
