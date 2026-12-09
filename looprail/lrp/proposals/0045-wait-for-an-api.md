@@ -152,11 +152,3 @@ Files that fail to load:
 Every file that loads today still loads and means the same. `until` is a field of the `wait` kind alone, which [LRP-0041](#lrp-0041-wait-steps) adds, so no file used `until.api`.
 
 An api step is unchanged. `{{ env.<NAME> }}` loads in one more place, the request fields of `until.api`, and still fails everywhere else.
-
-## Open questions
-
-The text above takes the first option of each.
-
-- **A default for `done`.** `done` is required, as above. Or with none, any 2xx status ends the wait.
-- **An error status.** A 4xx or 5xx is "not yet" unless `fail` names it, as above. Or a 4xx other than 429 fails the step, since asking again will not mend it.
-- **A request with no answer.** It is "not yet" however often it happens, as above. Or the step fails after a number of them in a row.

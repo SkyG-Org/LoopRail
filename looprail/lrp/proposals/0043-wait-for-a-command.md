@@ -98,9 +98,3 @@ Files that fail to load:
 ## Compatibility
 
 Every file that loads today still loads and means the same. `until` is a field of the `wait` kind alone, which [LRP-0041](#lrp-0041-wait-steps) adds, so no file used `until.command`.
-
-## Open questions
-
-The text above takes the first option of each.
-
-- **One command or a list.** `until.command` is one string, as above. Or it is a list, as a shell step's `run` is, run in order.

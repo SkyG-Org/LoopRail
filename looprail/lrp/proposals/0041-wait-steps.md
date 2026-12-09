@@ -138,11 +138,3 @@ A file that names the kind and declares an earlier version fails under the since
 This LRP sets no condition of its own, so it is implemented together with at least one of [LRP-0042](#lrp-0042-wait-for-a-file) to [LRP-0045](#lrp-0045-wait-for-an-api). A condition whose LRP is not implemented fails at load as an unknown key of `until`.
 
 The page on steps ([LRP-0006](#lrp-0006-steps)), which lists the kinds, and the pages on timeouts ([LRP-0026](#lrp-0026-step-timeouts-and-retries)) and limits ([LRP-0023](#lrp-0023-limits)) gain the kind when this LRP is implemented.
-
-## Open questions
-
-Each point is a choice the discussion did not settle. The text above takes the first option of each.
-
-- **A wait with no timeout.** `timeout` is optional, as above, or required, so that no wait is endless by oversight.
-- **The timeout over a resume.** It starts afresh, as above, or carries on from the time already waited, or counts the time stopped too.
-- **Retries.** `retries` and `retry_delay` are no fields of the kind, as above. Or they apply as on a shell step, so a wait that fails is tried again before `on_fail`.

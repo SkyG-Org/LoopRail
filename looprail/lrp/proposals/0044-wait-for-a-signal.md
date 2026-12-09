@@ -108,10 +108,3 @@ Files that fail to load:
 Every file that loads today still loads and means the same. `until` is a field of the `wait` kind alone, which [LRP-0041](#lrp-0041-wait-steps) adds, so no file used `until.signal`.
 
 How a signal is sent is not part of the format, by [LRP-0000](#lrp-0000-spec-proposals): the command line, the `--std` protocol and the MCP tools each offer it, and may change with no LRP.
-
-## Open questions
-
-The text above takes the first option of each.
-
-- **Signals to other waits.** Only a step on `until.signal` takes one, as above. Or any `wait` step does, so a file, command or API wait can be released by hand.
-- **Outputs.** A signal wait has none, as above. Or a signal carries values, which the step declares as outputs.

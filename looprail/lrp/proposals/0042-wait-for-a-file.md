@@ -103,10 +103,3 @@ Files that fail to load:
 ## Compatibility
 
 Every file that loads today still loads and means the same. `until` is a field of the `wait` kind alone, which [LRP-0041](#lrp-0041-wait-steps) adds, so no file used `until.file`.
-
-## Open questions
-
-The text above takes the first option of each.
-
-- **Outputs.** A file wait has none, as above. Or it reads the file as JSON and picks the declared outputs from it, as an `api` step does from its answer.
-- **A folder at the path.** A folder ends the wait, and is never removed, as above. Or only a file ends it.
