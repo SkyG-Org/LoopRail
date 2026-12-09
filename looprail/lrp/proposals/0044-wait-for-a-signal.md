@@ -37,6 +37,7 @@ A step on `until.signal` declares no outputs.
 
 - A signal is sent to a run from outside it. It names one step, and is one of two sorts: a release or a failure. It may carry one line of text.
 - A release passes the step. A failure fails it at once, with the text as the reason when one was given.
+- With `retries`, a step that a failure signal or its `timeout` failed waits again, for a new signal. A signal sent during `retry_delay` is refused, as one to a step that is not waiting is.
 - An item of a `for_each` step is named as its entry is, `<step>[<index>]`. A signal that names the step alone is refused when the step has `for_each`.
 - The step runs nothing, and looks at nothing. Only a signal, its `timeout` or a stop of the run ends the wait.
 

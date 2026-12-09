@@ -30,8 +30,13 @@ This LRP adds the condition `until.api` to the `wait` kind of [LRP-0041](#lrp-00
 | `until.api.headers` | table | none | As on an api step. Each value is a template. |
 | `until.api.body` | string or any value | none | As on an api step. |
 | `until.api.poll` | duration | `30s` | The pause between an answer and the next request. At least `1s`. |
-| `until.api.done` | table | Required | The test that ends the wait: the step passes. |
-| `until.api.fail` | table | none | The test that fails the step at once. |
+| `until.api.wait_status` | list of integers | Required | The status codes that mean "not yet": the step asks again. May be empty. |
+| `until.api.fail_status` | list of integers | Required | The status codes that fail the step at once. May be empty. |
+| `until.api.max_unanswered` | integer | `5` | How many requests in a row may get no answer before the step fails. At least `1`. |
+| `until.api.done` | table | any 2xx status | The test that ends the wait: the step passes. |
+| `until.api.fail` | table | none | A test on the answer that fails the step at once. |
+
+With no `done`, the wait ends on the first answer whose status is from 200 to 299, as an api step passes on one.
 
 A test, `done` or `fail`, holds one or both of these parts, and holds when every part it sets holds:
 
@@ -50,9 +55,11 @@ A test, `done` or `fail`, holds one or both of these parts, and holds when every
 
 | Rule | Fails when |
 | ---- | ---------- |
-| `wait-until-api` | `until.api` is no table; `url` is unset or blank; `done` is unset; or the table holds a key other than the seven above. |
+| `wait-until-api` | `until.api` is no table; `url` is unset or blank; `wait_status` or `fail_status` is unset; or the table holds a key other than the ten above. |
 | `wait-api-request` | `method`, `headers` or `body` would fail on an api step. |
 | `wait-api-poll` | `poll` is no duration, or is under `1s`. |
+| `wait-api-status` | `wait_status` or `fail_status` is no list of whole numbers from 100 to 599, names one twice, or both name the same one. |
+| `wait-api-unanswered` | `max_unanswered` is no whole number, or is under `1`. |
 | `wait-api-test` | `done` or `fail` is no table, sets neither `status` nor `json`, or holds another key. |
 | `wait-api-test-status` | `status` is empty, or holds a number outside 100 to 599. |
 | `wait-api-test-json` | `json` is set with no `in`, or `in` with no `json`; `json` is blank; or `in` is empty, or holds a table or a list. |
@@ -60,25 +67,30 @@ A test, `done` or `fail`, holds one or both of these parts, and holds when every
 ### How the wait runs
 
 - The request is rendered once, when the step starts, and sent then. A reference with no value skips the step.
-- Each answer is tested, `fail` first:
+- Each answer is tested in this order, and the first row that fits decides:
 
 | The answer | The step |
 | ---------- | -------- |
-| `fail` holds | Fails at once, naming the status and the part that held. |
-| Else `done` holds | Passes, and its outputs are read. |
-| Neither holds | Keeps waiting, and sends the request again after `poll`. |
-| No answer: the address cannot be reached, or the request gives none in time | Keeps waiting, and sends the request again after `poll`. |
+| `fail` holds | The attempt fails at once, naming the status and the part that held. |
+| `done` holds, or with no `done` the status is 2xx | Passes, and its outputs are read. |
+| Its status is in `fail_status` | The attempt fails at once, naming the status. |
+| Its status is in `wait_status`, or is 2xx | Keeps waiting, and sends the request again after `poll`. |
+| Any other status | The attempt fails at once, naming the status as one the step does not expect. |
+| No answer: the address cannot be reached, or the request gives none in time | Keeps waiting, and sends the request again after `poll`, until `max_unanswered` requests in a row have had none. The attempt then fails, saying the address gave no answer. |
 
+- So every status outside 2xx is named by the author as "not yet" or as a failure, and one that is not named fails the step. A wrong token, which answers 401 each time, fails on the first request and does not poll until the timeout.
+- An answer of any status sets the count of unanswered requests back to zero. So a short outage is ridden out, and a host name that does not exist fails the step after `max_unanswered` requests.
+- A 2xx answer that `done` does not hold for is "not yet": the server answered, and the body says the thing has not ended.
 - A redirect is not followed, as on an api step. It is the answer, and its status is tested like any other.
-- No status fails the step by itself. A 404 or a 500 is "not yet" unless `fail` names it.
 - Two requests never overlap. `poll` is measured from the end of one to the start of the next.
 - An answer that is "not yet" is the normal case. It counts toward nothing and is shown as no failure.
 - The step takes no slot of any limit, as [LRP-0041](#lrp-0041-wait-steps) says of every wait.
-- The step's `timeout` caps the whole wait, requests and pauses together. A request under way when it runs out is dropped.
+- The step's `timeout` caps one attempt, its requests and pauses together. A request under way when it runs out is dropped.
+- With `retries`, a failed attempt starts over: it sends the request at once and polls again.
 
 ### Outputs
 
-- A step on `until.api` sets `status_code`, an int, and `body`, the answer as text, itself, as an api step does. They are those of the answer for which `done` held.
+- A step on `until.api` sets `status_code`, an int, and `body`, the answer as text, itself, as an api step does. They are those of the answer that ended the wait.
 - It may declare outputs ([LRP-0017](#lrp-0017-outputs)), picked by name from the JSON object that answer holds, as on an api step.
 - A wait that fails sets no outputs.
 
@@ -105,6 +117,8 @@ until = {
       Authorization = "Bearer {{ env.CI_TOKEN }}",
     },
     poll = "30s",
+    wait_status = [404, 429, 502, 503],
+    fail_status = [401, 403],
     done = {
       status = [200],
       json = "state",
@@ -124,27 +138,28 @@ log_url = { type = "string", description = "Where the build's log is." }
 - Every 30 seconds the step asks for the build. While `state` is `running`, neither test holds, and it asks again.
 - A 200 whose `state` is `passed` passes the step, and `log_url` is picked from that answer.
 - A `state` of `failed` or `cancelled` fails the step at once and sends the run back to `code`.
-- A 502 from the server is "not yet". With no `passed` in 90 minutes the step fails as timed out.
+- A 404 before the build exists, and a 502 from the server, are "not yet". With no `passed` in 90 minutes the step fails as timed out.
+- A 401 or a 403 fails the step at once, and so does a status neither list names, such as a 500.
 
-A test on the status alone, for a health check that answers 200 once a deploy is up:
+With no `done`, for a health check that answers 200 once a deploy is up. Any 2xx status ends the wait:
 
 ```toml
 until = {
   api = {
     url = "https://app.example.com/healthz",
     poll = "10s",
-    done = {
-      status = [200],
-    },
+    wait_status = [502, 503],
+    fail_status = [],
   },
 }
 ```
 
 Files that fail to load:
 
-- `until = { api = "https://example.com" }`: `until.api` is a table, and needs `done`.
+- `until = { api = "https://example.com" }`: `until.api` is a table.
 - `done = {}`, `done = { json = "state" }` with no `in`, and `done = { status = [99] }`.
-- `poll = "500ms"`, which is under `1s`.
+- `poll = "500ms"`, which is under `1s`, and `max_unanswered = 0`.
+- An `until.api` with no `wait_status` or no `fail_status`, and one that names 503 in both.
 - `poll = "30s"` on the step itself, or beside another condition: only `until.api` has it.
 
 ## Compatibility

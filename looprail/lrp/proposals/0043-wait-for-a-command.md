@@ -15,7 +15,7 @@ Many waits already have a command that blocks until the thing has happened: a sc
 
 A `shell` step ([LRP-0008](#lrp-0008-shell-steps)) can run such a command, but the run then shows a command at work for hours, the step holds a `[limits.shell]` slot throughout, and its time counts as work.
 
-This LRP adds the condition `until.command` to the `wait` kind of [LRP-0041](#lrp-0041-wait-steps). It runs one command as a shell step does, and takes it that the command blocks. It is a `feature`.
+This LRP adds the condition `until.command` to the `wait` kind of [LRP-0041](#lrp-0041-wait-steps). It runs a list of commands as a shell step runs its `run`, and takes it that they block. It is a `feature`.
 
 ## Specification
 
@@ -23,52 +23,53 @@ This LRP adds the condition `until.command` to the `wait` kind of [LRP-0041](#lr
 
 | Field | Type | Holds |
 | ----- | ---- | ----- |
-| `until.command` | string | One shell command, which blocks until what it waits for has happened. A template under the shell quoting rules. |
+| `until.command` | list of strings | Shell commands, run in order, written as a shell step's `run` is. They block until what the step waits for has happened. Each is a template under the shell quoting rules. |
 
 ### Load rules
 
 | Rule | Fails when |
 | ---- | ---------- |
-| `wait-until-command` | `until.command` is no string, or is blank. A list of commands fails too: the field is one command. |
+| `wait-until-command` | `until.command` would fail as a shell step's `run`: it is no list of strings, is empty, or holds a blank entry. A string alone fails too: the field is a list. |
 
-### How the command runs
+### How the commands run
 
-- The command runs once, when the step starts. It is not run again: there is no polling, and the step waits for the command to end.
-- It runs through `sh -c` in the step's `cwd`, with stdin closed, as an entry of a shell step's `run` does ([LRP-0008](#lrp-0008-shell-steps)).
+- The commands run once in each attempt, in order, from when the attempt starts. There is no polling: the step waits for them to end.
+- Each runs through `sh -c` in the step's `cwd`, with stdin closed, as an entry of a shell step's `run` does ([LRP-0008](#lrp-0008-shell-steps)).
 - It is rendered under the shell quoting rules ([LRP-0021](#lrp-0021-shell-quoting)), once, when the step starts. A reference with no value skips the step.
-- Its exit code decides the step, as on a shell step:
+- Their exit codes decide the step, as on a shell step:
 
-| The command | The step |
+| The commands | The step |
 | ----------- | -------- |
-| Exits `0` | Passes, and its outputs are read. |
-| Exits with any other code, is killed, or cannot start | Fails at once, naming the code or the cause. |
+| All exit `0` | Passes, and its outputs are read. |
+| One exits with any other code, is killed, or cannot start | The attempt fails at once, naming the command and the code or the cause. The commands after it do not run. |
 
-- The command gets `$LOOPRAIL_CURRENT_RUN_DIR`, `$LOOPRAIL_OUTPUTS` and `$LOOPRAIL_STATE`. It gets no `$LOOPRAIL_STATE_UPDATES`, as a shell-gate gets none ([LRP-0029](#lrp-0029-run-state)).
-- A command still running when the step's `timeout` runs out is stopped as a timed-out command is ([LRP-0026](#lrp-0026-step-timeouts-and-retries)), and the step fails as timed out.
-- The command takes no `[limits.shell]` slot, however long it runs, as [LRP-0041](#lrp-0041-wait-steps) says of every wait.
+- Each command gets `$LOOPRAIL_CURRENT_RUN_DIR`, `$LOOPRAIL_OUTPUTS` and `$LOOPRAIL_STATE`. It gets no `$LOOPRAIL_STATE_UPDATES`, as a shell-gate gets none ([LRP-0029](#lrp-0029-run-state)).
+- `timeout` covers every command of the list together, as on a shell step. A command still running when it runs out is stopped as a timed-out command is ([LRP-0026](#lrp-0026-step-timeouts-and-retries)), and the attempt fails as timed out.
+- With `retries`, a failed attempt runs every command again from the first, with an empty outputs file, as a shell step's retry does.
+- The commands take no `[limits.shell]` slot, however long they run, as [LRP-0041](#lrp-0041-wait-steps) says of every wait.
 
 ### Outputs
 
-- A step on `until.command` may declare outputs ([LRP-0017](#lrp-0017-outputs)). The command writes them to the file `$LOOPRAIL_OUTPUTS` names, as a shell step does.
-- They are read when the command exits 0, and it must set exactly the outputs the step declares.
+- A step on `until.command` may declare outputs ([LRP-0017](#lrp-0017-outputs)). The commands write them to the file `$LOOPRAIL_OUTPUTS` names, as a shell step does.
+- They are read when every command has exited 0, and together they must set exactly the outputs the step declares.
 - `state_update` ([LRP-0032](#lrp-0032-state-from-outputs)) may name them.
 
 ### Resuming
 
-- A run stopped while the command runs stops the command. Resumed, the step runs the command again from the start, with an empty outputs file.
-- So the command should be safe to run twice: it waits for a state of the outside world, and changes nothing itself.
+- A run stopped while a command runs stops the command. Resumed, the step carries on as a shell step does: a command that exited 0 before the stop is not run again, and the one that was under way runs again from its start.
+- So a command should be safe to run twice: it waits for a state of the outside world, and changes nothing itself.
 
 ### Beside a shell step
 
-A `wait` step on `until.command` and a `shell` step run a command the same way. They differ in what the run makes of it:
+A `wait` step on `until.command` and a `shell` step run their commands the same way. They differ in what the run makes of it:
 
 | | `shell` step | `wait` step on `until.command` |
 | - | ------------ | ------------------------------ |
 | Shown as | A command at work. | Waiting for its `description`. |
 | `[limits.shell]` | Takes a slot. | Takes none. |
 | Its time | Counts as work. | Counted apart, as waiting. |
-| Commands | A list, `run`. | One. |
-| `retries`, `retry_delay`, `env` | May set them. | Has none. |
+| `timeout`, `retries`, `retry_delay` | May set them. | May set them, with the same meaning. |
+| `env` | May set it. | Has none. |
 
 ## Examples
 
@@ -83,7 +84,7 @@ timeout = "90m"
 on_fail = "code"
 max_loops = 3
 until = {
-  command = "sh ci-wait.sh {{ steps.push.outputs.pr }}",
+  command = ["sh ci-wait.sh {{ steps.push.outputs.pr }}"],
 }
 ```
 
@@ -93,7 +94,7 @@ until = {
 
 Files that fail to load:
 
-- `until = { command = "" }`, and `until = { command = ["a", "b"] }`: the command is one string.
+- `until = { command = [] }`, and `until = { command = "sh ci-wait.sh" }`: the field is a list, as `run` is.
 
 ## Compatibility
 

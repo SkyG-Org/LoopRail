@@ -44,7 +44,7 @@ A step on `until.file` declares no outputs.
 - A path that exists when the step starts ends the wait at once.
 - The step passes soon after the path comes to exist. No field sets how often the path is looked at, and an author can rely on no interval.
 - The step sees a file as soon as it exists, whole or not. A writer should write elsewhere and move the file into place.
-- The condition reports no failure. A file wait fails only by its `timeout`.
+- The condition reports no failure. An attempt of a file wait fails only by its `timeout`.
 
 ### Removing the file
 
@@ -53,7 +53,7 @@ By default the step never removes the file, so a step that `on_fail` sends the r
 | Value | Removes the file |
 | ----- | ---------------- |
 | `on_wait_start` | Every time the step starts to wait, before it first looks: on its first pass, and on each later one. Only a file written after the wait began ends it. |
-| `on_retry` | When the step starts to wait again after an earlier pass of it: a loop that `on_fail` sent back, or a `retry`. The first pass removes nothing, so a file that is there before the step first runs still ends the wait. |
+| `on_retry` | When the step starts to wait again after an earlier pass of it: a loop that `on_fail` sent back, a person's `retry`, or a later attempt under `retries`. The first pass removes nothing, so a file that is there before the step first runs still ends the wait. |
 | `on_success` | When the condition holds, before the step passes, so the file is used up. |
 
 - There is no value for a failed wait. A file wait fails only by timing out, and then there is no file to remove.
