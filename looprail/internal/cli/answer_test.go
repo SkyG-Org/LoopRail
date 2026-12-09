@@ -340,7 +340,7 @@ func TestAnswerChecksAnAgentsQuestion(t *testing.T) {
 		{agent(engine.QuestionChoice, "api", "ui"), answerRequest{Action: "web"}, `choice question q2 does not offer "web": choose one of api, ui, or decline`},
 		{agent(engine.QuestionForm), answerRequest{Action: "x", Text: "y"}, "form question q2 offers no action but decline: answer it with --value and a JSON object of its fields"},
 		{failover, answerRequest{Action: "decline"}, `question q1 does not offer "decline": choose one of retry, stop`},
-		{failover, answerRequest{HasValue: true, Value: "retry"}, "question q1 is not a step's agent's question and takes no --value or --file"},
+		{failover, answerRequest{HasValue: true, Value: "retry"}, "question q1 is not a step's agent's question or a human step's typed one, and takes no --value or --file"},
 		{agent(engine.QuestionForm), answerRequest{HasValue: true}, "--value null gives no answer; give a value, --text or an action"},
 	} {
 		a := tc.a
@@ -466,5 +466,33 @@ run = ["if [ -f %[1]s/tried ]; then touch %[1]s/passed; else touch %[1]s/tried; 
 	}
 	if strings.Contains(stdout.String(), `"event":"error"`) {
 		t.Errorf("the run reported an error: %s", stdout.String())
+	}
+}
+
+// A human step's typed question takes a value or its kind's action, and
+// the text stop; it takes no files, no decline and no text beside its
+// answer.
+func TestAnswerChecksAStepsTypedQuestion(t *testing.T) {
+	step := func(kind string, choices ...string) rundir.Question {
+		return rundir.Question{ID: "q3", Step: "pick", Kind: kind, Choices: choices}
+	}
+	for _, tc := range []struct {
+		q    rundir.Question
+		a    answerRequest
+		want string
+	}{
+		{step(engine.QuestionMultiChoice), answerRequest{HasValue: true, Value: []any{"1412"}}, ""},
+		{step(engine.QuestionConfirm, "yes", "no"), answerRequest{Action: "yes"}, ""},
+		{step(engine.QuestionConfirm, "yes", "no"), answerRequest{Text: "stop"}, ""},
+		{step(engine.QuestionMultiChoice), answerRequest{HasValue: true, Value: []any{"1412"}, Files: []string{"f"}}, "multi_choice question q3 is a human step's and takes no --file"},
+		{step(engine.QuestionMultiChoice), answerRequest{HasValue: true, Value: []any{"1412"}, Text: "only if time allows"}, "multi_choice question q3 is a human step's and takes its answer alone"},
+		{step(engine.QuestionConfirm, "yes", "no"), answerRequest{Action: "decline"}, `confirm question q3 does not offer "decline": choose one of yes, no`},
+		{step(engine.QuestionConfirm, "yes", "no"), answerRequest{Action: "yes", Text: "sure"}, "confirm question q3 is a human step's and takes its answer alone"},
+	} {
+		a := tc.a
+		got := checkAnswer(tc.q, &a)
+		if tc.want == "" && got != "" || tc.want != "" && !strings.HasPrefix(got, tc.want) {
+			t.Errorf("%s %+v: %q, want %q", tc.q.Kind, tc.a, got, tc.want)
+		}
 	}
 }

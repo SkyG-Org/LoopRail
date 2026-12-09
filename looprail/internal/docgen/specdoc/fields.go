@@ -109,9 +109,14 @@ var tables = map[string]tableInfo{
 		Desc: "The decision model the step asks, by name. Its provider and model are on the decision model's `llm` rows.",
 	},
 	"question": {Title: "Question", Where: "`[step.<name>.questions.<question>]`"},
-	"input":    {Title: "Static input", Where: "`inputs.static.<name>`"},
-	"output":   {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output"},
-	"override": {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
+	"human-input": {
+		Title: "Human input", Where: "`input = { ... }`, on a human step",
+		Desc: "The kind of answer the step asks for, under the rules of the `ask_human` tool.",
+	},
+	"human-attachment": {Title: "Human attachment", Where: "`input.attachments`, on a human step"},
+	"input":            {Title: "Static input", Where: "`inputs.static.<name>`"},
+	"output":           {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output"},
+	"override":         {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
 	"operator": {
 		Title: "Operator", Where: "`[operator]`",
 		Desc: "The run's operator: the agent it runs on, a brief added to its default one, when it checks on a quiet step, and its budget. Only the top run's file's table runs; a looprail a looprail step runs keeps its table for when it is run on its own.",
@@ -368,6 +373,40 @@ var fields = map[string]field{
 		Elem:   map[string]any{"pattern": `\S`},
 		Rules:  []string{"A choice must not be blank or listed twice."},
 	},
+	"step.input": {
+		Def:  "human-input",
+		Desc: "The kind of answer a human step asks for, and what goes with it: its options, a form's schema, a default and files to show. Unset, the reply is text. A step sets `choices` or `input`, not both. See [Input](#input).",
+	},
+	"human-input.kind": {
+		Required: true,
+		Desc:     "The kind of the answer: `text`, a string; `confirm`, a boolean; `choice`, the option picked; `multi_choice`, the options picked, in the order of the options; `form`, an object the schema accepts.",
+		Schema:   map[string]any{"enum": spec.InputKinds},
+	},
+	"human-input.options": {
+		Desc: "The options of a `choice` or `multi_choice`: a list written in the file, all strings or all tables, or one reference to a list, as `for_each` takes. A table option has an `id`, and may have `label`, `description`, `group`, `selected` and other fields. See [Options](#options).",
+		Type: "list of strings or of tables, or a string holding one reference",
+	},
+	"human-input.schema": {
+		Key:  "keyword",
+		Desc: "A `form`'s JSON Schema: a flat object of fields in the form subset of `ask_human`. See [Forms](#forms).",
+		Type: "table, a JSON Schema",
+	},
+	"human-input.default": {
+		Desc: "The answer an empty reply takes, for `text`, `confirm` and `form`: a whole answer of the kind. A `choice` or `multi_choice` takes none: its default is its options with `selected = true`.",
+		Type: "any value",
+	},
+	"human-input.attachments": {
+		Def:    "human-attachment",
+		Desc:   "Files shown with the question, at most 10. Each is looked up when the question is asked, and one that is missing, larger than 20 MiB, or outside the step's working directory and the run's folders fails the step.",
+		Schema: map[string]any{"maxItems": 10},
+	},
+	"human-attachment.path": {
+		Required: true,
+		Desc:     "The file's path: a template, rendered as plain text. A relative path is from the step's `cwd`.",
+		Schema:   map[string]any{"pattern": `\S`},
+		Rules:    []string{"Must not be blank."},
+	},
+	"human-attachment.label": {Desc: "What the file is shown as. Unset, its name."},
 	"step.method": {
 		Desc:   "The HTTP method of an api step. Unset, it is `GET`.",
 		Schema: map[string]any{"enum": spec.Methods}, Blank: true,
@@ -583,7 +622,7 @@ var kindDescs = map[string]string{
 	spec.KindAgent:         "Starts `agent`, sends the brief as the prompt, and takes its outputs from the JSON object the last message ends with. When that message has none, its JSON does not parse or it does not match the outputs, the step asks the agent for it again in the same session, with the reason, up to 2 times before it fails.",
 	spec.KindAgentGate:     "An agent that judges and changes nothing. Its prompt tells it to change no file; nothing enforces it for now, so it may make any tool call. Its JSON also holds `verdict`, its own output, and it passes, with `accepted` set, when the verdict equals the step's `accept`. Any other verdict rejects it.",
 	spec.KindDecisionModel: "Asks the decision model that `decision-model` names the `questions` about `state`. It tries the `llm` rows of the decision model in order, and moves to the next row when the provider cannot be reached, is overloaded, rejects the key or does not offer the model. Each question sets an output of the same name, and a `choice` or a `score` sets more.",
-	spec.KindHuman:         "Asks a person `ask`, offering `choices` when it has them. The reply is the output `answer`, and `stop`, in any case, ends the run.",
+	spec.KindHuman:         "Asks a person `ask`, offering `choices` when it has them, or asking for the kind of answer `input` names. The answer is the output `answer`, and the reply `stop`, in any case, ends the run.",
 	spec.KindAPI:           "Sends one HTTP request to `url`, with `method`, `headers` and `body`. A redirect is not followed: it is the answer, and like any status outside 2xx it fails the step. Its outputs are `status_code` and `body`, plus those it declares, picked by name from the JSON object the response holds.",
 	spec.KindLooprail:      "Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. Its steps show as `<step>/<its step>`, or `<step>[<item>]/<its step>` with `for_each`. See [Looprail steps](#looprail-steps).",
 	spec.KindMCP:           "Calls `tool` on an MCP server, reached at `url` or started with `command`, with `arguments`. A redirect from `url` is not followed, and fails the step. A result marked as an error fails it. Its output is `text`, the result's text, plus those it declares, picked by name from the structured content, or from the text when it is a JSON object.",
@@ -593,7 +632,7 @@ var kindDescs = map[string]string{
 // spec.KindOutputs does not list.
 var kindOutputDescs = map[string]string{
 	spec.KindAgentGate:     "`verdict`, a string, besides those it declares",
-	spec.KindHuman:         "`answer`, a string: the reply",
+	spec.KindHuman:         "`answer`: the reply, a string, or with `input` the answer of its kind; and with a `form`, one output per field",
 	spec.KindDecisionModel: "one per question, of the same name; `<question>_confidence` for a `choice` or a `score`; and `<question>_probabilities` for one with `probabilities = true`",
 }
 
@@ -622,6 +661,7 @@ var groupDescs = map[string]string{
 	"briefs":            "Reading a step's brief.",
 	"operator":          "The `[operator]` table: its agent, its `stuck_after`, its `status_every` and its budget.",
 	"state":             "The `[state]` table: its entries' names and defaults, and the keys of a step's `state_update`.",
+	"human-input":       "A human step's `input`: its kind, its options, a form's schema, its default and its attachments.",
 	"state-update":      "What a step's `state_update` names: the state, the one reference it puts, `for_each` and `append`.",
 	"state-types":       "Whether what a `state_update` puts fits the state: its type, the fields of its items and its enum values.",
 }

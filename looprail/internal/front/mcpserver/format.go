@@ -111,7 +111,7 @@ func answerCall(runID string, req supervisor.Request) string {
 		// names the request it answers.
 		return call(map[string]any{"run_id": runID, "id": req.ID, "continue": true})
 	}
-	if req.Agent() {
+	if req.Typed() {
 		// A text question takes text, as any question with no choices.
 		values := map[string]string{
 			engine.QuestionConfirm:     `<true|false>`,
@@ -201,10 +201,13 @@ func foreignAnswer(dir string, req supervisor.Request) string {
 		return asked + ". Or, to run your own command in its place: " + edited + ". Or, to run nothing: " + decline
 	}
 	kind := ""
-	if req.Agent() {
+	if req.Typed() {
 		kind = req.KindName()
 	}
 	cmd := rundir.AnswerCommand(dir, req.ID, kind, req.Choices)
+	if req.Typed() && !req.Agent() {
+		cmd = rundir.StepAnswerCommand(dir, req.ID, kind, req.Choices)
+	}
 	if req.Agent() {
 		cmd += ". Or, to leave it to the agent: " + rundir.DeclineCommand(dir, req.ID)
 	}

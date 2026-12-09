@@ -73,6 +73,8 @@ func taskMessage(st supervisor.Status, state supervisor.State) string {
 			kind := p.Kind
 			if p.Agent() {
 				kind = "the agent's " + p.KindName() + " " + kind
+			} else if p.Typed() {
+				kind = "a " + p.KindName() + " " + kind
 			}
 			asks = append(asks, p.ID+" ("+kind+")")
 		}

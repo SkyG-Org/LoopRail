@@ -240,6 +240,11 @@ func (a *asker) ask(conn context.Context, u *unit, req askhuman.Request, pending
 	if err := req.Check(); err != nil {
 		return askReply{Error: err.Error()}, true
 	}
+	for _, o := range req.Options {
+		if o.Group != "" || o.Selected {
+			return askReply{Error: fmt.Sprintf("option %q sets group or selected, which %s does not take; give its id, label and description", o.ID, AskHumanTool)}, true
+		}
+	}
 	atts, err := askhuman.ResolveAttachments(req.Attachments, a.cwd, a.runDir)
 	if err != nil {
 		return askReply{Error: err.Error()}, true

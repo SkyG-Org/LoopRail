@@ -52,6 +52,7 @@ func validate(f *File) Errors {
 		v.onFail(s)
 		s.Out = outputs(s)
 	}
+	v.optionOutputs()
 	for _, s := range f.Steps {
 		v.refs(s)
 		v.stateUpdate(s)
@@ -130,7 +131,7 @@ var KindOptional = map[string][]string{
 	KindAPI:       append([]string{"method", "headers", "body"}, AttemptFields...),
 	KindMCP:       {"url", "headers", "command", "env", "arguments"},
 	KindLooprail:  {"override"},
-	KindHuman:     {"choices"},
+	KindHuman:     {"choices", "input"},
 }
 
 // CommonFields are the fields every kind may set, besides kind,
@@ -178,6 +179,7 @@ func setFields(s *Step) []string {
 		{"questions", s.Questions != nil},
 		{"ask", s.Ask != ""},
 		{"choices", s.Choices != nil},
+		{"input", s.Input != nil},
 		{"method", s.Method != ""},
 		{"url", s.URL != ""},
 		{"headers", s.Headers != nil},
@@ -245,6 +247,7 @@ func (v *validator) step(s *Step) {
 	}
 	if s.Kind == KindHuman {
 		v.choices(s)
+		v.humanInput(s)
 	}
 	for _, f := range set {
 		if f == "provider" && s.Kind == KindDecisionModel {
@@ -461,7 +464,7 @@ func outputs(s *Step) map[string]*Declaration {
 	}
 	switch s.Kind {
 	case KindHuman:
-		out["answer"] = typeDecl("string")
+		maps.Copy(out, humanOutputs(s, nil))
 	case KindAgentGate:
 		out["verdict"] = typeDecl("string")
 	case KindDecisionModel:

@@ -77,6 +77,11 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 	36: {"decision-providers", "decision-provider.format", "decision-provider.endpoint", "decision-provider.auth_env", "decision-llm.endpoint"},
 }, "1.1.2": {
 	38: {"operator.status_every"},
+}, "1.2.1": {
+	40: {
+		"step.input", "human-input.kind", "human-input.options", "human-input.schema", "human-input.default", "human-input.attachments",
+		"human-attachment.path", "human-attachment.label",
+	},
 }})
 
 // sinceByLRP turns the places each LRP brought in, by the spec version
@@ -98,29 +103,31 @@ func sinceByLRP(byVersion map[string]map[int][]string) map[string]Since {
 // keyed under its own place. The generator checks that Places names every
 // place as its descriptions do.
 var placeTables = map[string]string{
-	"step":                  "step",
-	"agents":                "named-agent",
-	"harnesses":             "harness",
-	"decision-models":       "decision-model",
-	"decision-providers":    "decision-provider",
-	"inputs.static":         "input",
-	"limits.agent":          "limit",
-	"limits.shell":          "limit",
-	"limits.decision-model": "limit",
-	"step.agent":            "agent",
-	"step.decision-model":   "step-decision-model",
-	"step.questions":        "question",
-	"step.outputs":          "output",
-	"outputs":               "looprail-output",
-	"step.override":         "override",
-	"named-agent.llm":       "llm",
-	"decision-model.llm":    "decision-llm",
-	"override.agent":        "agent",
-	"operator.agent":        "agent",
-	"operator.budget":       "operator-budget",
-	"state":                 "state-value",
-	"step.state_update":     "state-update",
-	"config.tmpdirs":        "tmpdir",
+	"step":                    "step",
+	"agents":                  "named-agent",
+	"harnesses":               "harness",
+	"decision-models":         "decision-model",
+	"decision-providers":      "decision-provider",
+	"inputs.static":           "input",
+	"limits.agent":            "limit",
+	"limits.shell":            "limit",
+	"limits.decision-model":   "limit",
+	"step.agent":              "agent",
+	"step.decision-model":     "step-decision-model",
+	"step.questions":          "question",
+	"step.outputs":            "output",
+	"outputs":                 "looprail-output",
+	"step.override":           "override",
+	"named-agent.llm":         "llm",
+	"decision-model.llm":      "decision-llm",
+	"override.agent":          "agent",
+	"operator.agent":          "agent",
+	"operator.budget":         "operator-budget",
+	"state":                   "state-value",
+	"step.state_update":       "state-update",
+	"config.tmpdirs":          "tmpdir",
+	"step.input":              "human-input",
+	"human-input.attachments": "human-attachment",
 }
 
 func placeIn(table, key string) string {

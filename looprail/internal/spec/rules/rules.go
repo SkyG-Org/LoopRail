@@ -24,6 +24,7 @@ var (
 	Types        = Group{"types", "types"}
 	Steps        = Group{"steps", "steps"}
 	Questions    = Group{"questions", "questions"}
+	HumanInput   = Group{"human-input", "a human step's `input`"}
 	Agents       = Group{"agents", "named agents"}
 	LLMRows      = Group{"llm-rows", "llm rows and harnesses"}
 	Decisions    = Group{"decision-models", "decision models"}
@@ -47,7 +48,7 @@ var (
 // Groups is the order of the rule pages. A group whose page would run past
 // the spec's page budget is split in two, such as State, StateNames and
 // StateTypes.
-var Groups = []Group{File, Metadata, Inputs, Types, Steps, Questions, Agents, LLMRows, Decisions, DecisionLLMs, Loops, Templates, References, When, ForEach, Shell, Looprails, Overrides, Limits, Briefs, Operator, State, StateNames, StateTypes}
+var Groups = []Group{File, Metadata, Inputs, Types, Steps, Questions, HumanInput, Agents, LLMRows, Decisions, DecisionLLMs, Loops, Templates, References, When, ForEach, Shell, Looprails, Overrides, Limits, Briefs, Operator, State, StateNames, StateTypes}
 
 type Rule struct {
 	ID    string

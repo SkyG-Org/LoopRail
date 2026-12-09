@@ -126,8 +126,12 @@ func notes(s engine.StepState) []string {
 		}
 		out = append(out, "items: "+strings.Join(parts, ", "))
 	}
-	if answer, ok := s.Outputs["answer"].(string); ok && s.Kind == spec.KindHuman {
-		out = append(out, fmt.Sprintf("answer: %q", answer))
+	if answer, ok := s.Outputs["answer"]; ok && s.Kind == spec.KindHuman {
+		if text, isText := answer.(string); isText {
+			out = append(out, fmt.Sprintf("answer: %q", text))
+		} else {
+			out = append(out, "answer: "+JSONText(answer))
+		}
 	}
 	return out
 }
@@ -215,8 +219,8 @@ func Waiting(w io.Writer, run string, open []Question) {
 // failure it asks about with the operator's response.
 func questionBody(w io.Writer, q Question) {
 	indent(w, "    ask: ", q.Ask)
-	if agent, isAgent := q.Agent(); isAgent {
-		for _, line := range agent.Lines() {
+	if typed, isTyped := q.Typed(); isTyped {
+		for _, line := range typed.Lines() {
 			fmt.Fprintf(w, "    %s\n", line)
 		}
 	} else if len(q.Choices) > 0 {
@@ -337,11 +341,14 @@ func operatorResponse(w io.Writer, op *engine.OperatorResponse) {
 
 // answerCommand is the looprail runs answer command that answers q.
 func answerCommand(run string, q Question) string {
-	kind := ""
-	if q.Source == engine.SourceAgent {
-		kind = KindOf(q.Kind)
+	typed, isTyped := q.Typed()
+	switch {
+	case !isTyped:
+		return AnswerCommand(run, q.ID, "", q.Choices)
+	case !typed.Agent:
+		return StepAnswerCommand(run, q.ID, typed.Kind, q.Choices)
 	}
-	return AnswerCommand(run, q.ID, kind, q.Choices)
+	return AnswerCommand(run, q.ID, typed.Kind, q.Choices)
 }
 
 // shellWord quotes s for a POSIX shell when it needs it.

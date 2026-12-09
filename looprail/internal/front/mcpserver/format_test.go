@@ -297,3 +297,24 @@ func TestStatusCarriesTheOperatorsStatusUpdate(t *testing.T) {
 		t.Error("a run with no update shows one")
 	}
 }
+
+// A human step's typed question carries its kind and the call that answers
+// it with values, but no decline; another process's run gives the command
+// with --value.
+func TestStatusCarriesAStepsTypedQuestion(t *testing.T) {
+	q := supervisor.Request{ID: "q1", Kind: supervisor.KindQuestion, Step: "pick", Ask: "Which?", QuestionKind: engine.QuestionMultiChoice,
+		Options: []engine.Option{{ID: "1412", Group: "Worth doing", Selected: true}, {ID: "1398"}}}
+	st := supervisor.Status{ID: "pick-1", State: supervisor.NeedsInput, Dir: "/r", Pending: []supervisor.Request{q}}
+	out := runStatus(st, view{})
+	p := out.Runs[0].Pending[0]
+	if p.QuestionKind != "multi_choice" || p.Decline != "" || p.Answer != `{"run_id":"pick-1","id":"q1","values":["<1412|1398>", ...]}` || p.Options[0].Group != "Worth doing" {
+		t.Errorf("q1 %+v", p)
+	}
+	if strings.Contains(out.Next, "leave it to the agent") {
+		t.Errorf("next %s", out.Next)
+	}
+	st.Foreign = true
+	if got := runStatus(st, view{}).Runs[0].Pending[0].Terminal; got != `looprail runs answer /r --id q1 --value '["<option id>", ...]'` {
+		t.Errorf("terminal %s", got)
+	}
+}

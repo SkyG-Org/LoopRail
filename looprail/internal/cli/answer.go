@@ -207,26 +207,39 @@ func pickQuestionOn(dir string, a *answerRequest, errs *ui.Out) (rundir.Question
 
 // checkAnswer says what is wrong with a as the answer to q, empty when
 // nothing is, and turns an action a question with no choices cannot take
-// into its text. An agent's question takes decline whatever its choices,
-// and a value or files only it takes. A value of null is no answer.
+// into its text. A typed question, an agent's or a human step's with
+// input, takes a value. An agent's question takes decline whatever its
+// choices, and files, and a note beside its answer; a human step's takes
+// its answer alone. A value of null is no answer.
 func checkAnswer(q rundir.Question, a *answerRequest) string {
 	if a.HasValue && a.Value == nil {
 		return "--value null gives no answer; give a value, --text or an action"
 	}
-	agent, isAgent := q.Agent()
-	if !isAgent && (a.HasValue || len(a.Files) > 0) {
-		return fmt.Sprintf("question %s is not a step's agent's question and takes no --value or --file: answer it with an action or --text", q.ID)
+	typed, isTyped := q.Typed()
+	isAgent := isTyped && typed.Agent
+	if !isTyped && (a.HasValue || len(a.Files) > 0) {
+		return fmt.Sprintf("question %s is not a step's agent's question or a human step's typed one, and takes no --value or --file: answer it with an action or --text", q.ID)
 	}
 	what := "question " + q.ID
-	if isAgent {
-		what = agent.Kind + " question " + q.ID
+	if isTyped {
+		what = typed.Kind + " question " + q.ID
+	}
+	if isTyped && !isAgent {
+		switch {
+		case len(a.Files) > 0:
+			return fmt.Sprintf("%s is a human step's and takes no --file: answer it with %s", what, kindAnswer(typed.Kind))
+		case a.Text != "" && (a.HasValue || a.Action != ""):
+			return fmt.Sprintf("%s is a human step's and takes its answer alone, with no --text beside it", what)
+		}
 	}
 	switch {
 	case a.Action == "", isAgent && a.Action == engine.ActionDecline:
 	case len(q.Choices) == 0 && a.Text == "":
 		a.Action, a.Text = "", a.Action
 	case len(q.Choices) == 0 && isAgent:
-		return fmt.Sprintf("%s offers no action but decline: answer it with %s", what, kindAnswer(agent.Kind))
+		return fmt.Sprintf("%s offers no action but decline: answer it with %s", what, kindAnswer(typed.Kind))
+	case len(q.Choices) == 0 && isTyped:
+		return fmt.Sprintf("%s offers no action: answer it with %s", what, kindAnswer(typed.Kind))
 	case len(q.Choices) == 0:
 		return fmt.Sprintf("%s offers no action: answer it with --text alone", what)
 	case !slices.Contains(q.Choices, a.Action) && isAgent:
@@ -237,7 +250,7 @@ func checkAnswer(q rundir.Question, a *answerRequest) string {
 	return ""
 }
 
-// kindAnswer says how an agent's question of kind is answered.
+// kindAnswer says how a typed question of kind is answered.
 func kindAnswer(kind string) string {
 	switch kind {
 	case engine.QuestionMultiChoice:
@@ -262,8 +275,10 @@ func openList(open []rundir.Question) string {
 	var b strings.Builder
 	for _, q := range open {
 		fmt.Fprintf(&b, "\n  %s  %s", q.ID, questionOf(q))
-		if agent, ok := q.Agent(); ok {
-			fmt.Fprintf(&b, "  the agent's %s question", agent.Kind)
+		if typed, ok := q.Typed(); ok && typed.Agent {
+			fmt.Fprintf(&b, "  the agent's %s question", typed.Kind)
+		} else if ok {
+			fmt.Fprintf(&b, "  a %s question", typed.Kind)
 		}
 		if len(q.Choices) > 0 {
 			fmt.Fprintf(&b, "  choices: %s", strings.Join(q.Choices, ", "))

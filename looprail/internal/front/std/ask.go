@@ -24,14 +24,16 @@ type askState struct {
 }
 
 // waiter is a question waiting for its answer. agent marks an agent's
-// question, about a question about no step, and check is the question's
-// check of an answer.
+// question, typed a question of a kind, an agent's or a human step's with
+// input, which takes values, about a question about no step, and check is
+// the question's check of an answer.
 type waiter struct {
 	id      string
 	step    string
 	item    *int
 	choices []string
 	agent   bool
+	typed   bool
 	about   bool
 	check   func(engine.Answer) error
 	ch      chan engine.Answer
@@ -42,7 +44,7 @@ type waiter struct {
 // so the ids go out in the order the questions wait. A question the run
 // stops waiting for, as when ctx is cancelled, is sent as closed.
 func (s *Std) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
-	w := &waiter{step: q.Step, item: q.Item, choices: q.Choices, agent: q.Source == engine.SourceAgent, about: q.About != "", check: q.Check, ch: make(chan engine.Answer, 1)}
+	w := &waiter{step: q.Step, item: q.Item, choices: q.Choices, agent: q.Source == engine.SourceAgent, typed: q.Typed(), about: q.About != "", check: q.Check, ch: make(chan engine.Answer, 1)}
 	s.ask.mu.Lock()
 	s.ask.asked++
 	w.id = questionID(s.ask.asked)
@@ -207,8 +209,9 @@ func (s *Std) answerReply(_ json.RawMessage, line []byte) {
 // waiting has that id, the oldest question waiting for the step named key.
 // wasID says no question is taken and key is the id of one asked before.
 // An answer the question refuses takes nothing, and bad says why: an
-// action it does not offer, values or files for a question that is not an
-// agent's, or what its check finds wrong. An agent's question always takes
+// action it does not offer, values or files for a question that is not
+// typed, or what its check finds wrong, as files or text beside the value
+// for a human step's typed question. An agent's question always takes
 // decline, which its check does not see.
 func (s *Std) take(key string, ans engine.Answer) (w *waiter, wasID bool, bad *events.Error) {
 	s.ask.mu.Lock()
@@ -228,12 +231,12 @@ func (s *Std) take(key string, ans engine.Answer) (w *waiter, wasID bool, bad *e
 		if len(w.choices) == 0 {
 			e.Message = fmt.Sprintf("question %s offers no choices; answer it with text", w.id)
 		}
-		if w.agent {
+		if w.typed {
 			e.ID = w.id
 		}
 		return nil, false, &e
 	}
-	if !w.agent && (ans.Values != nil || len(ans.Files) > 0) {
+	if !w.typed && (ans.Values != nil || len(ans.Files) > 0) {
 		e := badInput("values", fmt.Sprintf("question %s takes no values or files; answer it with text or action", w.id))
 		return nil, false, &e
 	}

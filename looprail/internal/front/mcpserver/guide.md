@@ -188,6 +188,8 @@ Answer an agent's question with `values` in its kind's shape. `text` beside `val
 
 An answer the run refuses, such as `values` of the wrong shape, is an error that says why, and the question still waits. `text` or `action` alone still answers an agent's question that takes a single value: its text, yes or no, or an option id. The operator's proposal is the user's to give: give it only when the user takes it, with the request's `proposed` call.
 
+A human step with `input` asks a typed question too: it has a `question_kind` but no `source`, with its `options`, each maybe under a `group` and `selected`, its form's `schema` and its `default`. Answer it with `values` alone: it takes no `text` beside them, no `files` and no decline. `text` `stop` alone ends the run at that step.
+
 A checkpoint, of kind `checkpoint`, is answered with `continue` and its own `id`:
 
 ```json

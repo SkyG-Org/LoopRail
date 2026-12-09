@@ -11,7 +11,7 @@ Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`, and 
 
 | Kind | Outputs |
 |---|---|
-| human | `answer`, `{ type = "string" }` |
+| human | `answer`, `{ type = "string" }`, or with `input` a schema derived from it, and with a `form` one output per field: see [Input](#input) |
 | agent-gate | `verdict`, `{ type = "string" }`, besides those it declares |
 | api | `status_code`, `{ type = "integer" }`, and `body`, `{ type = "string" }`, besides those it declares: see [`api` steps](#api-steps) |
 | mcp | `text`, `{ type = "string" }`, besides those it declares: see [`mcp` steps](#mcp-steps) |

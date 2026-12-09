@@ -37,6 +37,8 @@ type Option struct {
 	ID          string `json:"id"`
 	Label       string `json:"label,omitempty"`
 	Description string `json:"description,omitempty"`
+	Group       string `json:"group,omitempty"`
+	Selected    bool   `json:"selected,omitempty"`
 }
 
 // Attachment is a file a question shows.
@@ -214,14 +216,16 @@ func init() {
 			"failure.operator.looked_at":            {Type: "array of string", What: "What the operator looked at, when it gave up."},
 			"failure.operator.ruled_out":            {Type: "array of string", What: "What the operator ruled out, when it gave up."},
 
-			"source":              {Type: "string", What: "agent for a question a step's agent asks. Absent for a failover's, a human step's and the operator's."},
-			"kind":                {Type: "string", What: "The shape of the answer an agent's question wants: text, confirm, choice, multi_choice or form. Absent for any other question."},
+			"source":              {Type: "string", What: "agent for a question a step's agent asks. Absent for a failover's, a human step's and the operator's: a human step's question with kind is typed too, but has no decline, files or proposal."},
+			"kind":                {Type: "string", What: "The shape of the answer a typed question wants, an agent's or a human step's with input: text, confirm, choice, multi_choice or form. Absent for any other question, which takes no values."},
 			"options":             {Type: "array", What: "The options of a choice or multi_choice question, in order. Absent for other kinds."},
 			"options.id":          {Type: "string", What: "The option's id, which an answer's values names."},
 			"options.label":       {Type: "string", What: "What the option says. Absent when the id says it."},
 			"options.description": {Type: "string", What: "More about the option. Absent when none."},
+			"options.group":       {Type: "string", What: "The heading the option shows under, with the others that name it, groups in the order each first appears and options with none first. Absent when none."},
+			"options.selected":    {Type: "boolean", What: "true when the option starts picked: the default of a human step's choice or multi_choice is its selected options. Absent when false."},
 			"schema":              {Type: "object", What: "The JSON Schema of a form question's answer: an object of flat fields. Absent for other kinds."},
-			"default":             {Type: "any", What: "The answer the agent suggests, in the shape of values. Absent when none."},
+			"default":             {Type: "any", What: "The answer an empty reply takes, in the shape of values: the agent's suggestion, or a human step's default or selected option ids. Absent when none."},
 			"attachments":         {Type: "array", What: "The files the question shows, which looprail carries by path, not by content. Absent when none."},
 			"attachments.path":    {Type: "string", What: "The file's absolute path."},
 			"attachments.label":   {Type: "string", What: "What the file is. Absent when none."},
