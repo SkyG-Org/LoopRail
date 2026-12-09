@@ -1,7 +1,8 @@
-// live-ask.js draws a question a step's agent asks, one whose source is
-// agent, in the request modal that live-requests.js makes and mounts: the
-// parts it draws for a request c, c.view, are its head (the title, whose id
-// names the dialog, and the close button, through
+// live-ask.js draws a typed question, one with a kind: a question a step's
+// agent asks, whose source is agent, or a human step's with input
+// (LRP-0040), in the request modal that live-requests.js makes and mounts:
+// the parts it draws for a request c, c.view, are its head (the title,
+// whose id names the dialog, and the close button, through
 // looprail.requests.head, read at fill time, never as this script
 // loads), its body and its foot. The body holds the prompt as Markdown,
 // built from text so its raw HTML shows as text, an image as its alt text,
@@ -11,13 +12,18 @@
 // evidence and Use this answer, so nothing is sent without a click; the
 // answer's control, the kind's: a radio button per option for choice and a
 // checkbox per option for multi_choice, each with its label and
-// description, the form's fields for form, each with its error, a list
-// field as the grid of live-grid.js, which sends nothing while it flags a
-// problem and flags in place an item the server refused, and a text
-// box for text, with the question's default filled in; and Add files,
-// which sends files with the answer and lists them. The foot holds Yes and
-// No for confirm, else Send the answer, and Let the agent decide, which
-// sends the action decline. Focus lands on the first control of the answer
+// description, under a heading per group, the groups in the order each
+// first appears and the options with none first, the default checked, or
+// else the options that start selected, the form's fields for form, each
+// with its error, a list field as the grid of live-grid.js, which sends
+// nothing while it flags a problem and flags in place an item the server
+// refused, and a text box for text, with the question's default filled in;
+// and, for an agent's question, Add files, which sends files with the
+// answer and lists them. The foot holds Yes and No for confirm, else Send
+// the answer, and for an agent's question Let the agent decide, which
+// sends the action decline. A human step's question takes its value alone:
+// no files, no note and no decline, and the run's Stop… stops the run
+// instead of answering it. Focus lands on the first control of the answer
 // in the body; a yes-or-no question has none, so focus lands on the button
 // its default names, else on the modal's close button. Ctrl or Cmd with
 // Enter in the body sends the answer, and so does Enter in a line of text
@@ -31,8 +37,8 @@
 // looprail.live.upload, and clicks bind by delegation on document. It is
 // looprail.ask:
 //
-//   is(r)          Whether r is a question a step's agent asks, to answer
-//                  on this page.
+//   is(r)          Whether r is a typed question, an agent's or a human
+//                  step's, to answer on this page.
 //   fill(c)        Draws c.view for the request c.r.
 //   update(c, r)   Takes the question again: the proposal, the files sent
 //                  and the errors change in place, and anything else draws
@@ -103,7 +109,12 @@ namespace looprail.ask {
   }
 
   export function is(r: LooprailRequestView | null | undefined): boolean {
-    return !!r && r.kind === 'question' && r.source === 'agent' && !r.elsewhere;
+    return !!r && r.kind === 'question' && (r.source === 'agent' || !!r.question_kind) && !r.elsewhere;
+  }
+  // agents tells whether r is a step's agent's question, which alone takes
+  // files and decline; a human step's takes its value alone.
+  function agents(r: LooprailRequestView): boolean {
+    return r.source === 'agent';
   }
   function kindOf(r: LooprailRequestView): string {
     return r.question_kind || 'text';
@@ -142,7 +153,7 @@ namespace looprail.ask {
   // link that downloads it.
   function files(r: LooprailRequestView): HTMLElement {
     const list = el('ul', 'lra-files');
-    list.setAttribute('aria-label', 'Files the agent shows');
+    list.setAttribute('aria-label', agents(r) ? 'Files the agent shows' : 'Files the question shows');
     (r.attachments || []).forEach((a, i) => {
       const li = el('li', 'lra-file');
       const link = el('a', 'lra-flink', a.label || a.name || 'file ' + (i + 1));
@@ -208,29 +219,64 @@ namespace looprail.ask {
     return box;
   }
 
+  // groupsOf are the options of r by group: those with none first, then
+  // each group in the order its first option comes.
+  function groupsOf(r: LooprailRequestView): { name: string; options: NonNullable<LooprailRequestView['options']> }[] {
+    const out: { name: string; options: NonNullable<LooprailRequestView['options']> }[] = [{ name: '', options: [] }];
+    for (const o of r.options || []) {
+      const name = o.group || '';
+      let g = out.find((x) => x.name === name);
+      if (!g) out.push((g = { name: name, options: [] }));
+      g.options.push(o);
+    }
+    return out.filter((g) => g.options.length);
+  }
+
+  // picks are the ids the control starts with checked: the default's, or
+  // else those of the options that start selected.
+  function picks(r: LooprailRequestView): unknown[] {
+    const def = r.default;
+    if (given(def)) return Array.isArray(def) ? def : [def];
+    return (r.options || []).filter((o) => o.selected).map((o) => o.id);
+  }
+
   // choiceList is a fieldset of radio buttons or checkboxes, one per option,
-  // with the ids in picked checked.
+  // each group's under its heading, with the ids in picked checked.
   function choiceList(r: LooprailRequestView, type: 'radio' | 'checkbox', picked: unknown[]): HTMLElement {
     const set = el('fieldset', 'lra-choices');
     const name = 'lra-' + ++seq;
+    let n = 0;
     set.append(el('legend', 'lrq-label', type === 'radio' ? 'Pick one' : 'Pick any'));
-    for (const o of r.options || []) {
-      const id = name + '-' + set.children.length;
-      const lab = el('label', 'lra-opt');
-      const box = el('input');
-      box.type = type;
-      box.name = name;
-      box.value = o.id;
-      box.id = id;
-      box.checked = picked.indexOf(o.id) >= 0;
-      const words = el('span', 'lra-otext');
-      words.append(el('span', 'lra-olabel', optionWords(o)));
-      if (o.description) words.append(el('span', 'lra-odesc', o.description));
-      lab.htmlFor = id;
-      lab.append(box, words);
-      set.append(lab);
+    for (const g of groupsOf(r)) {
+      let holder: HTMLElement = set;
+      if (g.name) {
+        holder = el('fieldset', 'lra-group');
+        holder.append(el('legend', 'lra-glabel', g.name));
+        set.append(holder);
+      }
+      for (const o of g.options) {
+        const id = name + '-' + n++;
+        holder.append(option(o, type, name, id, picked));
+      }
     }
     return set;
+  }
+
+  // option is the label of one option, with its radio button or checkbox.
+  function option(o: { id: string; label?: string; description?: string }, type: 'radio' | 'checkbox', name: string, id: string, picked: unknown[]): HTMLElement {
+    const lab = el('label', 'lra-opt');
+    const box = el('input');
+    box.type = type;
+    box.name = name;
+    box.value = o.id;
+    box.id = id;
+    box.checked = picked.indexOf(o.id) >= 0;
+    const words = el('span', 'lra-otext');
+    words.append(el('span', 'lra-olabel', optionWords(o)));
+    if (o.description) words.append(el('span', 'lra-odesc', o.description));
+    lab.htmlFor = id;
+    lab.append(box, words);
+    return lab;
   }
 
   // formField draws one field of a form question, by its type, with its
@@ -373,7 +419,8 @@ namespace looprail.ask {
     }
     c.fields = null;
     c.yes = c.no = null;
-    v.head.append(looprail.requests.head(r, [el('code', '', nameOf(r)), ' asks'], ['Its agent asks, and the run waits for your answer.']));
+    const sub = agents(r) ? 'Its agent asks, and the run waits for your answer.' : 'The step asks, and the run waits for your answer.';
+    v.head.append(looprail.requests.head(r, [el('code', '', nameOf(r)), ' asks'], [sub]));
     v.body.append(prompt(r));
     if ((r.attachments || []).length) v.body.append(files(r));
     const p = proposal(r);
@@ -384,10 +431,10 @@ namespace looprail.ask {
       c.no = button('No', def === false ? 'primary' : '', 'confirm', false);
       acts.append(c.yes, c.no);
     } else if (k === 'choice') {
-      answer.append(choiceList(r, 'radio', given(def) ? [def] : []));
+      answer.append(choiceList(r, 'radio', picks(r)));
       acts.append(button('Send the answer', 'primary', 'submit'));
     } else if (k === 'multi_choice') {
-      answer.append(choiceList(r, 'checkbox', Array.isArray(def) ? def : []));
+      answer.append(choiceList(r, 'checkbox', picks(r)));
       acts.append(button('Send the answer', 'primary', 'submit'));
     } else if (k === 'form') {
       const values = (def && typeof def === 'object' ? def : {}) as Record<string, unknown>;
@@ -405,8 +452,10 @@ namespace looprail.ask {
       acts.append(button('Send the answer', 'primary', 'submit'));
     }
     if (answer.children.length) v.body.append(answer);
-    v.body.append(uploads(c));
-    acts.append(button('Let the agent decide', '', 'decline'));
+    if (agents(r)) {
+      v.body.append(uploads(c));
+      acts.append(button('Let the agent decide', '', 'decline'));
+    }
     c.msg = el('p', 'lrq-msg');
     c.msg.setAttribute('role', 'alert');
     v.foot.append(c.msg, acts);
@@ -533,7 +582,7 @@ namespace looprail.ask {
       const ta = body.querySelector<HTMLTextAreaElement>('textarea.lra-text');
       const text = ta ? ta.value : '';
       if (!text.trim() && !given(r.default)) {
-        say(c, 'Write an answer first, or let the agent decide.');
+        say(c, agents(r) ? 'Write an answer first, or let the agent decide.' : 'Write an answer first.');
         return;
       }
       post(c, { values: text }, 'your answer');

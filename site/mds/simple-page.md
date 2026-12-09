@@ -30,7 +30,7 @@ The Simple page is for a person who wants to know what the run does now and how 
 Every request is answered as on the Expert page, in the same modals, drawn by the same scripts, as [In a browser](running.md#in-a-browser) says.
 
 - Each open request leaves a "needs you" row above the time line, which opens its modal, and each opens by itself once, in arrival order. The Now strip's `needs you · n` leads to the rows.
-- A failure opens the failure modal, with its evidence and the operator's response. A question, the review of a new run, the inputs, a checkpoint, a mismatch, an agent's question, the operator's queue and a command it asks you to run open the request modal. The offer to update older files opens its own dialog, with the diff of each file.
+- A failure opens the failure modal, with its evidence and the operator's response. A question, the review of a new run, the inputs, a checkpoint, a mismatch, an agent's question, a `human` step's [typed question](glossary.md#typed-question), the operator's queue and a command it asks you to run open the request modal. The offer to update older files opens its own dialog, with the diff of each file.
 - A request that `runs status --web` shows, answered where the run was started, is read-only: its row shows it, with no button that answers.
 - What you typed in an open modal stays as the page swaps in a change, since the modals are in no part of the page.
 

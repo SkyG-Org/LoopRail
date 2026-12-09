@@ -348,6 +348,7 @@ const (
 	takesInputs     = `the inputs form posts {"id": "...", "values": {"name": "text"}}, or {"id": "...", "cancel": true} to cancel the run`
 	takesQuestion   = `a question is answered with {"id": "...", "text": "..."} or {"id": "...", "action": "<choice>"}`
 	takesAgent      = `an agent's question is answered with {"id": "...", "values": ...} or {"id": "...", "action": "decline"}`
+	takesStepTyped  = `a human step's question with input is answered with {"id": "...", "values": ...}`
 	takesCheckpoint = `a checkpoint is answered with {"id": "...", "continue": true or false}`
 	takesProceed    = `a proceed question is answered with {"id": "...", "continue": true or false}`
 )
@@ -362,8 +363,11 @@ func takes(req *request) string {
 	case model.KindInputs:
 		return takesInputs
 	case model.KindQuestion:
-		if req.Source == events.SourceAgent {
+		switch {
+		case req.Source == events.SourceAgent:
 			return takesAgent
+		case typedOf(req):
+			return takesStepTyped
 		}
 		return takesQuestion
 	case model.KindProceed:
@@ -451,8 +455,8 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 	case model.KindInputs:
 		w.answerInputs(rw, r, req, p)
 	case model.KindQuestion:
-		if req.Source == events.SourceAgent && (len(p.Values) > 0 || p.Action != nil && *p.Action == actionDecline) {
-			w.answerAgent(rw, r, req, p)
+		if typedOf(req) && (len(p.Values) > 0 || p.Action != nil && *p.Action == actionDecline) {
+			w.answerTyped(rw, r, req, p)
 			return
 		}
 		w.answerQuestion(rw, r, req, p)
@@ -467,10 +471,10 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 }
 
 // answerQuestion answers the question req with the text or the choice p
-// posts. Values answer an agent's question alone, which answerAgent takes.
+// posts. Values answer a typed question alone, which answerTyped takes.
 func (w *Web) answerQuestion(rw http.ResponseWriter, r *http.Request, req *request, p post) {
 	if len(p.Values) > 0 {
-		respond(rw, http.StatusBadRequest, reply{Error: "only an agent's question is answered with values"})
+		respond(rw, http.StatusBadRequest, reply{Error: "only a typed question, an agent's or a human step's with input, is answered with values"})
 		return
 	}
 	if p.Text == nil && p.Action == nil {

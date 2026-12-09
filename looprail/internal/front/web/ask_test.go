@@ -446,3 +446,88 @@ func TestAPageThatLeavesKeepsTheQuestionFromUploadsUntilTheOutcome(t *testing.T)
 		return a.w.answering["q1"] == "" && len(a.w.waiters) == 0
 	})
 }
+
+// stepQuestion is the question event of a human step's input q, as the run
+// sends it: no source, its kind, and its ask and choices filled for a
+// client that reads only those.
+func stepQuestion(id string, q askhuman.Request, atts []events.Attachment) events.Question {
+	ask, choices := q.Legacy()
+	ev := events.Question{Event: "question", ID: id, Step: "pick-" + id, Ask: ask, Choices: choices,
+		Kind: string(q.Kind), Schema: q.Schema, Default: q.Default, Attachments: atts}
+	for _, o := range q.Options {
+		ev.Options = append(ev.Options, events.Option(o))
+	}
+	return ev
+}
+
+var curate = askhuman.Request{Prompt: "Which tickets ship?", Kind: askhuman.KindMultiChoice, Default: []any{"b"},
+	Options: []askhuman.Option{{ID: "a", Group: "Now"}, {ID: "b", Label: "Bee", Group: "Later", Selected: true}, {ID: "c"}}}
+
+// A human step's typed question reaches the page as an agent's does, with
+// its kind, its options with their group and whether each starts selected,
+// and its files by name, but with no source.
+func TestAStepsTypedQuestionShowsWhatItAsks(t *testing.T) {
+	a := attachTo(t, t.TempDir())
+	a.feed(t, stepQuestion("q1", curate, []events.Attachment{{Path: "/secret/w/list.md", Label: "The list"}}))
+	b, _ := json.Marshal(a.snapshot(t)["requests"])
+	var reqs []map[string]any
+	json.Unmarshal(b, &reqs)
+	q := reqs[0]
+	if q["prompt"] != "Which tickets ship?" || q["question_kind"] != "multi_choice" || q["source"] != nil || fmt.Sprint(q["default"]) != "[b]" {
+		t.Errorf("the question %v", q)
+	}
+	opts, _ := json.Marshal(q["options"])
+	if want := `[{"group":"Now","id":"a"},{"group":"Later","id":"b","label":"Bee","selected":true},{"id":"c"}]`; string(opts) != want {
+		t.Errorf("the options %s, want %s", opts, want)
+	}
+	if atts := fmt.Sprint(q["attachments"]); atts != "[map[label:The list name:list.md]]" || strings.Contains(string(b), "/secret/") {
+		t.Errorf("the attachments %s", atts)
+	}
+}
+
+// A human step's typed question takes values, checked before they go, and
+// its value alone: decline, a note beside the value and a file are refused
+// before anything goes to the run. Its files are served as an agent's are.
+func TestAStepsTypedQuestionTakesItsValueAlone(t *testing.T) {
+	dir := t.TempDir()
+	list := filepath.Join(dir, "list.md")
+	os.WriteFile(list, []byte("# Tickets"), 0o644)
+	a := attachTo(t, dir)
+	a.feed(t, stepQuestion("q1", curate, []events.Attachment{{Path: list, Type: "text/markdown"}}))
+	if rec := get(a.w, "content?of=attachment&id=q1&index=0", "127.0.0.1:1"); rec.Code != http.StatusOK || rec.Body.String() != "# Tickets" {
+		t.Errorf("the step's attachment: %d %q", rec.Code, rec.Body)
+	}
+	if rec := a.upload("logo.png", "PNG", nil); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "takes no files") {
+		t.Errorf("an upload to a step's question: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "questions")); !os.IsNotExist(err) {
+		t.Error("a refused upload stored a file")
+	}
+	for _, c := range []struct {
+		body string
+		code int
+		want string
+	}{
+		{`{"id":"q1","action":"decline"}`, http.StatusBadRequest, "cannot be declined"},
+		{`{"id":"q1","values":["a"],"text":"ship it"}`, http.StatusBadRequest, "no note beside it"},
+		{`{"id":"q1","values":["zz"]}`, http.StatusUnprocessableEntity, "is not an option"},
+	} {
+		p := answer(t, a.post("answer", c.body, nil))
+		b, _ := json.Marshal(p.body)
+		if p.code != c.code || !strings.Contains(string(b), c.want) {
+			t.Errorf("%s: %d %s, want %d %s", c.body, p.code, b, c.code, c.want)
+		}
+	}
+	if a.replied() != 0 {
+		t.Fatal("an answer the step's question refuses went to the run")
+	}
+	got := a.post("answer", `{"id":"q1","values":["c","a"]}`, nil)
+	r := a.reply(t, 1)
+	if r["answer"] != "q1" || fmt.Sprint(r["values"]) != "[c a]" || r["files"] != nil || r["text"] != nil {
+		t.Errorf("the answer reply %v", r)
+	}
+	a.feed(t, events.Closed{Event: "closed", ID: "q1", Reply: r["id"].(string)})
+	if p := answer(t, got); p.code != http.StatusOK {
+		t.Errorf("the answer: %d %v", p.code, p.body)
+	}
+}
