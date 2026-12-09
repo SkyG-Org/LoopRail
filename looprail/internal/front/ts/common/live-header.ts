@@ -9,7 +9,8 @@
 // names the open ones, as ?open=slots,inputs,now, and each toggle rewrites
 // it in place, so a reload or a shared link opens the same sections. The
 // page switch carries the same open, so the other page opens them too.
-// Nothing else keeps them.
+// Nothing else keeps them. Each toggle sends looprail-fold, with the
+// section's name, once the header is painted.
 //
 // The title row and the status bar stay pinned as the page scrolls: the
 // status bar sits right under the title row, whatever height that row
@@ -89,6 +90,7 @@ namespace looprail.header {
       return;
     }
     paint();
+    document.dispatchEvent(new CustomEvent('looprail-fold', { detail: name }));
   }
 
   // pin keeps --toph the height of the title row, which the status bar is

@@ -57,7 +57,7 @@ func (r Request) Value(a Answer) (any, error) {
 		if a.Values != nil {
 			return r.shape(form, a.Values)
 		}
-		list, ok := splitList(firstText(a.Text, a.Action, nil).(string))
+		list, ok := splitList(firstText(a.Text, a.Action, nil).(string), nil)
 		if !ok {
 			return nil, errors.New("answer with option ids separated by commas, or a JSON list of them")
 		}

@@ -433,9 +433,15 @@ namespace looprail.modal {
     if (current && !current.ov.contains(e.target as Node | null) && !ephemeral() && !kept(e.target)) current.focusIn();
   });
 
-  window.addEventListener('resize', () => {
+  // A section of the header folded or unfolded, or a part of it drawn
+  // again, moves or resizes the row of inputs at once: the modal is lifted
+  // then, not on a later frame as the row's observer would.
+  const relift = (): void => {
     if (current) lift(current.ov);
-  });
+  };
+  window.addEventListener('resize', relift);
+  document.addEventListener('looprail-fold', relift);
+  document.addEventListener('looprail-header', relift);
 
   export function open(): LooprailModalPart | null {
     return current;

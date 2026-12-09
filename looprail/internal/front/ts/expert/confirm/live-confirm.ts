@@ -325,8 +325,8 @@ namespace looprail.confirm {
   }
 
   // inputEditor draws the editor of an input from its schema: a menu for a
-  // boolean or an enum, a box for JSON or for a string of several lines, and a
-  // line for the rest.
+  // boolean or an enum, the JSON editor of live-jsonedit.js for JSON, a box
+  // for a string of several lines, and a line for the rest.
   function inputEditor(s: Form, f: LooprailConfirmInput, wrap: HTMLElement): Control {
     const id = 'lrc-in-' + ++seq;
     const text = s.values[f.name] || '';
@@ -370,6 +370,9 @@ namespace looprail.confirm {
     if (f.required) input.setAttribute('aria-required', 'true');
     input.disabled = !s.answers;
     wrap.append(input);
+    // An object or a list is written in the JSON editor of live-jsonedit.js,
+    // which keeps the textarea as the control.
+    if (ctl.kind === 'json' && input instanceof HTMLTextAreaElement) looprail.jsonedit.wrap(input, f.name);
     return input;
   }
 
@@ -394,7 +397,8 @@ namespace looprail.confirm {
     const input = make(wrap);
     if (input.id) lab.htmlFor = input.id;
     err.id = 'lrc-e-' + ++seq;
-    input.setAttribute('aria-describedby', err.id);
+    const described = input.getAttribute('aria-describedby');
+    input.setAttribute('aria-describedby', (described ? described + ' ' : '') + err.id);
     wrap.append(err);
     s.fields[name] = { name, input, err, edited, reset };
     return wrap;
