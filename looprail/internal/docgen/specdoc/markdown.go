@@ -532,10 +532,13 @@ func article(typ string) string {
 	return "a"
 }
 
+// pageListHead is the head of the index's table of pages.
+const pageListHead = "| Page | `page` | Resource | What it holds |\n|---|---|---|---|\n"
+
 // pageList is the index's table of every other page.
 func (r *renderer) pageList() string {
 	var b strings.Builder
-	b.WriteString("| Page | `page` | Resource | What it holds |\n|---|---|---|---|\n")
+	b.WriteString(pageListHead)
 	for _, p := range r.list {
 		if p.Name == IndexName {
 			continue
