@@ -104,4 +104,3 @@ Every file that loads today still loads and means the same. `until` is a field o
 The text above takes the first option of each.
 
 - **One command or a list.** `until.command` is one string, as above. Or it is a list, as a shell step's `run` is, run in order.
-- **A command that does not block.** The step takes it that the command blocks, as above, and a command that returns early with a code other than 0 fails the step. A script that must look again and again loops inside itself.

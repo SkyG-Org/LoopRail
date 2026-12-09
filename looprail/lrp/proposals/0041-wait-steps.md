@@ -143,7 +143,6 @@ The page on steps ([LRP-0006](#lrp-0006-steps)), which lists the kinds, and the 
 
 Each point is a choice the discussion did not settle. The text above takes the first option of each.
 
-- **Inline tables over several lines.** The examples of these LRPs write `until` as an inline table with newlines and a trailing comma, which is TOML 1.1. The loader's parser reads them, and `tombi.toml` pins 1.1, so they load today. An editor or tool on TOML 1.0 rejects them, and `[step.devqueue.until]` is the same file for it.
 - **A wait with no timeout.** `timeout` is optional, as above, or required, so that no wait is endless by oversight.
 - **The timeout over a resume.** It starts afresh, as above, or carries on from the time already waited, or counts the time stopped too.
 - **Retries.** `retries` and `retry_delay` are no fields of the kind, as above. Or they apply as on a shell step, so a wait that fails is tried again before `on_fail`.

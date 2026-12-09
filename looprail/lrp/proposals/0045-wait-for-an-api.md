@@ -160,4 +160,3 @@ The text above takes the first option of each.
 - **A default for `done`.** `done` is required, as above. Or with none, any 2xx status ends the wait.
 - **An error status.** A 4xx or 5xx is "not yet" unless `fail` names it, as above. Or a 4xx other than 429 fails the step, since asking again will not mend it.
 - **A request with no answer.** It is "not yet" however often it happens, as above. Or the step fails after a number of them in a row.
-- **Webhooks.** A system that calls back, and is not asked, is out of scope. It sends a signal ([LRP-0044](#lrp-0044-wait-for-a-signal)).
