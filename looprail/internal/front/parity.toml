@@ -13,8 +13,9 @@
 #             how many items a fold holds
 #   requests  the step each open request is about, or operator for the
 #             question of the turns the operator has queued at the end
-#   asks      each open question a step's agent asks: its kind, its
-#             option ids and proposal when the operator's proposal shows
+#   asks      each open typed question, a step's agent's or a human
+#             step's with input: its kind, its option ids in the order
+#             they show and proposal when the operator's proposal shows
 #   migrate   the offer to update the files of an older spec major: each
 #             file with its counts and the step that runs it, each place
 #             left by hand with where it is and its guide step, and each

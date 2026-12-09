@@ -362,7 +362,7 @@ func takes(req *request) string {
 	case model.KindInputs:
 		return takesInputs
 	case model.KindQuestion:
-		if req.Source == events.SourceAgent {
+		if req.question != nil {
 			return takesAgent
 		}
 		return takesQuestion
@@ -451,7 +451,7 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 	case model.KindInputs:
 		w.answerInputs(rw, r, req, p)
 	case model.KindQuestion:
-		if req.Source == events.SourceAgent && (len(p.Values) > 0 || p.Action != nil && *p.Action == actionDecline) {
+		if req.question != nil && (len(p.Values) > 0 || p.Action != nil && *p.Action == actionDecline) {
 			w.answerAgent(rw, r, req, p)
 			return
 		}
@@ -467,7 +467,7 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 }
 
 // answerQuestion answers the question req with the text or the choice p
-// posts. Values answer an agent's question alone, which answerAgent takes.
+// posts. Values answer a typed question alone, which answerAgent takes.
 func (w *Web) answerQuestion(rw http.ResponseWriter, r *http.Request, req *request, p post) {
 	if len(p.Values) > 0 {
 		respond(rw, http.StatusBadRequest, reply{Error: "only an agent's question is answered with values"})

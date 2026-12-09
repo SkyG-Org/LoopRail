@@ -115,10 +115,11 @@ type attachmentView struct {
 // SVG with its scripts among them, is only downloaded.
 var images = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
 
-// askedOf fills the view v with what the agent's question r asks: the
-// prompt alone, without the text that tells a client which reads only ask
-// how to answer, its kind and what answers it, the files it shows and the
-// operator's proposal. w.mu must be held.
+// askedOf fills the view v with what the typed question r asks, an
+// agent's or a human step's with input: the prompt alone, without the text
+// that tells a client which reads only ask how to answer, its kind and what
+// answers it, the files it shows and the operator's proposal. w.mu must be
+// held.
 func (w *Web) askedOf(v *request, r *model.Request) {
 	q := askhuman.Request{Kind: askhuman.Kind(r.QuestionKind), Schema: r.Schema, Default: r.Default}
 	for _, o := range r.Options {
@@ -160,7 +161,7 @@ func mediaOf(a events.Attachment) string {
 	return t
 }
 
-// answerAgent answers the agent's question req with what p posts: the
+// answerAgent answers the typed question req with what p posts: the
 // action decline, or values in the shape of the question's kind, checked
 // here as the run checks them, with the files a person uploaded for it and
 // p's text as a note beside them.
@@ -280,13 +281,13 @@ func (w *Web) answerAgent(rw http.ResponseWriter, r *http.Request, req *request,
 	}
 }
 
-// openAgent is a copy of the open agent's question id, nil when none is.
+// openAgent is a copy of the open typed question id, nil when none is.
 // w.mu must not be held.
 func (w *Web) openAgent(id string) *request {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	req := w.open(id)
-	if req == nil || req.Kind != model.KindQuestion || req.Source != events.SourceAgent {
+	if req == nil || req.Kind != model.KindQuestion || req.question == nil {
 		return nil
 	}
 	return req

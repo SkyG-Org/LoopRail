@@ -346,6 +346,23 @@ func TestDifferencesNameTheElementAndTheFact(t *testing.T) {
 	}
 }
 
+// A human step's typed question shows its kind and every option, past the
+// ninth and under each group's heading, on the page and in the TUI alike.
+func TestAStepsTypedQuestionShowsEveryOption(t *testing.T) {
+	browsertest.Chromium(t)
+	els := compared(t)
+	lines := eventLines(t, "human-input")
+	c := cuts(t, lines)[0]
+	dir := runFolder(t, "human-input", lines, c)
+	want := []string{"multi_choice 1401 1402 1403 1404 1405 1406 1407 1408 1409 1410 1411 1412"}
+	if got := screenFacts(t, dir, els)["requests"]["asks"]; !slices.Equal(got, want) {
+		t.Errorf("%s the TUI's asks are %q, want %q", c.name, got, want)
+	}
+	if got := pageFacts(t, dir, els)["requests"]["asks"]; !slices.Equal(got, want) {
+		t.Errorf("%s the page's asks are %q, want %q", c.name, got, want)
+	}
+}
+
 func TestCutsStopWhileEachQuestionWaitsAndAtTheEnd(t *testing.T) {
 	lines := eventLines(t, "failure")
 	got := cuts(t, lines)
@@ -473,10 +490,11 @@ var (
 	// choiceShape is a row of a choice list: its number, then its label,
 	// the operator's recommendation starred.
 	choiceShape = regexp.MustCompile(`^(?:▸| ) (\d)  (?:★ )?(.+?)…?$`)
-	// optionShape is an option of an agent's question: its number, a box
-	// for multi_choice, its label, and its id when the label is not it.
-	optionShape = regexp.MustCompile(`^(?:▸| ) \d  (?:\[[ x]\] )?(.+?)(?:  · (\S+))?$`)
-	// kindHeads are the line above an agent's question's control, by kind.
+	// optionShape is an option of a typed question: its number, or none
+	// past the ninth, a box for multi_choice, its label, and its id when the
+	// label is not it. A group's heading, two columns in, is none.
+	optionShape = regexp.MustCompile(`^(?:▸| ) (?:\d| )  (?:\[[ x]\] )?(.+?)(?:  · (\S+))?$`)
+	// kindHeads are the line above a typed question's control, by kind.
 	kindHeads = map[string]string{"Yes or no": "confirm", "Pick one": "choice", "Pick any": "multi_choice", "Fill in the form": "form", "Your answer": "text"}
 	episode   = regexp.MustCompile(`^[▾▸] (.+?)(?:  run (\d+))?(?:  .*)?$`)
 	// offerFileShape is a file of the offer to update the files: its path,
@@ -568,9 +586,9 @@ var screenReaders = map[string]func(rows []string) []string{
 		}
 		return out
 	},
-	// The agent's question the box shows is its kind, from the line above
-	// its control, the ids of the options under that line, and proposal
-	// when the operator's proposal shows.
+	// The typed question the box shows is its kind, from the line above
+	// its control, the ids of the options under that line, in the order
+	// they show, and proposal when the operator's proposal shows.
 	"asks": func(rows []string) []string {
 		var words []string
 		proposal := false

@@ -40,9 +40,9 @@ func init() {
 		details: []string{
 			"Answers from another terminal a question a run waits on, with no MCP server, through the run folder, which the process running the run reads. Any front end may have started it, run --std included.",
 			"The action is one of the question's choices, such as retry, skip, stop, feedback or fix. Text goes with it: a retry's or feedback's text, or the edited command or brief of a fix the operator proposed.",
-			"--text alone gives a text answer. A step's agent's question also takes decline, which leaves the answer to the agent, and an answer of its kind, as looprail runs status shows it. A human step's typed question takes an answer of its kind too, but no decline.",
+			"--text alone gives a text answer. A typed question, a step's agent's or a human step's, takes an answer of its kind, as runs status shows it. Only an agent's takes decline, leaving it to the agent.",
 			"An agent's text question takes --text, a confirm yes or no, a choice an option id, and a multi_choice or form --value with a JSON list of option ids or a JSON object of its fields.",
-			"--value takes any kind's JSON value, with --text beside it as a note for an agent's question, and each --file copies a file into the run folder for the agent. A human step's typed question, one with input, takes --value alone: no --text beside it, no --file and no decline; --text stop ends the run.",
+			"--value takes any kind's JSON value. An agent's question takes --text beside it as a note, and --file. A human step's typed one takes --value alone, with no decline; --text stop alone ends the run.",
 			"With one open question --id may be left out. It waits until the run records the answer, and exits 1, changing nothing, when the run takes none, saying why; the question then still waits.",
 		},
 		arguments: []argument{

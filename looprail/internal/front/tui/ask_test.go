@@ -1,9 +1,11 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -175,5 +177,98 @@ func TestARefusedAnswerShowsWhyAndTheQuestionStillWaits(t *testing.T) {
 	d.feed(`{"event":"closed","id":"q1","reply":"elsewhere"}`)
 	if p := d.requests(); len(d.run.Requests) != 0 || p != nil && p.asks["q1"] != nil || d.a.boxed || strings.Contains(d.screen(), "Which way?") {
 		t.Errorf("the closed question is still held: requests %v, boxed %v", d.run.Requests, d.a.boxed)
+	}
+}
+
+// stepAsks is the question q1 a human step with input asks, of kind and the
+// fields given, as JSON members after the kind.
+func stepAsks(kind, more string) string {
+	return `{"event":"question","id":"q1","step":"pick","ask":"Which tickets?","kind":"` + kind + `",` + more + `}`
+}
+
+// grouped are options whose groups interleave, one with none, two of them
+// selected, as the run sends them with the selected ones as the default.
+const grouped = `"options":[{"id":"a","label":"Fix login","group":"Worth doing","selected":true},{"id":"b","label":"Drop IE","group":"Not worth doing"},` +
+	`{"id":"c","label":"Speed up CI","group":"Worth doing"},{"id":"d","label":"Triage"},{"id":"e","label":"Port to Rust","group":"Not worth doing","selected":true}],"default":["a","e"]`
+
+func TestAStepsTypedQuestionShowsItsGroupsInOrderWithTheSelectedPicked(t *testing.T) {
+	replies, r := answering(t, []string{runs, stepAsks("multi_choice", grouped)}, 1, presses("3", "enter")...)
+	if want := []any{"a", "c", "e"}; len(replies) != 1 || !reflect.DeepEqual(replies[0]["values"], want) || replies[0]["text"] != nil {
+		t.Errorf("replies %v, want values %v alone", replies, want)
+	}
+	screen := r.screenText()
+	var rows []string
+	for _, l := range strings.Split(screen, "\n") {
+		if l = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(strings.Trim(strings.TrimSpace(l), "│")), "▸")); l != "" {
+			rows = append(rows, l)
+		}
+	}
+	want := []string{"Pick any", "1  [ ] Triage  · d", "Worth doing", "2  [x] Fix login  · a", "3  [x] Speed up CI  · c", "Not worth doing", "4  [ ] Drop IE  · b", "5  [x] Port to Rust  · e"}
+	at := slices.Index(rows, want[0])
+	if at < 0 || len(rows) < at+len(want) || !slices.Equal(rows[at:at+len(want)], want) {
+		t.Errorf("the box shows, from %q:\n%s\nwant the rows %q", want[0], screen, want)
+	}
+}
+
+func TestAStepsTypedQuestionTakesNoDeclineProposalOrFile(t *testing.T) {
+	d := drive(t, 120, runs, stepAsks("choice", `"options":[{"id":"x"},{"id":"y","selected":true}],"default":"y","attachments":[{"path":"/w/plan.md","label":"The plan","size":2048}]`))
+	d.after(time.Second)
+	p := d.requests()
+	d.press("ctrl+g", "ctrl+o", "ctrl+l")
+	a := p.askOf(d.run.Requests[0])
+	if p.sent["q1"] != "" || a.adding || a.said != "" || a.at != 1 {
+		t.Errorf("the keys sent %q, adding %v, said %q, the keys on %d; want nothing done and the keys on the selected y", p.sent["q1"], a.adding, a.said, a.at)
+	}
+	screen := d.screen()
+	for _, no := range []string{keyDecline, keyProposal, keyAddFile, "agent"} {
+		if strings.Contains(screen, no) {
+			t.Errorf("the screen shows %q:\n%s", no, screen)
+		}
+	}
+	for _, want := range []string{"Files the step shows", "The plan  /w/plan.md", "▸ 2  y", "enter sends"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("the screen shows no %q:\n%s", want, screen)
+		}
+	}
+	d.press("enter")
+	if p.sent["q1"] == "" {
+		t.Error("enter sent nothing")
+	}
+}
+
+func TestTheOptionTheKeysAreOnStaysInSightInALongList(t *testing.T) {
+	var opts []string
+	for i := 1; i <= 30; i++ {
+		group := "Early"
+		if i > 15 {
+			group = "Late"
+		}
+		opts = append(opts, fmt.Sprintf(`{"id":"t%d","label":"Ticket %d","group":"%s"}`, i, i, group))
+	}
+	d := drive(t, 120, runs, stepAsks("multi_choice", `"options":[`+strings.Join(opts, ",")+`]`))
+	d.after(time.Second)
+	cursor := func() string {
+		for _, l := range strings.Split(d.screen(), "\n") {
+			if _, row, ok := strings.Cut(l, "▸ "); ok {
+				return "▸ " + strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(row), "│"))
+			}
+		}
+		return ""
+	}
+	if got := cursor(); got != "▸ 1  [ ] Ticket 1  · t1" {
+		t.Errorf("the cursor row at first is %q:\n%s", got, d.screen())
+	}
+	for i := 2; i <= 30; i++ {
+		d.press("down")
+		if got, want := cursor(), fmt.Sprintf("[ ] Ticket %d  · t%d", i, i); !strings.HasSuffix(got, want) {
+			t.Fatalf("after %d downs the cursor row is %q, want one that ends %q:\n%s", i-1, got, want, d.screen())
+		}
+	}
+	d.press(" ", "home")
+	if got := cursor(); got != "▸ 1  [ ] Ticket 1  · t1" {
+		t.Errorf("home leaves the cursor row %q:\n%s", got, d.screen())
+	}
+	if a := d.requests().askOf(d.run.Requests[0]); !a.picked[29] || slices.Contains(a.picked[:29], true) {
+		t.Errorf("space on the last option picked %v, want it alone", a.picked)
 	}
 }

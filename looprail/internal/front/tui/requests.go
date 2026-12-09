@@ -28,11 +28,12 @@ import (
 // and the box shows one of them. The inputs form takes a value per field,
 // Enter moving to the next field and from the last to Start, which sends
 // it, with Cancel beside Start to end the run instead; an input with values
-// is picked with ←/→. A question of a human
-// step, a checkpoint and a proceed take one of a choice list, a question's
-// own choices and a line typed as its answer; a question a step's agent
-// asks draws its kind's control, as ask.go says. A failure question is the
-// failure pane's, which the box draws instead.
+// is picked with ←/→. A question of a human step with no input, a
+// checkpoint and a proceed take one of a choice list, a question's own
+// choices and a line typed as its answer; a typed question, one a step's
+// agent asks or a human step's with input, draws its kind's control, as
+// ask.go says. A failure question is the failure pane's, which the box
+// draws instead.
 func init() {
 	panes.Register(PaneDef{Name: "requests", Place: PlaceDock,
 		Opens: func(st *State) bool { return len(st.Run.Requests) > 0 },
@@ -59,7 +60,7 @@ type requestsPane struct {
 	lists map[string]*choiceList
 	// confirms are the confirmations being answered, by request id.
 	confirms map[string]*confirmState
-	// asks are the agents' questions being answered, by request id.
+	// asks are the typed questions being answered, by request id.
 	asks map[string]*agentAsk
 	// offer is the offer to update the files being answered.
 	offer *migrateState
@@ -361,7 +362,7 @@ func (p *requestsPane) boxTyping(st *State) bool {
 		return p.confirmOf(r).typing()
 	case r.Kind == runmodel.KindInputs:
 		return p.form(r).typing()
-	case isAgent(r):
+	case isTyped(r):
 		return p.askOf(r).typing()
 	}
 	return p.list(r).typing
@@ -383,7 +384,7 @@ func (p *requestsPane) boxKey(k tea.KeyMsg, st *State) (tea.Cmd, bool) {
 	if r.Kind == runmodel.KindInputs {
 		return p.formKey(k, r, st)
 	}
-	if isAgent(r) {
+	if isTyped(r) {
 		return p.agentKey(k, r, st)
 	}
 	move, cmd := p.list(r).key(k)
@@ -447,7 +448,7 @@ func (p *requestsPane) formKey(k tea.KeyMsg, r *runmodel.Request, st *State) (te
 
 // settle forgets what was typed and sent for each request that closed,
 // keeps the refusal of the latest reply to each that is open, but for an
-// agent's question that draws the refusal itself, and moves the keys of
+// typed question that draws the refusal itself, and moves the keys of
 // the inputs form, or of a form question, to the first field the run's
 // answer to it found wrong.
 func (p *requestsPane) settle(run *runmodel.Run) {
@@ -473,7 +474,7 @@ func (p *requestsPane) settle(run *runmodel.Run) {
 	for req, id := range p.sent {
 		r := run.Request(req)
 		for _, e := range run.Errors {
-			if e.Reply != id || e.Error == events.BadInput && isAgent(r) && p.answered(r) {
+			if e.Reply != id || e.Error == events.BadInput && isTyped(r) && p.answered(r) {
 				continue
 			}
 			p.said[req] = requestRefusal(e)
@@ -489,7 +490,7 @@ func (p *requestsPane) settle(run *runmodel.Run) {
 				f.refocused = id
 				f.to(i)
 			}
-		case isAgent(r):
+		case isTyped(r):
 			// The run names a form question's field values.<name>.
 			a := p.askOf(r)
 			if i := refusedAt(r, id, "values.", a.inputs()); a.refocused != id && i >= 0 {
@@ -629,7 +630,7 @@ func (p *requestsPane) body(st *State, r *runmodel.Request, width, height int) [
 			why = "The step left no error."
 		}
 		body = []string{why}
-	case isAgent(r):
+	case isTyped(r):
 		body = p.agentBody(r, width, focused)
 	case r.Kind == runmodel.KindQuestion:
 		body = append([]string{Markdown(r.Ask, width), ""}, p.list(r).view(width, focused)...)
@@ -770,7 +771,7 @@ func (p *requestsPane) boxHints(st *State) []string {
 	if r.Kind == runmodel.KindConfirm {
 		return p.confirmHints(r)
 	}
-	if isAgent(r) {
+	if isTyped(r) {
 		return p.agentHints(r)
 	}
 	if r.Kind != runmodel.KindInputs {

@@ -1,8 +1,8 @@
-// live-ask.js draws a question a step's agent asks, one whose source is
-// agent, in the request modal that live-requests.js makes and mounts: the
-// parts it draws for a request c, c.view, are its head (the title, whose id
-// names the dialog, and the close button, through
-// looprail.requests.head, read at fill time, never as this script
+// live-ask.js draws a typed question, one whose source is agent or a human
+// step's with a question_kind, in the request modal that live-requests.js
+// makes and mounts: the parts it draws for a request c, c.view, are its
+// head (the title, whose id names the dialog, and the close button,
+// through looprail.requests.head, read at fill time, never as this script
 // loads), its body and its foot. The body holds the prompt as Markdown,
 // built from text so its raw HTML shows as text, an image as its alt text,
 // and a link opens only on a click, in a new tab; the files the question
@@ -31,8 +31,8 @@
 // looprail.live.upload, and clicks bind by delegation on document. It is
 // looprail.ask:
 //
-//   is(r)          Whether r is a question a step's agent asks, to answer
-//                  on this page.
+//   is(r)          Whether r is a typed question, a step's agent's or a
+//                  human step's with input, to answer on this page.
 //   fill(c)        Draws c.view for the request c.r.
 //   update(c, r)   Takes the question again: the proposal, the files sent
 //                  and the errors change in place, and anything else draws
@@ -103,7 +103,7 @@ namespace looprail.ask {
   }
 
   export function is(r: LooprailRequestView | null | undefined): boolean {
-    return !!r && r.kind === 'question' && r.source === 'agent' && !r.elsewhere;
+    return !!r && r.kind === 'question' && !r.failure && (r.source === 'agent' || !!r.question_kind) && !r.elsewhere;
   }
   function kindOf(r: LooprailRequestView): string {
     return r.question_kind || 'text';
