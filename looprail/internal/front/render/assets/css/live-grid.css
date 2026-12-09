@@ -1,0 +1,94 @@
+/* A form's list field as a grid (live-grid.js), and the mini JSON editor
+   (live-jsonedit.js) a list edited as JSON and an input of the run that
+   takes an object or a list are written in. The colours are the theme's,
+   and the tokens json.css's, so both follow light and dark. */
+
+.lrg { position: relative; margin-top: .35rem }
+.lrg-wrap { max-height: 20rem; overflow: auto; border: 1px solid var(--muted); border-radius: 3px; background: var(--bg) }
+.lrg[aria-invalid="true"] .lrg-wrap, .lrg.is-bad .lrg-wrap { border-color: var(--fail) }
+.lrg-table { width: 100%; border-collapse: collapse; font: .9rem/1.3 var(--sans) }
+.lrg-table thead th { position: sticky; top: 0; z-index: 1; padding: .3rem .45rem; text-align: left; vertical-align: bottom; background: var(--panel); border-bottom: 1px solid var(--line) }
+.lrg-cname { display: block; font-weight: 700; color: var(--fg) }
+.lrg-ctype { display: inline-block; font-size: .72rem; font-weight: 600; color: var(--muted) }
+.lrg-creq { display: inline-block; margin-left: .3rem; font-size: .68rem; font-weight: 700; color: var(--fg); padding: 0 .3rem; border: 1px solid var(--love); border-radius: 3px }
+.lrg-n { width: 2.2rem; padding: 0 .35rem; font: 600 .75rem var(--mono); color: var(--muted); text-align: right; background: var(--panel) }
+.lrg-table tbody th.lrg-n { border-bottom: 1px solid var(--line) }
+.lrg-cell { padding: 0; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line) }
+.lrg-in { display: block; width: 100%; min-width: 6rem; min-height: 36px; padding: .35rem .5rem; font: .9rem/1.3 var(--mono); color: var(--fg); background: transparent; border: 0; border-radius: 0 }
+.lrg-in:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--hover) }
+.lrg-in[aria-invalid="true"] { background: color-mix(in srgb, var(--fail) 12%, transparent); box-shadow: inset 0 -2px 0 var(--fail) }
+.lrg-choice { position: relative }
+.lrg-choice::after { content: "▾"; position: absolute; right: .4rem; top: 50%; transform: translateY(-50%); font-size: .7rem; color: var(--muted); pointer-events: none }
+.lrg-choice .lrg-in { padding-right: 1.3rem }
+.lrg-table tr.is-bad th.lrg-n { color: var(--fail); box-shadow: inset 3px 0 0 var(--fail) }
+.lrg-act { width: 44px; padding: 0; text-align: center; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line) }
+.lrg-table thead th.lrg-act { border-left: 0 }
+.lrg-del { min-width: 36px; min-height: 36px; padding: 0; justify-content: center; font-size: 1rem; color: var(--muted); background: transparent; border: 0 }
+.lrg-del:hover, .lrg-del:focus-visible { color: var(--fail) }
+.lrg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.lrg-th:has(.lrg-key) { min-width: 8.5rem }
+.lrg-key, .lrg-type, .lrg-vals { display: block; width: 100%; min-height: 32px; margin: 0 0 .2rem; padding: .2rem .35rem; font: 600 .82rem var(--mono); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 3px }
+.lrg-type, .lrg-vals { font: 600 .75rem var(--sans) }
+.lrg-vals { font-weight: 500 }
+.lrg-key:focus, .lrg-type:focus, .lrg-vals:focus { outline: 2px solid var(--accent); outline-offset: -1px }
+.lrg-key[aria-invalid="true"] { border-color: var(--fail); box-shadow: inset 0 -2px 0 var(--fail) }
+.lrg-delcol { min-width: 32px; min-height: 28px; padding: 0; justify-content: center; font-size: .95rem; color: var(--muted); background: transparent; border: 0 }
+.lrg-delcol:hover, .lrg-delcol:focus-visible { color: var(--fail) }
+.lrg-jsoncell { position: relative }
+.lrg-jsoncell .lrg-in { padding-right: 2.2rem }
+.lrg-jsonbtn { position: absolute; right: .15rem; top: 50%; transform: translateY(-50%); min-width: 32px; min-height: 28px; padding: 0 .2rem; justify-content: center; font: 600 .72rem var(--mono); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 3px }
+.lrg-jsonbtn:hover, .lrg-jsonbtn:focus-visible { color: var(--fg); border-color: var(--accent) }
+.lrg-celled { margin-top: .4rem; padding: .5rem .6rem; background: var(--card); border: 1px solid var(--line); border-radius: 3px }
+.lrg-celltitle { font-size: .85rem; font-weight: 600 }
+.lrg-celled .btn { min-height: 36px }
+
+.lrg-pop { position: absolute; z-index: 5; margin: 0; padding: .2rem 0; list-style: none; overflow-y: auto; background: var(--card); border: 1px solid var(--muted); border-radius: 3px; box-shadow: 0 6px 18px rgba(0, 0, 0, .22) }
+.lrg-opt { padding: .4rem .6rem; min-height: 32px; font: .9rem var(--mono); color: var(--fg); cursor: pointer }
+.lrg-opt:hover, .lrg-opt[aria-selected="true"] { color: var(--on-accent); background: var(--accent) }
+
+.lrg-tools { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem }
+.lrg-tools .btn, .lrg-pickacts .btn { min-height: 36px }
+.lrg-picker { margin-top: .4rem; padding: .5rem .6rem; background: var(--card); border: 1px solid var(--line); border-radius: 3px }
+.lrg-pickset { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .3rem; margin: 0; padding: 0; border: 0 }
+.lrg-pickset legend { margin-bottom: .3rem; padding: 0; font-size: .85rem; font-weight: 600 }
+.lrg-pickset .lra-opt:has(input:disabled) { opacity: .55; cursor: default }
+.lrg-pickacts { display: flex; gap: .4rem; margin-top: .45rem }
+.lrg-note:empty { display: none }
+.lrg-note { margin-top: .3rem; font-size: .85rem; color: var(--muted) }
+.lrg-problems { margin: .35rem 0 0; padding-left: 1.1rem; font-size: .85rem; font-weight: 650; color: var(--fail) }
+.lrg-hint { margin-top: .3rem; font-size: .78rem; color: var(--muted) }
+.lrg-out { margin-top: .35rem }
+.lrg-outhead { font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted) }
+.lrg-outcode { margin: .15rem 0 0; padding: .35rem .5rem; max-height: 8rem; overflow: auto; font: .8rem/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--jt-fg); background: var(--jt-bg); border-radius: 3px }
+.lrg .lje { margin-top: 0 }
+
+.lje { margin-top: .35rem }
+.lje-box { display: flex; max-height: 22rem; background: var(--jt-bg); border: 1px solid var(--muted); border-radius: 3px; overflow: hidden }
+.lje-box:focus-within { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent) }
+.lje.is-bad .lje-box, .lje:has(.lje-area[aria-invalid="true"]) .lje-box { border: 2px solid var(--fail) }
+.lje-nums { flex: none; min-width: 2.4rem; padding: .5rem .4rem; overflow: hidden; font: .85rem/1.45 var(--mono); color: var(--jt-mute); text-align: right; user-select: none; border-right: 1px solid var(--jt-edge) }
+.lje-ln { display: block; white-space: pre }
+.lje-ln.is-bad { color: var(--fail); font-weight: 700; box-shadow: inset -3px 0 0 var(--fail) }
+.lje-code { position: relative; flex: 1; min-width: 0 }
+.lje-hl, .lje .lje-area {
+  margin: 0; padding: .5rem .6rem; font: .85rem/1.45 var(--mono); tab-size: 2; white-space: pre; overflow-wrap: normal; letter-spacing: normal; border: 0
+}
+.lje-hl { position: absolute; inset: 0; overflow: hidden; color: var(--jt-fg); pointer-events: none }
+.lje .lje-area {
+  position: relative; display: block; width: 100%; min-height: 6.5rem; max-height: 22rem; margin-top: 0; resize: vertical; overflow: auto; color: transparent;
+  caret-color: var(--jt-fg); background: transparent; border-radius: 0; outline: none
+}
+.lje .lje-area:focus { outline: none; border: 0 }
+.lje .lje-area::selection { color: transparent; background: color-mix(in srgb, var(--accent) 30%, transparent) }
+.lje .lje-area:disabled { cursor: default }
+.lje-key { color: var(--jt-key) }
+.lje-str { color: var(--jt-str) }
+.lje-num { color: var(--jt-num) }
+.lje-lit { color: var(--jt-lit); font-weight: 600 }
+.lje-p { color: var(--jt-mute) }
+.lje-bad { color: var(--fail); text-decoration: wavy underline var(--fail) }
+.lje-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin-top: .3rem }
+.lje-badge { flex: 1; font-size: .8rem; font-weight: 650; color: var(--k-looprail) }
+.lje-badge:empty { visibility: hidden }
+.lje.is-bad .lje-badge { color: var(--fail) }
+.lje-fmt { min-height: 32px }

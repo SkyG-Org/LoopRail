@@ -117,6 +117,57 @@ func TestAnAgentsQuestionIsAnsweredWithValues(t *testing.T) {
 	}
 }
 
+var lists = askhuman.Request{Prompt: "List the hosts.", Kind: askhuman.KindForm, Schema: json.RawMessage(
+	`{"type":"object","properties":{` +
+		`"ports":{"type":"array","items":{"type":"integer","minimum":1},"uniqueItems":true,"minItems":1},` +
+		`"envs":{"type":"array","items":{"type":"string","enum":["dev","prod"]}},` +
+		`"hosts":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string","title":"Host"},"tls":{"type":"boolean"}},"required":["name"],"additionalProperties":false}},` +
+		`"tags":{"type":"array","items":{"type":"object","additionalProperties":{"type":"string","maxLength":8}}}}}`)}
+
+// A form's list field reaches the page with what its grid needs, its items'
+// type, enum and columns, and a list that does not fit is refused by the
+// server whatever the page sent.
+func TestAFormsListIsAGridAndCheckedOnTheServer(t *testing.T) {
+	a := attachTo(t, t.TempDir())
+	a.feed(t, agentQuestion("q1", lists, nil, nil))
+	b, _ := json.Marshal(a.snapshot(t)["requests"].([]any)[0].(map[string]any)["form"])
+	for _, want := range []string{
+		`{"items":{"minimum":1,"type":"integer"},"min_items":1,"name":"ports","type":"array","unique_items":true}`,
+		`{"enum":["dev","prod"],"items":{"enum":["dev","prod"],"type":"string"},"name":"envs","type":"array"}`,
+		`"items":{"columns":[{"name":"name","required":true,"title":"Host","type":"string"},{"name":"tls","type":"boolean"}],"type":"object"}`,
+		`"items":{"extra":{"max_length":8,"type":"string"},"type":"object"}`,
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("the form %s lacks %s", b, want)
+		}
+	}
+	for _, c := range []struct{ body, want string }{
+		{`{"id":"q1","values":{"ports":[80,80]}}`, `"field":"ports","msg":"items 0 and 1 are equal"`},
+		{`{"id":"q1","values":{"ports":[80,"http"]}}`, `"field":"ports","msg":"[1]: \"http\" is not a whole number"`},
+		{`{"id":"q1","values":{"ports":[]}}`, `"field":"ports"`},
+		{`{"id":"q1","values":{"envs":["qa"]}}`, `"field":"envs"`},
+		{`{"id":"q1","values":{"hosts":[{"tls":true}]}}`, `"field":"hosts"`},
+		{`{"id":"q1","values":{"hosts":[{"name":"a","more":{"x":1}}]}}`, `"field":"hosts","msg":"[0]: has more, which the schema does not allow"`},
+		{`{"id":"q1","values":{"hosts":"a, b"}}`, `"field":"hosts"`},
+		{`{"id":"q1","values":{"ports":[0]}}`, `"field":"ports","msg":"[0]: 0 is below minimum 1"`},
+		{`{"id":"q1","values":{"tags":[{"env":"production"}]}}`, `"field":"tags","msg":"[0].env: \"production\" is 10 characters, above maxLength 8"`},
+	} {
+		p := answer(t, a.post("answer", c.body, nil))
+		b, _ := json.Marshal(p.body)
+		if p.code != http.StatusUnprocessableEntity || !strings.Contains(string(b), c.want) {
+			t.Errorf("%s: %d %s, want %s", c.body, p.code, b, c.want)
+		}
+	}
+	if a.replied() != 0 {
+		t.Fatal("a list that does not fit went to the run")
+	}
+	a.post("answer", `{"id":"q1","values":{"ports":"80, 443","envs":["prod"],"hosts":[{"name":"a","tls":true}]}}`, nil)
+	r := a.reply(t, 1)
+	if v, _ := json.Marshal(r["values"]); string(v) != `{"envs":["prod"],"hosts":[{"name":"a","tls":true}],"ports":[80,443]}` {
+		t.Errorf("the answer reply %s", v)
+	}
+}
+
 // An attachment is served by its question's id and index, from the path
 // the question holds and no path the page sends: an image in place, any
 // other file only as a download, and nothing once the question closed.

@@ -88,9 +88,31 @@ document.addEventListener('DOMContentLoaded', async function () {
   await until(() => !viewer(), 'the inputs modal to close');
   check(!fov().hidden, 'closing the inputs modal closed the failure modal');
   looprail.modal.open().close();
+  await send({ type: 'closed', id: 'f1' });
+
+  // A form's list is the Expert page's grid, with its JSON editor: a wrong
+  // type is flagged on its cell and holds the answer back.
+  await send({ type: 'request', request: { id: 'q2', kind: 'question', source: 'agent', question_kind: 'form', step: 'ask', path: 'ask', ask: 'Which ports?',
+   form: [{ name: 'ports', type: 'array', items: { type: 'integer' } }] } });
+  await until(() => !rov().hidden && $('.lrg', rsheet()), 'the grid in the request modal');
+  const cell = () => $('.lrg-in', rsheet());
+  check(visible(cell()) && document.activeElement === cell(), 'the grid\'s first cell is hidden or has no focus');
+  cell().value = 'x';
+  cell().dispatchEvent(new Event('input', { bubbles: true }));
+  click(named(rsheet(), 'Send the answer'));
+  check(posted().length === 1 && cell().getAttribute('aria-invalid') === 'true', 'a wrong type sent, or is not flagged');
+  click(named(rsheet(), 'Edit as JSON'));
+  const area = $('.lje-area', rsheet());
+  check(visible(area) && $('.lje-badge', rsheet()).textContent === 'Valid JSON' && area.value === '[\n  "x"\n]', 'Edit as JSON shows ' + (area && area.value));
+  area.value = '[80, 443]';
+  area.dispatchEvent(new Event('input', { bubbles: true }));
+  click(named(rsheet(), 'Send the answer'));
+  await until(() => posted().length === 2, 'the list posted');
+  check(posted()[1].id === 'q2' && JSON.stringify(posted()[1].values) === '{"ports":[80,443]}', 'the list posted ' + JSON.stringify(posted()[1]));
+  await send({ type: 'closed', id: 'q2' });
+  await until(() => rov().hidden, 'the request modal to close');
 
   // The run ends with outputs: the Outputs modal opens by itself.
-  await send({ type: 'closed', id: 'f1' });
   await send({ type: 'run', run: { state: 'done', loop: 'demo', exit: 0, verdict: 'every step passed', outputs: { report: 'done' } } });
   await until(() => $('.lm-ov[data-el="run-outputs"]') && !$('.lm-ov[data-el="run-outputs"]').hidden, 'the Outputs modal');
   check(visible($('#runbar .runouts-open')), 'the run bar has no Outputs button');

@@ -35,6 +35,8 @@ A call looprail refuses is a tool error and asks nobody: a kind it does not know
 | `form` | An object the schema accepts | The prompt and the fields, to answer with a JSON object |
 
 - A form's schema is a flat object. Each property has type `string`, `number`, `integer`, `boolean` or `array`, with `title`, `description`, `default`, `enum`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`, `pattern`, `items`, `minItems`, `maxItems` and `uniqueItems` as its type allows. The top takes `required`, `title`, `description` and `additionalProperties`.
+- An `array`'s `items` has type `string`, `number`, `integer` or `boolean`, with `title`, `description` and its type's keywords, a string `enum` among them. Or it has type `object`, with `properties` that are each one of those types, `required` and `additionalProperties`. Its `additionalProperties` says what its other keys hold, as JSON Schema reads it: any value when it is left out or `true`, one of those types when it is the schema of one, and none when it is `false`. An object item that allows no other key names its `properties`.
+- A list typed as text, as a front end that reads only text sends it, is a JSON list or values separated by commas or new lines, each read as the items' type. A list of objects is only JSON.
 - A form field left blank, or only spaces, is left out of the answer, whatever its type. A blank required field is refused as required.
 - A front end refuses an answer whose value does not fit, naming the field, and the question goes on waiting. The tool's call ends only with an answer that fits, a decline or the end of the wait. A person may decline any question, which leaves it to the agent.
 

@@ -207,7 +207,15 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(sum('inputs') === 'meta={"a":1};tags=["x"];depth=3', 'the JSON inputs summary is ' + sum('inputs'));
  click(named(section('inputs'), 'Change'));
  check(field('meta').tagName === 'TEXTAREA' && field('tags').tagName === 'TEXTAREA' && field('depth').tagName === 'INPUT', 'the controls of the JSON inputs are ' + field('meta').tagName + ' ' + field('tags').tagName + ' ' + field('depth').tagName);
+ // The JSON is written in the JSON editor, around the textarea: its tokens
+ // coloured, its lines numbered, and its badge says whether it is valid.
+ const editor = name => field(name).closest('.lje'), badge = name => $('.lje-badge', editor(name)).textContent;
+ check(editor('meta') && editor('tags') && !field('depth').closest('.lje') && badge('meta') === 'Valid JSON' && $('.lje-hl .lje-key', editor('meta')).textContent === '"a"', 'the JSON inputs have no JSON editor');
  type(field('meta'), '{"a": 2, "b": [1]}');
+ check(badge('meta') === 'Valid JSON' && $('.lje-hl', editor('meta')).textContent === '{"a": 2, "b": [1]}\n', 'the editor did not draw what was typed');
+ type(field('tags'), '["x",\n "y"');
+ check(badge('tags') === 'Invalid JSON: line 2, column 5: Expected , or ] after an item, not the end of the text' && $('.lje-fmt', editor('tags')).disabled, 'the bad JSON shows ' + badge('tags'));
+ type(field('tags'), '["x"]');
  click(named(sheet(), 'Copy as command line'));
  await until(() => visible($('.lrc-cmd', sheet())), 'the command line of the JSON inputs');
  check($('.lrc-cmd', sheet()).textContent === "looprail run ship.toml '{\"meta\":{\"a\":2,\"b\":[1]},\"tags\":[\"x\"],\"depth\":3}'", 'the command line is ' + $('.lrc-cmd', sheet()).textContent);
