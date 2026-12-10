@@ -515,11 +515,19 @@ type EventsOutput struct {
 	// Dropped counts the events after the one asked for that the server no
 	// longer keeps.
 	Dropped int `json:"dropped,omitempty"`
+	// More is the get_looprail_events call that gives the events the server
+	// keeps before these, empty when it keeps none.
+	More string `json:"more,omitempty"`
 }
 
 // eventsOutput is the events answer of the run rv with the page p.
 func eventsOutput(rv runView, p eventsPage) EventsOutput {
 	out := EventsOutput{RunOutput: runOutput(rv, view{}, time.Now()), Updated: rv.updated, Events: p.Events, Cursor: p.Cursor, Dropped: p.Dropped}
+	if p.Earlier > 0 && len(p.Events) > 0 {
+		n := min(p.Limit, p.Earlier)
+		first := p.Cursor - len(p.Events) + 1
+		out.More = "Call get_looprail_events " + call(map[string]any{"run_id": rv.facts.ID, "after": first - 1 - n, "limit": n}) + " for the events before these."
+	}
 	out.Inputs = rv.facts.Given
 	if in := rv.m.Inputs[""]; in != nil {
 		out.Inputs = in
@@ -580,11 +588,7 @@ func runOutput(rv runView, v view, now time.Time) RunOutput {
 		if !whole && s.Status != model.Running && s.Status != model.Failed && (v.step == "" || s.Name != v.step) {
 			continue
 		}
-		so := stepOutput(s, now, s.Name == v.step)
-		if w := m.WaitOf(s.Name, nil); w != nil && so.Waiting == "" {
-			so.Waiting = w.Description
-		}
-		out.Steps = append(out.Steps, so)
+		out.Steps = append(out.Steps, runStepOutput(m, s, now, s.Name == v.step))
 	}
 	for _, r := range m.Requests {
 		out.Pending = append(out.Pending, requestOutput(rv, r))
@@ -661,6 +665,16 @@ func waitOutput(w *model.Wait, now time.Time) WaitOutput {
 	return wo
 }
 
+// runStepOutput is the step s of the run m as stepOutput gives it, with
+// what its wait waits for while the step shows no other wait.
+func runStepOutput(m *model.Run, s *model.Step, now time.Time, files bool) StepOutput {
+	so := stepOutput(s, now, files)
+	if w := m.WaitOf(s.Name, nil); w != nil && so.Waiting == "" {
+		so.Waiting = w.Description
+	}
+	return so
+}
+
 // stepOutput is the step s with its elapsed time at now, and its files
 // when files is set.
 func stepOutput(s *model.Step, now time.Time, files bool) StepOutput {
@@ -685,12 +699,17 @@ func stepOutput(s *model.Step, now time.Time, files bool) StepOutput {
 		out.Ended = model.WaitEnd(s.Status, s.Outcome, s.Error)
 	}
 	for _, it := range s.Items {
-		ie, _, _ := strings.Cut(it.Error, "\n")
-		out.Items = append(out.Items, ItemOutput{Index: it.Index, Label: it.Label, Status: it.Status, Error: ie, Outcome: it.Outcome, Started: it.Started,
-			Finished: it.Finished, Model: it.Model, Output: it.Output, Tokens: it.Tokens, Outputs: it.Outputs, Tools: it.Tools, Log: it.Log,
-			OutputLog: it.OutputLog, StartState: it.StartState, Tries: len(it.Attempts) + it.Dropped})
+		out.Items = append(out.Items, itemOutput(it))
 	}
 	return out
+}
+
+// itemOutput is the item it of a for_each step.
+func itemOutput(it *model.Item) ItemOutput {
+	ie, _, _ := strings.Cut(it.Error, "\n")
+	return ItemOutput{Index: it.Index, Label: it.Label, Status: it.Status, Error: ie, Outcome: it.Outcome, Started: it.Started,
+		Finished: it.Finished, Model: it.Model, Output: it.Output, Tokens: it.Tokens, Outputs: it.Outputs, Tools: it.Tools, Log: it.Log,
+		OutputLog: it.OutputLog, StartState: it.StartState, Tries: len(it.Attempts) + it.Dropped}
 }
 
 // retries is the feedback of each retry of the step's current loop, in

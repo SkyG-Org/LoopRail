@@ -655,6 +655,16 @@ func (s *Supervisor) Shutdown() {
 	s.wg.Wait()
 }
 
+// ErrNoRun is the error of a run id, or a path, that names no run the
+// server knows.
+var ErrNoRun = errors.New("no run has the id")
+
+// noRunError is an error that names no run, which is ErrNoRun.
+type noRunError string
+
+func (e noRunError) Error() string        { return string(e) }
+func (e noRunError) Is(target error) bool { return target == ErrNoRun }
+
 // Runs reports the run id, or every run when id is empty, as an id or the
 // path of a run folder in RunsDir names it: the runs the server started
 // and those it found in RunsDir, oldest first, read again first.
@@ -666,7 +676,7 @@ func (s *Supervisor) Runs(id string) ([]Run, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if id != "" && s.runs[id] == nil {
-		return nil, fmt.Errorf("no run has the id %q", id)
+		return nil, fmt.Errorf("%w %q", ErrNoRun, id)
 	}
 	var out []Run
 	for _, rid := range s.order {

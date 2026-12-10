@@ -298,6 +298,10 @@ field = "get_looprail_events.events, get_looprail_events.cursor, get_looprail_ev
 reason = "The raw lines the server read, numbered as it saw them across the run's processes, and those it no longer keeps."
 
 [[server_fact]]
+field = "get_looprail_events.more"
+reason = "The call that gives the events the server keeps before a page: it numbers them as it saw them, and its own call is what reads them."
+
+[[server_fact]]
 field = "get_looprail_events.inputs"
 reason = "The run's own inputs, from its run event, or before that event the inputs the server started the runner with, which only the server knows; it takes the place of the status's inputs by prefix, which get_looprail_status gives."
 
@@ -320,7 +324,7 @@ reason = "runs.dir gives the run folder from the moment the server knows it, bef
 
 [[left_out]]
 field = "Run.Design"
-reason = "The design is the whole looprail, its steps and gates with their max_loops, which the file at runs.file holds: the status gives its name as looprail, and its steps as they run, rather than the file again on every poll."
+reason = "The design is the whole looprail, its steps and gates with their max_loops, which the file at runs.file holds: the status gives its name as looprail, and its steps as they run, rather than the file again on every poll. The resource looprail://run/<id>/design gives it whole."
 
 [[left_out]]
 field = "Run.Limits"
@@ -332,11 +336,11 @@ reason = "Given as errors, one line each, without those that refuse a reply: the
 
 [[left_out]]
 field = "Run.Operator.Events, Run.Operator.Running, Run.Operator.Queue, Run.Operator.Turns, Run.Operator.Statuses"
-reason = "The operator's history, which the TUI's operator pane scrolls: the status gives its state, error, latest note and latest status update, and ask_operator answers with what the operator wrote."
+reason = "The operator's history, which the TUI's operator pane scrolls: the status gives its state, error, latest note and latest status update, and ask_operator answers with what the operator wrote. The resource looprail://run/<id>/operator gives its turns running, queued and ended."
 
 [[left_out]]
 field = "Run.States.Entries, Run.States.Units, Run.States.DroppedUnits"
-reason = "Which steps wrote each entry of a state, which the TUI's state pane shows: the status gives each state's values and how many changes it had."
+reason = "Which steps wrote each entry of a state, which the TUI's state pane shows: the status gives each state's values and how many changes it had. The resource looprail://run/<id>/state gives each entry.s changes, writers and latest change."
 
 [[left_out]]
 field = "Run.Steps.Path, Run.Steps.Earlier, Run.Steps.Session"
@@ -348,7 +352,7 @@ reason = "Given as retries, the feedback of each retry of the step's current loo
 
 [[left_out]]
 field = "Run.Steps.Attempts, Run.Steps.Dropped, Run.Steps.Cut, Run.Steps.Rounds, Run.Steps.Items.Attempts, Run.Steps.Items.Dropped"
-reason = "The runs of a step before the one it is on, which the trail draws: the status gives the run it is on, its loops and retries, and each item's tries counts those it made before."
+reason = "The runs of a step before the one it is on, which the trail draws: the status gives the run it is on, its loops and retries, and each item's tries counts those it made before. The resource looprail://run/<id>/steps/<path> gives a step.s attempts, or an item.s."
 
 [[left_out]]
 field = "Run.Requests.Path, Run.Requests.Revision"

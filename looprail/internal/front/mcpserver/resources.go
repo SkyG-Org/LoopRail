@@ -1,0 +1,842 @@
+package mcpserver
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
+)
+
+const (
+	// RunsURI is the resource of every run the server reports, each in
+	// short.
+	RunsURI = "looprail://runs"
+	// RunURI starts the resources of one run: RunURI<id> is the run, and
+	// RunURI<id>/<part> each part of it.
+	RunURI = "looprail://run/"
+)
+
+const (
+	jsonMIME = "application/json"
+	textMIME = "text/plain"
+)
+
+// The bounds of the resources that may be larger than a tool answer: each
+// gives its newest part, and says where the rest is. Only the events have a
+// tool that gives the rest, get_looprail_events. No tool gives the rest of
+// the trail, of a step's log folder or of its output log yet, so those name
+// the file on the server's machine and say that no tool returns it.
+const (
+	trailRecords = 50
+	logRecords   = 50
+	outputBytes  = 64 << 10
+)
+
+// defaultResourcePage is how many resources a page of resources/list holds
+// when Options leaves it out.
+const defaultResourcePage = mcp.DefaultPageSize
+
+// The parts of a run that have a resource, as the URI below RunURI<id>
+// names them.
+const (
+	partDesign   = "design"
+	partSteps    = "steps"
+	partRequests = "requests"
+	partState    = "state"
+	partOperator = "operator"
+	partTurns    = "operator/turns"
+	partTrail    = "trail"
+	partLogs     = "logs"
+	partOutput   = "output"
+	partEvents   = "events"
+	partLimits   = "limits"
+)
+
+// RunResource is one resource template of a run: its URI template, its
+// name, what it holds and its MIME type.
+type RunResource struct {
+	URITemplate string `json:"uriTemplate"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	MIMEType    string `json:"mimeType"`
+}
+
+// RunResources are the resource templates of a run, the run itself first.
+func RunResources() []RunResource {
+	r := func(path, name, desc, mime string) RunResource {
+		return RunResource{URITemplate: RunURI + "{id}" + path, Name: name, Description: desc, MIMEType: mime}
+	}
+	return []RunResource{
+		r("", "looprail-run", "The run: its state, session, title, counts, steps in short, open requests, waits, limits, operator in short, resume and outputs. The same JSON as get_looprail_status with its run_id.", jsonMIME),
+		r("/"+partDesign, "looprail-run-design", "The run's design, as its design event gave it: the looprail's steps with their kinds, needs and loops, and its agents. null before the event.", jsonMIME),
+		r("/"+partSteps, "looprail-run-steps", "Every step of the run, in the order its events named them, and the steps of each looprail step's earlier loops by their loop paths.", jsonMIME),
+		r("/"+partSteps+"/{+path}", "looprail-run-step", "One step, by its name as single[0]/review or its loop path as w@1[0]/probe, with its attempts, items and files; or one item of a for_each step, as rollout[1], with its attempts.", jsonMIME),
+		r("/"+partRequests, "looprail-run-requests", "Every request the run waits for a person to answer, each with the provide_looprail_input call that answers it.", jsonMIME),
+		r("/"+partRequests+"/{request}", "looprail-run-request", "One open request, by its id, with the call that answers it.", jsonMIME),
+		r("/"+partState, "looprail-run-state", "The run's [state]: its values, how many changes it had, and each entry's changes, writers and latest change.", jsonMIME),
+		r("/"+partState+"/{+key}", "looprail-run-step-state", "The [state] of a looprail step's run, by its loop path, as w@3[0].", jsonMIME),
+		r("/"+partOperator, "looprail-run-operator", "The run's operator: its state, note and latest status update, and its turns queued, running and ended.", jsonMIME),
+		r("/"+partTurns+"/{turn}", "looprail-run-operator-turn", "One turn of the operator, by the number of its folder operator/turns/<n> or by its id: the turn and its transcript.", jsonMIME),
+		r("/"+partTrail, "looprail-run-trail", fmt.Sprintf("The newest %d records of the run's trail, oldest first. When the trail holds older ones, more names the log folder on the server's machine that holds them: no tool returns them yet.", trailRecords), jsonMIME),
+		r("/"+partLogs+"/{+step}", "looprail-run-step-logs", fmt.Sprintf("The newest %d records of a step's latest log folder, or a for_each item's, as rollout[1], oldest first. When it holds older ones, more names the log folder on the server's machine that holds them: no tool returns them yet.", logRecords), jsonMIME),
+		r("/"+partOutput+"/{+step}", "looprail-run-step-output", fmt.Sprintf("The output log of a shell step's latest run, or a for_each item's, as rollout[1]: its last %d KiB. When it is longer, a first line names the whole log on the server's machine: no tool returns the rest yet.", outputBytes>>10), textMIME),
+		r("/"+partEvents, "looprail-run-events", fmt.Sprintf("The run with its last %d events, oldest first. The same JSON as get_looprail_events with only its run_id.", taskEvents), jsonMIME),
+		r("/"+partLimits, "looprail-run-limits", "The limit slots the run holds and waits for, by limit key, while it is live.", jsonMIME),
+	}
+}
+
+// runsResource is the resource of every run the server reports, each in
+// short: what get_looprail_status lists, with no limit.
+func runsResource() *mcp.Resource {
+	return &mcp.Resource{URI: RunsURI, Name: "looprail-runs", Description: "Every run the server reports, each in short: its state, counts, the steps that run or failed and what it waits for. What get_looprail_status lists with no run_id, with no limit.", MIMEType: jsonMIME}
+}
+
+// notFound is the resource-not-found error of uri, which says what is
+// missing.
+func notFound(uri, what string) error {
+	return &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "Resource not found: " + what, Data: json.RawMessage(fmt.Sprintf(`{"uri":%q}`, uri))}
+}
+
+// runRef is a URI of a run's resource, taken apart: the run's id, the part
+// and its argument, such as steps and single[0]/review.
+type runRef struct {
+	id, part, arg string
+}
+
+// parseRunURI takes uri, a URI below RunURI, apart. It says what is wrong
+// with one that names no resource of a run.
+func parseRunURI(uri string) (runRef, error) {
+	rest, ok := strings.CutPrefix(uri, RunURI)
+	if !ok {
+		return runRef{}, fmt.Errorf("%s is no resource of a run, %s<id>", uri, RunURI)
+	}
+	rawID, tail, _ := strings.Cut(rest, "/")
+	part, rawArg, _ := strings.Cut(tail, "/")
+	if part == partOperator && (rawArg == "turns" || strings.HasPrefix(rawArg, "turns/")) {
+		part, rawArg = partTurns, strings.TrimPrefix(strings.TrimPrefix(rawArg, "turns"), "/")
+	}
+	id, err1 := url.PathUnescape(rawID)
+	arg, err2 := url.PathUnescape(rawArg)
+	if err := errors.Join(err1, err2); err != nil {
+		return runRef{}, fmt.Errorf("%s is no resource of a run: %v", uri, err)
+	}
+	if id == "" {
+		return runRef{}, fmt.Errorf("%s names no run", uri)
+	}
+	ref := runRef{id: id, part: part, arg: arg}
+	switch part {
+	case "", partDesign, partTrail, partEvents, partLimits:
+		if arg != "" || strings.HasSuffix(tail, "/") {
+			return runRef{}, fmt.Errorf("a run has no resource %s", uri)
+		}
+	case partSteps, partRequests, partState, partOperator:
+	case partTurns:
+		if arg == "" {
+			return runRef{}, fmt.Errorf("%s names no turn: %s<id>/%s/<n>", uri, RunURI, partTurns)
+		}
+	case partLogs, partOutput:
+		if arg == "" {
+			return runRef{}, fmt.Errorf("%s names no step: %s<id>/%s/<step>", uri, RunURI, part)
+		}
+	default:
+		return runRef{}, fmt.Errorf("a run has no part %q", part)
+	}
+	return ref, nil
+}
+
+// readRun reads a resource of a run.
+func (h *handlers) readRun(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+	uri := req.Params.URI
+	ref, err := parseRunURI(uri)
+	if err != nil {
+		return nil, notFound(uri, err.Error())
+	}
+	if ref.part == partEvents {
+		// The same answer as get_looprail_events with only its run_id.
+		rv, page, err := h.t.events(ref.id, nil, taskEvents)
+		if err != nil {
+			return nil, runErr(uri, ref.id, err)
+		}
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: uri, MIMEType: jsonMIME, Text: asJSON(eventsOutput(rv, page))}}}, nil
+	}
+	rv, err := h.t.one(ref.id)
+	if err != nil {
+		return nil, runErr(uri, ref.id, err)
+	}
+	body, mime, err := runPart(rv, ref, time.Now())
+	if err != nil {
+		var missing *missingError
+		if errors.As(err, &missing) {
+			return nil, notFound(uri, missing.what)
+		}
+		return nil, err
+	}
+	return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: uri, MIMEType: mime, Text: body}}}, nil
+}
+
+// runErr is the error of finding the run id that uri names: not found when
+// the server knows no such run, else an internal error that says what went
+// wrong.
+func runErr(uri, id string, err error) error {
+	if errors.Is(err, supervisor.ErrNoRun) {
+		return notFound(uri, fmt.Sprintf("the server knows no run %q", id))
+	}
+	return &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: fmt.Sprintf("reading run %q: %v", id, err)}
+}
+
+// readRuns reads RunsURI.
+func (h *handlers) readRuns(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+	all, err := h.t.get("")
+	if err != nil {
+		return nil, err
+	}
+	return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: jsonMIME, Text: asJSON(listStatus(all, DetailBrief, 0))}}}, nil
+}
+
+// missingError is what a run does not have that a URI names.
+type missingError struct{ what string }
+
+func (e *missingError) Error() string { return e.what }
+
+func missing(format string, args ...any) error {
+	return &missingError{what: fmt.Sprintf(format, args...)}
+}
+
+// runPart is the payload of the part ref names of the run rv, at now, and
+// its MIME type.
+func runPart(rv runView, ref runRef, now time.Time) (string, string, error) {
+	var v any
+	var err error
+	switch ref.part {
+	case "":
+		v = runStatus(rv, view{})
+	case partDesign:
+		v = rv.m.Design
+	case partSteps:
+		if ref.arg == "" {
+			v = stepsOutput(rv, now)
+		} else {
+			v, err = stepPartOutput(rv, ref.arg, now)
+		}
+	case partRequests:
+		if ref.arg == "" {
+			v = requestsOutput(rv)
+		} else {
+			v, err = requestPartOutput(rv, ref.arg)
+		}
+	case partState:
+		v, err = statePartOutput(rv, ref.arg)
+	case partOperator:
+		if ref.arg != "" {
+			return "", "", missing("run %s has no operator part %q", rv.facts.ID, ref.arg)
+		}
+		v, err = operatorPartOutput(rv, now)
+	case partTurns:
+		v, err = turnPartOutput(rv, ref.arg)
+	case partTrail:
+		v, err = trailOutput(rv)
+	case partLogs:
+		v, err = logsOutput(rv, ref.arg)
+	case partOutput:
+		s, err := outputText(rv, ref.arg)
+		return s, textMIME, err
+	case partLimits:
+		v = limitsOutput(rv)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	return asJSON(v), jsonMIME, nil
+}
+
+// StepsOutput is every step of a run.
+type StepsOutput struct {
+	RunID   string       `json:"run_id"`
+	Steps   []StepOutput `json:"steps" jsonschema:"every step in the order the run named them"`
+	Earlier []StepOutput `json:"earlier,omitempty" jsonschema:"the steps of each looprail step's loops before its latest, each named by its loop path"`
+}
+
+// stepsOutput is every step of the run rv, at now.
+func stepsOutput(rv runView, now time.Time) StepsOutput {
+	out := StepsOutput{RunID: rv.facts.ID, Steps: []StepOutput{}}
+	for _, s := range rv.m.Steps {
+		out.Steps = append(out.Steps, runStepOutput(rv.m, s, now, false))
+	}
+	for _, s := range rv.m.Earlier {
+		out.Earlier = append(out.Earlier, stepOutput(s, now, false))
+	}
+	return out
+}
+
+// StepPartOutput is one step of a run with its files and the runs it made
+// before, or one item of a for_each step with its tries before.
+type StepPartOutput struct {
+	RunID string `json:"run_id"`
+	// Step is the step, or for an item the for_each step without its
+	// items.
+	Step StepOutput  `json:"step"`
+	Item *ItemOutput `json:"item,omitempty"`
+	// Attempts are the runs the step, or the item, made before the one it
+	// is on, the first and the latest; Dropped counts the others.
+	Attempts []AttemptOutput `json:"attempts,omitempty"`
+	Dropped  int             `json:"dropped_attempts,omitempty"`
+}
+
+// AttemptOutput is one run a step, or an item, made before the one it is
+// on.
+type AttemptOutput struct {
+	Kind       string         `json:"kind"`
+	Loop       int            `json:"loop,omitempty"`
+	Session    int            `json:"session,omitempty"`
+	Retry      int            `json:"retry,omitempty"`
+	Feedback   string         `json:"feedback,omitempty"`
+	Status     string         `json:"status"`
+	Started    *time.Time     `json:"started,omitempty"`
+	Finished   *time.Time     `json:"finished,omitempty"`
+	Output     string         `json:"output,omitempty"`
+	Error      string         `json:"error,omitempty"`
+	Outcome    string         `json:"outcome,omitempty"`
+	Outputs    map[string]any `json:"outputs,omitempty"`
+	Decision   string         `json:"decision,omitempty"`
+	Log        string         `json:"log,omitempty"`
+	OutputLog  string         `json:"output_log,omitempty"`
+	StartState string         `json:"start_state,omitempty"`
+	Items      []ItemOutput   `json:"items,omitempty"`
+}
+
+func attemptOutputs(as []model.Attempt) []AttemptOutput {
+	var out []AttemptOutput
+	for _, a := range as {
+		e, _, _ := strings.Cut(a.Error, "\n")
+		ao := AttemptOutput{Kind: a.Kind, Loop: a.Loop, Session: a.Session, Retry: a.Retry, Feedback: a.Feedback, Status: a.Status, Started: a.Started, Finished: a.Finished,
+			Output: a.Output, Error: e, Outcome: a.Outcome, Outputs: a.Outputs, Decision: a.Decision, Log: a.Log, OutputLog: a.OutputLog, StartState: a.StartState}
+		for _, it := range a.Items {
+			ao.Items = append(ao.Items, itemOutput(it))
+		}
+		out = append(out, ao)
+	}
+	return out
+}
+
+// stepAt is the step path names, and the item when it names one of a
+// for_each step: a step by its name as the events give it, as
+// single[0]/review, one of an earlier loop by its loop path, as
+// w@1[0]/probe, or an item as <step>[<index>]. Both are nil when the run
+// has neither.
+func stepAt(m *model.Run, path string) (*model.Step, *model.Item) {
+	if s := m.Step(path); s != nil {
+		return s, nil
+	}
+	i := strings.LastIndex(path, "[")
+	if i <= 0 || !strings.HasSuffix(path, "]") {
+		return nil, nil
+	}
+	n, err := strconv.Atoi(path[i+1 : len(path)-1])
+	s := m.Step(path[:i])
+	if err != nil || s == nil {
+		return nil, nil
+	}
+	if it := s.Item(n); it != nil {
+		return s, it
+	}
+	return nil, nil
+}
+
+// stepPartOutput is the step, or the item, path names of the run rv.
+func stepPartOutput(rv runView, path string, now time.Time) (StepPartOutput, error) {
+	s, it := stepAt(rv.m, path)
+	if s == nil {
+		return StepPartOutput{}, missing("run %s has no step %q", rv.facts.ID, path)
+	}
+	out := StepPartOutput{RunID: rv.facts.ID, Step: runStepOutput(rv.m, s, now, true)}
+	if it == nil {
+		out.Attempts, out.Dropped = attemptOutputs(s.Attempts), s.Dropped
+		return out, nil
+	}
+	out.Step.Items = nil
+	io := itemOutput(it)
+	out.Item = &io
+	out.Attempts, out.Dropped = attemptOutputs(it.Attempts), it.Dropped
+	return out, nil
+}
+
+// RequestsOutput is every open request of a run.
+type RequestsOutput struct {
+	RunID    string          `json:"run_id"`
+	Requests []RequestOutput `json:"requests"`
+}
+
+func requestsOutput(rv runView) RequestsOutput {
+	out := RequestsOutput{RunID: rv.facts.ID, Requests: []RequestOutput{}}
+	for _, r := range rv.m.Requests {
+		out.Requests = append(out.Requests, requestOutput(rv, r))
+	}
+	return out
+}
+
+// RequestPartOutput is one open request of a run.
+type RequestPartOutput struct {
+	RunID   string        `json:"run_id"`
+	Request RequestOutput `json:"request"`
+}
+
+func requestPartOutput(rv runView, id string) (RequestPartOutput, error) {
+	for _, r := range rv.m.Requests {
+		if r.ID == id {
+			return RequestPartOutput{RunID: rv.facts.ID, Request: requestOutput(rv, r)}, nil
+		}
+	}
+	return RequestPartOutput{}, missing("run %s has no open request %q", rv.facts.ID, id)
+}
+
+// StatePartOutput is one run's [state], with what changed each entry.
+type StatePartOutput struct {
+	RunID string `json:"run_id"`
+	StateOutput
+	Entries map[string]StateEntryOutput `json:"entries,omitempty"`
+}
+
+// StateEntryOutput is what changed one entry of a state.
+type StateEntryOutput struct {
+	Changes int                `json:"changes"`
+	Writers []string           `json:"writers,omitempty"`
+	Last    events.StateChange `json:"last"`
+}
+
+// statePartOutput is the state of the run rv, or of its looprail step's
+// run at key.
+func statePartOutput(rv runView, key string) (StatePartOutput, error) {
+	st := rv.m.RunState(key)
+	if st == nil {
+		if key == "" {
+			return StatePartOutput{}, missing("run %s has no [state]", rv.facts.ID)
+		}
+		return StatePartOutput{}, missing("run %s has no state of a looprail step's run at %q", rv.facts.ID, key)
+	}
+	out := StatePartOutput{RunID: rv.facts.ID, StateOutput: StateOutput{Key: st.Key, Prefix: st.Prefix, Session: st.Session, Values: st.Values, Changes: st.Changes}}
+	for name, e := range st.Entries {
+		if out.Entries == nil {
+			out.Entries = map[string]StateEntryOutput{}
+		}
+		out.Entries[name] = StateEntryOutput{Changes: e.Changes, Writers: e.Writers, Last: e.Last}
+	}
+	return out, nil
+}
+
+// OperatorPartOutput is a run's operator with its turns.
+type OperatorPartOutput struct {
+	RunID string `json:"run_id"`
+	OperatorOutput
+	// Running are the turns it takes now and Queue those that wait for it,
+	// oldest first; Turns those that ended or left the queue, oldest first.
+	Running []events.Turn `json:"running"`
+	Queue   []events.Turn `json:"queue"`
+	Turns   []events.Turn `json:"turns"`
+}
+
+func operatorPartOutput(rv runView, now time.Time) (OperatorPartOutput, error) {
+	op := rv.m.Operator
+	if op == nil {
+		return OperatorPartOutput{}, missing("run %s has no operator", rv.facts.ID)
+	}
+	return OperatorPartOutput{RunID: rv.facts.ID, OperatorOutput: OperatorOutput{State: op.State, Error: op.Error, Note: op.Note, Status: statusUpdateOutput(op.Status, rv.posted, now)},
+		Running: nonNil(op.Running), Queue: nonNil(op.Queue), Turns: nonNil(op.Turns)}, nil
+}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// TurnPartOutput is one turn of a run's operator and its transcript.
+type TurnPartOutput struct {
+	RunID      string           `json:"run_id"`
+	Turn       events.Turn      `json:"turn"`
+	Transcript string           `json:"transcript,omitempty"`
+	Lines      []TurnLineOutput `json:"lines,omitempty"`
+	// Missing says why the turn has no transcript and no lines.
+	Missing string `json:"missing,omitempty"`
+}
+
+// TurnLineOutput is one line of an operator's turn.
+type TurnLineOutput struct {
+	N    int    `json:"n"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+// turnDir is the folder of the turn whose number is n, relative to the run
+// folder.
+func turnDir(n string) string { return partTurns + "/" + n }
+
+// turnPartOutput is the turn of the run rv's operator that turn names, by
+// the number of its folder or by its id: its transcript, or before one is
+// written, its lines.
+func turnPartOutput(rv runView, turn string) (TurnPartOutput, error) {
+	op := rv.m.Operator
+	if op == nil {
+		return TurnPartOutput{}, missing("run %s has no operator", rv.facts.ID)
+	}
+	all := slices.Concat(op.Turns, op.Running, op.Queue)
+	i := slices.IndexFunc(all, func(t events.Turn) bool { return t.Dir != "" && t.Dir == turnDir(turn) || t.ID != "" && t.ID == turn })
+	if i < 0 {
+		return TurnPartOutput{}, missing("run %s's operator has no turn %q", rv.facts.ID, turn)
+	}
+	out := TurnPartOutput{RunID: rv.facts.ID, Turn: all[i]}
+	if out.Turn.Dir == "" {
+		out.Missing = "the turn waits in the queue, and has no folder yet"
+		return out, nil
+	}
+	r := content.Open(rv.facts.Dir)
+	text, err := r.Transcript(out.Turn.Dir)
+	if err == nil {
+		out.Transcript = text
+		return out, nil
+	}
+	lines, lerr := r.TurnLines(out.Turn.Dir)
+	if lerr != nil {
+		out.Missing = lerr.Error()
+		return out, nil
+	}
+	for _, l := range lines {
+		out.Lines = append(out.Lines, TurnLineOutput{N: l.N, Kind: l.Kind, Text: l.Text})
+	}
+	if len(out.Lines) == 0 {
+		out.Missing = err.Error()
+	}
+	return out, nil
+}
+
+// TrailOutput is the newest records of a run's trail.
+type TrailOutput struct {
+	RunID   string           `json:"run_id"`
+	Records []content.Record `json:"records" jsonschema:"the newest records, oldest first"`
+	// Before is the id of the oldest record given, when the trail holds
+	// older ones, and More says where they are.
+	Before string `json:"before,omitempty"`
+	More   string `json:"more,omitempty"`
+}
+
+func trailOutput(rv runView) (TrailOutput, error) {
+	page, err := content.Open(rv.facts.Dir).Trail(content.TrailQuery{Limit: trailRecords})
+	if err != nil {
+		return TrailOutput{}, contentErr(rv, "trail", err)
+	}
+	out := TrailOutput{RunID: rv.facts.ID, Records: nonNil(page.Records), Before: page.Before}
+	slices.Reverse(out.Records)
+	if page.Before != "" {
+		out.More = fmt.Sprintf("The trail holds records older than %s. No MCP tool returns them yet: they are in the run's log folder %s, on the server's machine.", page.Before, filepath.Join(rv.facts.Dir, logsDir(rv.m)))
+	}
+	return out, nil
+}
+
+// logsDir is the run's log folder, relative to its run folder.
+func logsDir(m *model.Run) string {
+	if m.Logs != "" {
+		return m.Logs
+	}
+	return "logs"
+}
+
+// LogsOutput is the newest records of a step's log folder.
+type LogsOutput struct {
+	RunID string `json:"run_id"`
+	Step  string `json:"step"`
+	// Log is the step's log folder, relative to the run folder.
+	Log     string           `json:"log"`
+	Records []content.Record `json:"records" jsonschema:"the newest records, oldest first"`
+	More    string           `json:"more,omitempty"`
+}
+
+// logsOutput is the newest records of the latest log folder of the step,
+// or the item, path names.
+func logsOutput(rv runView, path string) (LogsOutput, error) {
+	log, err := stepFile(rv, path, "log folder", func(s *model.Step) string { return s.Log }, func(it *model.Item) string { return it.Log })
+	if err != nil {
+		return LogsOutput{}, err
+	}
+	recs, err := content.Open(rv.facts.Dir).StepRecords(log, logRecords+1)
+	if err != nil {
+		return LogsOutput{}, contentErr(rv, "step "+path+"'s log folder "+log, err)
+	}
+	out := LogsOutput{RunID: rv.facts.ID, Step: path, Log: log, Records: nonNil(recs)}
+	if len(recs) > logRecords {
+		out.Records = recs[len(recs)-logRecords:]
+		out.More = "The step's log folder holds older records. No MCP tool returns them yet: they are in " + filepath.Join(rv.facts.Dir, filepath.FromSlash(log)) + ", on the server's machine."
+	}
+	return out, nil
+}
+
+// outputText is the end of the latest output log of the shell step, or
+// the item, path names: its last outputBytes, from a line's start, after a
+// line that says where the whole log is.
+func outputText(rv runView, path string) (string, error) {
+	rel, err := stepFile(rv, path, "output log", func(s *model.Step) string { return s.OutputLog }, func(it *model.Item) string { return it.OutputLog })
+	if err != nil {
+		return "", err
+	}
+	tail, size, err := content.Open(rv.facts.Dir).OutputTail(rel, outputBytes)
+	if err != nil {
+		return "", contentErr(rv, "step "+path+"'s output log "+rel, err)
+	}
+	if size <= int64(len(tail)) {
+		return string(tail), nil
+	}
+	if i := bytes.IndexByte(tail, '\n'); i >= 0 && i < len(tail)-1 {
+		tail = tail[i+1:]
+	}
+	return fmt.Sprintf("[looprail: the first %d bytes are left out, and no MCP tool returns them yet; the whole log is %s, on the server's machine]\n", size-int64(len(tail)), filepath.Join(rv.facts.Dir, filepath.FromSlash(rel))) + string(tail), nil
+}
+
+// stepFile is what of the step, or the item, path names of the run rv
+// ofStep or ofItem picks: a file or folder relative to the run folder,
+// which what names.
+func stepFile(rv runView, path, what string, ofStep func(*model.Step) string, ofItem func(*model.Item) string) (string, error) {
+	s, it := stepAt(rv.m, path)
+	if s == nil {
+		return "", missing("run %s has no step %q", rv.facts.ID, path)
+	}
+	rel := ofStep(s)
+	if it != nil {
+		rel = ofItem(it)
+	}
+	if rel == "" {
+		return "", missing("step %q of run %s has no %s", path, rv.facts.ID, what)
+	}
+	return rel, nil
+}
+
+// contentErr is the error of reading what of the run rv: not found when the
+// run folder no longer keeps it.
+func contentErr(rv runView, what string, err error) error {
+	if errors.Is(err, content.ErrGone) {
+		return missing("run %s no longer keeps the %s: its run folder was started afresh or cleaned up", rv.facts.ID, what)
+	}
+	return err
+}
+
+// LimitsOutput is the limit slots a run holds and waits for.
+type LimitsOutput struct {
+	RunID  string                  `json:"run_id"`
+	Limits map[string]events.Limit `json:"limits" jsonschema:"the slots of each limit key, empty once the run is no longer live"`
+}
+
+func limitsOutput(rv runView) LimitsOutput {
+	out := LimitsOutput{RunID: rv.facts.ID, Limits: map[string]events.Limit{}}
+	if live(rv.state) {
+		for k, l := range rv.m.Limits {
+			out.Limits[k] = l
+		}
+	}
+	return out
+}
+
+// listCursor is where a page of resources/list goes on: after the fixed
+// resource numbered Fixed, or after the run Started at with the id ID.
+type listCursor struct {
+	Fixed   int       `json:"f,omitempty"`
+	Started time.Time `json:"s,omitzero"`
+	ID      string    `json:"i,omitempty"`
+}
+
+func (c listCursor) encode() string {
+	b, _ := json.Marshal(c)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func decodeListCursor(s string) (listCursor, error) {
+	var c listCursor
+	if s == "" {
+		return c, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err == nil {
+		err = json.Unmarshal(b, &c)
+	}
+	if err != nil || c.Fixed < 0 || c.Fixed > 0 && c.ID != "" {
+		return c, badListCursor()
+	}
+	return c, nil
+}
+
+func badListCursor() error {
+	return &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "the cursor is not one resources/list gave"}
+}
+
+// newestFirst orders runs newest first: by when they started, then by id.
+func newestFirst(a, b runView) int {
+	if c := b.facts.Started.Compare(a.facts.Started); c != 0 {
+		return c
+	}
+	return strings.Compare(b.facts.ID, a.facts.ID)
+}
+
+// runListed is the resource of the run rv in resources/list.
+func runListed(rv runView) *mcp.Resource {
+	title := strings.Join(strings.Fields(rv.m.Title), " ")
+	if title == "" && rv.m.Design != nil {
+		title = rv.m.Design.Looprail
+	}
+	desc := fmt.Sprintf("Run %s, %s, started %s.", rv.facts.ID, rv.state, rv.facts.Started.UTC().Format(time.RFC3339))
+	if rv.facts.File != "" {
+		desc = fmt.Sprintf("Run %s of %s, %s, started %s.", rv.facts.ID, rv.facts.File, rv.state, rv.facts.Started.UTC().Format(time.RFC3339))
+	}
+	return &mcp.Resource{URI: RunURI + url.PathEscape(rv.facts.ID), Name: "looprail-run/" + rv.facts.ID, Title: title, Description: desc, MIMEType: jsonMIME}
+}
+
+// listResources is a page of resources/list: RunsURI and the documentation
+// resources, then each run the server reports, newest first.
+func (h *handlers) listResources(cursor string) (*mcp.ListResourcesResult, error) {
+	c, err := decodeListCursor(cursor)
+	if err != nil {
+		return nil, err
+	}
+	size := h.o.resourcePage
+	if size <= 0 {
+		size = defaultResourcePage
+	}
+	all, err := h.t.get("")
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(all, newestFirst)
+	fixed := h.listed
+	if c.Fixed > len(fixed) {
+		return nil, badListCursor()
+	}
+	start := c.Fixed
+	if c.ID != "" {
+		key := runView{facts: supervisor.Run{ID: c.ID, Started: c.Started}}
+		i, found := slices.BinarySearchFunc(all, key, newestFirst)
+		if found {
+			i++
+		}
+		start = len(fixed) + i
+	}
+	res := &mcp.ListResourcesResult{Resources: []*mcp.Resource{}}
+	n := start
+	for ; n < len(fixed)+len(all) && len(res.Resources) < size; n++ {
+		if n < len(fixed) {
+			res.Resources = append(res.Resources, fixed[n])
+			continue
+		}
+		res.Resources = append(res.Resources, runListed(all[n-len(fixed)]))
+	}
+	if n < len(fixed)+len(all) {
+		next := listCursor{Fixed: n}
+		if n > len(fixed) {
+			last := all[n-1-len(fixed)].facts
+			next = listCursor{Started: last.Started, ID: last.ID}
+		}
+		res.NextCursor = next.encode()
+	}
+	return res, nil
+}
+
+// resourcesMiddleware answers resources/list, whose runs the SDK's own
+// list of resources does not hold, and reads every URI below RunURI, so a
+// URI that matches no template is still told what the run does not have.
+func (h *handlers) resourcesMiddleware(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		switch method {
+		case "resources/list":
+			cursor := ""
+			if p, ok := req.GetParams().(*mcp.ListResourcesParams); ok && p != nil {
+				cursor = p.Cursor
+			}
+			return h.listResources(cursor)
+		case "resources/read":
+			if r, ok := req.(*mcp.ReadResourceRequest); ok && r.Params != nil && strings.HasPrefix(r.Params.URI, RunURI) {
+				return h.readRun(ctx, r)
+			}
+		}
+		return next(ctx, method, req)
+	}
+}
+
+// serves says the server has the resource uri, or a run would have it:
+// subscribe takes a run's resource before the run has the part it names.
+func (h *handlers) serves(uri string) bool {
+	if uri == RunsURI || slices.ContainsFunc(h.listed, func(r *mcp.Resource) bool { return r.URI == uri }) {
+		return true
+	}
+	_, err := parseRunURI(uri)
+	return err == nil
+}
+
+// subscriptions are the resources each session watches, which the server
+// tells it of when they change.
+type subscriptions struct {
+	mu sync.Mutex
+	by map[*mcp.ServerSession]map[string]bool
+}
+
+func (s *subscriptions) add(ss *mcp.ServerSession, uri string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.by == nil {
+		s.by = map[*mcp.ServerSession]map[string]bool{}
+	}
+	if s.by[ss] == nil {
+		s.by[ss] = map[string]bool{}
+		// A session that ends watches nothing.
+		go func() {
+			ss.Wait()
+			s.mu.Lock()
+			delete(s.by, ss)
+			s.mu.Unlock()
+		}()
+	}
+	s.by[ss][uri] = true
+}
+
+func (s *subscriptions) remove(ss *mcp.ServerSession, uri string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.by[ss], uri)
+}
+
+// watching are the sessions that watch uri.
+func (s *subscriptions) watching(uri string) []*mcp.ServerSession {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []*mcp.ServerSession
+	for ss, uris := range s.by {
+		if uris[uri] {
+			out = append(out, ss)
+		}
+	}
+	return out
+}
+
+func (h *handlers) subscribe(_ context.Context, req *mcp.SubscribeRequest) error {
+	if !h.serves(req.Params.URI) {
+		return notFound(req.Params.URI, "the server has no resource "+req.Params.URI)
+	}
+	h.subs.add(req.Session, req.Params.URI)
+	return nil
+}
+
+func (h *handlers) unsubscribe(_ context.Context, req *mcp.UnsubscribeRequest) error {
+	h.subs.remove(req.Session, req.Params.URI)
+	return nil
+}
