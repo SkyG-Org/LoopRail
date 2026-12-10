@@ -290,3 +290,30 @@ func TestEachReplyGoesToALiveRunAsItsType(t *testing.T) {
 		}
 	}
 }
+
+// A run event that shows an earlier person's title, such as one a pause
+// sends before the run reads the title reply, does not end the wait.
+func TestTitleWaitEndsOnlyOnTheTitleAsked(t *testing.T) {
+	run := func(title, by string) *events.Run {
+		return &events.Run{Event: "run", Title: title, TitleBy: by}
+	}
+	cases := []struct {
+		name, asked string
+		ev          any
+		want        bool
+	}{
+		{"an earlier person's title", "New title", run("Old title", events.TitleByPerson), false},
+		{"the title asked", "New title", run("New title", events.TitleByPerson), true},
+		{"the title asked, cleaned", "  New\ttitle\n", run("New title", events.TitleByPerson), true},
+		{"the operator's title", "New title", run("New title", events.TitleByOperator), false},
+		{"not a run event", "New title", &events.Done{}, false},
+		{"a clear, a person's title stands", "", run("Old title", events.TitleByPerson), false},
+		{"a clear, the operator's title", " \n", run("Op title", events.TitleByOperator), true},
+		{"a clear, no title", "", run("", ""), true},
+	}
+	for _, c := range cases {
+		if got := titleTook(c.asked)(c.ev); got != c.want {
+			t.Errorf("%s: titleTook(%q) = %v, want %v", c.name, c.asked, got, c.want)
+		}
+	}
+}

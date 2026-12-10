@@ -149,6 +149,19 @@ func TestTheReadToolsPageAForEachRun(t *testing.T) {
 	if more := toolJSON(t, cs, "get_looprail_output", map[string]any{"run_id": "foreach", "step": "rollout", "item": 1, "from": from["next"]}); more["text"] != "third line\n" {
 		t.Errorf("what followed is %v", more)
 	}
+
+	// A page ends on a character's edge, and the next starts there.
+	wide := strings.Repeat("a", outputBytes-1) + "é and on\n"
+	if err := os.WriteFile(out, []byte(wide), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	page := toolJSON(t, cs, "get_looprail_output", map[string]any{"run_id": "foreach", "step": "rollout", "item": 1, "from": 0})
+	if page["text"] != strings.Repeat("a", outputBytes-1) || page["next"] != float64(outputBytes-1) || page["size"] != float64(len(wide)) {
+		t.Errorf("the first page ends at %v of %v", page["next"], page["size"])
+	}
+	if rest := toolJSON(t, cs, "get_looprail_output", map[string]any{"run_id": "foreach", "step": "rollout", "item": 1, "from": page["next"]}); rest["text"] != "é and on\n" {
+		t.Errorf("the next page is %q", rest["text"])
+	}
 }
 
 // Each tool that reads a part of a run from its model keeps the answer it

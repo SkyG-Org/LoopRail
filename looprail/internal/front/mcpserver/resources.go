@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -713,6 +714,10 @@ func outputPart(rv runView, path string, from *int64) (OutputOutput, error) {
 		if size > int64(len(tail)) {
 			if i := bytes.IndexByte(tail, '\n'); i >= 0 && i < len(tail)-1 {
 				tail = tail[i+1:]
+			} else {
+				for len(tail) > 1 && !utf8.RuneStart(tail[0]) {
+					tail = tail[1:]
+				}
 			}
 		}
 		out.From, out.Next, out.Size, out.Text = size-int64(len(tail)), size, size, string(tail)
@@ -721,16 +726,30 @@ func outputPart(rv runView, path string, from *int64) (OutputOutput, error) {
 	if *from < 0 {
 		return OutputOutput{}, errors.New("from is a byte offset in the log, 0 or more")
 	}
-	b, err := r.OutputFrom(rel, *from)
+	b, size, err := r.OutputRange(rel, *from, outputBytes)
 	if err != nil {
 		return OutputOutput{}, contentErr(rv, what, err)
 	}
-	out.Size = max(*from+int64(len(b)), *from)
-	if len(b) > outputBytes {
-		b = b[:outputBytes]
-	}
+	b = wholeRunes(b)
+	out.Size = max(size, *from)
 	out.From, out.Next, out.Text = *from, *from+int64(len(b)), string(b)
 	return out, nil
+}
+
+// wholeRunes is b without a UTF-8 character its end cuts in two, so a page
+// of the output log ends on a character's edge and the next page, from
+// there, starts on one. It keeps b as it is when nothing would be left.
+func wholeRunes(b []byte) []byte {
+	for i := len(b) - 1; i >= max(len(b)-utf8.UTFMax, 0); i-- {
+		if !utf8.RuneStart(b[i]) {
+			continue
+		}
+		if i > 0 && !utf8.FullRune(b[i:]) {
+			return b[:i]
+		}
+		break
+	}
+	return b
 }
 
 // outputText is the end of the latest output log of the shell step, or

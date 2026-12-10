@@ -12,6 +12,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
@@ -179,13 +180,9 @@ func (h *handlers) setTitle(ctx context.Context, _ *mcp.CallToolRequest, in titl
 		return nil, nil, err
 	}
 	id := attach.NewID()
-	clear := strings.TrimSpace(in.Title) == ""
 	o := outgoing{line: events.TitleReply{ReplyMeta: events.ReplyMeta{ID: id}, Title: in.Title}, id: id, wait: answerWait,
 		closed: fmt.Sprintf("run %s takes no title now: it takes one once its folder is known, and until it ends", rv.facts.ID),
-		took: func(ev any) bool {
-			r, ok := ev.(*events.Run)
-			return ok && (r.TitleBy == events.TitleByPerson) != clear
-		}}
+		took:   titleTook(in.Title)}
 	since, _, err := h.t.sendReply(ctx, rv.facts.ID, o)
 	if err != nil {
 		return nil, nil, err
@@ -195,6 +192,27 @@ func (h *handlers) setTitle(ctx context.Context, _ *mcp.CallToolRequest, in titl
 	}
 	res, out := runResult(h.t.settle(ctx, rv.facts, since, answerWait), view{detail: detail})
 	return res, out, nil
+}
+
+// titleTook says a run event shows the title reply taken: a person's title
+// equal to title, cleaned as the run cleans it, or with title empty once
+// cleaned, no person's title. The run event names no reply, so another
+// change to the run before it reads the reply, such as a pause, must not
+// end the wait while an earlier person's title still stands. A title whose
+// secrets the run hides shows as other text, which no event matches, so
+// the wait then ends at its timeout.
+func titleTook(title string) func(ev any) bool {
+	want := operator.CleanTitle(title)
+	return func(ev any) bool {
+		r, ok := ev.(*events.Run)
+		if !ok {
+			return false
+		}
+		if want == "" {
+			return r.TitleBy != events.TitleByPerson
+		}
+		return r.TitleBy == events.TitleByPerson && r.Title == want
+	}
 }
 
 type stopTurnIn struct {

@@ -107,7 +107,7 @@ func toolSpecs() []toolSpec {
 		{"Report one run, or every run the server knows, and the call to make next.",
 			[]string{
 				"With no run_id it lists the runs, each in short. With step, it also lists the files that step read and edited and the commands it ran.",
-				"A foreign run, which another process runs, such as looprail run --detach, is only reported: only that process can answer, cancel or resume it.",
+				"A foreign run, which another process runs, such as looprail run --detach, takes answers and controls from the server too, but only that process can cancel or resume it.",
 				"The answer is data: the state, the steps with their times, models, tokens and summaries, pending and next, the call to make next. Show it to the user in the way that suits them.",
 				"operator.status holds the operator's latest status update, with its estimate in words and its confidence.",
 				"Its last block holds the line looprail-run: <id> <state> <done>/<total> and the run's cursor, which since takes.",
