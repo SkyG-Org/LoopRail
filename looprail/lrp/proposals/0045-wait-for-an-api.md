@@ -4,7 +4,7 @@ title: Wait for an API
 author: Ariel Sosnovsky
 status: implemented
 type: feature
-since: 1.2.3
+since: 1.2.4
 supersedes:
 migration:
 ---

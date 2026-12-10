@@ -2,11 +2,11 @@ Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`, and 
 
 ## Declared outputs
 
-- Agent, agent-gate, shell, shell-gate, api and mcp steps, and wait steps on `until.api`, declare outputs in `[step.<name>.outputs]`.
+- Agent, agent-gate, shell, shell-gate, api and mcp steps, and wait steps on `until.command` or `until.api`, declare outputs in `[step.<name>.outputs]`.
 - A step must set exactly those. A missing or undeclared output, or a value that fails its `schema`, fails the step.
 - An api or mcp step, and a wait step on `until.api`, picks them out of an answer that may hold more.
 - A looprail step declares no outputs of its own: it gets them from the looprail it runs. See [Looprail outputs](looprail-outputs.md).
-- A wait step sets no outputs of its own. It declares outputs only where its condition sets them: `until.api` sets those of an api step, and `until.file` sets none. See [`wait` steps](#wait-steps).
+- A wait step sets no outputs of its own. It declares outputs only where its condition sets them: a wait on `until.command` declares those its commands write, `until.api` sets those of an api step, and `until.file` sets none. See [`wait` steps](#wait-steps).
 
 ## Outputs a kind sets
 
@@ -36,7 +36,7 @@ These outputs are never declared, so they have no `description`. Only a declared
 
 ## How a step writes its outputs
 
-**Shell.** The commands write to the file named by `${% .OutputsEnv %}`, empty when the step starts.
+**Shell.** The commands of a shell or shell-gate step, or of a wait step on `until.command`, write to the file named by `${% .OutputsEnv %}`, empty when the step starts.
 
 - `KEY=value` lines, or one JSON object.
 - Any command may append lines. A later line wins.

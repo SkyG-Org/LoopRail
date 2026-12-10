@@ -55,6 +55,7 @@ var subjects = []Page{
 }
 
 var subjectsAfterKinds = []Page{
+	{Name: "wait-api", Title: "Waiting for an API", Summary: "The wait condition `until.api`: the request it sends again and again, the tests of each answer, and how such a wait runs and ends."},
 	{Name: "agents", Title: "Agents", Summary: "Named agents, their llm rows and sessions."},
 	{Name: "providers", Title: "Providers", Summary: "Who runs an agent's model: the built-in and extra ACP harnesses, and the providers removed in 1.0.0."},
 	{Name: "briefs", Title: "Briefs", Summary: "The file an agent step's prompt comes from, and how a changed brief stops a run from continuing."},

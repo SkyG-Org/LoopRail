@@ -566,6 +566,7 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		defs  = "[agents.a]\nlifetime = \"step\"\n\n[[agents.a.llm]]\nprovider = \"claude\"\n"
 		wtop  = "[metadata]\nspec_version = \"1.2.2\"\nname = \"x\"\n"
 		wait  = "[[step.w]]\nkind = \"wait\"\ndescription = \"A file.\"\n"
+		ctop  = "[metadata]\nspec_version = \"1.2.3\"\nname = \"x\"\n"
 	)
 	for _, tt := range []struct {
 		name, toml string
@@ -680,6 +681,11 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		{"wait removing twice", wtop + wait + "until = { file = { path = \"done\", delete_file = [\"on_retry\", \"on_retry\"] } }\n", false},
 		{"wait on a number", wtop + wait + "until = { file = 1 }\n", false},
 		{"wait with no until", wtop + wait, false},
+		{"wait on commands", ctop + wait + "until = { command = [\"sh ci-wait.sh\", \"true\"] }\n", true},
+		{"wait on no command", ctop + wait + "until = { command = [] }\n", false},
+		{"wait on a command alone", ctop + wait + "until = { command = \"sh ci-wait.sh\" }\n", false},
+		{"wait on a blank command", ctop + wait + "until = { command = [\" \"] }\n", false},
+		{"wait on a command and a file", ctop + wait + "until = { command = [\"true\"], file = \"done\" }\n", false},
 		{"wait with retries", wtop + wait + "until = { file = \"done\" }\ntimeout = \"1h\"\nretries = 2\nretry_delay = \"1m\"\n", true},
 		{"wait with an idle_limit", wtop + wait + "until = { file = \"done\" }\nidle_limit = \"1h\"\n", false},
 		{"wait with run", wtop + wait + "until = { file = \"done\" }\nrun = [\"true\"]\n", false},

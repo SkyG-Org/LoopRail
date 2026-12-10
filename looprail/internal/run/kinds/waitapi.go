@@ -49,10 +49,12 @@ func (a *apiWait) begin(*engine.Task, bool, bool) error {
 	return nil
 }
 
+func (a *apiWait) close() {}
+
 // hold sends the request until an answer ends the wait or fails it, or
 // max_unanswered requests in a row get no answer. Any answer sets that
 // count back to zero.
-func (a *apiWait) hold(ctx context.Context, t *engine.Task) error {
+func (a *apiWait) hold(ctx context.Context, t *engine.Task, _ attempt) error {
 	unanswered := 0
 	for {
 		if ctx.Err() != nil {

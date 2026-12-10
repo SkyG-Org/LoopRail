@@ -53,45 +53,13 @@ type Shell struct {
 }
 
 func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
-	outFile, err := filepath.Abs(filepath.Join(t.Dir, "outputs"))
-	if err != nil {
-		return engine.Result{Err: err}
-	}
-	runDir, err := filepath.Abs(t.RunDir)
-	if err != nil {
-		return engine.Result{Err: err}
-	}
 	gate := t.Step.Kind == spec.KindShellGate
-	stateFile, updates, err := stateFiles(t, !gate)
+	list := commandList{field: "run", texts: t.Step.Run, render: func(i int) (string, error) { return t.Step.Commands[i].Shell(t.Scope) }}
+	r, err := newShellRun(t, list, sh.grace, gate, !gate)
 	if err != nil {
 		return engine.Result{Err: err}
 	}
-	grace := sh.grace
-	if grace == 0 {
-		grace = termGrace
-	}
-	servers, err := MCPServersFromEnv()
-	if err != nil {
-		return engine.Result{Err: err}
-	}
-	sec := stepSecrets(t.Step, servers)
-	if sec != nil {
-		t.Log.Hide(sec.Hide)
-	}
-	log, err := os.OpenFile(filepath.Join(t.Dir, OutputLog), os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o644)
-	if err != nil {
-		return engine.Result{Err: err}
-	}
-	defer log.Close()
-	r := &shellRun{t: t, outFile: outFile, grace: grace, gate: gate, stateFile: stateFile, updates: updates, log: log, secrets: sec}
-	// A run started by another run's shell step inherits that step's
-	// StateUpdatesEnv, which a gate must not get.
-	inherited := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, StateUpdatesEnv+"=") })
-	inherited = harness.MergeEnv(inherited, t.Tmpdirs.Env())
-	r.env = append(inherited, OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
-	if updates != "" {
-		r.env = append(r.env, StateUpdatesEnv+"="+updates)
-	}
+	defer r.close()
 	within := sh.within
 	if within == nil {
 		within = withTimeLimit
@@ -99,19 +67,77 @@ func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 	return attempts(ctx, t, within, r.attempt)
 }
 
+// commandList is the commands a step runs in order through sh -c: the field
+// that holds them, as messages name it, such as run, the commands as
+// written, and what renders command i under the shell quoting rules.
+type commandList struct {
+	field  string
+	texts  []string
+	render func(i int) (string, error)
+}
+
+// newShellRun prepares t's step to run list: its outputs file, its state
+// file, its output.log and the environment of its commands. A gate accepts
+// the exits its accept_exit lists, and any other step 0 alone. A step that
+// changes the state gets StateUpdatesEnv; any other gets none, not even
+// one looprail inherited from a step of another run. Close what it returns
+// once the step is through.
+func newShellRun(t *engine.Task, list commandList, grace time.Duration, gate, changes bool) (*shellRun, error) {
+	outFile, err := filepath.Abs(filepath.Join(t.Dir, "outputs"))
+	if err != nil {
+		return nil, err
+	}
+	runDir, err := filepath.Abs(t.RunDir)
+	if err != nil {
+		return nil, err
+	}
+	stateFile, updates, err := stateFiles(t, changes)
+	if err != nil {
+		return nil, err
+	}
+	if grace == 0 {
+		grace = termGrace
+	}
+	servers, err := MCPServersFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	sec := stepSecrets(t.Step, servers)
+	if sec != nil {
+		t.Log.Hide(sec.Hide)
+	}
+	log, err := os.OpenFile(filepath.Join(t.Dir, OutputLog), os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	r := &shellRun{t: t, list: list, outFile: outFile, grace: grace, gate: gate, stateFile: stateFile, updates: updates, log: log, secrets: sec}
+	// A run started by another run's shell step inherits that step's
+	// StateUpdatesEnv, which a step that changes no state must not get.
+	inherited := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, StateUpdatesEnv+"=") })
+	inherited = harness.MergeEnv(inherited, t.Tmpdirs.Env())
+	r.env = append(inherited, OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
+	if updates != "" {
+		r.env = append(r.env, StateUpdatesEnv+"="+updates)
+	}
+	return r, nil
+}
+
 // OutputLog is the file in a shell step's folder that holds the output of
 // all the commands it ran, appended as they write.
 const OutputLog = engine.OutputLog
 
-// shellRun is what every attempt of a shell or shell-gate step shares.
+// shellRun is what every attempt of a step that runs a commandList shares:
+// a shell or shell-gate step, or a wait on until.command.
 type shellRun struct {
 	t       *engine.Task
+	list    commandList
 	outFile string
 	env     []string
 	grace   time.Duration
 	gate    bool
 	// stateFile holds the state as the step started, and updates is the
-	// file the commands write their changes to, empty for a gate.
+	// file the commands write their changes to, empty for a step that
+	// changes no state.
 	stateFile string
 	updates   string
 	// log is the unit's output.log, and secrets what hides the values of
@@ -119,6 +145,8 @@ type shellRun struct {
 	log     *os.File
 	secrets *secrets
 }
+
+func (r *shellRun) close() { r.log.Close() }
 
 // note writes a line of looprail's own into output.log.
 func (r *shellRun) note(format string, args ...any) {
@@ -150,15 +178,23 @@ func (r *shellRun) accept(code int) bool {
 	return code == 0
 }
 
-// attempt runs the step's commands once, and says whether a retry may mend
-// a failure: a command that failed may pass next time, a template that does
-// not render will not. The first attempt skips the commands the checkpoint
-// says passed; a retry runs them all, from a fresh outputs file, and has the
-// checkpoint forget the commands earlier attempts passed.
+// attempt runs a shell or shell-gate step's commands once: the first
+// attempt skips the commands the checkpoint says passed, and a retry runs
+// them all.
 func (r *shellRun) attempt(ctx context.Context, a attempt) (engine.Result, bool) {
+	return r.runAll(ctx, a, a.n == 1)
+}
+
+// runAll runs the commands once, in order, stopping at the first that
+// fails, and says whether a retry may mend a failure: a command that failed
+// may pass next time, a template that does not render will not. With keep
+// it skips the commands the checkpoint says passed, from the outputs file
+// they left; without, it runs them all, from a fresh outputs file, and has
+// the checkpoint forget the commands earlier attempts passed.
+func (r *shellRun) runAll(ctx context.Context, a attempt, keep bool) (engine.Result, bool) {
 	t := r.t
 	prefill, done := t.Prefill, t.Done
-	if a.n > 1 {
+	if !keep {
 		prefill, done = "", nil
 		if t.CommandsReset != nil {
 			t.CommandsReset()
@@ -177,26 +213,27 @@ func (r *shellRun) attempt(ctx context.Context, a attempt) (engine.Result, bool)
 	if a.of > 1 {
 		r.note("looprail: attempt %d of %d", a.n, a.of)
 	}
-	for i, tpl := range t.Step.Commands {
+	field := r.list.field
+	for i, text := range r.list.texts {
 		if slices.Contains(done, i) {
-			fmt.Fprintf(t.Output, "looprail: %s run[%d] exited 0 before the checkpoint; not running it again\n", t.Step.Name, i)
-			r.note("looprail: run[%d] exited 0 before the checkpoint; not running it again", i)
+			fmt.Fprintf(t.Output, "looprail: %s %s[%d] exited 0 before the checkpoint; not running it again\n", t.Step.Name, field, i)
+			r.note("looprail: %s[%d] exited 0 before the checkpoint; not running it again", field, i)
 			continue
 		}
-		line, err := tpl.Shell(t.Scope)
+		line, err := r.list.render(i)
 		if err != nil {
-			return engine.Result{Err: fmt.Errorf("run[%d]: %w", i, err)}, false
+			return engine.Result{Err: fmt.Errorf("%s[%d]: %w", field, i, err)}, false
 		}
 		c := r.command(ctx, a, i, line)
 		if c.timedOut != "" {
-			msg := fmt.Sprintf("run[%d] (%s) %s", i, t.Step.Run[i], c.timedOut)
+			msg := fmt.Sprintf("%s[%d] (%s) %s", field, i, text, c.timedOut)
 			return engine.Result{Err: &engine.CommandError{Msg: msg, Output: c.tail, Log: t.Log.Dir()}}, true
 		}
 		if c.err != nil {
-			return engine.Result{Err: fmt.Errorf("run[%d] (%s): %w", i, t.Step.Run[i], c.err)}, true
+			return engine.Result{Err: fmt.Errorf("%s[%d] (%s): %w", field, i, text, c.err)}, true
 		}
 		if !r.accept(c.code) {
-			msg := fmt.Sprintf("run[%d] (%s) exited %d", i, t.Step.Run[i], c.code)
+			msg := fmt.Sprintf("%s[%d] (%s) exited %d", field, i, text, c.code)
 			var outputs map[string]any
 			if r.gate {
 				msg += fmt.Sprintf(", not in accept_exit %v", t.Step.AcceptExit)
@@ -208,7 +245,7 @@ func (r *shellRun) attempt(ctx context.Context, a attempt) (engine.Result, bool)
 		}
 		if c.code == 0 {
 			if err := r.commandDone(i); err != nil {
-				return engine.Result{Err: fmt.Errorf("run[%d] (%s): %w", i, t.Step.Run[i], err)}, false
+				return engine.Result{Err: fmt.Errorf("%s[%d] (%s): %w", field, i, text, err)}, false
 			}
 		}
 	}

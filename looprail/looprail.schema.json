@@ -1743,7 +1743,8 @@
         },
         "until": {
           "$ref": "#/$defs/wait-until",
-          "description": "The condition a wait step waits on, as its one key: one of `file` or `api`. The step passes once it holds. In JSON, an object with the same keys. See [`wait` steps](#wait-steps).",
+          "description": "The condition a wait step waits on, as its one key: one of `file`, `command` or `api`. The step passes once it holds. In JSON, an object with the same keys. See [`wait` steps](#wait-steps).",
+          "maxProperties": 1,
           "minProperties": 1
         },
         "url": {
@@ -1956,6 +1957,15 @@
         "api": {
           "$ref": "#/$defs/wait-api",
           "description": "Sends the request of an api step again and again, and tests each answer by its status, its JSON body or both. See [Waiting for an API](#waiting-for-an-api)."
+        },
+        "command": {
+          "description": "Shell commands that block until what the step waits for has happened, run in order each attempt as a shell step's `run` is, under the [shell quoting rules](#shell-quoting). See [Waiting for a command](#waiting-for-a-command).",
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
         },
         "file": {
           "anyOf": [

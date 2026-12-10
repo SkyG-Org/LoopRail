@@ -2202,7 +2202,7 @@
         },
         "until": {
           "type": "string",
-          "description": "On a waiting_on wait entry, the condition the step waits on: file or api. Else absent."
+          "description": "On a waiting_on wait entry, the condition the step waits on: file, command or api. Else absent."
         },
         "since": {
           "type": "string",

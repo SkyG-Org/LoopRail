@@ -46,14 +46,7 @@ func (v *validator) refs(s *Step) {
 	s.CwdT = v.template(sc, s.Field+".cwd", s.Cwd)
 	s.AskT = v.template(sc, s.Field+".ask", s.Ask)
 	s.StateT = v.template(sc, s.Field+".state", s.State)
-	s.Commands = make([]tmpl.Template, len(s.Run))
-	for i, c := range s.Run {
-		field := fmt.Sprintf("%s.run[%d]", s.Field, i)
-		s.Commands[i] = v.template(sc, field, c)
-		if err := s.Commands[i].CheckShell(); err != nil {
-			v.errs = append(v.errs, atErr(field, "", err))
-		}
-	}
+	s.Commands = v.commands(sc, s.Field+".run", s.Run)
 	if s.Brief != "" {
 		if text, ok := v.readBrief(s.Field+".brief", s.Brief); ok {
 			s.BriefText = text
@@ -69,6 +62,20 @@ func (v *validator) refs(s *Step) {
 	if s.Kind == KindWait && s.Until != nil {
 		v.waitRefs(sc, s)
 	}
+}
+
+// commands parses a list of shell commands, a shell step's run or a wait
+// step's until.command, each a template under the shell quoting rules.
+func (v *validator) commands(sc scope, field string, run []string) []tmpl.Template {
+	out := make([]tmpl.Template, len(run))
+	for i, c := range run {
+		at := fmt.Sprintf("%s[%d]", field, i)
+		out[i] = v.template(sc, at, c)
+		if err := out[i].CheckShell(); err != nil {
+			v.errs = append(v.errs, atErr(at, "", err))
+		}
+	}
+	return out
 }
 
 func (v *validator) forEach(s *Step, sc *scope) {

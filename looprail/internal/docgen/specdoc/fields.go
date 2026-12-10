@@ -430,11 +430,17 @@ var fields = map[string]field{
 	"step.until": {
 		Def:    "wait-until",
 		Desc:   "The condition a wait step waits on, as its one key: " + oneOf(spec.UntilConditions) + ". The step passes once it holds. In JSON, an object with the same keys. See [`wait` steps](#wait-steps).",
-		Schema: map[string]any{"minProperties": 1},
+		Schema: map[string]any{"minProperties": 1, "maxProperties": 1},
 	},
 	"wait-until.file": {
 		Def: "wait-file", OrString: true,
 		Desc: "Waits for a file or a folder to exist at a path. A string is the path, the same as `{ path = \"<string>\" }`, and a table may also set `delete_file`. See [Waiting for a file](#waiting-for-a-file).",
+	},
+	"wait-until.command": {
+		Desc:   "Shell commands that block until what the step waits for has happened, run in order each attempt as a shell step's `run` is, under the [shell quoting rules](#shell-quoting). See [Waiting for a command](#waiting-for-a-command).",
+		Schema: map[string]any{"minItems": 1},
+		Elem:   map[string]any{"pattern": `\S`},
+		Rules:  []string{"Each entry: Must not be blank."},
 	},
 	"wait-file.path": {
 		Required: true,
@@ -735,7 +741,7 @@ var kindDescs = map[string]string{
 	spec.KindAPI:           "Sends one HTTP request to `url`, with `method`, `headers` and `body`. A redirect is not followed: it is the answer, and like any status outside 2xx it fails the step. Its outputs are `status_code` and `body`, plus those it declares, picked by name from the JSON object the response holds.",
 	spec.KindLooprail:      "Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. Its steps show as `<step>/<its step>`, or `<step>[<item>]/<its step>` with `for_each`. See [Looprail steps](#looprail-steps).",
 	spec.KindMCP:           "Calls `tool` on an MCP server, reached at `url` or started with `command`, with `arguments`. A redirect from `url` is not followed, and fails the step. A result marked as an error fails it. Its output is `text`, the result's text, plus those it declares, picked by name from the structured content, or from the text when it is a JSON object.",
-	spec.KindWait:          "Waits for something outside the run, the condition `until` holds, and passes once it holds. It fails when its `timeout` runs out, takes no slot of any limit, and is shown as waiting for its `description`, not as a question or a step at work.",
+	spec.KindWait:          "Waits for something outside the run, the condition `until` holds, and passes once it holds. It fails when its `timeout` runs out or its condition reports a failure, takes no slot of any limit, and is shown as waiting for its `description`, not as a question or a step at work.",
 }
 
 // kindOutputDescs says what outputs a kind sets itself, for the kinds
@@ -744,7 +750,7 @@ var kindOutputDescs = map[string]string{
 	spec.KindAgentGate:     "`verdict`, a string, besides those it declares",
 	spec.KindHuman:         "`answer`: the reply, a string, or with `input` the answer of its kind; and with a `form`, one output per field",
 	spec.KindDecisionModel: "one per question, of the same name; `<question>_confidence` for a `choice` or a `score`; and `<question>_probabilities` for one with `probabilities = true`",
-	spec.KindWait:          "on `until.api`, `status_code` (an integer) and `body` (a string) of the answer that ended the wait, besides those it declares; on `until.file`, none, so a step on it declares none",
+	spec.KindWait:          "on `until.api`, `status_code` (an integer) and `body` (a string) of the answer that ended the wait, besides those it declares; on `until.command`, none, though it may declare those its commands write to `$LOOPRAIL_OUTPUTS`; on `until.file`, none, so it declares none",
 }
 
 // groupDescs says in one sentence what each rule group checks. Its page
