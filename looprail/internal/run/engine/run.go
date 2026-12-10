@@ -70,6 +70,7 @@ const (
 	msgSession
 	msgState
 	msgModel
+	msgHold
 )
 
 type msg struct {
@@ -93,6 +94,9 @@ type msg struct {
 	// state is the change a msgState asks for, which the run answers on
 	// its reply.
 	state *stateChange
+	// hold is the hold on the state a msgHold asks for, which the run
+	// answers on its reply.
+	hold *holdRequest
 	// ack is closed once a started message is handled, so the running
 	// event goes out before anything the step itself sends.
 	ack chan struct{}
@@ -672,6 +676,9 @@ func (r *run) handle(m msg) {
 	case msgState:
 		m.state.reply <- r.changeState(n, m.state)
 		return
+	case msgHold:
+		m.hold.reply <- r.hold(n, m.hold)
+		return
 	case msgChanged:
 		r.change(n, m.change, m.cwd)
 		return
@@ -1005,7 +1012,9 @@ func (r *run) refuse(n *node, answer Answer, choices []string) {
 // talk prompts the live session of k, waiting no longer than a fix session
 // may take, slot waits included. The turn is a unit of k's agent step, in a
 // <kind>-<i> folder of its last unit, or of k's item in it: it takes the step's slots and its
-// tokens, changes and live feed are the step's.
+// tokens, changes and live feed are the step's. It holds the run's state as
+// the turn starts, once it has the session and the slots: a feedback turn
+// may change it, as the step's unit, and an ask turn only reads it.
 func (r *run) talk(ctx context.Context, k talkKey, kind, text string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(r.e.FixWait, DefaultFixWait))
 	defer cancel()
@@ -1016,7 +1025,15 @@ func (r *run) talk(ctx context.Context, k talkKey, kind, text string) (string, e
 	t := r.talkTask(k, dir)
 	defer t.Log.Close()
 	reply, err := r.pool.talk(ctx, k.key, t, text, func(ctx context.Context) (func(), error) {
-		return r.acquire(ctx, k.node.step, r.e.File.AgentLimitKey(k.agent))
+		release, err := r.acquire(ctx, k.node.step, r.e.File.AgentLimitKey(k.agent))
+		if err != nil {
+			return nil, err
+		}
+		if t.State, err = r.turnState(ctx, k.node, k.loop, k.item, t.Log, kind == "feedback"); err != nil {
+			release()
+			return nil, err
+		}
+		return release, nil
 	})
 	if err != nil && ctx.Err() == context.DeadlineExceeded {
 		err = fmt.Errorf("it timed out: %w", err)

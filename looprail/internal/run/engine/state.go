@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -228,19 +229,74 @@ func initialState(f *spec.File, resume *Checkpoint) map[string]any {
 // seeing the state sc was taken with.
 func (r *run) stateFor(n *node, sc *scope, loop int, log *logs.Writer) *State {
 	s := &State{file: r.e.File, log: log, view: maps.Clone(sc.state)}
-	if n.step.Kind == spec.KindAgent || n.step.Kind == spec.KindShell {
-		item, key := itemOf(sc), unitKey(sc.index, sc.hasEach)
-		s.change = func(ops []StateOp, cmd *ranCommand) (int, error) {
-			reply := make(chan stateApplied, 1)
-			c := &stateChange{ops: ops, command: cmd, loop: loop, item: item, key: key, reply: reply}
-			select {
-			case r.msgs <- msg{kind: msgState, n: n, state: c}:
-			case <-r.ctx.Done():
-				return 0, r.ctx.Err()
-			}
-			a := <-reply
-			return a.n, a.err
+	if changes(n) {
+		s.change = r.changer(n, loop, itemOf(sc), unitKey(sc.index, sc.hasEach))
+	}
+	return s
+}
+
+// changes says whether a unit of n may change the state: one of an agent
+// or a shell step.
+func changes(n *node) bool {
+	return n.step.Kind == spec.KindAgent || n.step.Kind == spec.KindShell
+}
+
+// changer has the run apply a unit's changes, as State.change says: it
+// sends them to the engine's goroutine as those of n's unit of loop, item
+// and key, and waits for the answer.
+func (r *run) changer(n *node, loop int, item *int, key string) func([]StateOp, *ranCommand) (int, error) {
+	return func(ops []StateOp, cmd *ranCommand) (int, error) {
+		reply := make(chan stateApplied, 1)
+		c := &stateChange{ops: ops, command: cmd, loop: loop, item: item, key: key, reply: reply}
+		select {
+		case r.msgs <- msg{kind: msgState, n: n, state: c}:
+		case <-r.ctx.Done():
+			return 0, r.ctx.Err()
 		}
+		a := <-reply
+		return a.n, a.err
+	}
+}
+
+// holdRequest is what a msgHold asks for: a hold on the state for a turn
+// in the live session of n, as a unit of n's loop and item, whose state
+// records go to log. writable says whether the turn may change the state,
+// which it does only when a unit of n may.
+type holdRequest struct {
+	loop     int
+	item     *int
+	log      *logs.Writer
+	writable bool
+	reply    chan *State
+}
+
+// turnState is the hold on the state a turn about a failure gets in the
+// live session of n, as a unit of n's loop and item: it sees the run's
+// state as it is when the turn starts, not when the step failed, and the
+// changes it makes are n's. It asks the engine's goroutine for it, so it
+// may be called on any.
+func (r *run) turnState(ctx context.Context, n *node, loop int, item *int, log *logs.Writer, writable bool) (*State, error) {
+	reply := make(chan *State, 1)
+	h := &holdRequest{loop: loop, item: item, log: log, writable: writable, reply: reply}
+	select {
+	case r.msgs <- msg{kind: msgHold, n: n, hold: h}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-r.ctx.Done():
+		return nil, r.ctx.Err()
+	}
+	return <-reply, nil
+}
+
+// hold answers a holdRequest of n on the engine's goroutine.
+func (r *run) hold(n *node, h *holdRequest) *State {
+	s := &State{file: r.e.File, log: h.log, view: maps.Clone(r.state)}
+	if h.writable && changes(n) {
+		index := 0
+		if h.item != nil {
+			index = *h.item
+		}
+		s.change = r.changer(n, h.loop, h.item, unitKey(index, h.item != nil))
 	}
 	return s
 }

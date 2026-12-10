@@ -16,6 +16,8 @@ import (
 
 type summaryCall struct {
 	agent, dir, failed, failure string
+	// state is the hold on the state the summary turn got, which is none.
+	state *State
 }
 
 type fixCall struct {
@@ -31,7 +33,9 @@ type liveFake struct {
 	fixes     []fixCall
 	summarise func(context.Context) (string, error)
 	fix       func(context.Context, Investigation) (string, error)
-	closed    atomic.Bool
+	// fixed, when set, runs in each fix with the task it is bound to.
+	fixed  func(*Task)
+	closed atomic.Bool
 	// exited makes the session report that its harness is gone.
 	exited atomic.Bool
 }
@@ -41,7 +45,7 @@ func (s *liveFake) Exited() bool { return s.exited.Load() }
 
 func (s *liveFake) Summarise(ctx context.Context, t *Task, failed *spec.Step, failure error) (string, error) {
 	s.mu.Lock()
-	s.summaries = append(s.summaries, summaryCall{t.Step.Name, t.Dir, failed.Name, failure.Error()})
+	s.summaries = append(s.summaries, summaryCall{t.Step.Name, t.Dir, failed.Name, failure.Error(), t.State})
 	s.mu.Unlock()
 	t.Spent(Spend{In: 5, Out: 3, Ended: true})
 	return s.summarise(ctx)
@@ -51,6 +55,9 @@ func (s *liveFake) Fix(ctx context.Context, t *Task, inv Investigation) (string,
 	s.mu.Lock()
 	s.fixes = append(s.fixes, fixCall{t.Step.Name, t.Dir, t.Cwd, inv})
 	s.mu.Unlock()
+	if s.fixed != nil {
+		s.fixed(t)
+	}
 	return s.fix(ctx, inv)
 }
 

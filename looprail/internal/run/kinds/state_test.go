@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,11 +13,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -595,5 +598,66 @@ func TestTheStateToolsAndTheSpecNameAnUndeclaredEntryAlike(t *testing.T) {
 		if got := sb.answer(stateRequest{Op: stateGet, Name: "nope"}); got.Error != want.Error() {
 			t.Errorf("state_get of an undeclared entry says %q, want %q as the spec says", got.Error, want)
 		}
+	}
+}
+
+// stateConv is a session whose turn calls state_get, then state_set of
+// passes, on the state server it was given, as the agent's calls would,
+// and keeps what each answered.
+type stateConv struct {
+	socket string
+	got    []string
+}
+
+func (c *stateConv) Prompt(context.Context, string) (harness.Turn, error) {
+	tools, err := DialStateTools(c.socket)
+	if err != nil {
+		return harness.Turn{}, err
+	}
+	defer tools.Close()
+	v, err := tools.call(stateRequest{Op: stateGet})
+	c.got = append(c.got, fmt.Sprintf("get %v %v", v, err))
+	_, err = tools.call(stateRequest{Op: spec.StateSet, Name: "passes", Value: json.RawMessage("1")})
+	c.got = append(c.got, fmt.Sprintf("set %v", err))
+	return harness.Turn{Text: "done"}, nil
+}
+
+func (c *stateConv) BackgroundTasks() bool      { return false }
+func (c *stateConv) SetIdleLimit(time.Duration) {}
+func (c *stateConv) Exited() bool               { return false }
+func (c *stateConv) Close() error               { return nil }
+
+// A turn about a failure, which the engine binds to a task holding the
+// state, is served by the session's state tools while it lasts.
+func TestTheStateToolsServeATurnAboutAFailure(t *testing.T) {
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \""+spec.Version+"\"\nname = \"t\"\n"+stateDecls+"\n[[step.fix]]\nkind = \"agent\"\ndescription = \"Fixes.\"\nagent = { name = \"claude\" }\nbrief = \"brief.md\"\n"+claudeAgent), spec.Source{Dir: briefDir(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &binding{}
+	bridge, err := startStateBridge(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bridge.close()
+	log, err := logs.Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	w := log.Step("fix", 1, nil, nil)
+	defer w.Close()
+	conv := &stateConv{socket: bridge.socket()}
+	l := &live{conversation: conv, b: b, state: bridge}
+	tk := &engine.Task{Step: f.Steps[0], File: f, Dir: t.TempDir(), Log: w, State: &engine.State{}}
+	if _, err := l.ask(context.Background(), tk, "Step check failed."); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"get <nil> <nil>", "set " + engine.ErrStateReadOnly.Error()}
+	if !slices.Equal(conv.got, want) {
+		t.Errorf("the turn's state tools answered %q, want %q: the turn's task holds the state", conv.got, want)
+	}
+	if got := bridge.answer(stateRequest{Op: stateGet}); !strings.Contains(got.Error, "no step of this session is running") {
+		t.Errorf("after the turn the state tools answered %+v, want no state", got)
 	}
 }
