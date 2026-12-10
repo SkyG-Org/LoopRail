@@ -24,6 +24,9 @@ type apiWait struct {
 	api   *spec.WaitAPI
 	req   *apiRequest
 	pause func(ctx context.Context, d time.Duration) error
+	// answerWithin is how long one request may wait for its answer before
+	// it counts as unanswered.
+	answerWithin time.Duration
 	// last is the last answer of the attempt, and ended the one that ended
 	// its wait.
 	last, ended *reply
@@ -39,7 +42,11 @@ func (w Wait) apiWait(t *engine.Task, a *spec.WaitAPI, sec *secrets) (condition,
 	if pause == nil {
 		pause = sleep
 	}
-	return &apiWait{api: a, req: req, pause: pause}, nil
+	within := w.answerWithin
+	if within == 0 {
+		within = answerWithin
+	}
+	return &apiWait{api: a, req: req, pause: pause, answerWithin: within}, nil
 }
 
 func (a *apiWait) until() string { return spec.UntilAPI }
@@ -60,10 +67,12 @@ func (a *apiWait) hold(ctx context.Context, t *engine.Task, _ attempt) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		ans, err := a.req.send(ctx, t, 0, t.Step.Timeout, func(r *reply) bool {
+		rctx, cancel := context.WithTimeoutCause(ctx, a.answerWithin, noAnswerWithin(a.answerWithin))
+		ans, err := a.req.send(rctx, t, 0, t.Step.Timeout, func(r *reply) bool {
 			v, _ := a.judge(r)
 			return v == keepWaiting
 		})
+		cancel()
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -97,7 +106,9 @@ func (a *apiWait) passed(t *engine.Task) (map[string]any, error) {
 	}
 	outputs, err := a.ended.outputs(t)
 	if err != nil {
-		return nil, fmt.Errorf("until.api: %w", err)
+		// As on an api step, outputs the answer lacks fail the step with no
+		// retry: a later attempt would end on the same answer.
+		return nil, &finalError{err: fmt.Errorf("until.api: %w", err)}
 	}
 	return outputs, nil
 }
@@ -108,6 +119,21 @@ func (a *apiWait) timedOut(timeout string) error {
 		last = "the last answer was " + a.last.status
 	}
 	return fmt.Errorf("until.api: %s gave no answer that ends the wait, and %s; timed out after %s", a.req.line, last, timeout)
+}
+
+// answerWithin is how long one request of until.api waits for its answer.
+// A request with none by then counts as unanswered, as one whose address
+// cannot be reached does, so a server that takes the request and never
+// replies is ridden out, and fails the step after max_unanswered requests,
+// rather than holding the attempt until its timeout.
+const answerWithin = time.Minute
+
+// noAnswerWithin is why a request of until.api ended: it had no answer
+// within the time it names.
+type noAnswerWithin time.Duration
+
+func (d noAnswerWithin) Error() string {
+	return "no answer within " + time.Duration(d).String()
 }
 
 // verdict is what an answer does to the wait.

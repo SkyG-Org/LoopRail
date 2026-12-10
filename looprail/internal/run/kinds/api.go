@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -174,8 +175,12 @@ func (r *apiRequest) send(ctx context.Context, t *engine.Task, attempt int, time
 	block := t.Log.Start(call)
 	t.Hear(call)
 	timedOutAs := func(err error) error {
-		if timedOut(ctx) {
+		var late noAnswerWithin
+		switch {
+		case timedOut(ctx):
 			return fmt.Errorf("%s timed out after %s", r.line, timeout)
+		case errors.As(context.Cause(ctx), &late):
+			return fmt.Errorf("%s: %w", r.line, late)
 		}
 		return err
 	}

@@ -17,7 +17,8 @@ import (
 )
 
 // script is a test server that answers the requests in turn: a status and
-// a body, or "drop" for no answer. The last answer repeats.
+// a body, "drop" for no answer, or "hang" for none until the client gives
+// up. The last answer repeats.
 type script struct {
 	mu      sync.Mutex
 	answers []string
@@ -30,9 +31,13 @@ func (s *script) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.got = append(s.got, r)
 	a := s.answers[min(n, len(s.answers)-1)]
 	s.mu.Unlock()
-	if a == "drop" {
+	switch a {
+	case "drop":
 		conn, _, _ := w.(http.Hijacker).Hijack()
 		conn.Close()
+		return
+	case "hang":
+		<-r.Context().Done()
 		return
 	}
 	// No connection is kept, so the client never sends a request again
@@ -192,6 +197,7 @@ func TestAnAPIWaitEndsOnTheFirstAnswerThatDecides(t *testing.T) {
 
 // Requests with no answer keep the wait going until max_unanswered of them
 // come in a row, 5 unless set; an answer between sets the count to zero.
+// A request the server takes and never answers counts as unanswered.
 func TestAnAPIWaitFailsAfterTooManyUnansweredRequests(t *testing.T) {
 	five := strings.Repeat("drop,", 5)
 	for _, tt := range []struct {
@@ -201,6 +207,7 @@ func TestAnAPIWaitFailsAfterTooManyUnansweredRequests(t *testing.T) {
 	}{
 		{"the default", "", "drop,drop,drop,drop,404," + five, 10},
 		{"max_unanswered", "max_unanswered = 2,", "drop,404,drop,drop", 4},
+		{"no answer in time", "max_unanswered = 2,", "hang,404,hang,hang", 4},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("CI_TOKEN", secret)
@@ -208,6 +215,9 @@ func TestAnAPIWaitFailsAfterTooManyUnansweredRequests(t *testing.T) {
 			ts := httptest.NewServer(srv)
 			defer ts.Close()
 			runners, _ := pauses()
+			w := runners[spec.KindWait].(Wait)
+			w.answerWithin = 50 * time.Millisecond
+			runners[spec.KindWait] = w
 			r := runLooprailWith(t, `
 [[step.ci]]
 kind = "wait"
@@ -220,6 +230,22 @@ until = { api = { url = "{{ inputs.base }}/{{ env.CI_TOKEN }}", wait_status = [4
 			}
 			noSecret(t, r)
 		})
+	}
+}
+
+// An answer that ends the wait but lacks a declared output fails the step
+// with no retry, as on an api step: a later attempt would end on it too.
+func TestAnAPIWaitMissingAnOutputIsNotRetried(t *testing.T) {
+	t.Setenv("CI_TOKEN", secret)
+	srv := &script{answers: []string{`200 {"build": {"state": "passed"}}`}}
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+	runners, _ := pauses()
+	file := strings.Replace(ciWait, `timeout = "90m"`, "timeout = \"90m\"\nretries = 2", 1)
+	r := runLooprailWith(t, file, map[string]any{"base": ts.URL}, &shower{}, runners)
+	ci := r.st.get("ci")
+	if ci.Status != engine.Failed || !strings.Contains(ci.Error, "log_url") || srv.requests() != 1 {
+		t.Errorf("%d requests: %+v; want failed on the first, naming log_url", srv.requests(), ci)
 	}
 }
 
