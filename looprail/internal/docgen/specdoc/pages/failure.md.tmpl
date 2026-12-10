@@ -55,7 +55,7 @@ A `shell`, `shell-gate`, `api` or `wait` step may cap how long it takes with `ti
 - **`ask`** prompts the live session with the error and the question, or asks why it failed when the text is empty. The person is asked again with the answer in `failure.reply`. Costs no retry and may be repeated.
 - **Anything else** is refused with a line on the run's output, and the question is asked again.
 
-Neither `feedback` nor `ask` starts a new session. Each is a turn of the agent step whose session it is: it takes that step's slots, as [Limits](limits.md#named-agents-and-slots) says, and its tokens, changes and log records are that step's.
+Neither `feedback` nor `ask` starts a new session. Each is a turn of the agent step whose session it is: it takes that step's slots, as [Limits](limits.md#named-agents-and-slots) says, and its tokens, changes and log records are that step's. It also holds the run's state as the turn starts, which includes what other steps wrote after the gate failed. A `feedback` turn may change the state as that step; an `ask` turn only reads it. See [State](state.md#changing-the-state).
 
 ### Retries
 
@@ -65,7 +65,7 @@ Neither `feedback` nor `ask` starts a new session. Each is a turn of the agent s
 
 ### Fixing a step that is not an agent
 
-- A `retry` with feedback first prompts the upstream agent's live session, in place, to fix what failed.
+- A `retry` with feedback first prompts the upstream agent's live session, in place, to fix what failed. The fix holds the run's state as it starts, which includes what other steps wrote after the gate failed, and may change it as that step, so the retried gate sees the change ([State](state.md#changing-the-state)).
 - With no live session, the step just runs again.
 - Time limit: `DefaultFixWait`, 30 minutes. `ask` and `feedback` have 30 minutes too.
 - A failure or timeout of any of the three shows as `failure.session_error`.

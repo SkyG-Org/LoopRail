@@ -18,6 +18,10 @@ Only agent and shell steps change the state while they run. Any step may also pu
 - **Agent.** The session gets three tools from looprail, besides those of the servers the file names: `state_get` reads one value or all of them, `state_set` sets one, and `state_append` appends entries to a list.
   - A change that fails comes back as the tool's error, naming the state and the rule it broke, so the agent can try again.
   - The prompt names each value with its type and description, but does not hold the value. The agent reads one with `state_get` when it needs it, so a long value, such as a ticket's text, adds nothing to the prompt.
+- **Turns on a failed gate.** A person's turns with the live agent of a failed gate hold the run's state as the turn starts, not as the step failed.
+  - A `feedback` turn, or a `retry` with feedback that prompts the agent to fix what failed, gets the state tools and changes the state as a unit of the agent step. Its changes go to the retried gate, the state records, the observer and the checkpoint under that step's name and loop.
+  - An `ask` turn only reads the state: `state_set` and `state_append` answer with a read-only error.
+  - The failure summary turn holds no state.
 - **Shell.** `$LOOPRAIL_STATE` names a file holding the state as one JSON object, written when the step starts. `$LOOPRAIL_STATE_UPDATES` names a file, empty when the step starts, that the commands write to: `KEY=value` sets a value, `KEY+=value` appends one entry to a list, and a list or an appended entry is JSON.
   - After each entry of `run` that exits 0, looprail applies the lines in order, empties the file and writes `$LOOPRAIL_STATE` again. So the next entry, its `{{ state.<name> }}` references and the steps that start after it see the change.
   - A line that fails the check fails the step at that entry, naming the line, the state and the rule.
