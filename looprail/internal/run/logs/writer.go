@@ -660,6 +660,16 @@ func (w *Writer) base(e Entry) Record {
 	return r
 }
 
+// HideText is s as the writer would write it, its secrets hidden: for text
+// a caller must change after hiding, such as an error it cuts. A nil writer
+// hides nothing.
+func (w *Writer) HideText(s string) string {
+	if w == nil {
+		return s
+	}
+	return w.hideText(s)
+}
+
 func (w *Writer) hideText(s string) string {
 	hide := w.hide.Load()
 	if hide == nil || s == "" {

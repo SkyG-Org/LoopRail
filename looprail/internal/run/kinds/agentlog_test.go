@@ -183,6 +183,9 @@ func TestAFailedToolCallsResultHoldsItsErrorWithTheSecretsHidden(t *testing.T) {
 	const secret = "s3cr3t-token-value"
 	t.Setenv("LOOPRAIL_TEST_TOKEN", secret)
 	t.Setenv(MCPServersEnv, `[{"name":"srv","command":"srv-mcp","env":["LOOPRAIL_TEST_TOKEN"]}]`)
+	// A long error whose secret straddles the cut: hidden before it is cut,
+	// none of the secret is left.
+	pad := strings.Repeat("a", logs.ErrorLimit-10)
 	failed := acptest.Script(
 		`raw:{"sessionUpdate":"tool_call","toolCallId":"s-1","title":"looprail-state: state_set","kind":"other","status":"in_progress"}`,
 		`raw:{"sessionUpdate":"tool_call_update","toolCallId":"s-1","status":"failed",`+
@@ -190,13 +193,16 @@ func TestAFailedToolCallsResultHoldsItsErrorWithTheSecretsHidden(t *testing.T) {
 			`{"type":"content","content":{"type":"text","text":"token `+secret+`"}}]}`,
 		`raw:{"sessionUpdate":"tool_call","toolCallId":"s-2","title":"looprail-state: state_get","kind":"other","status":"in_progress"}`,
 		`raw:{"sessionUpdate":"tool_call_update","toolCallId":"s-2","status":"failed"}`,
+		`raw:{"sessionUpdate":"tool_call","toolCallId":"s-3","title":"looprail-state: state_append","kind":"other","status":"in_progress"}`,
+		`raw:{"sessionUpdate":"tool_call_update","toolCallId":"s-3","status":"failed",`+
+			`"content":[{"type":"content","content":{"type":"text","text":"`+pad+secret+`"}}]}`,
 	)
 	r := runAgents(t, secretStep, map[string][]string{"CODE": {"-before", failed, "-reply", `{"message":"done"}`}})
 	if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed {
 		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
 	}
 	results := stepRecords(t, r.runDir, "code", logs.KindResult)
-	if len(results) != 2 {
+	if len(results) != 3 {
 		t.Fatalf("results %+v", results)
 	}
 	var rd logs.AgentResultData
@@ -211,6 +217,17 @@ func TestAFailedToolCallsResultHoldsItsErrorWithTheSecretsHidden(t *testing.T) {
 	}
 	if results[1].Text != "failed: looprail-state: state_get" || strings.Contains(string(results[1].Data), `"error"`) {
 		t.Errorf("a failed call with no text has an error: %+v, %s", results[1], results[1].Data)
+	}
+	var long logs.AgentResultData
+	if err := json.Unmarshal(results[2].Data, &long); err != nil {
+		t.Fatalf("result %+v: %v", results[2], err)
+	}
+	end, _ := strings.CutPrefix(long.Error, pad)
+	if long.Error != pad+"[env.LO..." {
+		t.Errorf("the long error ends in %q, want %q", end, "[env.LO...")
+	}
+	if strings.Contains(string(results[2].Data), secret[:4]) {
+		t.Errorf("the cut error holds the start of the secret: %q", end)
 	}
 }
 

@@ -65,14 +65,21 @@ func Lines(r logs.Record) []string {
 	return strings.Split(strings.TrimRight(logs.ResultText(r), "\n"), "\n")
 }
 
-// Summary is the first line of a record's text, then the first line of a
-// failed tool call's error after ": ", cut to SummaryWidth characters.
-func Summary(r logs.Record) string {
+// OneLine is a record on one line: the first line of its text, then the
+// first line of a failed tool call's error after ": ". A view with one line
+// per record shows it so.
+func OneLine(r logs.Record) string {
 	text, _, _ := strings.Cut(strings.TrimSpace(r.Text), "\n")
 	if e := logs.ResultError(r); e != "" {
 		first, _, _ := strings.Cut(e, "\n")
-		text += ": " + first
+		text += ": " + strings.TrimSpace(first)
 	}
+	return text
+}
+
+// Summary is OneLine cut to SummaryWidth characters.
+func Summary(r logs.Record) string {
+	text := OneLine(r)
 	if runes := []rune(text); len(runes) > SummaryWidth {
 		return string(runes[:SummaryWidth]) + "…"
 	}
