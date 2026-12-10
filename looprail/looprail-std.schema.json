@@ -744,7 +744,7 @@
         },
         "message": {
           "type": "string",
-          "description": "Why a bad input or a refused reply was refused, which reply was not waited for, or why an older spec run did not start and how to update its files."
+          "description": "Why a bad input or a refused reply was refused, which reply was not waited for or why, or why an older spec run did not start and how to update its files."
         },
         "reply": {
           "type": "string",
@@ -954,6 +954,9 @@
         },
         {
           "$ref": "#/$defs/closed_event"
+        },
+        {
+          "$ref": "#/$defs/signal_event"
         },
         {
           "$ref": "#/$defs/operator_event"
@@ -2313,6 +2316,34 @@
         "state"
       ]
     },
+    "signal_event": {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "description": "Always signal.",
+          "const": "signal"
+        },
+        "signal": {
+          "type": "string",
+          "description": "The step the signal named, or <step>[<index>] for an item of a for_each step."
+        },
+        "outcome": {
+          "type": "string",
+          "description": "taken, kept or replaced."
+        },
+        "reply": {
+          "type": "string",
+          "description": "The id the signal reply carried. Absent when it carried none."
+        }
+      },
+      "description": "The run took a signal reply, or kept it for a step that was waiting when the run stopped.",
+      "required": [
+        "event",
+        "signal",
+        "outcome"
+      ]
+    },
     "signal_reply": {
       "type": "object",
       "properties": {
@@ -2351,7 +2382,7 @@
           "description": "Optional: one line the signal carries, such as why the step is released or failed."
         }
       },
-      "description": "Planned: sends a signal to a wait step that waits on until.signal, to release it or fail it, and is refused today.",
+      "description": "Sends a signal to a wait step that waits on until.signal, to release it or fail it.",
       "required": [
         "signal"
       ]

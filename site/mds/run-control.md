@@ -46,6 +46,23 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 - With no process holding `run.lock`, there is nothing to take it, and the answer is refused.
 - Once the run's exit code is recorded, only the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) is answered, while its runner still runs. When nothing was answered, the message says why.
 
+## Signalling a wait step
+
+No answer ends a [`wait` step](../../docs/LRPS/kinds/wait.md) on `until.signal`: a signal from outside the run does. A signal names the step, or `<step>[<index>]` for an item of a `for_each` step. It is a release, which passes the step, or a failure, which fails it with the signal's one line of text as its reason. Three front ends send one, and each says what became of it:
+
+- [`looprail runs signal`](../../docs/reference/cli/runs-signal.md), for a script or another terminal: `looprail runs signal <run> <step> [release | fail] [message]`. `--json` prints the outcome as one object. Exit 0 means the signal was taken or kept, 1 that it was refused, and 3 that it came before the step waits.
+- The `signal` reply of `--std`, answered by a `signal` event when it is taken or kept, a `not waiting` error when it came early, and a `refused` error otherwise.
+- The MCP tool `signal_looprail`, whose answer is an error when the signal is refused.
+
+What becomes of a signal:
+
+- **Taken.** The waiting step takes the first signal, which settles it. A second one is refused, as the step has settled.
+- **Early.** A signal sent before the step waits for it, during its `retry_delay`, or before the run starts its steps is not kept. A sender that may be early sends it again until it is taken. The help of `runs signal` shows how: `until looprail runs signal "$run" ci; rc=$?; [ $rc -ne 3 ]; do sleep 10; done; exit $rc`. The loop ends with the status of the last try: 0 once the signal is taken, and 1 when it is refused for good.
+- **Kept.** With no process holding `run.lock`, `runs signal` writes the signal to `signals/` in the run folder, for a step that was waiting when the run stopped. It says the signal is kept and not yet applied, or that it replaced one kept before. The run applies the last one kept when it resumes.
+- **Refused.** Anything else is refused with why, and changes nothing: a step that does not wait on a signal, a for_each step named without an item, or a run that ended.
+
+The runner takes the signal in `replies.jsonl`, as a `signal` reply with an id of its own, and `runs signal` waits up to 30 seconds for the event that names that id. A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no signal from another process, and `runs signal` exits 1.
+
 ## Running unattended
 
 `--unattended`, to `run` or `runs resume`, is for a run nobody watches, such as one in CI or cron, in any mode. The run asks nobody, and stops wherever it would wait for a person. [Pick how to run it](../docs/#modes) sets it apart from `--std`.

@@ -533,6 +533,19 @@ func TestALongLoopIsBounded(t *testing.T) {
 	}
 }
 
+// A sender that sends an early signal again keeps one error in the run's
+// list, the latest, and leaves the other errors in it.
+func TestARetriedRefusalKeepsOneError(t *testing.T) {
+	m := New()
+	m.Apply(&events.Error{Event: "error", Error: events.Refused, Message: "the run is not paused", Reply: "c1"})
+	for i := range 3 * KeptErrors {
+		m.Apply(&events.Error{Event: "error", Error: events.NotWaiting, Message: "step ci has not started to wait", Reply: fmt.Sprint("s", i)})
+	}
+	if len(m.Errors) != 2 || m.Errors[0].Reply != "c1" || m.Errors[1].Reply != fmt.Sprint("s", 3*KeptErrors-1) {
+		t.Errorf("errors %+v", m.Errors)
+	}
+}
+
 // A clone stays as it was while the model goes on.
 func TestACloneIsLeftAlone(t *testing.T) {
 	m, _ := replay(t,

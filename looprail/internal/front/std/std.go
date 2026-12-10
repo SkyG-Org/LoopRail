@@ -63,6 +63,7 @@ type Std struct {
 	control    controlState
 	op         opState
 	title      titleState
+	signals    signalState
 }
 
 // Option changes what a Std sends.

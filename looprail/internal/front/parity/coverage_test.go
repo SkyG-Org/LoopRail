@@ -152,6 +152,7 @@ var modelConsumer = Consumer{
 	},
 	Ignores: map[string]string{
 		"closed.reply": "which reply closed a question matters only to the process that sent it, which knows its own ids; the model only closes the question",
+		"signal":       "what became of a signal matters only to the process that sent it, which waits for its reply; the step event that follows a taken signal shows what it did to the step",
 	},
 }
 

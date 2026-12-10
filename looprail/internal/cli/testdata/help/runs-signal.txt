@@ -1,0 +1,53 @@
+looprail runs signal
+Send a signal to a wait step on until.signal, to release it or fail it
+
+Sends a signal (LRP-0044) to a wait step on until.signal from another terminal
+or a script, through the run folder. Any front end may have started the run, run
+--std included.
+
+Name an item of a for_each step as <step>[<index>]. release, the default, passes
+the step; fail fails it, with the message, one line, as its reason.
+
+A running run takes it only while the step waits, and the first signal settles
+it. Anything else is refused with why, and changes nothing.
+
+A stopped run keeps it for a step that was waiting when the run stopped, and
+applies it once the run resumes; a later one replaces it. It is reported as
+kept, not yet applied, or as replaced.
+
+A signal that came before the step waits is not kept, and exits 3. A sender that
+may be early sends it again while it exits 3, and ends with its last try's
+status, 0 taken or 1 refused for good:
+
+until looprail runs signal "$run" ci; rc=$?; [ $rc -ne 3 ]; do sleep 10; done;
+exit $rc
+
+Usage
+  looprail runs signal [flags] <run folder | run id> <step> [release | fail]
+    [message]
+
+Example
+  looprail runs signal a-028aac4ddb2f ci fail 'The tests failed.'
+
+Arguments
+  run      required  A run folder, or the id of a run under --project.
+  step     required  The wait step on until.signal, or <step>[<index>] for an
+                     item of a for_each step.
+  sort     optional  release, the default, which passes the step, or fail, which
+                     fails it. One of release, fail.
+  message  optional  One line the signal carries: for a failure, the step's
+                     reason.
+
+Flags
+  --json          print what became of the signal as JSON, a refused one too,
+                  and exit as without it
+  --project path  the project, whose runs folder (.tmp/agents/looprail/runs, or
+                  LOOPRAIL_RUN_DIR) holds the runs (default .)
+
+Exit codes
+  0  The run took the signal, or, stopped, kept it.
+  1  The run refused the signal, saying why, or could not be reached. Nothing
+     changed.
+  2  The invocation was wrong, or the run folder could not be found or read.
+  3  The signal came before the step waits for it, and is not kept: send it
+     again.

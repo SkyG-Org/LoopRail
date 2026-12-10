@@ -28,7 +28,7 @@ A run another process runs, such as `looprail run --detach`, a terminal or anoth
 - When that run's folder is deleted, the server drops it: it stops being foreign and followed, is reported as `interrupted` with the note "started outside this server; its folder <dir> is gone", and its folder's stamp is forgotten, so a folder that reappears there is read again.
 - While its record does not yet say it ended, it is `running`, `waiting` or `needs_input`, never `interrupted` or `failed`. Once its record says how it ended, it shows that end, even while its process still holds `run.lock`.
 - The server only reports it. `cancel_looprail`, `resume_looprail` and `provide_looprail_input` refuse it, naming the process. A person cancels or answers it with `looprail runs answer` or in the terminal that runs it.
-- `ask_operator` and `reflect` work as for any run.
+- `ask_operator`, `reflect` and `signal_looprail` work as for any run.
 - Once the process ends, it is a stopped run as any other, and `resume_looprail` continues it if it left a checkpoint.
 - With no `run_id`, the listing holds the foreign runs that are live, left a checkpoint, or were reported once.
 

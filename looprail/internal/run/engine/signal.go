@@ -71,16 +71,27 @@ const (
 )
 
 // SignalAnswer is what the sender of a signal is told: its outcome, and
-// why when it is refused.
+// why when it is refused. Early marks a refused signal that came before
+// the step waits for it, which the same signal sent again may settle.
 type SignalAnswer struct {
 	Outcome SignalOutcome `json:"outcome"`
 	Reason  string        `json:"reason,omitempty"`
+	Early   bool          `json:"early,omitempty"`
 }
 
 // RefuseSignal is the answer to a signal refused for the reason format
 // says.
 func RefuseSignal(format string, args ...any) SignalAnswer {
 	return SignalAnswer{Outcome: SignalRefused, Reason: fmt.Sprintf(format, args...)}
+}
+
+// EarlySignal is the answer to a signal refused as it came before the step
+// waits for it, for the reason format says: a sender that may be early
+// sends it again until it is taken.
+func EarlySignal(format string, args ...any) SignalAnswer {
+	a := RefuseSignal(format, args...)
+	a.Early = true
+	return a
 }
 
 // SignalState is where a wait on until.signal is, as Signals.Mark sets it.
@@ -169,7 +180,7 @@ func (s *Signals) Send(target string, fail bool, message string) SignalAnswer {
 	case s.ended:
 		return RefuseSignal("the run has ended")
 	case s.file == nil:
-		return RefuseSignal("the run has not started its steps")
+		return EarlySignal("the run has not started its steps")
 	}
 	if a, ok := SignalTarget(s.file, sig); !ok {
 		return a
@@ -178,15 +189,15 @@ func (s *Signals) Send(target string, fail bool, message string) SignalAnswer {
 	p := s.places[name]
 	switch {
 	case p == nil:
-		return RefuseSignal("step %s has not started to wait: a signal sent early is not kept, so send it again once the step waits", name)
+		return EarlySignal("step %s has not started to wait: a signal sent early is not kept, so send it again once the step waits", name)
 	case p.state == SignalRetrying:
-		return RefuseSignal("step %s is in its retry_delay, and takes a signal once it waits again", name)
+		return EarlySignal("step %s is in its retry_delay, and takes a signal once it waits again", name)
 	case p.state == SignalSettled:
 		return RefuseSignal("step %s is not waiting: it has settled", name)
 	case p.state == SignalStopped && !s.stopped:
 		// The run is winding its steps down, after a stop or a failure, and
 		// may yet end, so nothing is kept before End says it stopped.
-		return RefuseSignal("step %s is not waiting: the run is ending its steps; once it has stopped, a signal to the step is kept", name)
+		return EarlySignal("step %s is not waiting: the run is ending its steps; once it has stopped, a signal to the step is kept", name)
 	case p.state == SignalStopped:
 		if s.keep == nil {
 			return RefuseSignal("the run stopped, and keeps no signal")

@@ -9,6 +9,8 @@
   \e[36mruns resume\e[0m         Continue a run from its checkpoint
   \e[36mruns status\e[0m         Show a run's state, or follow it live
   \e[36mruns answer\e[0m         Answer a question a running run waits on
+  \e[36mruns signal\e[0m         Send a signal to a wait step on until.signal, to release
+                      it or fail it
   \e[36mruns ask\e[0m            Ask a run's operator a question
   \e[36mruns reflect\e[0m        Have a run's operator look back at the run
 

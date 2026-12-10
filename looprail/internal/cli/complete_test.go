@@ -200,7 +200,7 @@ func TestCompleteCases(t *testing.T) {
 	}{
 		{[]string{""}, top, offerNothing},
 		{[]string{"help", ""}, top, offerNothing},
-		{[]string{"help", "runs", ""}, []string{"resume", "status", "answer", "ask", "reflect"}, offerNothing},
+		{[]string{"help", "runs", ""}, []string{"resume", "status", "answer", "signal", "ask", "reflect"}, offerNothing},
 		{[]string{"run", ""}, fixtureLooprails, offerFiles},
 		{[]string{"run", "co"}, []string{"code"}, offerFiles},
 		{[]string{"run", "x/"}, nil, offerFiles},

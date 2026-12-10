@@ -1,18 +1,31 @@
 package std
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"sync"
 
-// noSignal is why every signal reply is refused today.
-const noSignal = "the --std protocol delivers no signal yet: send it once the protocol takes signals"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+)
 
-// signalReply refuses a signal reply: the run takes signals through
-// engine.Signals (LRP-0044), and for a stopped run rundir.SignalStoppedRun,
-// but the protocol does not hand them a signal yet.
-//
-// The behaviour they give it: a signal reaches only a waiting until.signal
-// step; a release passes it and a failure fails it; anything else is
-// refused; a signal to a stopped run is kept in the run folder and applied
-// on resume, and the last one kept wins.
+// signalState is the function that sends a signal reply's signal to the
+// run, its engine.Signals' Send, nil while the run takes none.
+type signalState struct {
+	mu   sync.Mutex
+	send func(target string, fail bool, message string) engine.SignalAnswer
+}
+
+// SetSignals takes the function that sends a signal to the run's wait
+// steps on until.signal (LRP-0044), or nil once the run takes none.
+func (s *Std) SetSignals(send func(target string, fail bool, message string) engine.SignalAnswer) {
+	s.signals.mu.Lock()
+	s.signals.send = send
+	s.signals.mu.Unlock()
+}
+
+// signalReply sends a signal reply's signal to the run, and answers with
+// the signal event when the run took it or kept it, not waiting when it
+// came before its step waits, and refused for any other refusal.
 func (s *Std) signalReply(_ json.RawMessage, line []byte) {
 	var sig struct {
 		Signal  string `json:"signal"`
@@ -23,5 +36,21 @@ func (s *Std) signalReply(_ json.RawMessage, line []byte) {
 		s.refuseReply(line, badInput("signal", `a signal is {"signal":"<step or step[index]>"}, with fail, true or false, and message, one line, when it has them`))
 		return
 	}
-	s.refuseReply(line, notWaiting(noSignal))
+	s.signals.mu.Lock()
+	send := s.signals.send
+	s.signals.mu.Unlock()
+	a := engine.EarlySignal("the run takes no signal yet: send it again once its steps have started")
+	if send != nil {
+		a = send(sig.Signal, sig.Fail, sig.Message)
+	}
+	switch {
+	case a.Outcome != engine.SignalRefused:
+		// The run took it, so it names a step.
+		place, _ := engine.ParseSignal(sig.Signal, sig.Fail, sig.Message)
+		s.emit(events.Signal{Event: "signal", Signal: place.Place(), Outcome: string(a.Outcome), Reply: replyID(line)})
+	case a.Early:
+		s.refuseReply(line, notWaiting(a.Reason))
+	default:
+		s.refuseReply(line, refused(a.Reason))
+	}
 }
