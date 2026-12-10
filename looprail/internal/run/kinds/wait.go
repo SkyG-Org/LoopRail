@@ -319,10 +319,12 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 }
 
 // keepProgress writes how long attempt n waited every progressEvery, until
-// the function it returns is called.
+// the function it returns is called. That function returns once the last
+// write is done, so none lands after the step removes file.
 func keepProgress(file string, n int, waited func() time.Duration) func() {
-	done := make(chan struct{})
+	done, exited := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(exited)
 		tick := time.NewTicker(progressEvery)
 		defer tick.Stop()
 		for {
@@ -334,7 +336,10 @@ func keepProgress(file string, n int, waited func() time.Duration) func() {
 			}
 		}
 	}()
-	return func() { close(done) }
+	return func() {
+		close(done)
+		<-exited
+	}
 }
 
 // readProgress is what file holds, or a first attempt that waited nothing

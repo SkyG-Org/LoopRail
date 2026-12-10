@@ -824,3 +824,118 @@ state_update = { append = [{ errors = "{{ outputs.findings }}" }] }`
 		})
 	}
 }
+
+// The turns a person has with a failed gate's live agent hold the run's
+// state as each turn starts: an ask turn reads it, and sees what another
+// step wrote after the gate failed, but cannot change it; a feedback turn
+// changes it as the agent step, which the retried gate sees, the log and
+// the observer record as the agent step's, and a continued run keeps.
+func TestTurnsAboutAFailedGateHoldTheState(t *testing.T) {
+	text := stateDecls + gateAfterCoder("step", "max_retries = 1") + shell("other", "")
+	p := newPoolRun(t, text)
+	asked, wrote := make(chan struct{}), make(chan struct{})
+	p.shell.fn["other"] = func(ctx context.Context, tk *Task, _ int) Result {
+		select {
+		case <-asked:
+		case <-ctx.Done():
+			return Result{Err: ctx.Err()}
+		}
+		defer close(wrote)
+		return Result{Err: tk.State.Set("passes", int64(7))}
+	}
+	var ciSaw []any
+	p.shell.fn["ci"] = func(_ context.Context, tk *Task, _ int) Result {
+		v, _ := tk.State.Get("ready")
+		ciSaw = append(ciSaw, v)
+		return Result{Err: errors.New("not ready")}
+	}
+	var turns []string
+	p.runner.fn["code"] = func(_ context.Context, task *Task, _ int) Result {
+		s, _ := task.Session.Session(SessionSpec{Cwd: task.Cwd}).(*fakeSession)
+		s.turn = func(tk *Task, _ string) {
+			passes, _ := tk.State.Get("passes")
+			turns = append(turns, fmt.Sprintf("passes %v, set: %v", passes, tk.State.Set("ready", true)))
+		}
+		return Result{}
+	}
+	var questions int
+	p.e.Attention = answerFunc(func(ctx context.Context, q Question) (Answer, error) {
+		questions++
+		switch questions {
+		case 1:
+			close(asked)
+			select {
+			case <-wrote:
+			case <-ctx.Done():
+				return Answer{}, ctx.Err()
+			}
+			return Answer{Action: ActionAsk, Text: "what does passes hold?"}, nil
+		case 2:
+			return Answer{Action: ActionFeedback, Text: "make it ready"}, nil
+		}
+		return Answer{Action: ActionStop}, nil
+	})
+	seen, sv := &stateSeen{}, &saves{}
+	p.e.Observer, p.e.Checkpoints = seen, sv
+	if code := p.run(); code == 0 || questions != 3 {
+		t.Fatalf("exit %d after %d questions; the person stops at the third", code, questions)
+	}
+	want := []string{"passes 7, set: " + ErrStateReadOnly.Error(), "passes 7, set: <nil>"}
+	if !slices.Equal(turns, want) {
+		t.Errorf("the turns did %q, want %q", turns, want)
+	}
+	if want := []any{false, false, true}; !slices.Equal(ciSaw, want) {
+		t.Errorf("ci saw ready %v, want %v: the retry sees the feedback's change", ciSaw, want)
+	}
+	wantBy := []StateChange{{Step: "other", Loop: 1, Op: spec.StateSet, Name: "passes"}, {Step: "code", Loop: 2, Op: spec.StateSet, Name: "ready"}}
+	if got := seen.changes(); !reflect.DeepEqual(got, wantBy) {
+		t.Errorf("heard the changes %+v, want %+v", got, wantBy)
+	}
+	if got := stateRecords(t, p.e.RunDir); !slices.Contains(got, "code~2: set ready true") {
+		t.Errorf("state records %q lack the feedback's, as the code step's", got)
+	}
+	if sv.last.State["ready"] != true {
+		t.Fatalf("the checkpoint holds %v, want ready true", sv.last.State)
+	}
+
+	again := newPoolRun(t, text)
+	again.e.Resume = &sv.last
+	again.shell.fn["ci"] = func(_ context.Context, tk *Task, _ int) Result {
+		if v, _ := tk.State.Get("ready"); v != true {
+			return Result{Err: errors.New("not ready")}
+		}
+		return Result{}
+	}
+	again.e.Attention = answering(&[]Question{})
+	if code := again.run(); code != 0 || again.shell.calls["ci"] != 1 {
+		t.Errorf("continue: exit %d, calls %v; ci passes on the state the feedback left", code, again.shell.calls)
+	}
+}
+
+func TestAFixBeforeARetryChangesTheStateAsItsAgentStep(t *testing.T) {
+	text := stateDecls + strings.Replace(shellAfterAgent, "cwd = \"work\"", "cwd = \"work\"\nmax_retries = 1", 1)
+	h, live, asked := liveHarness(t, text, Answer{Action: ActionRetry, Text: "make it ready"})
+	var fixErr error
+	live.fixed = func(tk *Task) { fixErr = tk.State.Set("ready", true) }
+	var ciSaw []any
+	h.fake.fn["ci"] = func(_ context.Context, tk *Task, _ int) Result {
+		v, _ := tk.State.Get("ready")
+		ciSaw = append(ciSaw, v)
+		if v != true {
+			return Result{Err: errors.New("not ready")}
+		}
+		return Result{}
+	}
+	if code := h.run(); code != 0 || len(*asked) != 1 || fixErr != nil {
+		t.Fatalf("exit %d, asked %d times, the fix's state_set: %v", code, len(*asked), fixErr)
+	}
+	if want := []any{false, true}; !slices.Equal(ciSaw, want) {
+		t.Errorf("ci saw ready %v, want %v: the retry sees the fix's change", ciSaw, want)
+	}
+	if got, want := stateRecords(t, h.runDir), []string{"code~1: set ready true"}; !slices.Equal(got, want) {
+		t.Errorf("state records %q, want %q, the fix's as the code step's", got, want)
+	}
+	if len(live.summaries) != 1 || live.summaries[0].state != nil {
+		t.Errorf("summaries %+v: the summary turn holds no state", live.summaries)
+	}
+}
