@@ -1,0 +1,34 @@
+[metadata]
+spec_version = "1.2.1"
+name = "fix"
+description = "An agent resolves one TODO or FIXME comment. triage runs it once per comment a person picks."
+
+[inputs.static]
+file = {
+  description = "The file that holds the comment, from where the run starts.",
+  schema = { type = "string", minLength = 1 }
+}
+line = {
+  description = "The comment's line.",
+  schema = { type = "integer", minimum = 1 }
+}
+text = {
+  description = "The line as it was listed.",
+  schema = { type = "string" }
+}
+
+[agents.fixer]
+lifetime = "step"
+llm = [{ provider = "claude", model = "opus" }]
+
+[[step.fix]]
+kind = "agent"
+description = "The agent does what the comment asks and removes the comment."
+agent = { name = "fixer" }
+brief = "briefs/fix.md"
+
+[step.fix.outputs]
+summary = {
+  description = "What the agent changed and why.",
+  schema = { type = "string", minLength = 1 }
+}
