@@ -5,7 +5,7 @@
 [metadata]
 name = "wave_tickets"
 description = "Takes tickets in waves, runs single-ticket on every ticket of a wave at the same time, and starts the next wave only when every ticket before it has landed: its issue is closed, or, when it merges into another branch than main, its pull request into that branch is merged. With wave_issues, it closes each wave's issue once every ticket of the wave has landed."
-spec_version = "1.0.0"
+spec_version = "1.2.4"
 
 [config]
 enable_nix = true
@@ -16,8 +16,17 @@ GOTMPDIR = {}
 
 [inputs.static]
 waves = {
-  description = "The GitHub issue numbers, separated by commas, with a semicolon between waves, such as 16,17;19,20,21. Up to 50 waves.",
-  schema = { type = "string", minLength = 1 }
+  description = "GitHub issue numbers grouped by wave, for example [[16,17],[19,20,21]].",
+  schema = {
+    type = "array",
+    minItems = 1,
+    maxItems = 50,
+    items = {
+      type = "array",
+      minItems = 1,
+      items = { type = "integer", minimum = 1 }
+    }
+  }
 }
 worktrees_root = {
   description = "The folder the worktrees live in, relative to the main checkout.",
@@ -35,9 +44,9 @@ close = {
   default = true
 }
 wave_issues = {
-  description = "The issue of each wave, in wave order, semicolons between them, such as 15;18, which is closed once every ticket of its wave has landed; empty closes no wave issue.",
-  schema = { type = "string" },
-  default = ""
+  description = "One issue number per wave, in order. An empty array skips wave closure.",
+  schema = { type = "array", items = { type = "integer", minimum = 1 } },
+  default = []
 }
 check_main = {
   description = "Whether the run first checks that main-checks passed on the commit base is at on origin, before any ticket starts. The looprail that runs this one sets it false when it checked already.",
@@ -72,19 +81,42 @@ model = "z-ai/glm-5.3-flash"
 agent = { name = "operator" }
 
 # ===============
-# Loop State
-# ===============
-#
-[state.parsed]
-description = "The waves, in order, each a list of its tickets' issue numbers, parsed from the waves input."
-schema = { type = "array" }
-
-# ===============
 # Actual Loop
 # ===============
 #
+[[step.pending-ci]]
+kind = "shell"
+description = "Finds the active main-checks run on the branch commit."
+when = "{{ inputs.check_main }}"
+run = ["looprail-dev fix-main pending {{ inputs.base }} > $LOOPRAIL_OUTPUTS"]
+outputs = {
+  run = {
+    description = "The active GitHub Actions run ID, or zero when there is no active run.",
+    schema = { type = "integer", minimum = 0 }
+  }
+}
+
+[[step.ci-finished]]
+kind = "wait"
+description = "Waits for the active GitHub Actions run to finish."
+needs = ["pending-ci"]
+when = "{{ inputs.check_main && steps.pending-ci.outputs.run != 0 }}"
+until = { signal = true }
+timeout = "2h"
+
+[[step.watch-ci]]
+kind = "shell"
+description = "Watches the GitHub run and signals ci-finished when GitHub reports its result."
+needs = ["pending-ci"]
+when = "{{ inputs.check_main && steps.pending-ci.outputs.run != 0 }}"
+timeout = "2h"
+run = [
+  "looprail-dev fix-main watch {{ steps.pending-ci.outputs.run }} ci-finished"
+]
+
 [[step.main-green]]
 kind = "shell-gate"
+needs = ["ci-finished", "watch-ci"]
 description = "Passes when main-checks passed on the commit base is at on origin, so no ticket starts on a red commit; on a failed, pending or missing run it fails and asks a person, naming the run and ci-fix, to retry once it is green, skip to start anyway, or stop. Skipped when check_main is false."
 when = "{{ inputs.check_main }}"
 run = ["looprail-dev fix-main check {{ inputs.base }}"]
@@ -92,25 +124,19 @@ accept_exit = [0]
 
 [[step.plan]]
 kind = "shell"
-description = "Parses the waves into the state's parsed, finds the first wave with an open ticket and turns its open tickets into single-ticket runs."
+description = "Finds the first wave with an open ticket and turns its open tickets into single-ticket runs."
 needs = ["main-green"]
 run = [
-  '''looprail-dev wave open {{ inputs.waves }} --base {{ inputs.base }} | jq --arg waves {{ inputs.waves }} --arg root {{ inputs.worktrees_root }} --arg base {{ inputs.base }} --argjson close {{ inputs.close }} '
+  '''looprail-dev wave open --base {{ inputs.base }} > "$LOOPRAIL_OUTPUTS.open" && jq --slurpfile run "$LOOPRAIL_CURRENT_RUN_DIR/state.json" --arg root {{ inputs.worktrees_root }} --arg base {{ inputs.base }} --argjson close {{ inputs.close }} '
     map(.number) as $open
-    | ($waves | split(";") | map(split(",") | map(gsub("[\\s#]"; "") | select(. != "") | tonumber))) as $w
-    | if ($w | length) > 50 then error("At most 50 waves, got \($w | length).") else . end
+    | $run[0].inputs.waves as $w
     | ([range($w | length) | select(any($w[.][]; IN($open[])))] | first // -1) as $i
     | {
-        waves: $w,
         wave: ($i + 1),
         items: (if $i < 0 then [] else $w[$i] | map(select(IN($open[])) | {issue: ., worktrees_root: $root, base: $base, close: $close}) end)
-      }' > $LOOPRAIL_OUTPUTS''',
+      }' "$LOOPRAIL_OUTPUTS.open" > $LOOPRAIL_OUTPUTS''',
 ]
 outputs = {
-  waves = {
-    description = "The waves, in order, each a list of its tickets' issue numbers.",
-    schema = { type = "array" }
-  },
   wave = {
     description = "The number of the wave that runs now, from 1, or 0 when no ticket is open.",
     schema = { type = "integer", minimum = 0 }
@@ -132,7 +158,6 @@ outputs = {
     }
   }
 }
-state_update = { set = { parsed = "{{ outputs.waves }}" } }
 
 [[step.single-ticket]]
 kind = "looprail"
@@ -145,21 +170,19 @@ looprail = ".agents/looprails/single-ticket.toml"
 kind = "shell"
 description = "Closes, as completed, each wave issue of wave_issues whose tickets have all landed, and leaves one already closed alone; closes nothing when wave_issues is empty."
 needs = ["single-ticket"]
-run = [
-  "looprail-dev wave close {{ inputs.wave_issues }} {{ inputs.waves }} --base {{ inputs.base }}"
-]
+run = ["looprail-dev wave close --base {{ inputs.base }}"]
 
 [[step.more]]
 kind = "shell-gate"
 description = "Passes when no wave is left to run, or a ticket up to this wave has not landed, so no wave builds on a change that is not on its base; sends the run back to plan when every ticket so far has landed and a later wave has one that has not."
 needs = ["close-waves"]
 run = [
-  '''looprail-dev wave open {{ inputs.waves }} --base {{ inputs.base }} | jq -e --slurpfile state "$LOOPRAIL_STATE" --argjson wave {{ steps.plan.outputs.wave }} '
+  '''looprail-dev wave open --base {{ inputs.base }} > "$LOOPRAIL_OUTPUTS.open" && jq -e --slurpfile run "$LOOPRAIL_CURRENT_RUN_DIR/state.json" --argjson wave {{ steps.plan.outputs.wave }} '
     map(.number) as $open
-    | $state[0].parsed as $w
+    | $run[0].inputs.waves as $w
     | $wave == 0
       or any($w[:$wave][][]; IN($open[]))
-      or (any($w[$wave:][][]; IN($open[])) | not)' > /dev/null''',
+      or (any($w[$wave:][][]; IN($open[])) | not)' "$LOOPRAIL_OUTPUTS.open" > /dev/null''',
 ]
 accept_exit = [0]
 on_fail = "plan"
@@ -169,9 +192,7 @@ max_loops = 60
 kind = "shell"
 description = "Prints and gives back whether every ticket has landed, with the tickets of each wave and their state: OPEN or CLOSED, or MERGED into another base than main when its issue is still open."
 needs = ["more"]
-run = [
-  "looprail-dev wave report {{ inputs.waves }} --base {{ inputs.base }} > $LOOPRAIL_OUTPUTS"
-]
+run = ["looprail-dev wave report --base {{ inputs.base }} > $LOOPRAIL_OUTPUTS"]
 outputs = {
   file = {
     description = "The path of the report file.",

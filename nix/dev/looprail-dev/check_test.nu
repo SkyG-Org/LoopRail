@@ -14,7 +14,7 @@ use ticket.nu [ticket-of prs-for]
 use pr.nu [body-for-base issue-to-close]
 use worktree.nu *
 use scope.nu [plan-issues link-lists]
-use wave.nu [parse-wave-issues head-tickets ticket-state landed-tickets waves-to-close]
+use wave.nu [head-tickets ticket-state landed-tickets waves-to-close]
 
 const looprail_dev = path self | path dirname
 const affected_module = "example.com/lr"
@@ -1100,9 +1100,7 @@ def "test scope link gives the task issues and the wave issues in wave order" []
     { number: 15, title: "Wave 1: One", tasks: [{ number: 16, id: a, title: "A" } { number: 17, id: b, title: "B" }] }
     { number: 18, title: "Wave 2: Two", tasks: [{ number: 19, id: c, title: "C" }] }
   ]
-  assert equal (link-lists $waves) { waves: "16,17;19", wave_issues: "15;18" }
-  assert equal (parse-wave-issues "15; #18") [15 18]
-  assert equal (parse-wave-issues "") []
+  assert equal (link-lists $waves) { waves: [[16 17] [19]], wave_issues: [15 18] }
 }
 
 def "test a ticket lands into main when its issue closes, and into another branch when its issue closes or its pull request merges" [] {
@@ -1468,7 +1466,7 @@ const nested_commands = [
   "followup" "followup list" "followup check" "followup items" "followup close" "followup report"
   "planned" "planned list" "planned triage" "planned check" "planned done"
   "release" "release check" "release docs" "release build" "release publish"
-  "fix-main" "fix-main status" "fix-main check" "fix-main push" "fix-main report" "scratch"
+  "fix-main" "fix-main status" "fix-main pending" "fix-main watch" "fix-main check" "fix-main push" "fix-main report" "scratch"
   "decide" "decide diff" "decide review-diff" "decide audit-slice" "decide audit" "decide docs"
 ]
 

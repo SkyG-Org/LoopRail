@@ -8,7 +8,7 @@
 [metadata]
 name = "merge_followups"
 description = "Merges the open follow-up issues on the Looprails: Roadmap project into fewer, grouped issues: verifies each follow-up's findings against origin/main, groups the ones that still apply into what one pull request can do, files each group as a needs-scoping issue once a person agrees, closes the follow-ups it merged and those found obsolete, and writes a report."
-spec_version = "1.0.0"
+spec_version = "1.2.1"
 
 [config]
 enable_nix = true
@@ -247,8 +247,8 @@ state_update = { set = { group_problems = "{{ outputs.problems }}" } }
 kind = "human"
 description = "Asks a person, with the plan, whether to file the groups and close the follow-ups they merge and those found obsolete."
 needs = ["check-groups"]
-ask = "{{ steps.check-groups.outputs.summary }}\n\nAnswer file to file each group as a needs-scoping issue and close the follow-ups above, or stop to change nothing."
-choices = ["file", "stop"]
+ask = "{{ steps.check-groups.outputs.summary }}\n\nFile each group as a needs-scoping issue and close the follow-ups listed above?"
+input = { kind = "confirm" }
 
 [[step.items]]
 kind = "shell"
@@ -293,6 +293,7 @@ state_update = {
 
 [[step.close]]
 kind = "shell"
+when = "{{ steps.approve.outputs.answer }}"
 description = "Closes each follow-up whose findings were merged as not planned with a comment naming the issues they went into, and closes each one found obsolete as completed with the dropped findings and why, skipping what is closed already."
 needs = ["file"]
 run = [
@@ -307,6 +308,7 @@ outputs = {
 
 [[step.report]]
 kind = "shell"
+when = "{{ steps.approve.outputs.answer }}"
 description = "Writes a Markdown report to .tmp/merge-followups/<UTC timestamp>.md: the origin/main commit, each new issue with the follow-ups merged into it, the follow-ups closed as obsolete with why, and each new issue's potential duplicates, matching the groups to the state's filed, filed_urls and filed_related by order."
 needs = ["close"]
 run = [

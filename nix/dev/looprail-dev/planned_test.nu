@@ -82,7 +82,7 @@ def "test wave-plan-problems passes a valid plan and names every broken rule" []
     { number: 2, tickets: [{ issue: 5, files: ["looprail/internal/cli/run.go"] }] }
   ]
   assert equal (wave-plan-problems [3 5 9] $good) []
-  assert equal (plan-waves $good) "3,9;5"
+  assert equal (plan-waves $good) [[3 9] [5]]
   assert equal (wave-plan-problems [3] []) ["the plan has no waves"]
   let broken = [
     { number: 1, tickets: [{ issue: 3, files: ["looprail/internal/cli/"] } { issue: 5, files: ["./looprail/internal/cli/run.go"] }] }
@@ -126,14 +126,14 @@ def "test planned check records the problems on stdout and fails, and prints the
   let rejected = do $check
   assert not equal $rejected.exit_code 0
   let out = $rejected.stdout | from json
-  assert equal $out.waves ""
+  assert equal $out.waves []
   assert equal $out.problems ["#11 is in no wave; put every ready ticket in exactly one"]
   { plan: $plan } | to json | save --force $state
   let passed = do $check
   assert equal $passed.exit_code 0 $passed.stderr
   let out = $passed.stdout | from json
   assert equal $out.problems []
-  assert equal $out.waves "3,9;11"
+  assert equal $out.waves [[3 9] [11]]
   assert str contains $out.summary "### Wave 2"
   rm --force $state
 }

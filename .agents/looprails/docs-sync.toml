@@ -119,7 +119,7 @@ schema = {
 
 [state.done]
 description = "What each updater changed in the docs, one entry per doc change."
-schema = { type = "array" }
+schema = { type = "array", items = { type = "string" } }
 
 [state.stale]
 description = "The decision model's answer, from 0 to 1, to whether the change makes any doc out of date; 1 until it answers, so a diff over the size limit is investigated."

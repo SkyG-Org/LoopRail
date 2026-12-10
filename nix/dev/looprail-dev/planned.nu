@@ -6,7 +6,6 @@ use cli.nu [no-command]
 use looprail_state_handlers.nu *
 use followup.nu [project-status-issues project_owner project_number]
 use scope.nu [text-of is-list shared-files]
-use wave.nu [parse-waves]
 use worktree.nu [add-detached-worktree]
 
 # Commands for triaging, planning and landing the Planned Next (Simple) tickets.
@@ -209,6 +208,7 @@ export def "main planned triage" [
 export def wave-plan-problems [tickets: list, plan: any] {
   if not (is-list $plan) or ($plan | is-empty) { return ["the plan has no waves"] }
   mut problems = []
+  if ($plan | length) > 50 { $problems ++= ["the plan exceeds 50 waves"] }
   for w in ($plan | enumerate) {
     let n = $w.index + 1
     let wave = $w.item
@@ -240,10 +240,9 @@ export def wave-plan-problems [tickets: list, plan: any] {
   $problems
 }
 
-# PLAN's waves as wave-tickets.toml takes them: commas between tickets and
-# semicolons between waves, as in "16,17;19".
+# The ticket numbers of each wave in plan order.
 export def plan-waves [plan: list] {
-  $plan | each {|w| $w.tickets | each {|t| $t.issue | into string } | str join "," } | str join ";"
+  $plan | each {|w| $w.tickets | get issue }
 }
 
 # PLAN as Markdown, with SUMMARY, the planner's: each wave with its tickets
@@ -261,9 +260,9 @@ export def waves-markdown [plan: list, summary: string] {
 #
 # Every ticket must be in exactly one wave, no other ticket in any, and no two
 # tickets of a wave may touch one file. Prints {"waves": <the waves as
-# wave-tickets.toml takes them, such as 16,17;19>, "summary": <the plan as
+# wave-tickets.toml takes them, such as [[16,17],[19]]>, "summary": <the plan as
 # Markdown>, "problems": []}. When the plan breaks a rule, it prints
-# {"waves": "", "summary": "", "problems": [<one line per problem>]} first,
+# {"waves": [], "summary": "", "problems": [<one line per problem>]} first,
 # for the gate to record, and fails naming them.
 export def "main planned check" [
   ...tickets: int # the ready tickets' issue numbers
@@ -272,11 +271,10 @@ export def "main planned check" [
   let plan = lr-get-state plan | default []
   let problems = wave-plan-problems $tickets $plan
   if ($problems | is-not-empty) {
-    print ({ waves: "", summary: "", problems: $problems } | to json --raw)
+    print ({ waves: [], summary: "", problems: $problems } | to json --raw)
     error make --unspanned { msg: (["The plan is not valid:" ...($problems | each {|p| $"- ($p)" })] | str join "\n") }
   }
   let waves = plan-waves $plan
-  parse-waves $waves | ignore
   let text = waves-markdown $plan $summary
   print --stderr $text
   { waves: $waves, summary: $text, problems: [] } | to json --raw

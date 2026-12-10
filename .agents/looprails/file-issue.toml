@@ -11,7 +11,7 @@
 [metadata]
 name = "file_issue"
 description = "Files one GitHub issue: looks for open duplicates, rates its effort, priority and readiness with the jev decision model, creates it with its issue type and label, sets its Priority and Effort issue fields, and puts it on the Looprails: Roadmap project with the Status Community, Follow Up, Needs Scoping or Ready for Work."
-spec_version = "1.1.0"
+spec_version = "1.2.1"
 
 [config]
 enable_nix = true
@@ -84,6 +84,11 @@ model = "jev-1.14"
 # Loop State
 # ===============
 #
+[state.approved]
+description = "Whether filing may proceed after the duplicate check."
+schema = { type = "boolean" }
+default = true
+
 [state.related]
 description = "The open issues the new one overlaps, as a Markdown list, filed under Related issues; empty when none does."
 schema = { type = "string" }
@@ -133,8 +138,9 @@ kind = "human"
 description = "Asks a person whether to file the issue anyway, listing the open issues it may duplicate, unless it is a follow-up, nothing overlaps or ask_on_duplicates is false."
 needs = ["duplicates"]
 when = "{{ steps.duplicates.outputs.found && inputs.type != 'follow-up' && inputs.ask_on_duplicates }}"
-ask = "The new issue {{ inputs.title }} may overlap these open issues:\n\n{{ state.related }}\n\nAnswer file to file it anyway, with them under Related issues, or stop to file nothing."
-choices = ["file", "stop"]
+ask = "The new issue {{ inputs.title }} may overlap these open issues:\n\n{{ state.related }}\n\nFile it with these issues listed under Related issues?"
+input = { kind = "confirm" }
+state_update = { set = { approved = "{{ outputs.answer }}" } }
 
 [[step.rate]]
 kind = "decision-model"
@@ -234,6 +240,7 @@ run = ["echo priority=Urgent >> \"$LOOPRAIL_STATE_UPDATES\""]
 
 [[step.file]]
 kind = "shell"
+when = "{{ state.approved }}"
 description = "Creates the issue with its type's issue type and label, which the repository already has, and the overlapping issues under Related issues."
 needs = ["vet", "urgent", "submitter", "ready"]
 run = [
@@ -268,6 +275,7 @@ outputs = {
 
 [[step.fields]]
 kind = "shell"
+when = "{{ state.approved }}"
 description = "Sets the issue's Priority and Effort issue fields through GraphQL, which gh has no command for, and fails unless they read back as set."
 needs = ["file"]
 run = [
@@ -306,6 +314,7 @@ outputs = {
 
 [[step.status]]
 kind = "shell"
+when = "{{ state.approved }}"
 description = "Puts the issue on the project, whatever its type, with the Status Community when a person other than asosnovsky or hermenix files it, else Follow Up for a follow-up, Needs Scoping for a needs-scoping issue or one the decision model does not rate ready with a confidence at or above the cutoff, else Ready for Work."
 needs = ["fields", "submitter", "ready"]
 run = [

@@ -127,6 +127,34 @@ export def "main fix-main check" [
   if not $result.pass { exit 1 }
 }
 
+# Find the active run before the signal wait. Missing and completed runs go
+# straight to the existing gate, which checks the current branch commit again.
+export def "main fix-main pending" [
+  branch: string # branch whose origin commit is checked
+] {
+  let state = checks-state (runs-on (fetch-commit $branch))
+  { run: (if $state.ci == "pending" { $state.run } else { 0 }) } | to json --raw
+}
+
+# Watch one run from the local checkout, where the looprail can be signalled.
+# The branch gate reads the conclusion independently after the signal.
+export def "main fix-main watch" [
+  run: int # GitHub Actions run ID
+  step: string # the sibling wait step
+] {
+  let watched = ^gh run watch $run --interval 15 | complete
+  let signal = if $watched.exit_code == 0 { [release] } else {
+    print --stderr $watched.stderr
+    [fail $"Could not watch GitHub Actions run ($run)."]
+  }
+  loop {
+    let sent = ^looprail runs signal $env.LOOPRAIL_CURRENT_RUN_DIR $step ...$signal | complete
+    if $sent.exit_code == 0 { return }
+    if $sent.exit_code != 3 { error make --unspanned { msg: $sent.stderr } }
+    sleep 1sec
+  }
+}
+
 # The failed jobs of JOBS, gh's jobs of a run, as [{name, steps}]: steps names
 # the steps that failed in it.
 export def failed-jobs [jobs: list] {

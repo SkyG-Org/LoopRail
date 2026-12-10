@@ -149,7 +149,7 @@ export def release-of [top: path, since: string, tag: string] {
     previous: ($tag | default --empty "none")
     base: $base
     changed: $changed
-    paths: ($release_paths | str join " ")
+    paths: $release_paths
   }
 }
 

@@ -124,8 +124,9 @@ def "test followup check records the problems on stdout and fails, and prints th
   let out = $passed.stdout | from json
   assert equal $out.problems []
   assert str contains $out.summary "## Fix B | leak"
-  let refused = with-env { LOOPRAIL_STATE: $state } { ^nu --no-config-file $cli followup items stop | complete }
-  assert not equal $refused.exit_code 0 "items files on an answer other than file"
+  let refused = with-env { LOOPRAIL_STATE: $state } { ^nu --no-config-file $cli followup items false | complete }
+  assert equal $refused.exit_code 0 $refused.stderr
+  assert equal ($refused.stdout | from json) { items: [] }
   rm --force $state
 }
 

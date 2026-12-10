@@ -14,7 +14,7 @@ The coder's summary of what it changed and why is between the markers. Check the
 {{ inputs.summary }}
 </summary>
 
-What a person decided on what the coder stopped on is between the markers, each a question and the decision on it. A decision settles its question: check the change follows it, and do not report the question again as a finding. When nothing is between them, there is no decision.
+What a person decided on what the coder stopped on is between the markers, each a question and the decision on it. A decision settles its question: check the change follows it, and do not report the question again as a finding. An empty list means there are no decisions.
 
 <decisions>
 {{ inputs.decisions }}

@@ -181,6 +181,7 @@ export def plan-problems [plan: any] {
   }
   let waves = $plan | get --optional waves
   if not (is-list $waves) or ($waves | is-empty) { return ($problems ++ ["the plan has no waves"]) }
+  if ($waves | length) > 50 { $problems ++= ["the plan exceeds 50 waves"] }
   let generated = generated-files (root)
   for w in ($waves | enumerate) {
     $problems ++= (wave-problems $w.item ($w.index + 1) $generated)
@@ -238,7 +239,7 @@ export def size-warnings [plan: record] {
 # Otherwise it prints the plan as Markdown on stderr, with a warning under
 # "Warnings" for each task far bigger than the others of its wave, which does
 # not fail the plan, and prints {"waves": <n>, "tasks": <n>, "plan": <the
-# Markdown>, "wave_json": [<each wave of the checked plan as compact JSON>]}.
+# Markdown>, "checked_plan": <wave objects>}.
 export def "main scope print" [
   source: string = "text" # where the task came from: text, or #<issue>
   --title: string = "" # the plan's title
@@ -258,8 +259,7 @@ export def "main scope print" [
     [(plan-markdown $plan $source) "## Warnings" ($warnings | each {|w| $"- ($w)" } | str join "\n")] | str join "\n\n"
   }
   print --stderr $text
-  let wave_json = $plan.waves | each {|w| $w | to json --raw }
-  { waves: ($plan.waves | length), tasks: (task-count $plan), plan: $text, wave_json: $wave_json } | to json --raw
+  { waves: ($plan.waves | length), tasks: (task-count $plan), plan: $text, checked_plan: $plan.waves } | to json --raw
 }
 
 def add-sub-issue [parent: int, child: int] {
@@ -367,9 +367,7 @@ def edit-body [number: int, from: string, to: string, --before: string = ""] {
 #
 # Names the parent and the wave by number in the waves' and tasks' bodies,
 # and lists every wave and task in the parent's. Prints {"url": <the parent's
-# URL>, "waves": <the task issues, commas between tasks and semicolons
-# between waves, such as 16,17;19,20,21>, "wave_issues": <the wave issues in
-# wave order, semicolons between them, such as 15;18>}. With --parent, `scope issues` filed
+# URL>, "waves": <task issue numbers grouped by wave>, "wave_issues": <the wave issues in wave order>}. With --parent, `scope issues` filed
 # no parent: the waves become sub-issues of that issue, which gains the list of
 # its waves and tasks and is left open.
 export def "main scope link" [
@@ -411,12 +409,11 @@ export def "main scope link" [
 }
 
 # What `scope link` prints of WAVES, the linked waves in order, each
-# {"number", "tasks": [{"number"}]}: {"waves": <the task issues, commas between
-# tasks and semicolons between waves>, "wave_issues": <the wave issues,
-# semicolons between them>}.
+# {"number", "tasks": [{"number"}]}: {"waves": <task issue numbers grouped by wave>,
+# "wave_issues": <wave issue numbers in order>}.
 export def link-lists [waves: list] {
   {
-    waves: ($waves | each {|w| $w.tasks | get number | str join "," } | str join ";")
-    wave_issues: ($waves | get number | str join ";")
+    waves: ($waves | each {|w| $w.tasks | get number })
+    wave_issues: ($waves | get number)
   }
 }
