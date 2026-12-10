@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -75,7 +76,7 @@ func (r *fakeRuns) Runs(id string) ([]supervisor.Run, error) {
 			return []supervisor.Run{f}, nil
 		}
 	}
-	return nil, errors.New("no run has the id " + id)
+	return nil, fmt.Errorf("%w %q", supervisor.ErrNoRun, id)
 }
 
 // liveFolder is a run folder the test holds as a runner does, and the

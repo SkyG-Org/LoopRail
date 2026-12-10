@@ -280,6 +280,22 @@ func TestAFollowOfAnOutputLogSeesWhatIsAppended(t *testing.T) {
 	}
 }
 
+func TestTheTailOfAnOutputLogIsItsLastBytes(t *testing.T) {
+	run := record(t)
+	r := Open(run.dir)
+	whole, err := r.Output("steps/test/1/output.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int64{4, int64(len(whole)), int64(len(whole)) + 10} {
+		tail, size, err := r.OutputTail("steps/test/1/output.log", n)
+		want := whole[max(int64(len(whole))-n, 0):]
+		if err != nil || string(tail) != string(want) || size != int64(len(whole)) {
+			t.Errorf("the last %d bytes are %q of %d, %v; want %q of %d", n, tail, size, err, want, len(whole))
+		}
+	}
+}
+
 func TestAPathOutsideTheRunFolderIsRefused(t *testing.T) {
 	run := record(t)
 	r := Open(run.dir)

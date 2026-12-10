@@ -309,8 +309,10 @@ func TestMCPToolsAndResources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The runs resource, the guide, the command line and each spec page; the
+	// project has no run.
 	pages := lrinfo.SpecPages()
-	if len(resources.Resources) != 2+len(pages) {
+	if len(resources.Resources) != 3+len(pages) || resources.Resources[0].URI != mcpserver.RunsURI {
 		t.Errorf("resources %v", resources.Resources)
 	}
 

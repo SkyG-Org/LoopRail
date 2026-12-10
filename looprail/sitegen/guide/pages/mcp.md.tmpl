@@ -104,7 +104,35 @@ The server checks the looprail folders every two seconds, and before each `tools
 | `looprail://guide` | How to find, run, watch, answer, stop, resume and write a looprail. |
 | `looprail://cli` | Every command of the `looprail` command line as JSON, the same text as `looprail help --json`: its arguments, flags, exit codes and the JSON Schema of its `--json` output. `get_looprail_cli` with `command` returns one command. |
 
-Each resource has a tool that returns the same text, because a client may only use tools.
+Each of these has a tool that returns the same text, because a client may only use tools.
+
+### The resources of a run
+
+Each part of a run has a resource, JSON but for the output log, which is plain text. Each is a projection of the run's model, and a resource whose part a tool shows gives the same JSON as that tool, from the same function.
+
+| URI | Holds |
+| --- | --- |
+| `looprail://runs` | Every run the server reports, each in short: the JSON of `get_looprail_status` with no `run_id`, with no limit. |
+| `looprail://run/<id>` | The run: its state, session, title, counts, steps in short, open requests, waits, limits, operator in short, `resume` and outputs. The JSON of `get_looprail_status` with its `run_id`. |
+| `looprail://run/<id>/design` | The design as its event gave it, `null` before the event. |
+| `looprail://run/<id>/steps` | Every step, as a status gives it, and in `earlier` the steps of each looprail step's earlier loops. |
+| `looprail://run/<id>/steps/<path>` | One step, by its name, such as `single[0]/review`, or its loop path, such as `w@1[0]/probe`, with its files and its `attempts`, the runs it made before; or one item of a `for_each` step, such as `rollout[1]`, with its attempts. |
+| `looprail://run/<id>/requests` | Every open request, with the `provide_looprail_input` call that answers it. |
+| `looprail://run/<id>/requests/<request>` | One open request, by its id. |
+| `looprail://run/<id>/state` | The run's `[state]`: its values, its count of changes, and each entry's changes, writers and latest change. |
+| `looprail://run/<id>/state/<key>` | The state of a looprail step's run, by its loop path, such as `w@3[0]`. |
+| `looprail://run/<id>/operator` | The operator: its state, note and latest status update, and its turns `running`, in its `queue` and ended. |
+| `looprail://run/<id>/operator/turns/<n>` | One turn, by the number of its folder `operator/turns/<n>` or by its id, with its transcript, or its lines before the transcript is written. |
+| `looprail://run/<id>/trail` | The newest 50 records of the trail, oldest first. |
+| `looprail://run/<id>/logs/<step>` | The newest 50 records of a step's latest log folder, or an item's, such as `rollout[1]`. |
+| `looprail://run/<id>/output/<step>` | The last 64 KiB of a shell step's latest output log, or an item's, as `text/plain`, from a line's start. |
+| `looprail://run/<id>/events` | The run with its last 50 events: the JSON of `get_looprail_events` with its `run_id`. |
+| `looprail://run/<id>/limits` | The limit slots the run holds and waits for, by limit key, while it is live. |
+
+- `resources/list` gives `looprail://runs` and the documentation, then `looprail://run/<id>` for each run the server reports, its own and the foreign ones alike, newest first. It pages them with the cursor MCP defines. The parts of a run are reached from the run: they are resource templates, in `resources/templates/list`.
+- The trail, a log, an output log and the events give their newest part, and say in `more` where the rest is. For the events it is the `get_looprail_events` call that gives the events before. No MCP tool gives the rest of the trail, a log or an output log yet, so for them it is the log folder on the server's machine, which only a client on that machine can read. An output log that is cut says it on its first line, `[looprail: the first <n> bytes are left out, and no MCP tool returns them yet; the whole log is <path>, on the server's machine]`.
+- Reading a run the server does not know, or a step, item, request, state, operator or turn the run does not have, is a resource-not-found error whose message names what is missing.
+- The server declares the `resources` capability with `subscribe` and `listChanged`. A client subscribes to and unsubscribes from any of these URIs, with `resources/subscribe` or the `subscriptions/listen` stream of the newest protocol, and the server records what each session watches.
 
 A kind limit is shared by every run in your home. A looprail's `limits.<key>.max_parallel` belongs to one run, so the summed `in_use` of a key can pass any one run's max. `get_looprail_capacity` gives `kind_limits`, with the steps `running` in your home against `max` for each kind, beside `active_runs`, this server's runs.
 
