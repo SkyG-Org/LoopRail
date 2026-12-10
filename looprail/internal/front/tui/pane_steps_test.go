@@ -349,3 +349,18 @@ func TestAWaitingAPIStepShowsItsLastStatusAndUnansweredRequests(t *testing.T) {
 		t.Errorf("the box still lists the wait:\n%s", screen)
 	}
 }
+
+func TestAFailedToolCallsLineHoldsItsError(t *testing.T) {
+	r := logs.Record{Source: logs.SourceAgent, Kind: logs.KindResult, Text: "failed: looprail-state: state_set",
+		Data: []byte(`{"id":"s","added":0,"removed":0,"error":"no step of this session is running\nmore"}`)}
+	if got := recordLine(r); got != "failed: looprail-state: state_set: no step of this session is running" {
+		t.Errorf("the step pane's line is %q", got)
+	}
+	if got := oneLine(recordText(r)); got != "failed: looprail-state: state_set ⏎ no step of this session is running ⏎ more" {
+		t.Errorf("the trail's line is %q", got)
+	}
+	r.Data = []byte(`{"id":"s","added":0,"removed":0}`)
+	if got := recordLine(r); got != "failed: looprail-state: state_set" {
+		t.Errorf("the line of a failed call with no error is %q", got)
+	}
+}

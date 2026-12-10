@@ -7,6 +7,7 @@ import (
 	"math"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -111,5 +112,31 @@ func TestAnEngineWritesToTheLogItIsGiven(t *testing.T) {
 	}
 	if recs := unitRecords(t, given); len(recs) != 1 || recs[0].Step != "a" || recs[0].Text != "call 1" {
 		t.Errorf("records %+v", recs)
+	}
+}
+
+func TestHearGivesAFailedToolCallsErrorWithItsSecretsHidden(t *testing.T) {
+	log, err := logs.Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	hide := func(s string) string { return strings.ReplaceAll(s, "s3cret", "[env.TOKEN]") }
+	failed := logs.Entry{Source: logs.SourceAgent, Kind: logs.KindResult, Text: "failed: state_set", Data: logs.AgentResultData{ID: "1", Error: "refused s3cret"}}
+	for _, c := range []struct {
+		name string
+		log  *logs.Writer
+		want string
+	}{
+		{"hidden", log.Step("a", 1, nil, hide), "failed: state_set\nrefused [env.TOKEN]"},
+		{"no log", nil, "failed: state_set\nrefused s3cret"},
+	} {
+		var heard []string
+		task := &Task{Log: c.log, Tool: func(s string) { heard = append(heard, s) }}
+		task.Hear(failed)
+		task.Hear(logs.Entry{Source: logs.SourceAgent, Kind: logs.KindResult, Text: "done: state_get", Data: logs.AgentResultData{ID: "2"}})
+		if want := []string{c.want, "done: state_get"}; !slices.Equal(heard, want) {
+			t.Errorf("%s: heard %q, want %q", c.name, heard, want)
+		}
 	}
 }

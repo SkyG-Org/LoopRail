@@ -41,7 +41,10 @@ const (
 // ToolEvent is what one session update says about a tool call: that it
 // started, or that it ended or failed. A call the agent announces already
 // finished gives only its end. Added and Removed are the lines the call's
-// diffs changed, set once it ended.
+// diffs changed, set once it ended. Error is the text a failed call
+// returned, whole, and empty when it returned none. The step's log cuts it
+// only once it has hidden the step's secrets in it, so no cut splits a
+// secret and lets its start through.
 type ToolEvent struct {
 	ID    string
 	Title string
@@ -50,6 +53,7 @@ type ToolEvent struct {
 	Name           string
 	State          ToolState
 	Added, Removed int
+	Error          string
 }
 
 // Line is how a live view shows the event: the call as it starts, and as
@@ -176,6 +180,7 @@ func (c *client) toolEvent(u acp.SessionUpdate) toolEvent {
 	delete(c.calls, id)
 	if *status == acp.ToolCallStatusFailed {
 		e.tool.State = ToolFailed
+		e.tool.Error = tc.errorText()
 		e.change.Commands = tc.commands()
 	} else {
 		e.tool.State = ToolEnded
@@ -256,6 +261,18 @@ func (tc *toolCall) files() []FileEvent {
 		}
 	}
 	return out
+}
+
+// errorText is the text a failed call returned: its text parts, joined by
+// newlines and trimmed.
+func (tc *toolCall) errorText() string {
+	var parts []string
+	for _, ct := range tc.content {
+		if ct.Content != nil && ct.Content.Content.Text != nil {
+			parts = append(parts, ct.Content.Content.Text.Text)
+		}
+	}
+	return strings.TrimSpace(strings.Join(parts, "\n"))
 }
 
 func excerpt(s string) string {
