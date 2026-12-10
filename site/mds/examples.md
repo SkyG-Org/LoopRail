@@ -59,3 +59,26 @@ looprail run --unattended docs/examples/hello-providers/hello-providers.toml
 - **The exit code.** 0 when every backend passed or was skipped. Otherwise `report` fails and the run exits 1.
 - **Checking again.** After you fix a backend, run the command again with `--fresh`, or check that backend alone with `--continue --redo <backend>`. Each check of a backend starts its run over in the same folder, so an earlier check's checkpoint never stands in for the new result.
 - **The models.** Each row names no model, so each harness uses its default.
+
+## triage
+
+[`triage`](../../docs/examples/triage/triage.toml) lists the TODO and FIXME comments of a folder and has an agent sort them into worth fixing now and not. A person picks the ones to fix, and a looprail of its own fixes each pick. It is the use case of a `human` step's [typed question](glossary.md#typed-question), whose rules are in [Input](../../docs/LRPS/kinds/human.md#input).
+
+<div data-file="../../docs/examples/triage/triage.toml"></div>
+
+- **The list.** A shell step runs [`list.sh`](../../docs/examples/triage/list.sh), which finds the comments with `grep` and writes them as a JSON list with `jq`. A shell step stands in for a tracker here, so the example needs no login.
+- **The options.** The agent writes an option per comment: an `id`, a `label`, a `group` it is shown under and `selected` when it is worth fixing now. Its `file`, `line` and `text` are shown to nobody, and ride along to the answer.
+- **The pick.** `pick` is a `multi_choice` over `sort`'s list, so the person sees the comments under their two groups, the agent's picks already ticked. An empty reply takes those picks. Its `answer` is the options the person kept, whole, in the list's order.
+- **The fixes.** `fix` runs [`fix.toml`](../../docs/examples/triage/fix.toml) once per option in `answer`. Each option's `file`, `line` and `text` are its static inputs, and its other fields are left out, as [Inputs of the looprail](../../docs/LRPS/kinds/looprail.md#inputs-of-the-looprail) says.
+- **One at a time.** The items of a `for_each` start together, so `[limits.agent.claude-agent-acp]` lets one agent run at a time, and two fixes never edit a file at once.
+
+<div data-file="../../docs/examples/triage/briefs/sort.md"></div>
+
+Run it from the top folder of this repository, since `list.sh`'s path and `fix.toml`'s are from where the run starts:
+
+```
+looprail run docs/examples/triage/triage.toml '{"target": "looprail/internal"}'
+```
+
+- **When it passes.** `list` and `sort` pass, `pick` waits for you, and `fix[0]`, `fix[1]` and so on each fix one comment you picked. The changes are left uncommitted for you.
+- **When there is nothing to pick.** A folder with no comment gives `sort` an empty list. `pick` then asks nobody and sets `answer = []`, and `fix` is skipped. Picking none does the same.
