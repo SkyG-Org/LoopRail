@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
@@ -132,6 +133,9 @@ type followed struct {
 	// changed when it entered it.
 	reported string
 	changed  time.Time
+	// notified is the facts and the follow as of the last time
+	// changedFacts looked at them.
+	notified factsMark
 }
 
 // answerOutcome is an answer provide sent, until the run takes it or refuses
@@ -406,13 +410,29 @@ func (t *tracker) stateOf(fr *followed) string {
 }
 
 // changedFacts counts a change of fr's facts that changed what a status
-// shows of its state. It must be called with t.mu held.
+// shows of its state, and wakes every waiter when the facts or the follow
+// changed at all. Facts that changed nothing wake no one: a waiter takes
+// the wake channel before it reads the run, which syncs it, so a wake on
+// every sync would end its wait at once. It must be called with t.mu held.
 func (t *tracker) changedFacts(fr *followed) {
+	now := factsMark{facts: fr.facts, following: fr.following, read: fr.read, reading: fr.reading, gen: fr.gen}
+	same := reflect.DeepEqual(now, fr.notified)
+	fr.notified = now
 	if cur := t.mark(fr); !sameMark(cur, fr.seen) {
 		t.bump(fr)
 		return
 	}
-	t.notify()
+	if !same {
+		t.notify()
+	}
+}
+
+// factsMark is what a waiter reads of a run besides its model: the server
+// facts and the state of its follow.
+type factsMark struct {
+	facts                    supervisor.Run
+	following, read, reading bool
+	gen                      uint64
 }
 
 // bump counts a change of fr, logs what it changed since the last one and

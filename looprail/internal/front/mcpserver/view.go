@@ -499,8 +499,11 @@ type ChangeOutput struct {
 // status shows it, with its static inputs and its events.
 type EventsOutput struct {
 	RunOutput
-	// Inputs are the run's static inputs, as its run event or its start
-	// gave them.
+	// Inputs are the run's own static inputs, as its run event gave them,
+	// or before that event the inputs the server started its runner with.
+	// It takes the place of RunOutput's inputs by prefix, which keeps the
+	// answer's inputs as they always were: get_looprail_status gives the
+	// inputs of the runs of the looprail steps.
 	Inputs map[string]any `json:"inputs,omitempty"`
 	// Updated is when the run entered its state.
 	Updated time.Time `json:"updated"`

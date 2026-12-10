@@ -80,7 +80,7 @@ Leave `run_id` out for each run in short: its state, counts, the steps that run 
 {"state": "live", "limit": 5}
 ```
 
-`get_looprail_events` gives a run's events as JSON, oldest first, with its static inputs. It gives the last few by default, or with `after`, the `cursor` an earlier answer gave, the events after it. Events are numbered from 1 as the server saw them, across resumes, and `dropped` counts those after the cursor that the server no longer keeps.
+`get_looprail_events` gives a run's events as JSON, oldest first, with its own static inputs as `inputs`; `get_looprail_status` gives those of the runs of its looprail steps too. It gives the last few by default, or with `after`, the `cursor` an earlier answer gave, the events after it. Events are numbered from 1 as the server saw them, across resumes, and `dropped` counts those after the cursor that the server no longer keeps.
 
 ### The parts of a status
 

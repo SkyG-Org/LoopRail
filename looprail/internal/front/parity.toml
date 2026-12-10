@@ -298,6 +298,10 @@ field = "get_looprail_events.events, get_looprail_events.cursor, get_looprail_ev
 reason = "The raw lines the server read, numbered as it saw them across the run's processes, and those it no longer keeps."
 
 [[server_fact]]
+field = "get_looprail_events.inputs"
+reason = "The run's own inputs, from its run event, or before that event the inputs the server started the runner with, which only the server knows; it takes the place of the status's inputs by prefix, which get_looprail_status gives."
+
+[[server_fact]]
 field = "get_looprail_events.updated"
 reason = "When the run entered its state, as this server saw it."
 

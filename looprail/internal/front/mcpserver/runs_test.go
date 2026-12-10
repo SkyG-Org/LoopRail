@@ -369,3 +369,39 @@ func eventLines(t *testing.T, dir string) [][]byte {
 	}
 	return out
 }
+
+// A read of a run that changed nothing wakes no waiter, so a waiter that
+// takes the wake channel before it reads the run waits for a real change
+// and does not spin; a change of the server facts still wakes it.
+func TestAReadThatChangesNothingWakesNoWaiter(t *testing.T) {
+	dir, w, _ := liveFolder(t)
+	runs := newFakeRuns(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})
+	tr := startTracker(t, runs)
+	write(t, w, `{"event":"run","state":"running"}`, `{"event":"step","step":"a","status":"running","loops":1}`)
+	waitfor.WaitFor(t, "the step, with the follow attached", func() bool {
+		rv, _ := tr.one("r-1")
+		tr.mu.Lock()
+		defer tr.mu.Unlock()
+		return len(rv.m.Steps) == 1 && tr.byID["r-1"].reply != nil
+	})
+	ch := tr.wake()
+	for range 3 {
+		if _, err := tr.one("r-1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case <-ch:
+		t.Fatal("a read that changed nothing woke the waiters")
+	default:
+	}
+	runs.set(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1, Output: []string{"warning"}})
+	if _, err := tr.one("r-1"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ch:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a change of the server facts woke no waiter")
+	}
+}
