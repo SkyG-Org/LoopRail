@@ -76,6 +76,9 @@ type fakeSession struct {
 	heard                  []string
 	tasks                  []*Task
 	onTalk                 func()
+	// turn, when set, runs in each talk with the task it is bound to
+	// and the text it heard.
+	turn func(*Task, string)
 }
 
 func (s *fakeSession) Close() error { s.closed.Store(true); return nil }
@@ -85,6 +88,9 @@ func (s *fakeSession) Exited() bool { return s.exited.Load() }
 func (s *fakeSession) Talk(_ context.Context, t *Task, text string) (string, error) {
 	if s.onTalk != nil {
 		s.onTalk()
+	}
+	if s.turn != nil {
+		s.turn(t, text)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
