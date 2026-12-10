@@ -560,7 +560,7 @@ func (t *tracker) one(id string) (runView, error) {
 		return runView{}, err
 	}
 	if len(all) != 1 {
-		return runView{}, fmt.Errorf("no run has the id %q", id)
+		return runView{}, fmt.Errorf("%w %q", supervisor.ErrNoRun, id)
 	}
 	return all[0], nil
 }
@@ -796,7 +796,7 @@ func (t *tracker) since(id string, since uint64) (runView, []Delta, bool, error)
 		return runView{}, nil, false, err
 	}
 	if len(all) != 1 {
-		return runView{}, nil, false, fmt.Errorf("no run has the id %q", id)
+		return runView{}, nil, false, fmt.Errorf("%w %q", supervisor.ErrNoRun, id)
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -862,6 +862,7 @@ func (t *tracker) events(id string, after *int, n int) (runView, eventsPage, err
 		to = min(from+n, len(fr.events))
 		p.Cursor = min(max(*after, 0), fr.seq)
 	}
+	p.Earlier, p.Limit = from, n
 	p.Events = slices.Clone(fr.events[from:to])
 	if p.Events == nil {
 		p.Events = []json.RawMessage{}
@@ -877,4 +878,8 @@ type eventsPage struct {
 	Events  []json.RawMessage
 	Cursor  int
 	Dropped int
+	// Earlier counts the events the server keeps before the page, and
+	// Limit is the most events a page holds.
+	Earlier int
+	Limit   int
 }

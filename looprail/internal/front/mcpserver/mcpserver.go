@@ -34,8 +34,16 @@ const (
 	CLIURI = "looprail://cli"
 )
 
-//go:embed guide.md
-var guide string
+// guide is the guide resource and tool's text: guide.md on running a
+// looprail, then guide-writing.md on writing and updating one.
+var guide = guideRunning + "\n" + guideWriting
+
+var (
+	//go:embed guide.md
+	guideRunning string
+	//go:embed guide-writing.md
+	guideWriting string
+)
 
 const instructions = `looprail runs looprail files: each step a shell command, a gate, an agent, a person, or another looprail.
 
@@ -55,6 +63,7 @@ Tools:
 - get_looprail_migration returns the migration guides a looprail file needs; call it when validate_looprail names it. Each guide is the resource ` + SpecURI + `/migrations/<version>, and each proposal ` + SpecURI + `/proposals/<NNNN>.
 - migrate_looprail makes those guides' automatic steps for a file of an older spec major and every looprail it runs. Ask the user before you have it write. start_looprail refuses such a file and names this call.
 - get_looprail_cli returns the looprail command line as JSON, the same text as the resource ` + CLIURI + `. Read it before you call a looprail command you have not used.
+- Each run is also the resource ` + RunURI + `<id>, the JSON of its status, and each part of it a resource below it, such as /steps, /requests and /events, which a client can read and subscribe to; ` + RunsURI + ` lists the runs. The guide lists them.
 
 Read the guide before you write or change a looprail file, and validate the file after.`
 
@@ -98,6 +107,9 @@ type Options struct {
 	// onTelemetryTick, when set, is called after each interval's record,
 	// so a test can wait for intervals to pass instead of sleeping.
 	onTelemetryTick func()
+	// resourcePage is how many resources a page of resources/list holds;
+	// defaultResourcePage when zero.
+	resourcePage int
 }
 
 const (
@@ -142,18 +154,28 @@ func New(o Options) *Server {
 				h.t.watch()
 			}()
 		},
+		SubscribeHandler:   h.subscribe,
+		UnsubscribeHandler: h.unsubscribe,
 	})
 	a.s = s
-	s.AddReceivingMiddleware(a.middleware)
+	s.AddReceivingMiddleware(a.middleware, h.resourcesMiddleware)
 	for i, spec := range toolSpecs() {
 		spec.add(s, h, toolNames[i], spec.summary)
 	}
-	s.AddResource(&mcp.Resource{URI: GuideURI, Name: "looprail-guide", Description: guideDesc, MIMEType: "text/markdown"}, h.guideResource)
-	s.AddResource(&mcp.Resource{URI: CLIURI, Name: "looprail-cli", Description: cliDesc + " The same text as looprail help --json.", MIMEType: "application/json"}, h.cliResource)
+	add := func(r *mcp.Resource, read mcp.ResourceHandler) {
+		s.AddResource(r, read)
+		h.listed = append(h.listed, r)
+	}
+	add(runsResource(), h.readRuns)
+	add(&mcp.Resource{URI: GuideURI, Name: "looprail-guide", Description: guideDesc, MIMEType: "text/markdown"}, h.guideResource)
+	add(&mcp.Resource{URI: CLIURI, Name: "looprail-cli", Description: cliDesc + " The same text as looprail help --json.", MIMEType: "application/json"}, h.cliResource)
 	for _, p := range lrinfo.SpecPages() {
 		uri := SpecPageURI(p.Name)
 		desc := p.Title + ": " + p.Summary + " The same text as looprail spec " + p.Name + "."
-		s.AddResource(&mcp.Resource{URI: uri, Name: "looprail-file-spec/" + p.Name, Title: p.Title, Description: desc, MIMEType: "text/markdown"}, h.specResource(p.Name))
+		add(&mcp.Resource{URI: uri, Name: "looprail-file-spec/" + p.Name, Title: p.Title, Description: desc, MIMEType: "text/markdown"}, h.specResource(p.Name))
+	}
+	for _, r := range RunResources() {
+		s.AddResourceTemplate(&mcp.ResourceTemplate{URITemplate: r.URITemplate, Name: r.Name, Description: r.Description, MIMEType: r.MIMEType}, h.readRun)
 	}
 	return &Server{Server: s, h: h, a: a}
 }
@@ -161,6 +183,11 @@ func New(o Options) *Server {
 type handlers struct {
 	o Options
 	t *tracker
+	// listed are the resources resources/list gives before the runs:
+	// RunsURI and the documentation, in order.
+	listed []*mcp.Resource
+	// subs are the resources each session subscribed to.
+	subs subscriptions
 	// updateMu guards updateShown, the update lines the session has shown.
 	updateMu    sync.Mutex
 	updateShown map[string]bool

@@ -46,7 +46,7 @@ func (s *Supervisor) resolve(arg string) (string, error) {
 		real, err := filepath.EvalSymlinks(dir)
 		realRuns, rerr := filepath.EvalSymlinks(runs)
 		if err != nil || rerr != nil || filepath.Dir(real) != realRuns {
-			return "", fmt.Errorf("%s is not a run folder in %s; name a run by its id", arg, runs)
+			return "", noRunError(fmt.Sprintf("%s is not a run folder in %s; name a run by its id", arg, runs))
 		}
 		return filepath.Base(real), nil
 	}
