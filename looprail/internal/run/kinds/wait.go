@@ -1,0 +1,292 @@
+package kinds
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+)
+
+// Wait waits until the step's condition holds (LRP-0041): one attempt after
+// another, each under the step's timeout, as a shell step's are, until one
+// passes or the retries run out. While an attempt waits the run shows the
+// step as waiting for its description, through the task's Attention, and
+// not as a question. The step takes no slot of any limit, and no idle limit
+// applies to it.
+//
+// A run stopped while the step waits resumes it: the attempt under way
+// waits again on the same condition, with what is left of its timeout, and
+// the attempts already made still count. The progress file in the unit's
+// folder keeps both across the stop.
+type Wait struct {
+	// within makes an attempt's context end once its time is up; nil is
+	// withTimeLimit.
+	within timeLimit
+}
+
+// condition is what one attempt of a wait step waits on. hold returns nil
+// once the condition holds, its failure when it reports one, or ctx's
+// error. begin prepares an attempt before it first looks, later is set for
+// any attempt but the step's first pass, and resumed for the attempt a
+// resume carries on. passed is what the step does once it holds, before it
+// passes.
+type condition interface {
+	until() string
+	begin(t *engine.Task, later, resumed bool) error
+	hold(ctx context.Context, t *engine.Task) error
+	passed(t *engine.Task) error
+	timedOut(timeout string) error
+}
+
+// progressFile is the file in a wait step's unit folder that keeps the
+// attempt under way and how long it waited, so a resume carries both on.
+const progressFile = "wait.json"
+
+// progressEvery is how often an attempt writes how long it waited, so a run
+// killed with no time to write it loses no more.
+const progressEvery = 30 * time.Second
+
+// progress is what progressFile holds: the attempt under way, from 1, and
+// how long it waited before the run stopped.
+type progress struct {
+	Attempt int           `json:"attempt"`
+	Waited  time.Duration `json:"waited_ns"`
+}
+
+func (w Wait) Run(ctx context.Context, t *engine.Task) engine.Result {
+	s := t.Step
+	cond, err := conditionOf(t)
+	if err != nil {
+		return engine.Result{Err: err}
+	}
+	within := w.within
+	if within == nil {
+		within = withTimeLimit
+	}
+	file := filepath.Join(t.Dir, progressFile)
+	start := progress{Attempt: 1}
+	if t.Resume {
+		start = readProgress(file)
+	}
+	limit, pause, of := s.TimeLimit(), s.RetryPause(), s.Attempts()
+	for n := start.Attempt; ; n++ {
+		resumed := t.Resume && n == start.Attempt
+		var before time.Duration
+		if resumed {
+			before = start.Waited
+		}
+		res := w.attempt(ctx, t, cond, attemptOf{n: n, of: of, limit: limit, before: before, resumed: resumed, file: file}, within)
+		if ctx.Err() != nil {
+			return res
+		}
+		if res.Err == nil || n >= of {
+			os.Remove(file)
+			return res
+		}
+		wait := ""
+		if pause > 0 {
+			wait = " in " + s.RetryDelay
+		}
+		fmt.Fprintf(t.Output, "looprail: %s attempt %d of %d failed; trying again%s\n", s.Name, n, of, wait)
+		writeProgress(file, progress{Attempt: n + 1})
+		if pause > 0 {
+			timer := time.NewTimer(pause)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return engine.Result{Err: ctx.Err()}
+			case <-timer.C:
+			}
+		}
+	}
+}
+
+// attemptOf is one attempt of a wait step: its number from 1 of how many
+// the step may make, the step's timeout, zero for none, how long it waited
+// before a resume, and whether a resume carries it on.
+type attemptOf struct {
+	n, of   int
+	limit   time.Duration
+	before  time.Duration
+	resumed bool
+	file    string
+}
+
+func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a attemptOf, within timeLimit) engine.Result {
+	s := t.Step
+	writeProgress(a.file, progress{Attempt: a.n, Waited: a.before})
+	later := t.Loop > 1 || t.Retry != nil || a.n > 1
+	if err := cond.begin(t, later, a.resumed); err != nil {
+		return engine.Result{Err: err}
+	}
+	started := time.Now()
+	waited := func() time.Duration { return a.before + time.Since(started) }
+	var item *int
+	if t.HasItem {
+		i := t.Index
+		item = &i
+	}
+	end := engine.ShowWait(t.Attention, engine.Wait{Step: s.Name, Item: item, Description: s.Description, Until: cond.until(), Since: started.Add(-a.before).UTC().Round(0)})
+	text := "waiting for: " + s.Description
+	if a.of > 1 {
+		text += fmt.Sprintf(" (attempt %d of %d)", a.n, a.of)
+	}
+	block := t.Log.Start(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindCall, Text: text})
+	fmt.Fprintf(t.Output, "looprail: %s %s\n", s.Name, text)
+
+	actx, cancel := ctx, context.CancelFunc(func() {})
+	if a.limit > 0 {
+		actx, cancel = within(ctx, max(a.limit-a.before, 0))
+	}
+	stop := keepProgress(a.file, a.n, waited)
+	err := cond.hold(actx, t)
+	timedOutNow := err != nil && timedOut(actx) && ctx.Err() == nil
+	cancel()
+	stop()
+	end()
+	writeProgress(a.file, progress{Attempt: a.n, Waited: waited()})
+	switch {
+	case ctx.Err() != nil:
+		t.Log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindResult, Block: block, Text: "stopped"})
+		return engine.Result{Err: ctx.Err()}
+	case timedOutNow:
+		err = cond.timedOut(s.Timeout)
+	case err == nil:
+		err = cond.passed(t)
+	}
+	if err != nil {
+		t.Log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindResult, Block: block, Text: err.Error()})
+		return engine.Result{Err: err}
+	}
+	t.Log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindResult, Block: block, Text: "done"})
+	fmt.Fprintf(t.Output, "looprail: %s: the wait ended after %s\n", s.Name, engine.Elapsed(&started, nil, time.Now().Add(a.before)))
+	return engine.Result{}
+}
+
+// keepProgress writes how long attempt n waited every progressEvery, until
+// the function it returns is called.
+func keepProgress(file string, n int, waited func() time.Duration) func() {
+	done := make(chan struct{})
+	go func() {
+		tick := time.NewTicker(progressEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+				writeProgress(file, progress{Attempt: n, Waited: waited()})
+			}
+		}
+	}()
+	return func() { close(done) }
+}
+
+// readProgress is what file holds, or a first attempt that waited nothing
+// when it holds nothing.
+func readProgress(file string) progress {
+	p := progress{Attempt: 1}
+	data, err := os.ReadFile(file)
+	if err != nil || json.Unmarshal(data, &p) != nil || p.Attempt < 1 {
+		return progress{Attempt: 1}
+	}
+	return p
+}
+
+func writeProgress(file string, p progress) {
+	data, err := json.Marshal(p)
+	if err != nil {
+		return
+	}
+	tmp := file + ".tmp"
+	if os.WriteFile(tmp, data, 0o644) == nil {
+		os.Rename(tmp, file)
+	}
+}
+
+// conditionOf is the condition the step's until holds, its templates
+// rendered once, as the step starts.
+func conditionOf(t *engine.Task) (condition, error) {
+	u := t.Step.Until
+	switch {
+	case u != nil && u.File != nil:
+		path, err := u.File.PathT.Plain(t.Scope)
+		if err != nil {
+			return nil, fmt.Errorf("until.file: %w", err)
+		}
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(t.Cwd, path)
+		}
+		return &fileWait{file: u.File, path: path}, nil
+	}
+	return nil, errors.New("until holds no condition this looprail knows")
+}
+
+// fileWait is until.file (LRP-0042): the step passes once a file or a
+// folder is at path, and removes the file when delete_file says.
+type fileWait struct {
+	file *spec.WaitFile
+	path string
+}
+
+func (f *fileWait) until() string { return spec.UntilFile }
+
+// begin removes the file when the attempt starts to wait, as delete_file
+// says. A resume is not a start, and removes nothing.
+func (f *fileWait) begin(_ *engine.Task, later, resumed bool) error {
+	if resumed {
+		return nil
+	}
+	if f.file.Deletes(spec.DeleteOnWaitStart) || later && f.file.Deletes(spec.DeleteOnRetry) {
+		return f.remove()
+	}
+	return nil
+}
+
+func (f *fileWait) hold(ctx context.Context, _ *engine.Task) error {
+	if ctx.Err() != nil {
+		if exists(f.path) {
+			return nil
+		}
+		return ctx.Err()
+	}
+	return awaitPath(ctx, f.path)
+}
+
+func (f *fileWait) passed(*engine.Task) error {
+	if f.file.Deletes(spec.DeleteOnSuccess) {
+		return f.remove()
+	}
+	return nil
+}
+
+func (f *fileWait) timedOut(timeout string) error {
+	return fmt.Errorf("until.file: nothing came to be at %s; timed out after %s", f.path, timeout)
+}
+
+// remove removes the file at path. One already gone is no error, and a
+// folder is left there and fails the step.
+func (f *fileWait) remove() error {
+	fi, err := os.Lstat(f.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err == nil && fi.IsDir() {
+		return fmt.Errorf("until.file: %s is a folder, and delete_file removes only a file", f.path)
+	}
+	if err == nil {
+		err = os.Remove(f.path)
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("until.file: removing %s: %w", f.path, err)
+	}
+	return nil
+}

@@ -39,7 +39,7 @@ only that, and exits 0.
                 failed), hops, run_by, changes, by_hand, load_errors, before,
                 after, diff and error, and after --write also written, backup,
                 tracked, uncommitted and write_error
-  \e[36m--to\e[0m \e[2mversion\e[0m  the spec version to update the files to \e[2m(default\e[0m \e[2m1.2.1)\e[0m
+  \e[36m--to\e[0m \e[2mversion\e[0m  the spec version to update the files to \e[2m(default\e[0m \e[2m1.2.2)\e[0m
   \e[36m--write\e[0m       rewrite the files in place, each whole or not at all; a file
                 that changed since it was planned, or cannot be written, is left
                 as it was, and the others are still written

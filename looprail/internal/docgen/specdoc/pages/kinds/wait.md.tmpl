@@ -1,0 +1,78 @@
+A wait step parks the run until something outside it happens: CI on a pull request, a shared device queue, a deploy window. It is neither a question for a person nor a command at work.
+
+- **Condition.** `until` holds exactly one condition, which says what the step waits for. The one condition so far is `file`, and any other key of `until` fails at load.
+- **Description.** The step is shown as waiting for its `description`, so it names the thing awaited.
+- **No poll interval.** No field sets how often a condition is checked.
+- **Not a gate.** The step sets no `accepted`: it passes or fails.
+- **Outputs.** The kind sets none of its own. A condition has outputs only where its proposal says so, and `until.file` has none.
+- **Not allowed:** `idle_limit`, `env`, `run`, `accept_exit`, `ask` and `failover = "agent"`, nor `until` on a step of another kind.
+
+{% table "wait-until" %}
+
+## How a wait ends
+
+A wait step starts as any step does, once its `needs` have settled and when its `when` is true. One attempt then waits until one of these happens:
+
+| What happens | The step |
+| ------------ | -------- |
+| The condition holds | Passes. |
+| The condition reports a failure, where it has one | The attempt fails at once, not at the timeout. |
+| `timeout` runs out | The attempt fails as timed out. |
+| The run is stopped | Stops waiting, and goes back to waiting when the run is resumed. |
+
+- **Retries.** `timeout`, `retries` and `retry_delay` work as on a shell step, as [Timeouts and retries](#timeouts-and-retries) says. Each attempt waits afresh on the same condition, with the whole `timeout`, so `timeout = "90m"` with `retries = 2` may wait 270 minutes, and the pauses between.
+- **No timeout.** A step with none waits until its condition holds, the condition reports a failure, or the run is stopped.
+- **Failure.** Only after the last attempt fails do `on_fail`, `failover` and the rest of [Failure](#failure) apply. Each loop `on_fail` sends back, and each `retry` a person answers, waits afresh with the whole `timeout`. The question for a person after a failed wait is a wait for a person, and the wait before it is not.
+- **for_each.** Each item waits on its own, with its own `timeout`.
+- **Limits.** The step takes no slot and counts against no [limit](#limits), whatever its condition.
+- **No idle limit.** A wait with no update for hours is in order. Only `timeout`, and a cap on the whole run when it has one, end it.
+
+## What a run shows of a wait
+
+- A waiting step is shown as **waiting for: `<description>`** on every front end, not as a question and not as a step at work.
+- No front end offers an answer to it: a person cannot end the wait as a question is answered.
+- A front end that lists what a run waits on lists each waiting step apart from the questions for a person, with when it began to wait.
+- The time a step spends waiting is counted apart, neither as time the run waited for a person nor as time a step was at work.
+- A run whose only unsettled steps are waiting is shown as waiting, not as running or asking.
+
+## Resuming a wait
+
+- A run stopped while a wait step waits leaves the step unsettled. Resumed, the step goes back to waiting on the same condition.
+- `timeout` carries on over the resume: the time the attempt waited before the run stopped counts, and the time the run was stopped does not. A step with `timeout = "12h"` that waited 5 hours has 7 hours left.
+- The attempts already made still count, so the step has the `retries` it had left.
+
+## Waiting for a file
+
+`until.file` waits for a file that something outside the run writes, such as a scheduler that drops a result once a shared device has tested a build.
+
+{% table "wait-file" %}
+
+- **Holds** when a file or a folder exists at the path, once symlinks are followed. Nothing is read from it.
+- **The path** is rendered once, when the step starts. A reference with no value skips the step, as in any template. A relative path is from the step's `cwd`.
+- **At once.** A path that exists when the step starts ends the wait at once.
+- **Soon after.** The step passes soon after the path comes to exist. An author can rely on no interval.
+- **Whole or not.** The step sees a file as soon as it exists, so a writer should write elsewhere and move the file into place.
+- **No failure.** The condition reports none: an attempt fails only by its `timeout`.
+- **Resuming.** The path is looked at at once, so a file written while the run was stopped ends the wait.
+
+### Removing the file
+
+By default the step never removes the file. So a step that `on_fail` sends the run back to passes at once while the file of the last pass is still there. `delete_file` lists when the step removes the file at `path`:
+
+| Value | Removes the file |
+| ----- | ---------------- |
+| `on_wait_start` | Every time the step starts to wait, before it first looks, on its first pass and on each later one. Only a file written after the wait began ends it. |
+| `on_retry` | When the step starts to wait again after an earlier pass: a loop `on_fail` sent back, a person's `retry`, or a later attempt under `retries`. The first pass removes nothing, so a file there before the step first runs still ends the wait. |
+| `on_success` | When the condition holds, before the step passes, so the file is used up. |
+
+- **No value for a failed wait.** A file wait fails only by timing out, and then there is no file to remove.
+- **Gone already** is not an error.
+- **Cannot be removed.** The step fails, naming the path and the cause.
+- **Only a file.** A folder at the path is left, and fails the step when `delete_file` asks to remove it.
+- **A resume is not a start.** A step that goes back to waiting when its run is resumed removes nothing, whatever `delete_file` holds.
+
+{% examples "wait" %}
+
+{% rulesOf "wait-steps" %}
+
+{% lrps 41 42 %}

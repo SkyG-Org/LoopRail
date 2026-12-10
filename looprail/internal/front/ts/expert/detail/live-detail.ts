@@ -73,7 +73,7 @@ namespace looprail.detail {
   }
 
   function state(v: LooprailStepView): string {
-    return requestFor(v) ? 'asking' : (v.status ?? '');
+    return requestFor(v) ? 'asking' : live.waiting(v) ? 'waiting' : (v.status ?? '');
   }
 
   // details is closed until a reader opens it, unless open says otherwise,
@@ -225,6 +225,7 @@ namespace looprail.detail {
     line.append(time(v.started, v.finished));
     if (v.model) line.append(el('code', 'lv-model', v.model));
     if (st === 'asking') line.append(el('span', 'lv-note', 'waits for an answer'));
+    else if (st === 'waiting' && v.wait) line.append(el('span', 'lv-note', live.waitWords(v.wait)));
     else if (v.waiting) line.append(el('span', 'lv-note', 'waiting for ' + v.waiting));
     if ((v.loops ?? 0) > 1 && live.again(v)) line.append(el('span', 'lv-note', 'run ' + v.loops));
     if (v.kind && v.kind.indexOf('gate') >= 0 && v.status === 'passed') line.append(el('span', 'lv-note lv-verdict', v.accepted ? 'accepted' : 'rejected'));
@@ -253,14 +254,16 @@ namespace looprail.detail {
     const s = el('div', 'lv-part lv-items');
     s.append(el('h4', '', 'Items · ' + v.items.length));
     v.items.forEach((it) => {
-      const u = el('div', 'lv-item st-' + it.status);
+      const ist = it.wait && it.status === 'running' ? 'waiting' : it.status;
+      const u = el('div', 'lv-item st-' + ist);
       const line = el('div', 'lv-head');
       // An item is timed from its first line to its end, as the page heard
       // them; the engine reports neither.
       const from = v.begun ? v.begun[it.index] : undefined;
-      line.append(stateWords(it.status), el('strong', 'lv-name', itemName(v, it)));
+      line.append(stateWords(ist), el('strong', 'lv-name', itemName(v, it)));
       if (from) line.append(time(from, it.ended || (it.status === 'pending' || it.status === 'running' ? null : from)));
       if (it.model) line.append(el('code', 'lv-model', it.model));
+      if (ist === 'waiting' && it.wait) line.append(el('span', 'lv-note', live.waitWords(it.wait)));
       if (it.outcome) line.append(el('span', 'lv-note', it.outcome));
       if (tokens(it.tokens)) line.append(el('span', 'lv-note', tokens(it.tokens)));
       u.dataset.item = String(it.index);

@@ -71,6 +71,8 @@ func nextStep(st supervisor.Status) string {
 	switch st.State {
 	case supervisor.Running:
 		return fmt.Sprintf("The run is still going. Call get_looprail_status %s now, then tell the user what changed.", pollCall(st))
+	case supervisor.Waiting:
+		return fmt.Sprintf("The run waits on its wait steps' conditions, under waiting: tell the user what each waits for and since when. No answer ends a wait, so there is nothing to ask the user. Call get_looprail_status %s now, then tell the user what changed.", pollCall(st))
 	case supervisor.AwaitingInputs, supervisor.NeedsInput:
 		if st.Foreign {
 			return fmt.Sprintf("The run waits for an answer in pending, and a process this server did not start runs it, so this server cannot answer it. Tell the user, and give them the request's terminal command. Then call get_looprail_status %s to follow the run.", pollCall(st))

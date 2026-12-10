@@ -15,7 +15,8 @@ import (
 
 // TestWaitingIsTheLatestSessionsQuestions reads the questions of a run
 // whose first session ended with one waiting, and whose second asks again
-// from q1, and finds only those of the second that wait.
+// from q1, and finds only those of the second that wait, and no wait
+// step's wait, which takes no answer.
 func TestWaitingIsTheLatestSessionsQuestions(t *testing.T) {
 	dir := t.TempDir()
 	lines := []string{
@@ -27,6 +28,7 @@ func TestWaitingIsTheLatestSessionsQuestions(t *testing.T) {
 		`{"event":"run","state":"starting","dir":"/r"}`,
 		`{"event":"question","id":"q1","step":"c","ask":"?"}`,
 		`{"event":"question","id":"q2","step":"d","ask":"?"}`,
+		`{"event":"question","id":"q3","step":"e","waiting_on":"wait","description":"a file","until":"file","since":"2026-11-09T10:00:00Z","ask":""}`,
 		`{"event":"run","state":"running"}`,
 		`{"event":"question","id":"q1","step":"c","ask":"revised","choices":["x"]}`,
 		`{"event":"closed","id":"q2"}`,

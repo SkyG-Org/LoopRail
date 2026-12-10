@@ -172,6 +172,7 @@ button.inchip.more { cursor: pointer; min-height: 0 }
 .sg.hatch { background: var(--hatch), var(--line) }
 .sg > i.done { background: var(--track-done) } .sg > i.cur { background: var(--st-running); animation: live-pulse 1.6s ease-in-out infinite }
 .sg > i.ask { background: var(--st-asking) } .sg > i.bad { background: var(--st-failed) } .sg > i.stopped { background: var(--st-skipped) }
+.sg.wait { background: color-mix(in srgb, var(--k-wait) 30%, var(--line)) } .sg > i.wait { background: var(--k-wait) }
 .arc, .harc { position: absolute; top: 3px; height: 14px; border: 2px solid var(--st-asking); border-bottom: 0; border-radius: 8px 8px 0 0; pointer-events: none }
 .arc b, .harc b {
   position: absolute; left: 50%; top: -9px; transform: translateX(-50%); padding: 0 .4rem; font: 650 .66rem/1.3 var(--sans);

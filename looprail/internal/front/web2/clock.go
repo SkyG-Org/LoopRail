@@ -89,6 +89,10 @@ type TimeLine struct {
 	// and WaitedNote what that leaves out; nil when it waited for none.
 	Waited     *Clock
 	WaitedNote string
+	// Held is how long the run's wait steps waited on their condition, as
+	// the page saw it: neither time waiting for a person nor work. Nil when
+	// none waited.
+	Held *Clock
 	// Late says the page began following the run after it started, and
 	// what it may know less of for that; empty when it saw the run start.
 	Late string
@@ -115,6 +119,9 @@ func (b *builder) estimate(tl *TimeLine) {
 	switch {
 	case e.Why == progress.LittleWork:
 		tl.Source, tl.NotCounted = "Under 5 minutes of work so far: too little to go on.", ""
+		return
+	case e.Why == progress.Holding:
+		tl.Source, tl.NotCounted = e.Step+" waits on its condition: nothing says when it will hold.", ""
 		return
 	case bs.From == progress.Passes && len(bs.Samples) == 1:
 		tl.Source = fmt.Sprintf("Repeat of %s: its one earlier pass took %s, too few for a range; this one is %s in.", e.Step, spanWords(bs.Fastest), inWords(bs.In))

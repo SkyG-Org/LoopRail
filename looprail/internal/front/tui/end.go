@@ -114,7 +114,7 @@ func End(out io.Writer, run *runmodel.Run, exit int, color bool) {
 // endSteps is a line per step, as the steps pane lists them, and under
 // each that failed the errors its runs ended with.
 func endSteps(run *runmodel.Run, paint func(code, text string) string) []string {
-	codes := map[string]string{runmodel.Passed: term.Green, runmodel.Failed: term.Red, runmodel.Skipped: term.Dim, runmodel.Running: term.Yellow, runmodel.Asking: term.Yellow}
+	codes := map[string]string{runmodel.Passed: term.Green, runmodel.Failed: term.Red, runmodel.Skipped: term.Dim, runmodel.Running: term.Yellow, runmodel.Asking: term.Yellow, runmodel.Waiting: term.Dim}
 	var out []string
 	for _, r := range stepRows(run) {
 		status := run.Status(r.path)

@@ -212,6 +212,9 @@ type Report struct {
 	Steps []engine.StepState
 	// Questions counts the questions put to a person.
 	Questions int
+	// WaitMs is how long wait steps waited on their condition, summed, in
+	// milliseconds: neither time a person was waited on nor time a step worked.
+	WaitMs int64
 	// Stopped is set when a person answered a question with stop.
 	Stopped bool
 	// Before holds, by step name, the returns the checkpoint a continued run
@@ -246,6 +249,9 @@ func End(ctx context.Context, code int, gone bool) string {
 type tracker struct {
 	asked   atomic.Int64
 	stopped atomic.Bool
+	// waited is how long wait steps waited on their condition, summed, in
+	// milliseconds.
+	waited atomic.Int64
 }
 
 // answered notes an answer that stops the run, to a failure or to a human
@@ -309,7 +315,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	}
 	if rp := cfg.Report; rp != nil {
 		defer func() {
-			rp.Questions, rp.Stopped = int(track.asked.Load()), track.stopped.Load()
+			rp.Questions, rp.Stopped, rp.WaitMs = int(track.asked.Load()), track.stopped.Load(), track.waited.Load()
 		}()
 	}
 	inputs, err := f.Derive(cfg.Static)
@@ -713,4 +719,19 @@ func (n *nobody) under(prefix string) *nobody {
 		return nil
 	}
 	return &nobody{rec: n.rec, resume: n.resume, prefix: n.prefix + prefix}
+}
+
+// ShowWait records w in the run record, where looprail runs status finds
+// it, and has the front end show it, until the function it returns ends
+// it. A wait asks nobody, so it counts as no question, and its time counts
+// apart. It makes recorded an engine.WaitShower.
+func (r *recorded) ShowWait(w engine.Wait) func() {
+	id := r.rec.Wait(w)
+	end := engine.ShowWait(r.a, w)
+	began := time.Now()
+	return func() {
+		end()
+		r.track.waited.Add(time.Since(began).Milliseconds())
+		r.rec.WaitEnded(id, w)
+	}
 }

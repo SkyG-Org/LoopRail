@@ -240,6 +240,7 @@ func States() []State {
 		{string(supervisor.AwaitingInputs), "The run waits for its inputs. Nothing has run."},
 		{string(supervisor.Running), "Steps are running, and nothing waits for an answer."},
 		{string(supervisor.NeedsInput), "A step asks a person a question, or the run asks whether to continue from a checkpoint."},
+		{string(supervisor.Waiting), "Every step at work is a wait step waiting on its condition, listed under waiting, and nothing waits for an answer. No answer ends a wait."},
 		{string(supervisor.Passed), "Every step passed or was skipped."},
 		{string(supervisor.Failed), "A step failed, the file was not valid, or the run could not start. The last output says why."},
 		{string(supervisor.Cancelled), "cancel_looprail, the client closing, or a stop signal from outside stopped it. Its checkpoint is kept."},

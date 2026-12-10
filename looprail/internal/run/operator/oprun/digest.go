@@ -87,10 +87,26 @@ func (o *Operator) digest(j *job) string {
 			}
 		}
 	}
-	if a, err := rundir.ReadActivity(o.dir); err == nil && len(a.Open) > 0 {
-		b.WriteString("\n### The open questions\n\n")
-		for _, q := range a.Open {
-			fmt.Fprintf(&b, "- %s, on step %s: %s\n", q.ID, stepKey(q.Step, q.Item), oneLine(q.Ask, digestLine))
+	if a, err := rundir.ReadActivity(o.dir); err == nil {
+		questions := slices.DeleteFunc(slices.Clone(a.Open), rundir.Question.Waits)
+		if len(questions) > 0 {
+			b.WriteString("\n### The open questions\n\n")
+			for _, q := range questions {
+				fmt.Fprintf(&b, "- %s, on step %s: %s\n", q.ID, stepKey(q.Step, q.Item), oneLine(q.Ask, digestLine))
+			}
+		}
+		if len(questions) < len(a.Open) {
+			b.WriteString("\n### The steps waiting on their condition\n\nNo answer ends a wait: it ends once its condition holds, or its timeout, if it has one, passes.\n\n")
+			for _, q := range a.Open {
+				if !q.Waits() {
+					continue
+				}
+				fmt.Fprintf(&b, "- Step %s, waiting for: %s", stepKey(q.Step, q.Item), oneLine(q.Description, digestLine))
+				if q.Since != nil {
+					fmt.Fprintf(&b, ", since %s", q.Since.UTC().Format(time.RFC3339))
+				}
+				b.WriteString("\n")
+			}
 		}
 	}
 	return cutText(b.String(), digestBytes)
@@ -178,7 +194,7 @@ const (
 
 // runKinds are the kinds only the run's own log holds; a step run's log
 // holds the others.
-var runKinds = []string{logs.KindStep, logs.KindQuestion, logs.KindAnswer, logs.KindClosed, logs.KindOperator, logs.KindResolution}
+var runKinds = []string{logs.KindStep, logs.KindQuestion, logs.KindAnswer, logs.KindClosed, logs.KindWait, logs.KindOperator, logs.KindResolution}
 
 // stepFacts is what a note on ev needs, for a note turn's prompt: the
 // step's status, loops, retries, time and error, its latest failure

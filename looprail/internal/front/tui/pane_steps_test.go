@@ -298,3 +298,20 @@ func TestALooprailStepThatLoopedSaysItsLoopAndARetryWinsOverIt(t *testing.T) {
 		}
 	}
 }
+
+// A wait step waiting on its condition shows what it waits for, apart
+// from the steps at work, and a run that only waits shows as waiting.
+func TestAWaitStepShowsWhatItWaitsFor(t *testing.T) {
+	run := runmodel.New()
+	run.Apply(&events.Design{Event: "design", Looprail: "w", Steps: []events.DesignStep{{Step: "ready", Kind: "wait"}}})
+	run.Apply(&events.Run{Event: "run", State: events.RunRunning})
+	run.Apply(&events.Step{Event: "step", Step: "ready", Status: runmodel.Running, Loops: 1})
+	run.Apply(&events.Question{Event: "question", ID: "q1", Step: "ready", WaitingOn: events.WaitingOnWait, Description: "the build is out", Until: "file"})
+	st := &State{Run: run}
+	if line := stepLine(st, stepRow{kind: stepKind, path: "ready"}); !strings.Contains(line, "~~ waits") || !strings.Contains(line, "waiting for: the build is out") {
+		t.Errorf("the step line is %q", line)
+	}
+	if state, pill, text := runBar(st); state != runmodel.Waiting || pill != runmodel.Waiting || !strings.HasPrefix(text, "1 waiting") || strings.Contains(text, "answer") {
+		t.Errorf("the bar is [%s] %s: %q", state, pill, text)
+	}
+}

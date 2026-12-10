@@ -268,6 +268,11 @@ func TestProgressNamesTheRunningSteps(t *testing.T) {
 	if _, _, msg := progressOf([]supervisor.Status{{ID: "r-1", State: supervisor.NeedsInput}}, now); msg != "needs_input" {
 		t.Errorf("with nothing running %q", msg)
 	}
+	waiting := []supervisor.Status{{ID: "r-1", State: supervisor.Waiting, Steps: []supervisor.Step{{Name: "devqueue", Status: "running", Started: &began}},
+		Waiting: []supervisor.Wait{{ID: "q1", Step: "devqueue", Description: "the device test", Since: &began}}}}
+	if _, _, msg := progressOf(waiting, now); msg != "devqueue waiting for: the device test 2m10s" {
+		t.Errorf("a waiting step %q", msg)
+	}
 }
 
 func TestProgressAlwaysGrows(t *testing.T) {

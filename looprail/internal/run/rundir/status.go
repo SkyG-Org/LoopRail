@@ -28,6 +28,8 @@ func Format(w io.Writer, st State) {
 		fmt.Fprintf(w, "%s: pausing (a person paused it: the steps that run finish, and no new step starts)\n", st.Looprail)
 	case st.Pause == engine.Paused:
 		fmt.Fprintf(w, "%s: paused (a person paused it: no step runs until they resume it)\n", st.Looprail)
+	case onlyWaits(st.Steps):
+		fmt.Fprintf(w, "%s: not finished, waiting (each step that runs is a wait step waiting on its condition, or its process died)\n", st.Looprail)
 	default:
 		fmt.Fprintf(w, "%s: not finished (still running, or its process died)\n", st.Looprail)
 	}
@@ -48,14 +50,14 @@ func Format(w io.Writer, st State) {
 
 	nameW, kindW, statusW := len("STEP"), len("KIND"), len("STATUS")
 	for _, s := range st.Steps {
-		nameW, kindW, statusW = max(nameW, len(s.Name)), max(kindW, len(s.Kind)), max(statusW, len(statusText(s.Status)))
+		nameW, kindW, statusW = max(nameW, len(s.Name)), max(kindW, len(s.Kind)), max(statusW, len(stepStatus(s)))
 	}
 	row := func(name, kind, status, loops, acc string) {
 		fmt.Fprintf(w, "%-*s  %-*s  %-*s  %-5s  %s\n", nameW, name, kindW, kind, statusW, status, loops, acc)
 	}
 	row("STEP", "KIND", "STATUS", "LOOPS", "ACCEPTED")
 	for _, s := range st.Steps {
-		row(s.Name, s.Kind, statusText(s.Status), strconv.Itoa(s.Loops), accepted(s))
+		row(s.Name, s.Kind, stepStatus(s), strconv.Itoa(s.Loops), accepted(s))
 		for _, note := range notes(s) {
 			fmt.Fprintf(w, "    %s\n", note)
 		}
@@ -69,6 +71,34 @@ func Format(w io.Writer, st State) {
 		fmt.Fprint(w, "\n")
 		FormatOutputs(w, st.Outputs)
 	}
+}
+
+// waiting is the status a running wait step shows: it waits on its condition,
+// and is not at work (LRP-0041).
+const waiting = "waiting"
+
+// onlyWaits says a step runs, and each that runs but a looprail step is a
+// wait step.
+func onlyWaits(steps []engine.StepState) bool {
+	running := false
+	for _, s := range steps {
+		if s.Status != engine.Running || s.Kind == spec.KindLooprail {
+			continue
+		}
+		if s.Kind != spec.KindWait {
+			return false
+		}
+		running = true
+	}
+	return running
+}
+
+// stepStatus is the status the step list shows of s.
+func stepStatus(s engine.StepState) string {
+	if s.Status == engine.Running && s.Kind == spec.KindWait {
+		return waiting
+	}
+	return statusText(s.Status)
 }
 
 func statusText(status string) string {
@@ -144,10 +174,14 @@ func firstLine(s string) string {
 func summary(steps []engine.StepState) string {
 	by := map[string][]string{}
 	for _, s := range steps {
-		by[s.Status] = append(by[s.Status], s.Name)
+		status := s.Status
+		if stepStatus(s) == waiting {
+			status = waiting
+		}
+		by[status] = append(by[status], s.Name)
 	}
 	var parts []string
-	for _, status := range []string{engine.Passed, engine.Failed, engine.Skipped, engine.Running, engine.Pending} {
+	for _, status := range []string{engine.Passed, engine.Failed, engine.Skipped, engine.Running, waiting, engine.Pending} {
 		names := by[status]
 		if len(names) == 0 {
 			continue
@@ -178,16 +212,25 @@ func indent(w io.Writer, label, text string) {
 	}
 }
 
-// Waiting writes the "Waiting on you" section looprail runs status prints after
-// the steps: each open question with its choices, the failure it asks
-// about, the operator's response, and the looprail runs answer command that
-// answers it for the run named run. It writes nothing when none is open.
+// Waiting writes the sections looprail runs status prints after the steps:
+// "Waiting for", each wait step waiting on its condition, which nobody
+// answers, and "Waiting on you", each open question with its choices, the
+// failure it asks about, the operator's response, and the looprail runs
+// answer command that answers it for the run named run. It writes nothing
+// when neither is open.
 func Waiting(w io.Writer, run string, open []Question) {
-	if len(open) == 0 {
+	var questions []Question
+	for _, q := range open {
+		if !q.Waits() {
+			questions = append(questions, q)
+		}
+	}
+	waits(w, open)
+	if len(questions) == 0 {
 		return
 	}
 	fmt.Fprint(w, "\nWaiting on you:\n")
-	for _, q := range open {
+	for _, q := range questions {
 		step := q.Step
 		if q.Item != nil {
 			step += fmt.Sprintf(" (item %d)", *q.Item)
@@ -389,4 +432,29 @@ func outputText(v any) string {
 		return fmt.Sprint(v)
 	}
 	return string(data)
+}
+
+// waits writes the "Waiting for" section: each wait step of open waiting on
+// its condition, with its description, the condition and when it began to
+// wait. It writes nothing when none waits.
+func waits(w io.Writer, open []Question) {
+	header := false
+	for _, q := range open {
+		if !q.Waits() {
+			continue
+		}
+		if !header {
+			fmt.Fprint(w, "\nWaiting for:\n")
+			header = true
+		}
+		step := q.Step
+		if q.Item != nil {
+			step += fmt.Sprintf(" (item %d)", *q.Item)
+		}
+		fmt.Fprintf(w, "\n  step %s, waiting for: %s\n", step, q.Description)
+		fmt.Fprintf(w, "    until: %s\n", q.Until)
+		if q.Since != nil {
+			fmt.Fprintf(w, "    since: %s\n", q.Since.Local().Format(time.DateTime))
+		}
+	}
 }

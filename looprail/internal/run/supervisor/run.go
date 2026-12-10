@@ -95,6 +95,19 @@ type InputError struct {
 	Message string `json:"message"`
 }
 
+// Wait is a wait step waiting on its condition (LRP-0041): its step and
+// for_each item, its description, the condition, as file, and when it
+// began to wait. It asks nobody and takes no answer, so it is never a
+// pending Request: its closed event, or the run's end, ends it.
+type Wait struct {
+	ID          string     `json:"id"`
+	Step        string     `json:"step"`
+	Item        *int       `json:"item,omitempty"`
+	Description string     `json:"description"`
+	Until       string     `json:"until"`
+	Since       *time.Time `json:"since,omitempty"`
+}
+
 type Step struct {
 	Name     string         `json:"name"`
 	Kind     string         `json:"kind,omitempty"`
@@ -168,9 +181,12 @@ type Status struct {
 	// Foreign says a process this server did not start, such as looprail run
 	// --detach, runs the run: the server reports it from its run folder and
 	// cannot cancel, resume or answer it.
-	Foreign bool             `json:"foreign,omitempty"`
-	Steps   []Step           `json:"steps"`
-	Pending []Request        `json:"pending"`
+	Foreign bool      `json:"foreign,omitempty"`
+	Steps   []Step    `json:"steps"`
+	Pending []Request `json:"pending"`
+	// Waiting is the wait steps waiting on their condition, apart from
+	// Pending, as nothing answers them.
+	Waiting []Wait           `json:"waiting,omitempty"`
 	Limits  map[string]Limit `json:"limits,omitempty"`
 	Limited []string         `json:"limited,omitempty"`
 	Errors  []string         `json:"errors,omitempty"`
@@ -316,6 +332,7 @@ type run struct {
 
 	steps   []*Step
 	pending []Request
+	waits   []Wait
 	limits  map[string]Limit
 	limited []string
 	errors  []string
@@ -391,7 +408,10 @@ func (r *run) request(kind, id string) (int, error) {
 		}
 		of = append(of, i)
 	}
+	w := slices.IndexFunc(r.waits, func(w Wait) bool { return w.ID == id })
 	switch {
+	case id != "" && w >= 0:
+		return 0, fmt.Errorf("run %s: %s is step %s waiting for: %s, which no answer ends%s", r.id, id, r.waits[w].Step, r.waits[w].Description, r.openText())
 	case id != "":
 		return 0, fmt.Errorf("run %s has no open %s request with the id %q%s", r.id, kind, id, r.openText())
 	case len(of) == 0:
@@ -425,13 +445,65 @@ func (r *run) settleState() {
 		}
 		r.state = NeedsInput
 	}
+	if r.state == Running && onlyWaits(r.atWork(), r.waits) {
+		r.state = Waiting
+	}
+}
+
+// place is a step, or one for_each item of it, at work.
+type place struct {
+	step string
+	item *int
+}
+
+// atWork is the running steps and items, as the step events said.
+func (r *run) atWork() []place {
+	var out []place
+	for _, s := range r.steps {
+		if s.Status != engine.Running {
+			continue
+		}
+		out = append(out, place{step: s.Name})
+		for i, status := range s.items {
+			if status == engine.Running {
+				out = append(out, place{step: s.Name, item: &i})
+			}
+		}
+	}
+	return out
+}
+
+// onlyWaits says every place at work has a wait open, so the run waits on
+// its wait steps' conditions alone. A wait of a step of a looprail step's
+// child run, which shows under the looprail step's name, as run[0]/poll,
+// covers the looprail step.
+func onlyWaits(at []place, waits []Wait) bool {
+	if len(waits) == 0 {
+		return false
+	}
+	for _, p := range at {
+		if !slices.ContainsFunc(waits, func(w Wait) bool { return covers(p, w) }) {
+			return false
+		}
+	}
+	return true
+}
+
+func covers(p place, w Wait) bool {
+	if w.Step == p.step {
+		return p.item == nil || w.Item != nil && *w.Item == *p.item
+	}
+	if p.item != nil {
+		return strings.HasPrefix(w.Step, fmt.Sprintf("%s[%d]/", p.step, *p.item))
+	}
+	return strings.HasPrefix(w.Step, p.step+"/") || strings.HasPrefix(w.Step, p.step+"[")
 }
 
 func (r *run) status() Status {
 	st := Status{
 		ID: r.id, Looprail: r.looprail, File: r.file, Dir: r.dir, State: r.state, Note: r.note,
 		Started: r.started, Finished: r.finished, LastEvent: r.lastEvent, Exit: r.exit,
-		Steps: make([]Step, len(r.steps)), Pending: slices.Clone(r.pending), Limited: slices.Clone(r.limited),
+		Steps: make([]Step, len(r.steps)), Pending: slices.Clone(r.pending), Waiting: slices.Clone(r.waits), Limited: slices.Clone(r.limited),
 		Errors: slices.Clone(r.errors), Output: slices.Clone(r.output), Events: r.nEvents, Changes: r.changes, Outputs: maps.Clone(r.outputs),
 		Title: r.title, TitleBy: r.titleBy, Version: r.version,
 	}
@@ -535,6 +607,7 @@ func (r *run) handle(ev any, line []byte) {
 		r.askCheckpoint(Request{ID: ProceedID, Kind: KindCheckpoint, Ask: ask})
 	case *events.Closed:
 		r.pending = slices.DeleteFunc(r.pending, func(q Request) bool { return q.Kind == KindQuestion && q.ID == v.ID })
+		r.waits = slices.DeleteFunc(r.waits, func(w Wait) bool { return w.ID == v.ID })
 		r.answered(v.Reply, "")
 	case *events.Step:
 		r.handleStep(v)
@@ -588,8 +661,18 @@ func (r *run) handleRun(ev *events.Run) {
 
 // handleQuestion waits on a new question, and puts a question sent again
 // under the id of one still waiting in its place. A question sent again
-// once it was answered waits on nothing.
+// once it was answered waits on nothing. A wait step's wait is kept apart
+// from the questions, as nothing answers it.
 func (r *run) handleQuestion(ev *events.Question) {
+	if ev.WaitingOn == events.WaitingOnWait {
+		w := Wait{ID: ev.ID, Step: ev.Step, Item: ev.Item, Description: ev.Description, Until: ev.Until, Since: ev.Since}
+		if i := slices.IndexFunc(r.waits, func(o Wait) bool { return o.ID == ev.ID }); i >= 0 {
+			r.waits[i] = w
+		} else {
+			r.waits = append(r.waits, w)
+		}
+		return
+	}
 	req := Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Item: ev.Item, Ask: ev.Ask, Choices: ev.Choices, Failure: failure(ev.Failure), About: ev.About,
 		Source: ev.Source, QuestionKind: ev.Kind, Schema: ev.Schema, Default: ev.Default}
 	for _, o := range ev.Options {

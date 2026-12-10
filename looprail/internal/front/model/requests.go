@@ -185,6 +185,10 @@ func (m *Run) closeAsked(c *Change) {
 // question about no step replaces none: several of the operator's may be
 // open at once.
 func (m *Run) question(ev *events.Question, c *Change) {
+	if ev.WaitingOn == events.WaitingOnWait {
+		m.wait(ev, c)
+		return
+	}
 	if r := m.Request(ev.ID); r != nil && r.Kind == KindQuestion {
 		r.Ask, r.Choices, r.Failure = ev.Ask, ev.Choices, ev.Failure
 		r.asked(ev)
@@ -229,6 +233,7 @@ func (m *Run) settleQuestions(ev *events.Step, c *Change) {
 
 func (m *Run) closed(ev *events.Closed, c *Change) {
 	m.drop(c, func(r *Request) bool { return r.Kind == KindQuestion && r.ID == ev.ID })
+	m.dropWaits(c, func(w *Wait) bool { return w.ID == ev.ID })
 }
 
 // error keeps an error event. One about an input while the inputs form is

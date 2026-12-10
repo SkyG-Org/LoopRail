@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // maxHookInput caps what statusline and hook read from stdin, so a stray
@@ -182,7 +184,7 @@ func runSummary(r activeRun, now time.Time) string {
 	parts := []string{r.st.Looprail + " " + stepsDone(r.st.Steps)}
 	var running []engine.StepState
 	for _, s := range r.st.Steps {
-		if s.Status == engine.Running {
+		if s.Status == engine.Running && s.Kind != spec.KindWait {
 			running = append(running, s)
 		}
 	}
@@ -199,6 +201,11 @@ func runSummary(r activeRun, now time.Time) string {
 		parts = append(parts, step)
 		if s.Waiting != "" {
 			parts = append(parts, "waiting for "+s.Waiting)
+		}
+	}
+	for _, q := range r.act.Open {
+		if q.Waits() {
+			parts = append(parts, q.Step+" waiting for: "+q.Description)
 		}
 	}
 	if len(openQuestions(r.st, r.act)) > 0 {
@@ -347,6 +354,10 @@ func runState(dir string, st rundir.State, act rundir.Activity) string {
 		return "interrupted"
 	case len(openQuestions(st, act)) > 0:
 		return "waiting for an answer"
+	case slices.ContainsFunc(act.Open, rundir.Question.Waits) && !slices.ContainsFunc(st.Steps, func(s engine.StepState) bool {
+		return s.Status == engine.Running && s.Kind != spec.KindWait && s.Kind != spec.KindLooprail
+	}):
+		return "waiting"
 	}
 	return "running"
 }
@@ -409,7 +420,8 @@ var machineLine = regexp.MustCompile(`(?m)^` + mcpserver.MachineLinePrefix + ` (
 var runLine = regexp.MustCompile(`(?m)^Run (\S+) \(.*\) is \S+\.$`)
 
 // openQuestions are the run's unanswered questions whose step still runs:
-// a step that stopped asking left its question unanswered.
+// a step that stopped asking left its question unanswered. A wait step's
+// wait is no question.
 func openQuestions(st rundir.State, act rundir.Activity) []rundir.Question {
 	status := map[string]string{}
 	for _, s := range st.Steps {
@@ -417,7 +429,7 @@ func openQuestions(st rundir.State, act rundir.Activity) []rundir.Question {
 	}
 	var out []rundir.Question
 	for _, q := range act.Open {
-		if s, ok := status[q.Step]; ok && s != engine.Running {
+		if s, ok := status[q.Step]; ok && s != engine.Running || q.Waits() {
 			continue
 		}
 		out = append(out, q)

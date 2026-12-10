@@ -180,7 +180,7 @@ namespace looprail.io {
               if (it.error) x.append(el('pre', 'lv-err', it.error));
               if (it.retries) x.append(el('p', 'lv-more', it.retries + (it.retries === 1 ? ' earlier try' : ' earlier tries') + ' of this item.'));
               if (lines.length) x.append(looprail.detail.feed(lines, key, L.over() || looprail.items.settled(it.status)));
-              else x.append(el('p', 'lv-more', it.status === 'pending' ? 'It has not started.' : 'The page has no lines of it.'));
+              else x.append(el('p', 'lv-more', it.status === 'pending' ? 'It has not started.' : it.status === 'waiting' ? it.last : 'The page has no lines of it.'));
               return x;
             },
           },

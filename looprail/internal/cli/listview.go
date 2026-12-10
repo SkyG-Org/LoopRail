@@ -551,6 +551,7 @@ var kindGlyphs = map[string]kindGlyph{
 	spec.KindAPI:           {"P", ui.Green},
 	spec.KindMCP:           {"M", ui.Green},
 	spec.KindLooprail:      {"L", 0},
+	spec.KindWait:          {"W", ui.Yellow},
 }
 
 // kind draws s in the colour of g, bold when strong.
@@ -597,7 +598,7 @@ func (v listView) legend() string {
 	parts := []string{}
 	for _, k := range []struct{ kind, label string }{
 		{spec.KindShell, "shell"}, {spec.KindAgent, "agent"}, {spec.KindAgentGate, "gate"}, {spec.KindDecisionModel, "decision model"},
-		{spec.KindHuman, "human"}, {spec.KindAPI, "api"}, {spec.KindMCP, "mcp"}, {spec.KindLooprail, "looprail"},
+		{spec.KindHuman, "human"}, {spec.KindAPI, "api"}, {spec.KindMCP, "mcp"}, {spec.KindLooprail, "looprail"}, {spec.KindWait, "wait"},
 	} {
 		g := kindGlyphs[k.kind]
 		parts = append(parts, v.kind(g, g.letter, true)+v.out.Faint(" "+k.label))

@@ -87,6 +87,18 @@ func (p *printer) Changed(run *runmodel.Run, change runmodel.Change) {
 			line("%s", requestLine(r))
 		}
 	}
+	if change.Waits {
+		for _, w := range run.Waits {
+			if key := "\x00wait " + w.ID; !p.asked[key] {
+				p.asked[key] = true
+				name := w.Step
+				if w.Item != nil {
+					name += fmt.Sprintf("[%d]", *w.Item)
+				}
+				line("%s  %s", name, waitText(w))
+			}
+		}
+	}
 	if change.Run && run.Exit != nil && p.differs("\x00exit", fmt.Sprint(*run.Exit)) {
 		text := fmt.Sprintf("run over: exit %d, %s", *run.Exit, verdict(run))
 		if run.Resume != "" {

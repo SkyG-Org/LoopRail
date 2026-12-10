@@ -39,7 +39,7 @@ Flags
                 failed), hops, run_by, changes, by_hand, load_errors, before,
                 after, diff and error, and after --write also written, backup,
                 tracked, uncommitted and write_error
-  --to version  the spec version to update the files to (default 1.2.1)
+  --to version  the spec version to update the files to (default 1.2.2)
   --write       rewrite the files in place, each whole or not at all; a file
                 that changed since it was planned, or cannot be written, is left
                 as it was, and the others are still written

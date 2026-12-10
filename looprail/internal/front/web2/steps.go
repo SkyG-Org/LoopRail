@@ -179,7 +179,7 @@ func (b *builder) steps() *StepDetail {
 	n := at.Node
 	d := &StepDetail{Name: n.Name, Kind: n.D.Kind, State: at.St(), Shape: mini(n.D.Kind, 22), Description: n.D.Description,
 		Close: b.href(""), Config: config(n)}
-	d.Words = stateWords[d.State]
+	d.Words = nodeWords(n)
 	d.Where = crumb(append(slices.Clone(at.Chain), progress.Link{Node: n, Item: at.Item}))
 	rail := n.D.Kind == spec.KindLooprail
 	q := n.Q
@@ -192,12 +192,16 @@ func (b *builder) steps() *StepDetail {
 			d.RanCut = true
 		}
 		q = at.Item.Q
+		d.Words = itemWords(at.Item)
 	}
 	r := recordOf(at)
 	d.Pending = (r == nil || r.status == model.Pending) && !progress.Live(d.State)
 	if !d.Pending && r != nil {
 		shell := n.D.Kind == spec.KindShell || n.D.Kind == spec.KindShellGate
 		b.ran(d, at, *r, shell && (at.Item != nil || n.D.ForEach == ""))
+	}
+	if w := waitOf(at); w != nil && w.Since != nil {
+		d.Facts = append(d.Facts, stamp("Waiting since", *w.Since))
 	}
 	if q != nil && !b.Over {
 		d.Asking = asking(q)
@@ -436,7 +440,7 @@ func statusWords(status string) string {
 func (b *builder) children(d *StepDetail, f *progress.Frame) {
 	d.Rail, d.Design = b.rail(f, nil), f.Design
 	for _, x := range f.Nodes {
-		row := StepRow{Name: x.Name, State: x.St, Words: stateWords[x.St], Shape: mini(x.D.Kind, 18)}
+		row := StepRow{Name: x.Name, State: x.St, Words: nodeWords(x), Shape: mini(x.D.Kind, 18)}
 		if x.St == progress.Pending {
 			row.Description = clip(firstClause(x.D.Description), 140)
 			row.Needs = strings.Join(x.D.Needs, ", ")
@@ -477,12 +481,12 @@ func (b *builder) itemList(n *progress.Node) *ItemList {
 	}
 	l.Head = fmt.Sprintf("Items · %d", len(n.Items))
 	for i, it := range n.Items {
-		row := ItemRow{Href: b.href(it.Loop), Label: it.Name, State: it.St, Words: stateWords[it.St], Current: b.pinnedOn(n, it)}
+		row := ItemRow{Href: b.href(it.Loop), Label: it.Name, State: it.St, Words: itemWords(it), Current: b.pinnedOn(n, it)}
 		switch {
 		case it.Frame != nil:
 			for _, x := range it.Frame.Nodes {
 				if progress.Live(x.St) {
-					row.Sub = x.Name + " " + stateWords[x.St]
+					row.Sub = x.Name + " " + nodeWords(x)
 				}
 			}
 		case it.It != nil && it.It.Error != "":
@@ -571,6 +575,41 @@ func (b *builder) howItWent(at *progress.Spot) string {
 		return "Not finished"
 	case progress.Asking:
 		return "Asks you"
+	case progress.Waiting:
+		return "Waiting" + strings.TrimPrefix(waitWords(waitOf(at)), "waiting")
 	}
 	return stateWords[at.St()]
+}
+
+// waitWords are the words of a wait step, or item, waiting on its
+// condition w: waiting for: its description (LRP-0041).
+func waitWords(w *model.Wait) string {
+	if w == nil || w.Description == "" {
+		return stateWords[progress.Waiting]
+	}
+	return "waiting for: " + w.Description
+}
+
+// nodeWords are the words of the state of the step n.
+func nodeWords(n *progress.Node) string {
+	if n.St == progress.Waiting {
+		return waitWords(n.W)
+	}
+	return stateWords[n.St]
+}
+
+// itemWords are the words of the state of the item it.
+func itemWords(it *progress.Item) string {
+	if it.St == progress.Waiting {
+		return waitWords(it.W)
+	}
+	return stateWords[it.St]
+}
+
+// waitOf is the open wait of the stop at, nil when it waits on nothing.
+func waitOf(at *progress.Spot) *model.Wait {
+	if at.Item != nil {
+		return at.Item.W
+	}
+	return at.Node.W
 }

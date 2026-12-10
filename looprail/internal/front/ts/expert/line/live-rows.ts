@@ -284,6 +284,7 @@ namespace looprail.liveRows {
             const io = 'io|' + name + at(rec);
             const note: string[] = [];
             if (cr && cr.cur && (cr.v.loops || 0) > 1 && L.again(cr.v)) note.push('run ' + cr.v.loops);
+            if (st === 'waiting' && cr && cr.v.wait) note.push(L.waitWords(cr.v.wait));
             let tip = '';
             if (c.onFail && cr) {
               const b = M.backs(cr.v, rec);
@@ -496,6 +497,7 @@ namespace looprail.liveRows {
         [
           ['running', 'running'],
           ['asking', 'need input'],
+          ['waiting', 'waiting for their condition'],
           ['failed', 'failed'],
           ['stopped', 'stopped'],
           ['skipped', 'skipped'],

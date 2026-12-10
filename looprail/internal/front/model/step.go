@@ -207,6 +207,7 @@ func (m *Run) step(ev *events.Step, c *Change) {
 	m.applyTo(s, ev)
 	m.heard(ev)
 	m.settleQuestions(ev, c)
+	m.settleWaits(ev, c)
 	m.closeAsked(c)
 }
 

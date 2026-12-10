@@ -54,6 +54,37 @@ func TestTheSnapshotIsTheRunTheEventsTell(t *testing.T) {
 	}
 }
 
+// A wait step waiting on its condition is no request: its step view says
+// what it waits for and since when, and a run that waits only on it is
+// idle (LRP-0041).
+func TestAWaitIsShownOnItsStepNotAsARequest(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	now := time.Now().UTC()
+	a.feed(t,
+		events.Run{Event: "run", State: events.RunRunning, Dir: dir},
+		events.Step{Event: "step", Step: "ready", Status: "running", Loops: 1, Started: &now},
+		events.Question{Event: "question", ID: "w1", Step: "ready", WaitingOn: events.WaitingOnWait, Description: "the build is out",
+			Until: "file", Since: &now},
+	)
+	snap := a.snapshot(t)
+	if reqs, _ := snap["requests"].([]any); len(reqs) != 0 {
+		t.Errorf("the snapshot's requests %v", reqs)
+	}
+	w, _ := steps(snap)["ready"]["wait"].(map[string]any)
+	if w["description"] != "the build is out" || w["until"] != "file" || w["since"] == nil {
+		t.Errorf("the step's wait %v", w)
+	}
+	if run := snap["run"].(map[string]any); run["state"] != "running" || run["idle"] != true {
+		t.Errorf("the snapshot's run %v", run)
+	}
+	a.feed(t, events.Closed{Event: "closed", ID: "w1"})
+	snap = a.snapshot(t)
+	if w := steps(snap)["ready"]["wait"]; w != nil || snap["run"].(map[string]any)["idle"] != nil {
+		t.Errorf("the wait %v and run %v after it closed", w, snap["run"])
+	}
+}
+
 // Each message the page gets goes out once, when what it shows changed.
 func TestAMessageGoesOutWhenWhatItShowsChanged(t *testing.T) {
 	dir := t.TempDir()

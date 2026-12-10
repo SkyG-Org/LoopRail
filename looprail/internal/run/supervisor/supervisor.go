@@ -48,15 +48,24 @@ const (
 	AwaitingInputs State = "awaiting_inputs"
 	Running        State = "running"
 	NeedsInput     State = "needs_input"
-	Passed         State = "passed"
-	Failed         State = "failed"
-	Cancelled      State = "cancelled"
-	Interrupted    State = "interrupted"
+	// Waiting is a live run that asks nothing and whose steps at work all
+	// wait on their condition (LRP-0041).
+	Waiting     State = "waiting"
+	Passed      State = "passed"
+	Failed      State = "failed"
+	Cancelled   State = "cancelled"
+	Interrupted State = "interrupted"
 )
 
 // Live says the state belongs to a run whose child is running.
 func (s State) Live() bool {
-	return s == AwaitingInputs || s == Running || s == NeedsInput
+	return s == AwaitingInputs || s == Running || s == NeedsInput || s == Waiting
+}
+
+// going says the run goes on with no answer: its steps are at work, or
+// wait on their condition.
+func (s State) going() bool {
+	return s == Running || s == Waiting
 }
 
 type Mode string
@@ -665,7 +674,7 @@ func (s *Supervisor) exited(r *run, p *proc, waitErr error) {
 	}
 	now := time.Now().UTC()
 	r.finished = &now
-	r.pending = nil
+	r.pending, r.waits = nil, nil
 	switch {
 	case exit == 0:
 		r.state = Passed
@@ -1124,7 +1133,7 @@ func (s *Supervisor) settled(id string) bool {
 		// A run another process runs waits even when it asks for something:
 		// this server cannot answer it, so only a change of its folder ends the wait.
 		r := s.runs[id]
-		return r.state != Running && !r.foreign
+		return !r.state.going() && !r.foreign
 	}
 	live := false
 	for _, r := range s.runs {
@@ -1132,7 +1141,7 @@ func (s *Supervisor) settled(id string) bool {
 			continue
 		}
 		live = true
-		if r.state != Running && !r.foreign {
+		if !r.state.going() && !r.foreign {
 			return true
 		}
 	}

@@ -133,15 +133,16 @@ namespace looprail.track {
     return h + '</span>';
   }
 
-  // at says where an item's run stands: the step that asks, runs or
+  // at says where an item's run stands: the step that asks, runs, waits or
   // failed, by name, else done or waiting.
   export function at(kids: LooprailDesignStep[], prefix: string, rec: looprail.items.Run, item: looprail.items.Item): Where {
     const M = looprail.items;
     const L = looprail.live;
     const sts = kids.map((c) => ({ c, st: M.state(M.pick(L.step(prefix + c.name), rec), prefix + c.name) }));
     const pick = (st: string) => sts.filter((s) => s.st === st)[0];
-    const x = pick('asking') || pick('running') || pick('failed');
-    if (x) return { st: x.st, text: (x.st === 'asking' ? 'needs input at ' : x.st === 'running' ? 'running ' : 'failed at ') + x.c.name };
+    const x = pick('asking') || pick('running') || pick('waiting') || pick('failed');
+    const lead: Record<string, string> = { asking: 'needs input at ', running: 'running ', waiting: 'waiting for its condition at ', failed: 'failed at ' };
+    if (x) return { st: x.st, text: lead[x.st] + x.c.name };
     return {
       st: item.status,
       text: item.status === 'passed' ? 'done' : item.status === 'skipped' ? 'skipped' : item.notRun ? 'did not run' : item.status === 'pending' ? 'waiting' : '',

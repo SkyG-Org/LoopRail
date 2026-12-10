@@ -119,6 +119,7 @@ var KindFields = map[string][]string{
 	KindAPI:           {"url"},
 	KindMCP:           {"tool"},
 	KindLooprail:      {"looprail"},
+	KindWait:          {"until"},
 }
 
 // KindOptional lists the fields a kind may set but does not need, besides
@@ -132,6 +133,7 @@ var KindOptional = map[string][]string{
 	KindMCP:       {"url", "headers", "command", "env", "arguments"},
 	KindLooprail:  {"override"},
 	KindHuman:     {"choices", "input"},
+	KindWait:      AttemptFields,
 }
 
 // CommonFields are the fields every kind may set, besides kind,
@@ -190,6 +192,7 @@ func setFields(s *Step) []string {
 		{"outputs", s.Outputs != nil},
 		{"looprail", s.Looprail != ""},
 		{"override", s.Override != nil},
+		{"until", s.Until != nil},
 	} {
 		if f.set {
 			set = append(set, f.name)
@@ -235,7 +238,9 @@ func (v *validator) step(s *Step) {
 	}
 	set := setFields(s)
 	for _, f := range fields {
-		if !slices.Contains(set, f) {
+		// A wait step with no until breaks wait-until, which says what
+		// until holds.
+		if !slices.Contains(set, f) && f != "until" {
 			v.add(s.Field+"."+f, ruleKindNeeds, article(s.Kind), f)
 		}
 	}
@@ -248,6 +253,9 @@ func (v *validator) step(s *Step) {
 	if s.Kind == KindHuman {
 		v.choices(s)
 		v.humanInput(s)
+	}
+	if s.Kind == KindWait {
+		v.waitUntil(s)
 	}
 	for _, f := range set {
 		if f == "provider" && s.Kind == KindDecisionModel {

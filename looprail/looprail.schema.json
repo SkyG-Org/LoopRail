@@ -831,6 +831,7 @@
               "tool": {
                 "const": ""
               },
+              "until": false,
               "url": {
                 "const": ""
               }
@@ -896,6 +897,7 @@
               "tool": {
                 "const": ""
               },
+              "until": false,
               "url": {
                 "const": ""
               }
@@ -957,6 +959,7 @@
               "tool": {
                 "const": ""
               },
+              "until": false,
               "url": {
                 "const": ""
               }
@@ -1022,6 +1025,7 @@
               "tool": {
                 "const": ""
               },
+              "until": false,
               "url": {
                 "const": ""
               }
@@ -1094,6 +1098,7 @@
               "tool": {
                 "const": ""
               },
+              "until": false,
               "url": {
                 "const": ""
               }
@@ -1167,6 +1172,7 @@
               "tool": {
                 "const": ""
               },
+              "until": false,
               "url": {
                 "const": ""
               }
@@ -1227,6 +1233,7 @@
               "tool": {
                 "const": ""
               },
+              "until": false,
               "url": {
                 "minLength": 1
               }
@@ -1294,7 +1301,8 @@
               },
               "tool": {
                 "minLength": 1
-              }
+              },
+              "until": false
             },
             "required": [
               "tool"
@@ -1369,6 +1377,7 @@
               "tool": {
                 "const": ""
               },
+              "until": false,
               "url": {
                 "const": ""
               },
@@ -1378,6 +1387,71 @@
             },
             "required": [
               "looprail"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "wait"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "accept": {
+                "const": ""
+              },
+              "accept_exit": false,
+              "agent": false,
+              "arguments": false,
+              "ask": {
+                "const": ""
+              },
+              "body": false,
+              "brief": {
+                "const": ""
+              },
+              "choices": false,
+              "command": false,
+              "decision-model": false,
+              "env": false,
+              "failover": {
+                "enum": [
+                  "",
+                  "human"
+                ]
+              },
+              "headers": false,
+              "idle_limit": {
+                "const": ""
+              },
+              "input": false,
+              "looprail": {
+                "const": ""
+              },
+              "method": {
+                "const": ""
+              },
+              "override": false,
+              "questions": false,
+              "run": false,
+              "state": {
+                "const": ""
+              },
+              "tool": {
+                "const": ""
+              },
+              "url": {
+                "const": ""
+              }
+            },
+            "required": [
+              "until"
             ]
           }
         },
@@ -1463,7 +1537,7 @@
           "description": "The decision model that answers the questions: a `[decision-models.<name>]` of this file or of a looprail that runs it."
         },
         "description": {
-          "description": "One sentence on what the step does.",
+          "description": "One sentence on what the step does. A wait step is shown as waiting for it, so it names what the step waits for.",
           "pattern": "\\S",
           "type": "string"
         },
@@ -1544,7 +1618,8 @@
             "human",
             "api",
             "mcp",
-            "looprail"
+            "looprail",
+            "wait"
           ],
           "type": "string"
         },
@@ -1666,6 +1741,11 @@
           "description": "The tool an mcp step calls, by the name the server lists it under.",
           "type": "string"
         },
+        "until": {
+          "$ref": "#/$defs/wait-until",
+          "description": "The condition a wait step waits on, as its one key: `file`. The step passes once it holds. In JSON, an object with the same keys. See [`wait` steps](#wait-steps).",
+          "minProperties": 1
+        },
         "url": {
           "description": "The address an api step requests, or that of the MCP server an mcp step calls over streamable HTTP: a template, rendered as plain text, that may reference `env`. Neither kind follows a redirect from it. An mcp step sets `url` or `command`, not both.",
           "type": "string"
@@ -1716,6 +1796,53 @@
         "share": {
           "description": "Whether the steps of the looprails this run runs see the folder. Unset, it is true. See [Child looprails](#temp-folders-and-child-looprails).",
           "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "wait-file": {
+      "additionalProperties": false,
+      "description": "The file a wait step waits for, and when the step removes it.",
+      "properties": {
+        "delete_file": {
+          "description": "When the step removes the file at `path`. Unset, it never removes it. See [Removing the file](#removing-the-file).",
+          "items": {
+            "enum": [
+              "on_wait_start",
+              "on_retry",
+              "on_success"
+            ],
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "path": {
+          "description": "The path waited for: a template, rendered as plain text once, when the step starts. A relative path is from the step's `cwd`.",
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "wait-until": {
+      "additionalProperties": false,
+      "description": "The condition a wait step waits on: exactly one of its keys.",
+      "properties": {
+        "file": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/wait-file"
+            }
+          ],
+          "description": "Waits for a file or a folder to exist at a path. A string is the path, the same as `{ path = \"<string>\" }`, and a table may also set `delete_file`. See [Waiting for a file](#waiting-for-a-file)."
         }
       },
       "type": "object"

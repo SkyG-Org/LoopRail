@@ -69,7 +69,7 @@ func TestABatchArrivesInUmamiShape(t *testing.T) {
 		"v": 1.0, "id": telemetry.Status().ID, "version": telemetrytest.Version, "os": runtime.GOOS, "arch": runtime.GOARCH,
 		"via": "mcp", "mode": "fresh", "outcome": "passed", "exit": 0.0, "ms": 742.0,
 		"steps_agent": 3.0, "steps_agent_gate": 1.0, "harnesses": "claude,codex",
-		"gate_rejects": 0.0, "loops_used": 0.0, "loops_exhausted": false, "questions": 0.0, "nested": 0.0,
+		"gate_rejects": 0.0, "loops_used": 0.0, "loops_exhausted": false, "questions": 0.0, "wait_ms": 0.0, "nested": 0.0,
 	}
 	at, _ := data["at"].(string)
 	if _, err := time.Parse(time.RFC3339, at); err != nil || !strings.HasSuffix(at, "Z") {

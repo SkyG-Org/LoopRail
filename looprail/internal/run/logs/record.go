@@ -95,6 +95,10 @@ const (
 	// KindClosed is a question looprail stopped waiting for with no answer,
 	// its text why, as timed out: ClosedData.
 	KindClosed = "closed"
+	// KindWait is a wait step that began to wait on its condition (LRP-0041),
+	// its text the step's description: WaitData. A closed record with its id
+	// ends it.
+	KindWait = "wait"
 	// KindThought is a piece of an agent's thinking, with no data.
 	KindThought = "thought"
 	// KindMessage is a piece of an agent's message, with no data.
@@ -275,6 +279,15 @@ type ResolutionData struct {
 // nobody answered.
 type ClosedData struct {
 	ID string `json:"id"`
+}
+
+// WaitData is the data of a wait: its id, which the closed record that ends
+// it names, the condition the step waits on, as file, and when it began to
+// wait.
+type WaitData struct {
+	ID    string    `json:"id"`
+	Until string    `json:"until"`
+	Since time.Time `json:"since"`
 }
 
 // AnswerData is the data of an answer: the question's id and the choice

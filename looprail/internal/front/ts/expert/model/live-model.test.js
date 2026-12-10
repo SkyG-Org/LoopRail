@@ -146,6 +146,11 @@ test('a long list puts what asks, failed, was stopped or runs first, and folds t
   assert.deepEqual(rail.folds.map(f => f.group), ['passed']);
 });
 
+test('a long list puts an item that waits on its condition first, after what runs', () => {
+  const items = [...Array.from({ length: 8 }, (_, i) => it(i, 'passed')), it(8, 'waiting'), it(9, 'running')];
+  assert.deepEqual(M.layout(items, false).first.map(x => x.index), [9, 8]);
+});
+
 test('only passed, failed and skipped are settled', () => {
   assert.deepEqual(['passed', 'failed', 'skipped', 'running', 'pending', 'asking', undefined].map(M.settled), [true, true, true, false, false, false, false]);
 });

@@ -318,3 +318,26 @@ func TestStatusCarriesAStepsTypedQuestion(t *testing.T) {
 		t.Errorf("terminal %s", got)
 	}
 }
+
+// A run whose steps at work only wait shows its waits apart from pending,
+// and next never asks to answer them.
+func TestAWaitingRunShowsItsWaitsAndAsksForNoAnswer(t *testing.T) {
+	since := time.Now().Add(-2 * time.Minute)
+	st := supervisor.Status{ID: "r-1", State: supervisor.Waiting, Pending: []supervisor.Request{},
+		Steps:   []supervisor.Step{{Name: "devqueue", Kind: "wait", Status: "running", Started: &since, Input: "waiting for: the device test"}},
+		Waiting: []supervisor.Wait{{ID: "q1", Step: "devqueue", Description: "the device test", Until: "file", Since: &since}}}
+	out := runStatus(st, view{})
+	run := out.Runs[0]
+	if len(run.Pending) != 0 || len(run.Waiting) != 1 || run.Waiting[0].Description != "the device test" || run.Waiting[0].Until != "file" || run.Waiting[0].Waited != "2m00s" {
+		t.Errorf("pending %+v, waiting %+v", run.Pending, run.Waiting)
+	}
+	if run.Steps[0].Waiting != "the device test" {
+		t.Errorf("step %+v", run.Steps[0])
+	}
+	if strings.Contains(out.Next, "provide_looprail_input") || !strings.Contains(out.Next, "get_looprail_status") {
+		t.Errorf("next %s", out.Next)
+	}
+	if TaskStatus(st.State) != "working" || taskMessage(st, st.State) != "waiting: devqueue waiting for: the device test" || runLogLevel(st.State) != "" {
+		t.Errorf("task %s %q", TaskStatus(st.State), taskMessage(st, st.State))
+	}
+}

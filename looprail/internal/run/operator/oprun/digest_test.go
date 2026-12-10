@@ -227,11 +227,15 @@ func TestDigestOpenQuestions(t *testing.T) {
 		run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindQuestion, Step: "ci", Text: "ci failed:\nwhat now?", Data: logs.QuestionData{ID: "1-1"}})
 		run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindQuestion, Step: "lint", Text: "lint failed", Data: logs.QuestionData{ID: "1-2"}})
 		run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindQuestion, Step: "each", Item: &item, Text: "each failed", Data: logs.QuestionData{ID: "1-3"}})
+		run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindWait, Step: "devqueue", Text: "the device test", Data: logs.WaitData{ID: "1-4", Until: "file", Since: time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)}})
 		run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindAnswer, Step: "lint", Text: "retry", Data: logs.AnswerData{ID: "1-2", Choice: "retry"}})
 	})
 	text := section(t, o.digest(&job{kind: operator.TurnNote}), "The open questions")
 	if want := "\n- 1-1, on step ci: ci failed: what now?\n- 1-3, on step each[2]: each failed\n"; text != want {
 		t.Errorf("the open questions = %q, want %q", text, want)
+	}
+	if text := section(t, o.digest(&job{kind: operator.TurnNote}), "The steps waiting on their condition"); !strings.HasSuffix(text, "\n- Step devqueue, waiting for: the device test, since 2026-11-22T10:00:00Z\n") {
+		t.Errorf("the waiting steps = %q", text)
 	}
 }
 

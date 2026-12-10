@@ -32,7 +32,9 @@
 //                         promise fn returns holds them back until it
 //                         settles. A run that ended with no design starts
 //                         them with nothing drawn.
-//   run()                 The run view: state, loop, title (the run's title
+//   run()                 The run view: state, idle (whether the running
+//                         run waits only on wait steps, which the bar
+//                         shows as waiting), loop, title (the run's title
 //                         its operator set), dir, checkpoint, root (the
 //                         folder the run started in), exit, end (passed,
 //                         failed, cancelled or interrupted, once it is done
@@ -58,9 +60,16 @@
 //                         The server moves a view of a loop before under
 //                         its loop path and dispatches looprail-moved on
 //                         document, with detail { from, to }.
-//   status(path)          asking when a request names the path, else the
-//                         first of running, failed, pending, passed, skipped
-//                         any execution is in, else null.
+//   status(path)          asking when a request names the path, waiting
+//                         when an execution is a wait step waiting and none
+//                         is at work, else the first of running, failed,
+//                         pending, passed, skipped any execution is in, else
+//                         null.
+//   waiting(v)            Whether the step view v is a wait step waiting on
+//                         its condition, it or each of its items that runs,
+//                         which is neither at work nor asking (LRP-0041).
+//   waitWords(w)          A wait in words: waiting for: its description,
+//                         and since when.
 //   requests()            The open requests, in the order they arrived.
 //   limits()              The limits in use.
 //   over()                Whether the run ended or looprail left.
@@ -275,7 +284,15 @@ namespace looprail.live {
   // keeps, as the server does.
   const OPLINES = 200;
 
-  const label: Record<string, string> = { asking: 'needs input', pending: 'waiting', running: 'running', passed: 'passed', failed: 'failed', skipped: 'skipped' };
+  const label: Record<string, string> = {
+    asking: 'needs input',
+    waiting: 'waiting for its condition',
+    pending: 'waiting',
+    running: 'running',
+    passed: 'passed',
+    failed: 'failed',
+    skipped: 'skipped',
+  };
   const order = ['running', 'failed', 'pending', 'passed', 'skipped'];
 
   // An End is a way a run ends: the mark that leads the tab's text, the
@@ -302,6 +319,19 @@ namespace looprail.live {
   // again says whether the step view v ran before the run it is on.
   export function again(v: { attempts?: unknown[]; dropped?: number; cut?: number[] } | null | undefined): boolean {
     return !!v && ((v.attempts || []).length > 0 || !!v.dropped || (v.cut || []).length > 0);
+  }
+
+  export function waiting(v: LooprailStepView | null | undefined): boolean {
+    if (!v || v.status !== 'running') return false;
+    const items = v.items || [];
+    if (!items.length) return !!v.wait;
+    const running = items.filter((it) => it.status === 'running');
+    return running.length > 0 && running.every((it) => !!it.wait);
+  }
+
+  export function waitWords(w: LooprailWaitView): string {
+    const since = w.since ? looprail.format.dayTime(w.since) : '';
+    return 'waiting for: ' + w.description + (since ? ', since ' + since : '');
   }
 
   // elapsed is looprail.format's, for the scripts that call it here.
@@ -495,7 +525,9 @@ namespace looprail.live {
         if (r.path === path) asking = true;
       });
       if (asking) return 'asking';
-      const states = this.executions(path).map((v) => v.status);
+      const execs = this.executions(path);
+      if (execs.some(waiting) && !execs.some((v) => v.status === 'running' && !waiting(v))) return 'waiting';
+      const states = execs.map((v) => v.status);
       for (const st of order) if (states.indexOf(st) >= 0) return st;
       return null;
     }
@@ -1185,6 +1217,19 @@ namespace looprail.live {
     return { n, t };
   }
 
+  // waits are the wait steps, and items, of the latest loops that wait on
+  // their condition, each in words, apart from the answers the run waits
+  // for: no person answers them.
+  function waits(): string[] {
+    const out: string[] = [];
+    store.steps.forEach((v) => {
+      if (v.earlier) return;
+      if (v.wait) out.push(v.name + ' ' + waitWords(v.wait));
+      for (const it of v.items || []) if (it.wait) out.push(v.name + ' item ' + (it.index + 1) + ' ' + waitWords(it.wait));
+    });
+    return out;
+  }
+
   // named are the steps of the latest loops in status, by name, as a
   // phrase: step a, steps a and b, or the first three and how many more.
   function named(status: string): string {
@@ -1298,8 +1343,9 @@ namespace looprail.live {
       paintParts(b, [], [], []);
       return;
     }
-    b.pill.className = 'runstate st-' + (run.pause ? 'asking' : run.state === 'running' ? 'running' : 'pending');
-    b.pill.textContent = run.pause || run.state;
+    const idle = run.state === 'running' && !!run.idle;
+    b.pill.className = 'runstate st-' + (run.pause ? 'asking' : idle ? 'waiting' : run.state === 'running' ? 'running' : 'pending');
+    b.pill.textContent = run.pause || (idle ? 'waiting' : run.state);
     const tl = tally(false),
       notes: string[] = [],
       waiting = store.open.size;
@@ -1308,6 +1354,7 @@ namespace looprail.live {
     if (run.pause === 'pausing') notes.push('pausing: the running steps finish, and no new step starts');
     else if (run.pause === 'paused') notes.push('paused: no step runs until the run is resumed');
     if (waiting) notes.push(waiting === 1 ? 'the run waits for an answer' : 'the run waits for ' + waiting + ' answers');
+    notes.push(...waits());
     if (!notes.length && !ms.length && !gs.length) notes.push('The run is starting.');
     b.text.textContent = notes.join(' · ');
     b.text.hidden = !notes.length;
@@ -1317,13 +1364,13 @@ namespace looprail.live {
   // runIcon names the tab's icon for the run: its end, passed, failed,
   // cancelled or interrupted, once it ended with an exit, '' for the bot
   // while the page is not connected, looprail stopped following it or no
-  // run event came, waiting while a request is open or a person has it
-  // pausing or paused, else running.
+  // run event came, waiting while a request is open, a person has it
+  // pausing or paused or it waits only on wait steps, else running.
   function runIcon(): string {
     const end = store.end();
     if (end) return end;
     if (store.over || !connected || !store.ran) return '';
-    return store.open.size || store.run.pause ? 'waiting' : 'running';
+    return store.open.size || store.run.pause || store.run.idle ? 'waiting' : 'running';
   }
 
   // play is how the tab's icon named name steps, or null when it holds

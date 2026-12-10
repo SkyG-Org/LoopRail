@@ -163,10 +163,10 @@ func (s statusCall) run(ctx context.Context, args []string, stdin io.Reader, std
 	return 0
 }
 
-// waitingOn is the questions the run in dir waits on: those its log has
-// open while a looprail process runs it, and none once nothing can take an
-// answer. A run whose exit code is recorded asks only its operator's
-// question, about no step, until its runner exits.
+// waitingOn is the questions and the wait steps' waits the run in dir waits
+// on: those its log has open while a looprail process runs it, and none
+// once nothing can take an answer. A run whose exit code is recorded asks
+// only its operator's question, about no step, until its runner exits.
 func waitingOn(dir string, st rundir.State) ([]rundir.Question, error) {
 	if _, err := rundir.Owner(dir); err != nil {
 		return nil, nil
@@ -189,8 +189,8 @@ func moreThanOne(flags ...bool) bool {
 }
 
 // statusReport is what status --json prints: the record as state.json holds
-// it, the checkpoint, null when the folder has none, and the questions the
-// run waits on while a looprail process runs it.
+// it, the checkpoint, null when the folder has none, and the questions and
+// the wait steps' waits the run waits on while a looprail process runs it.
 type statusReport struct {
 	Version    string            `json:"version"`
 	State      rundir.State      `json:"state"`

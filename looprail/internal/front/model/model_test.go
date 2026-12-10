@@ -259,6 +259,39 @@ func TestAQuestionClosedElsewhere(t *testing.T) {
 	}
 }
 
+// A wait step waiting on its condition is a wait, never a request: the
+// run that waits only on it is idle, and the wait closes on its closed
+// event or once the step leaves the status it began to wait in.
+func TestAWaitIsNoRequest(t *testing.T) {
+	m, c := replay(t, `{"event":"design","looprail":"w","steps":[{"step":"code","kind":"agent"},{"step":"ready","kind":"wait"}]}`,
+		`{"event":"run","state":"running"}`,
+		`{"event":"step","step":"ready","status":"running","loops":1,"started_at":`+at(0)+`}`,
+		`{"event":"question","id":"q1","step":"ready","ask":"","waiting_on":"wait","description":"the build is out","until":"file","since":`+at(0)+`}`,
+	)
+	if len(m.Requests) != 0 || m.Asks("ready", nil) || !c.Waits || !slices.Equal(c.Steps, []string{"ready"}) {
+		t.Fatalf("requests %v, change %+v", ids(m.Requests), c)
+	}
+	if w := m.WaitOf("ready", nil); w == nil || w.Description != "the build is out" || w.Until != "file" || w.Since == nil {
+		t.Fatalf("wait %+v", w)
+	}
+	if !m.Idle() || m.Status("ready") != Waiting {
+		t.Errorf("idle %v, status %q", m.Idle(), m.Status("ready"))
+	}
+	m.Apply(&events.Step{Event: "step", Step: "code", Status: Running, Loops: 1})
+	if m.Idle() {
+		t.Error("idle while code is at work")
+	}
+	m.Apply(&events.Closed{Event: "closed", ID: "q1"})
+	if len(m.Waits) != 0 || m.Status("ready") != Running {
+		t.Errorf("waits %d, status %q after closed", len(m.Waits), m.Status("ready"))
+	}
+	m.Apply(&events.Question{Event: "question", ID: "q2", Step: "ready", WaitingOn: events.WaitingOnWait})
+	m.Apply(&events.Step{Event: "step", Step: "ready", Status: Passed, Loops: 1})
+	if len(m.Waits) != 0 {
+		t.Errorf("the passed step still waits")
+	}
+}
+
 // A continued run sends a second run event in state starting: it begins a
 // session, and every step keeps what it did in the first. A step the
 // checkpoint marks finished keeps its run; one that failed keeps it as an

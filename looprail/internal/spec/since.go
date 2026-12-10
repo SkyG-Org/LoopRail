@@ -82,6 +82,9 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 		"step.input", "human-input.kind", "human-input.options", "human-input.schema", "human-input.default", "human-input.attachments",
 		"human-attachment.path", "human-attachment.label",
 	},
+}, "1.2.2": {
+	41: {KindPlace(KindWait), "step.until"},
+	42: {"wait-until.file", "wait-file.path", "wait-file.delete_file"},
 }})
 
 // sinceByLRP turns the places each LRP brought in, by the spec version
@@ -128,6 +131,8 @@ var placeTables = map[string]string{
 	"config.tmpdirs":          "tmpdir",
 	"step.input":              "human-input",
 	"human-input.attachments": "human-attachment",
+	"step.until":              "wait-until",
+	"wait-until.file":         "wait-file",
 }
 
 func placeIn(table, key string) string {

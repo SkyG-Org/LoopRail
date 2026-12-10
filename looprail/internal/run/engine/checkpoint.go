@@ -196,7 +196,9 @@ func sameState(a, b map[string]any) bool {
 // for that same run and retry, from the checkpoint a run continues, stays:
 // a new retry starts afresh. A looprail step saves at once, as its child
 // keeps its progress in a checkpoint of its own, which a run that stops
-// mid-step re-enters only when this one says where.
+// mid-step re-enters only when this one says where. So does a wait step,
+// whose progress file in its unit folder a resume carries on only when
+// this one says the loop is still in flight.
 func (c *checkpoints) begin(st StepState) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -205,7 +207,7 @@ func (c *checkpoints) begin(st StepState) {
 		e.Items, e.Units = nil, nil
 	}
 	e.Status, e.Active, e.Loops, e.Retry, e.Returns = Pending, true, st.Loops, st.Retry, st.Returns
-	if st.Kind == spec.KindLooprail {
+	if st.Kind == spec.KindLooprail || st.Kind == spec.KindWait {
 		c.save()
 	}
 }

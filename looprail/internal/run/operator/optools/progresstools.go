@@ -105,6 +105,7 @@ type passView struct {
 	Finished time.Time `json:"finished"`
 	Took     float64   `json:"took_seconds"`
 	Waited   float64   `json:"waited_seconds,omitempty"`
+	Held     float64   `json:"waited_on_a_condition_seconds,omitempty"`
 }
 
 type itemTimeView struct {
@@ -112,6 +113,7 @@ type itemTimeView struct {
 	Label  string  `json:"label,omitempty"`
 	Took   float64 `json:"took_seconds"`
 	Waited float64 `json:"waited_seconds,omitempty"`
+	Held   float64 `json:"waited_on_a_condition_seconds,omitempty"`
 }
 
 type stepTimeView struct {
@@ -119,6 +121,7 @@ type stepTimeView struct {
 	Finished bool           `json:"finished"`
 	Took     float64        `json:"took_seconds,omitempty"`
 	Waited   float64        `json:"waited_seconds,omitempty"`
+	Held     float64        `json:"waited_on_a_condition_seconds,omitempty"`
 	Passes   []passView     `json:"earlier_passes,omitempty"`
 	Items    []itemTimeView `json:"items,omitempty"`
 }
@@ -126,6 +129,7 @@ type stepTimeView struct {
 type timingOut struct {
 	Elapsed float64        `json:"elapsed_seconds"`
 	Waited  float64        `json:"waited_for_a_person_seconds"`
+	Held    float64        `json:"waited_on_a_condition_seconds"`
 	Steps   []stepTimeView `json:"steps"`
 	Total   int            `json:"total_steps"`
 	Next    int            `json:"next_offset,omitempty"`
@@ -136,13 +140,13 @@ type timingOut struct {
 func viewStepTime(st progress.StepTiming) stepTimeView {
 	v := stepTimeView{Step: st.Key, Finished: st.Finished}
 	if st.Finished {
-		v.Took, v.Waited = seconds(st.Took), seconds(st.Waited)
+		v.Took, v.Waited, v.Held = seconds(st.Took), seconds(st.Waited), seconds(st.Held)
 	}
 	for _, p := range st.Passes {
-		v.Passes = append(v.Passes, passView{Started: p.Started.UTC(), Finished: p.Finished.UTC(), Took: seconds(p.Took), Waited: seconds(p.Waited)})
+		v.Passes = append(v.Passes, passView{Started: p.Started.UTC(), Finished: p.Finished.UTC(), Took: seconds(p.Took), Waited: seconds(p.Waited), Held: seconds(p.Held)})
 	}
 	for _, it := range st.Items {
-		v.Items = append(v.Items, itemTimeView{Item: it.Item, Label: cut(it.Label, maxLineBytes), Took: seconds(it.Took), Waited: seconds(it.Waited)})
+		v.Items = append(v.Items, itemTimeView{Item: it.Item, Label: cut(it.Label, maxLineBytes), Took: seconds(it.Took), Waited: seconds(it.Waited), Held: seconds(it.Held)})
 	}
 	return v
 }
@@ -159,7 +163,7 @@ func (s *Server) runTiming(_ context.Context, in pageIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return timingOut{Elapsed: seconds(tm.Elapsed), Waited: seconds(tm.Waited), Steps: steps, Total: len(tm.Steps), Next: next, More: more}, nil
+	return timingOut{Elapsed: seconds(tm.Elapsed), Waited: seconds(tm.Waited), Held: seconds(tm.Held), Steps: steps, Total: len(tm.Steps), Next: next, More: more}, nil
 }
 
 // basisView is what an estimate is drawn from.
@@ -196,16 +200,18 @@ type etaOut struct {
 	Run    estimateView `json:"run"`
 	Step   estimateView `json:"step"`
 	Waited float64      `json:"waited_for_a_person_seconds"`
+	Held   float64      `json:"waited_on_a_condition_seconds"`
 }
 
 // whyText says why an estimate is unknown.
 var whyText = map[progress.Why]string{
-	progress.LittleWork: "the run has done under five minutes of work, the time it waited for a person taken out, or no step started",
+	progress.LittleWork: "the run has done under five minutes of work, the time it waited for a person or on a wait step taken out, or no step started",
 	progress.NoSamples:  "this is a first pass of a step not seen to end, and fewer than two items of a for_each step it is in passed",
 	progress.OneSample:  "the step has one earlier pass, and one sample is no range",
 	progress.Overran:    "the work already ran about as long as its slowest sample",
 	progress.MoreLeft:   "steps are left that the samples do not cover",
 	progress.Ended:      "the run ended: nothing is left",
+	progress.Holding:    "the step that runs now is a wait step waiting on its condition, and nothing says when it will hold",
 }
 
 // durationText is d as an estimate tells it.
@@ -263,7 +269,7 @@ func basisText(e progress.Estimate) string {
 	default:
 		return ""
 	}
-	t += ", the time the run waited for a person taken out"
+	t += ", the time the run waited for a person or on a wait step taken out"
 	if b.Unseen {
 		t += "; some samples began before looprail saw the run's waits, so they may hold time it waited for a person"
 	}
@@ -277,7 +283,7 @@ func (s *Server) eta(now time.Time) (etaOut, error) {
 	if err != nil {
 		return etaOut{}, err
 	}
-	return etaOut{Now: now.UTC(), Run: viewEstimate(snap.RunEstimate(), now), Step: viewEstimate(snap.Estimate(), now), Waited: seconds(snap.Waited())}, nil
+	return etaOut{Now: now.UTC(), Run: viewEstimate(snap.RunEstimate(), now), Step: viewEstimate(snap.Estimate(), now), Waited: seconds(snap.Waited()), Held: seconds(snap.Held())}, nil
 }
 
 func (s *Server) runETA(context.Context, struct{}) (any, error) {

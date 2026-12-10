@@ -41,12 +41,13 @@ const (
 )
 
 // TaskStatus is the task status of a run state. A run waiting for inputs
-// or an answer needs input; an interrupted run failed, and is retryable.
+// or an answer needs input, and one waiting on its wait steps works; an
+// interrupted run failed, and is retryable.
 func TaskStatus(s supervisor.State) string {
 	switch s {
 	case supervisor.AwaitingInputs, supervisor.NeedsInput:
 		return "input_required"
-	case supervisor.Running:
+	case supervisor.Running, supervisor.Waiting:
 		return "working"
 	case supervisor.Passed:
 		return "completed"
@@ -79,6 +80,12 @@ func taskMessage(st supervisor.Status, state supervisor.State) string {
 			asks = append(asks, p.ID+" ("+kind+")")
 		}
 		return "waits for " + strings.Join(asks, ", ") + "; answer with provide_looprail_input"
+	case supervisor.Waiting:
+		var waits []string
+		for _, w := range st.Waiting {
+			waits = append(waits, w.Step+" waiting for: "+w.Description)
+		}
+		return "waiting: " + strings.Join(waits, ", ")
 	case supervisor.Interrupted:
 		return "interrupted: it stopped before it finished; resume_looprail continues it from its checkpoint"
 	case supervisor.Cancelled:

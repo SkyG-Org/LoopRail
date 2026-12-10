@@ -194,7 +194,13 @@ func questionKey(q *events.Question) string {
 	return "question.human"
 }
 
+// question raises a question for a person. A wait step waiting on its
+// condition is sent as a question too, but asks nobody, so it raises
+// nothing and its closed event finds nothing open.
 func (st *State) question(q *events.Question) []Notification {
+	if q.WaitingOn == events.WaitingOnWait {
+		return nil
+	}
 	n := Notification{Step: q.Step, Item: q.Item, ref: q.ID, Detail: firstLine(q.Ask)}
 	if shown, waits := st.open[q.ID]; waits {
 		if !shown || !enabled(st.settings.Events, "question.revised") {
