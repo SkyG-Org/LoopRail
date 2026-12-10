@@ -340,7 +340,7 @@ reason = "The operator's history, which the TUI's operator pane scrolls: the sta
 
 [[left_out]]
 field = "Run.States.Entries, Run.States.Units, Run.States.DroppedUnits"
-reason = "Which steps wrote each entry of a state, which the TUI's state pane shows: the status gives each state's values and how many changes it had. The resource looprail://run/<id>/state gives each entry.s changes, writers and latest change."
+reason = "Which steps wrote each entry of a state, which the TUI's state pane shows: the status gives each state's values and how many changes it had. The resource looprail://run/<id>/state gives each entry's changes, writers and latest change."
 
 [[left_out]]
 field = "Run.Steps.Path, Run.Steps.Earlier, Run.Steps.Session"
@@ -352,7 +352,7 @@ reason = "Given as retries, the feedback of each retry of the step's current loo
 
 [[left_out]]
 field = "Run.Steps.Attempts, Run.Steps.Dropped, Run.Steps.Cut, Run.Steps.Rounds, Run.Steps.Items.Attempts, Run.Steps.Items.Dropped"
-reason = "The runs of a step before the one it is on, which the trail draws: the status gives the run it is on, its loops and retries, and each item's tries counts those it made before. The resource looprail://run/<id>/steps/<path> gives a step.s attempts, or an item.s."
+reason = "The runs of a step before the one it is on, which the trail draws: the status gives the run it is on, its loops and retries, and each item's tries counts those it made before. The resource looprail://run/<id>/steps/<path> gives a step's attempts, or an item's."
 
 [[left_out]]
 field = "Run.Requests.Path, Run.Requests.Revision"
