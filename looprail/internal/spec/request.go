@@ -10,8 +10,8 @@ import (
 
 // EnvNamespace starts a reference to a variable of looprail's own
 // environment, {{ env.<NAME> }}. Only the request fields of an api or mcp
-// step may hold one, and its value is hidden from everything the step
-// writes.
+// step, or of a wait step's until.api, may hold one, and its value is
+// hidden from everything the step writes.
 const EnvNamespace = "env"
 
 func (v *validator) request(s *Step) {
@@ -45,47 +45,46 @@ func (v *validator) request(s *Step) {
 // fields where env may be referenced, and records the variables they take.
 func (v *validator) requestRefs(sc scope, s *Step) {
 	sc.env = true
-	s.URLT = v.template(sc, s.Field+".url", s.URL)
-	if s.Headers != nil {
-		s.HeadersT = map[string]tmpl.Template{}
-		for _, name := range sortedKeys(s.Headers) {
-			s.HeadersT[name] = v.template(sc, s.Field+".headers."+tmpl.QuoteName(name), s.Headers[name])
-		}
-	}
+	from := len(s.templates)
+	s.URLT, s.HeadersT = v.requestTemplates(sc, s.Field, s.URL, s.Headers, s.Body)
 	s.CommandT = make([]tmpl.Template, len(s.Command))
 	for i, arg := range s.Command {
 		s.CommandT[i] = v.template(sc, fmt.Sprintf("%s.command[%d]", s.Field, i), arg)
 	}
-	v.valueRefs(sc, s.Field+".body", s.Body)
 	if s.Arguments != nil {
 		v.valueRefs(sc, s.Field+".arguments", s.Arguments)
 	}
+	s.EnvRefs = envRefs(s.templates[from:])
+}
+
+// requestTemplates parses the url, the headers and the body of a request
+// whose fields are at field, where env may be referenced.
+func (v *validator) requestTemplates(sc scope, field, url string, headers map[string]string, body any) (tmpl.Template, map[string]tmpl.Template) {
+	sc.env = true
+	urlT := v.template(sc, field+".url", url)
+	var headersT map[string]tmpl.Template
+	if headers != nil {
+		headersT = map[string]tmpl.Template{}
+		for _, name := range sortedKeys(headers) {
+			headersT[name] = v.template(sc, field+".headers."+tmpl.QuoteName(name), headers[name])
+		}
+	}
+	v.valueRefs(sc, field+".body", body)
+	return urlT, headersT
+}
+
+// envRefs names, sorted, the variables templates take from looprail's
+// environment with {{ env.<NAME> }}.
+func envRefs(templates []tmpl.Template) []string {
 	refs := map[string]bool{}
-	collect := func(t tmpl.Template) {
+	for _, t := range templates {
 		for _, r := range t.Refs() {
 			if r.Parts[0] == EnvNamespace && len(r.Parts) == 2 {
 				refs[r.Parts[1]] = true
 			}
 		}
 	}
-	collect(s.URLT)
-	for _, t := range s.HeadersT {
-		collect(t)
-	}
-	for _, t := range s.CommandT {
-		collect(t)
-	}
-	WalkStrings(s.Body, func(text string) {
-		if t, err := tmpl.Parse(text); err == nil {
-			collect(t)
-		}
-	})
-	WalkStrings(s.Arguments, func(text string) {
-		if t, err := tmpl.Parse(text); err == nil {
-			collect(t)
-		}
-	})
-	s.EnvRefs = sortedKeys(refs)
+	return sortedKeys(refs)
 }
 
 // valueRefs checks the templates in every string of a body or arguments
@@ -105,26 +104,6 @@ func (v *validator) valueRefs(sc scope, field string, value any) {
 	case []map[string]any:
 		for i, e := range value {
 			v.valueRefs(sc, fmt.Sprintf("%s[%d]", field, i), e)
-		}
-	}
-}
-
-// WalkStrings calls f with every string inside a body or arguments value.
-func WalkStrings(value any, f func(string)) {
-	switch value := value.(type) {
-	case string:
-		f(value)
-	case map[string]any:
-		for _, e := range value {
-			WalkStrings(e, f)
-		}
-	case []any:
-		for _, e := range value {
-			WalkStrings(e, f)
-		}
-	case []map[string]any:
-		for _, e := range value {
-			WalkStrings(e, f)
 		}
 	}
 }

@@ -6,15 +6,13 @@ This page covers what a run leaves on disk and the commands that read it: the ru
 
 `LOOPRAIL_RUN_DIR` names the folder that holds every run's folder.
 
-- Unset or empty, `run.dir` in your [config file](configuration.md) names it, and with neither it is `.tmp/agents/looprail/runs`.
-- A relative value is relative to the working directory.
+- Unset or empty, `run.dir` in your [config file](configuration.md) names it, and with neither it is `.tmp/agents/looprail/runs`. A relative value is relative to the working directory.
 - Each run gets `<LOOPRAIL_RUN_DIR>/<looprail file name>-<hash>`. The hash also covers the working directory, with its symlinks resolved, so a project opened through a symlink and through its real path finds the same run folder.
 - A `looprail` [step](glossary.md#step)'s [looprail](glossary.md#looprail) gets its own run folder.
 - `run`, `runs`, `runs resume`, `runs status` by run id, `statusline`, `hook post-tool-use` and `mcp` all look for runs there.
 
-Set it to an absolute path and every project shares the folder.
+Set it to an absolute path and every project shares the folder, and `runs` and `statusline` then show all their runs.
 
-- `runs` and `statusline` then show all their runs.
 - `runs resume` finds a run's project from its `state.json`. `runs status --web` needs none: it draws the run from its events.
 - An `mcp` server lists only its own project's runs that left a checkpoint or that a process still runs, [as they ended or run](../../docs/reference/mcp/README.md), and reports a run another process runs without controlling it. A global one, with `--global`, lists them all.
 
@@ -111,12 +109,12 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 | ---- | -- |
 | `step` | A step event from looprail: its status, tokens and changes. |
 | `question`, `answer`, `closed` | What looprail asked, what a human answered, and a question looprail stopped waiting for with no answer. A `question` with `revised` replaces the open one of the same `id`, such as when the operator's response or the choice `fix` reaches it. |
-| `wait` | A [`wait` step](../../docs/LRPS/kinds/wait.md) began to wait on its condition. Its `text` is the step's description, with the `step` and `item`. Its `data` holds `id`, `until` (the condition, `file`) and `since`. A `closed` record with its `id` ends it. |
+| `wait` | A [`wait` step](../../docs/LRPS/kinds/wait.md) began to wait on its condition. Its `text` is the step's description, with the `step` and `item`. Its `data` holds `id`, `until` (the condition, `file` or `api`) and `since`. A `closed` record with its `id` ends it. |
 | `operator` | One thing the operator did, which `data.event` names, as the list under this table says. |
 | `state` | A change a step made to the run's [state](../../docs/LRPS/state.md), in the log of the step run that made it: `data.op` is `set` or `append`, `data.name` the entry and `data.value` the value set or the entries appended. |
 | `resolution` | How a failure question a person answered with `retry`, `skip`, `feedback` or `stop` was resolved: the answer, the one the operator recommended, whether they match, and the seconds from the question to the answer and from the failure to the run moving again. |
 | `thought`, `message` | A piece of an agent's thinking or message. |
-| `call`, `result` | A call starting, and ending: an agent's tool, a shell command, an api request or an mcp tool. |
+| `call`, `result` | A call starting, and ending: an agent's tool, a shell command, an api request or an mcp tool. A wait on `until.api` writes one of each per request, and the `result` of an answer it keeps waiting on has `not_yet` true in its `data`. |
 | `output` | A piece of the output of a failed call. |
 | `file` | A path an agent read or edited. |
 | `task` | An agent's background task update. |

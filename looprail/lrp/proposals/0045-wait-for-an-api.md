@@ -2,9 +2,9 @@
 lrp: 45
 title: Wait for an API
 author: Ariel Sosnovsky
-status: draft
+status: implemented
 type: feature
-since:
+since: 1.2.3
 supersedes:
 migration:
 ---

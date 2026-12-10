@@ -1,10 +1,10 @@
 A wait step parks the run until something outside it happens: CI on a pull request, a shared device queue, a deploy window. It is neither a question for a person nor a command at work.
 
-- **Condition.** `until` holds exactly one condition, which says what the step waits for. The one condition so far is `file`, and any other key of `until` fails at load.
+- **Condition.** `until` holds exactly one condition, which says what the step waits for. The conditions are `file` and `api`, and any other key of `until` fails at load.
 - **Description.** The step is shown as waiting for its `description`, so it names the thing awaited.
-- **No poll interval.** No field sets how often a condition is checked.
+- **Poll interval.** Only `until.api` polls, so only it has `poll`. No other condition, and not the step, sets how often it is checked.
 - **Not a gate.** The step sets no `accepted`: it passes or fails.
-- **Outputs.** The kind sets none of its own. A condition has outputs only where its proposal says so, and `until.file` has none.
+- **Outputs.** The kind sets none of its own. A condition has outputs only where its proposal says so: `until.api` sets those of an api step, and `until.file` has none.
 - **Not allowed:** `idle_limit`, `env`, `run`, `accept_exit`, `ask` and `failover = "agent"`, nor `until` on a step of another kind.
 
 {% table "wait-until" %}
@@ -71,8 +71,43 @@ By default the step never removes the file. So a step that `on_fail` sends the r
 - **Only a file.** A folder at the path is left, and fails the step when `delete_file` asks to remove it.
 - **A resume is not a start.** A step that goes back to waiting when its run is resumed removes nothing, whatever `delete_file` holds.
 
+## Waiting for an API
+
+`until.api` sends the request of an [api step](#api-steps) again and again, such as a CI server's build, and tests each answer by its status, its JSON body or both. Its request fields mean what they do on an api step, and may reference `{{ env.<NAME> }}`, whose value is hidden from all the step writes.
+
+{% table "wait-api" %}
+
+`done` and `fail` are tests:
+
+{% table "wait-api-test" %}
+
+- **One value.** A test looks at one value. "Every check has ended and none failed", over a list, stays a script.
+- **No error.** A body that is not JSON, or a path that leads nowhere, makes the `json` part not hold.
+
+### How an API wait runs
+
+The request is rendered once, when the step starts, and sent then. A reference with no value skips the step. Each answer is tested in this order, and the first row that fits decides:
+
+| The answer | The step |
+| ---------- | -------- |
+| `fail` holds | The attempt fails at once, naming the status and the part that held. |
+| `done` holds, or with no `done` the status is 2xx | Passes, and its outputs are read. |
+| Its status is in `fail_status` | The attempt fails at once, naming the status. |
+| Its status is in `wait_status`, or is 2xx | Keeps waiting, and sends the request again after `poll`. |
+| Any other status | The attempt fails at once, naming the status as one the step does not expect. |
+| No answer: the address cannot be reached, or the request gives none in time | Keeps waiting, and sends the request again after `poll`, until `max_unanswered` requests in a row have had none. The attempt then fails, saying the address gave no answer. |
+
+- **Every status is named.** A status outside 2xx is "not yet" or a failure only when the author names it. A wrong token, which answers 401 each time, fails on the first request when `fail_status` names 401, and fails as unexpected when neither list does.
+- **Not yet.** A 2xx answer that `done` does not hold for is "not yet". An answer that is "not yet" is the normal case: it counts toward nothing and is shown as no failure.
+- **No answer.** Any answer sets the count of unanswered requests back to zero, so a short outage is ridden out and a host that does not exist fails the step.
+- **No redirect.** A redirect is not followed. It is the answer, and its status is tested like any other.
+- **One at a time.** Two requests never overlap, and `poll` is measured from the end of one to the start of the next.
+- **Timeout.** The step's `timeout` caps one attempt, its requests and pauses together. A request under way when it runs out is dropped.
+- **Retries and resumes.** A retry starts over and sends the request at once, and so does a resumed run, so an answer that changed while the run was stopped ends the wait.
+- **Outputs.** The step sets `status_code` and `body` of the answer that ended the wait, as an api step does, and may declare outputs, picked by name from the JSON object that answer holds. A wait that fails sets none.
+
 {% examples "wait" %}
 
 {% rulesOf "wait-steps" %}
 
-{% lrps 41 42 %}
+{% lrps 41 42 45 %}

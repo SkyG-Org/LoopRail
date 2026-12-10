@@ -264,7 +264,7 @@ func init() {
 
 			"waiting_on":  {Type: "string", What: "What the run waits on: human, a person's answer; or wait, a wait step waiting on its condition (LRP-0041), which no answer ends and a closed event ends. Absent from older producers: human."},
 			"description": {Type: "string", What: "On a waiting_on wait entry, the wait step's description, which a front end shows as waiting for: <description>. Such an entry carries step and item, and no ask or choices. Else absent."},
-			"until":       {Type: "string", What: "On a waiting_on wait entry, the condition the step waits on: file. Else absent."},
+			"until":       {Type: "string", What: "On a waiting_on wait entry, the condition the step waits on: file or api. Else absent."},
 			"since":       {Type: "string", What: "On a waiting_on wait entry, when the step began to wait, as RFC 3339. Else absent."},
 		},
 	})

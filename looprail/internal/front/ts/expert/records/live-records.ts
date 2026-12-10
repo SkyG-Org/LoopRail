@@ -187,6 +187,8 @@ namespace looprail.records {
   interface Data {
     exit?: number | null;
     status?: number;
+    // not_yet marks an answer a wait on until.api keeps waiting on.
+    not_yet?: boolean;
     is_error?: boolean;
     index?: number | null;
     id?: string;
@@ -278,7 +280,7 @@ namespace looprail.records {
     const text = r.text || '';
     let bad: boolean;
     if (r.source === 'shell') bad = given(d.exit) ? d.exit !== 0 : !/^exit 0$/.test(text);
-    else if (r.source === 'api') bad = !d.status || d.status >= 400;
+    else if (r.source === 'api') bad = !d.not_yet && (!d.status || d.status >= 400);
     else if (r.source === 'mcp') bad = !!d.is_error;
     else bad = /^failed\b/.test(text);
     return { text, failed: bad };

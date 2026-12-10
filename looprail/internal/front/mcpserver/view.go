@@ -334,7 +334,7 @@ type WaitOutput struct {
 	Step        string     `json:"step"`
 	Item        *int       `json:"item,omitempty"`
 	Description string     `json:"description" jsonschema:"what the step waits for: show it as waiting for: <description>"`
-	Until       string     `json:"until" jsonschema:"the condition the step waits on, such as file"`
+	Until       string     `json:"until" jsonschema:"the condition the step waits on, such as file or api"`
 	Since       *time.Time `json:"since,omitempty" jsonschema:"when the step began to wait"`
 	Waited      string     `json:"waited,omitempty" jsonschema:"how long the step has waited, as 3m07s, until the answer"`
 }

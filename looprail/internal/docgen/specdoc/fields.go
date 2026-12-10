@@ -126,6 +126,14 @@ var tables = map[string]tableInfo{
 		Title: "Wait file", Where: "`until = { file = { ... } }`, on a wait step",
 		Desc: "The file a wait step waits for, and when the step removes it.",
 	},
+	"wait-api": {
+		Title: "Wait API", Where: "`until = { api = { ... } }`, on a wait step",
+		Desc: "The request a wait step sends again and again, and the tests each answer is put to.",
+	},
+	"wait-api-test": {
+		Title: "Wait API test", Where: "`done` and `fail`, in `until.api`",
+		Desc: "A test on an answer. It holds when every part it sets holds.",
+	},
 	"input":    {Title: "Static input", Where: "`inputs.static.<name>`"},
 	"output":   {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output"},
 	"override": {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
@@ -439,6 +447,75 @@ var fields = map[string]field{
 		Schema: map[string]any{"uniqueItems": true},
 		Elem:   map[string]any{"enum": spec.DeleteFileWhens},
 	},
+	"wait-until.api": {
+		Def:  "wait-api",
+		Desc: "Sends the request of an api step again and again, and tests each answer by its status, its JSON body or both. See [Waiting for an API](#waiting-for-an-api).",
+	},
+	"wait-api.url": {
+		Required: true,
+		Desc:     "The address asked: a template, rendered as plain text once, when the step starts, that may reference `env`. A redirect from it is not followed.",
+		Schema:   map[string]any{"pattern": `\S`},
+		Rules:    []string{"Must not be blank."},
+	},
+	"wait-api.method": {
+		Desc:   "The HTTP method, as on an api step. Unset, it is `GET`.",
+		Schema: map[string]any{"enum": spec.Methods}, Blank: true,
+	},
+	"wait-api.headers": {
+		Key:  "name",
+		Desc: "HTTP headers for each request, as on an api step. Each value is a template, rendered as plain text, that may reference `env`, as in `Authorization = \"Bearer {{ env.CI_TOKEN }}\"`.",
+	},
+	"wait-api.body": {
+		Desc: "What each request sends, as on an api step: a string is sent as written, and any other value as JSON. Either may reference `env`.",
+		Type: "string, or any value sent as JSON",
+	},
+	"wait-api.poll": {
+		Desc:   "The pause from the end of one request to the start of the next. Unset, it is `30s`.",
+		Schema: map[string]any{"pattern": durationPattern},
+		Rules:  []string{durationRule, "At least `1s`."},
+	},
+	"wait-api.wait_status": {
+		Required: true,
+		Desc:     "The status codes that mean \"not yet\": the step asks again after `poll`. May be empty, as `[]`.",
+		Schema:   map[string]any{"uniqueItems": true},
+		Elem:     map[string]any{"minimum": 100, "maximum": 599},
+		Rules:    []string{"No status may be in both `wait_status` and `fail_status`."},
+	},
+	"wait-api.fail_status": {
+		Required: true,
+		Desc:     "The status codes that fail the step at once. May be empty, as `[]`.",
+		Schema:   map[string]any{"uniqueItems": true},
+		Elem:     map[string]any{"minimum": 100, "maximum": 599},
+	},
+	"wait-api.max_unanswered": {
+		Desc:   "How many requests in a row may get no answer before the step fails. Unset, it is 5. Any answer sets the count back to zero.",
+		Schema: map[string]any{"minimum": 1},
+	},
+	"wait-api.done": {
+		Def:  "wait-api-test",
+		Desc: "The test that ends the wait: the step passes. Unset, the first answer whose status is from 200 to 299 ends it.",
+	},
+	"wait-api.fail": {
+		Def:  "wait-api-test",
+		Desc: "A test that fails the step at once. Unset, no answer fails it by its body.",
+	},
+	"wait-api-test.status": {
+		Desc:   "Holds when the answer's status code is one of these.",
+		Schema: map[string]any{"minItems": 1},
+		Elem:   map[string]any{"minimum": 100, "maximum": 599},
+	},
+	"wait-api-test.json": {
+		Desc:   "With `in`, holds when the answer's body is JSON, this path leads to a value in it, and that value equals one of `in`. The path is keys joined by dots, as in `build.state`, and a whole number picks an entry of a list, from 0, as in `checks.0.status`.",
+		Schema: map[string]any{"pattern": `\S`},
+		Rules:  []string{"Must not be blank.", "Needs `in`."},
+	},
+	"wait-api-test.in": {
+		Desc:   "The values `json` may lead to. A value equals an entry when both have the same type and the same value, so `\"1\"` does not equal `1`.",
+		Type:   "list of strings, numbers or booleans",
+		Schema: map[string]any{"minItems": 1},
+		Elem:   map[string]any{"type": []string{"string", "number", "boolean"}},
+		Rules:  []string{"Needs `json`."},
+	},
 	"step.method": {
 		Desc:   "The HTTP method of an api step. Unset, it is `GET`.",
 		Schema: map[string]any{"enum": spec.Methods}, Blank: true,
@@ -667,7 +744,7 @@ var kindOutputDescs = map[string]string{
 	spec.KindAgentGate:     "`verdict`, a string, besides those it declares",
 	spec.KindHuman:         "`answer`: the reply, a string, or with `input` the answer of its kind; and with a `form`, one output per field",
 	spec.KindDecisionModel: "one per question, of the same name; `<question>_confidence` for a `choice` or a `score`; and `<question>_probabilities` for one with `probabilities = true`",
-	spec.KindWait:          "none of its own; a condition sets outputs only where its LRP says so, and `until.file` sets none, so a step on it declares none",
+	spec.KindWait:          "on `until.api`, `status_code` (an integer) and `body` (a string) of the answer that ended the wait, besides those it declares; on `until.file`, none, so a step on it declares none",
 }
 
 // groupDescs says in one sentence what each rule group checks. Its page

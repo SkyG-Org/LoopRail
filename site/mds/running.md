@@ -175,9 +175,10 @@ The page's icon in the browser tab shows how the run is doing, so a tab in the b
 | Brown square | The run was cancelled. |
 | Amber triangle | The run was interrupted. |
 | Orange bot | While the page connects or reconnects, or once looprail stopped following the run and its exit is not known. |
-| Orange shield | The run waits for a person, even with other steps running: a question, a failed step, the offer to update, the confirmation, the inputs or a checkpoint is open, even one only answerable where the run started. Also while a person has the run pausing or paused, and while the run waits only on `wait` steps, which ask nobody. |
+| Orange shield | The run waits for a person, even with other steps running: a question, a failed step, the offer to update, the confirmation, the inputs or a checkpoint is open, even one only answerable where the run started. |
 | Green arrow | The run goes. |
 
+- The shield also shows while a person has the run pausing or paused, and while the run waits only on `wait` steps, which ask nobody.
 - While the run goes, the bot's pupil circles its eye. While a request is open, the bot looks out, shrinks twice and blinks.
 - It moves 4 frames a second while the tab shows and 1 a second while it is hidden. A pausing or paused run's shield holds still. The tab icon animates even when your system asks for reduced motion, which the rest of the page respects.
 
@@ -284,7 +285,7 @@ The runner is in a session of its own, so leaving a front end does not signal it
 - `looprail runs status <run-id>` attaches to it, and [`looprail runs answer`](run-control.md#answering-from-another-terminal) answers its questions. They include the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued), which closes after 30 seconds with no answer.
 - Nothing can answer the run, so `--detach` ends it before any step, with exit 2, where it would ask. Inputs it was not given: pass them as the argument after the looprail. A [checkpoint](glossary.md#checkpoint) with neither `--continue` nor `--fresh`: add `--fresh` to start over, or `--continue` to pick up from it. A checkpoint `--continue` [no longer matches](run-folder.md#checkpoints): add `--fresh`, or `--force` to continue anyway.
 - A file that does not load is exit 2, with the errors on stderr.
-- No field is deprecated in spec 1.2.2, as [`validate`](../../docs/reference/cli/validate.md) says.
+- No field is deprecated in spec 1.2.3, as [`validate`](../../docs/reference/cli/validate.md) says.
 
 ## From an agent
 

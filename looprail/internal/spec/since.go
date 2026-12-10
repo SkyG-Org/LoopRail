@@ -85,6 +85,12 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 }, "1.2.2": {
 	41: {KindPlace(KindWait), "step.until"},
 	42: {"wait-until.file", "wait-file.path", "wait-file.delete_file"},
+}, "1.2.3": {
+	45: {
+		"wait-until.api", "wait-api.url", "wait-api.method", "wait-api.headers", "wait-api.body", "wait-api.poll",
+		"wait-api.wait_status", "wait-api.fail_status", "wait-api.max_unanswered", "wait-api.done", "wait-api.fail",
+		"wait-api-test.status", "wait-api-test.json", "wait-api-test.in",
+	},
 }})
 
 // sinceByLRP turns the places each LRP brought in, by the spec version
@@ -133,6 +139,9 @@ var placeTables = map[string]string{
 	"human-input.attachments": "human-attachment",
 	"step.until":              "wait-until",
 	"wait-until.file":         "wait-file",
+	"wait-until.api":          "wait-api",
+	"wait-api.done":           "wait-api-test",
+	"wait-api.fail":           "wait-api-test",
 }
 
 func placeIn(table, key string) string {

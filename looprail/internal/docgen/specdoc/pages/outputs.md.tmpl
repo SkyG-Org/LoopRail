@@ -2,11 +2,11 @@ Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`, and 
 
 ## Declared outputs
 
-- Agent, agent-gate, shell, shell-gate, api and mcp steps declare outputs in `[step.<name>.outputs]`.
+- Agent, agent-gate, shell, shell-gate, api and mcp steps, and wait steps on `until.api`, declare outputs in `[step.<name>.outputs]`.
 - A step must set exactly those. A missing or undeclared output, or a value that fails its `schema`, fails the step.
-- An api or mcp step picks them out of an answer that may hold more.
+- An api or mcp step, and a wait step on `until.api`, picks them out of an answer that may hold more.
 - A looprail step declares no outputs of its own: it gets them from the looprail it runs. See [Looprail outputs](looprail-outputs.md).
-- A wait step sets no outputs of its own. It declares outputs only where its condition sets them, and `until.file` sets none: see [`wait` steps](#wait-steps).
+- A wait step sets no outputs of its own. It declares outputs only where its condition sets them: `until.api` sets those of an api step, and `until.file` sets none. See [`wait` steps](#wait-steps).
 
 ## Outputs a kind sets
 
@@ -16,6 +16,7 @@ Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`, and 
 | agent-gate | `verdict`, `{ type = "string" }`, besides those it declares |
 | api | `status_code`, `{ type = "integer" }`, and `body`, `{ type = "string" }`, besides those it declares: see [`api` steps](#api-steps) |
 | mcp | `text`, `{ type = "string" }`, besides those it declares: see [`mcp` steps](#mcp-steps) |
+| wait on `until.api` | `status_code`, `{ type = "integer" }`, and `body`, `{ type = "string" }`, of the answer that ended the wait, besides those it declares: see [Waiting for an API](#waiting-for-an-api) |
 | looprail | the `[outputs]` of the looprail it runs: see [Looprail outputs](looprail-outputs.md) |
 | decision-model | one per question, of the same name: see [Questions](#questions) |
 
@@ -31,7 +32,7 @@ These outputs are never declared, so they have no `description`. Only a declared
 - A human or decision-model step that sets `outputs` fails: its kind has none.
 - A wait step on `until.file` that declares outputs fails: its condition has none.
 - An agent-gate that declares `verdict` fails: it is the gate's own.
-- An api or mcp step may not declare the outputs its kind sets.
+- An api or mcp step, or a wait step on `until.api`, may not declare the outputs it sets itself.
 
 ## How a step writes its outputs
 

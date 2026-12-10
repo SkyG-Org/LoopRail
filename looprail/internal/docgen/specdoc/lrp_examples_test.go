@@ -467,3 +467,55 @@ func TestLRP0041And0042ExamplesLoad(t *testing.T) {
 		})
 	}
 }
+
+// LRP-0045's files load as written, with the step they need and the step
+// header of a snippet added, and each file its text says fails to load
+// fails with the rule it breaks and names the field.
+func TestLRP0045ExamplesLoad(t *testing.T) {
+	blocks := lrpBlocks(t, 45)
+	if len(blocks) != 2 {
+		t.Fatalf("LRP-0045 has %d TOML examples, want the CI build and the health check", len(blocks))
+	}
+	const top = "\n[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"x\"\n"
+	const push = "\n[[step.code]]\nkind = \"shell\"\ndescription = \"Codes.\"\nrun = [\"true\"]\n\n[[step.push]]\nkind = \"shell\"\ndescription = \"Pushes.\"\nneeds = [\"code\"]\nrun = [\"true\"]\n\n[step.push.outputs]\nbuild = { description = \"The build.\", schema = { type = \"string\" } }\n"
+	const head = "\n[[step.health]]\nkind = \"wait\"\ndescription = \"The deploy to be up\"\n"
+	ci, health := top+push+blocks[0], top+head+blocks[1]
+	swap := func(text, from, to string) string {
+		t.Helper()
+		if !strings.Contains(text, from) {
+			t.Fatalf("the example has no %q", from)
+		}
+		return strings.Replace(text, from, to, 1)
+	}
+	const done = "    done = {\n      status = [200],\n      json = \"state\",\n      in = [\"passed\"],\n    },\n"
+	for _, tt := range []struct {
+		name, text, rule, err string
+	}{
+		{name: "the CI build", text: ci},
+		{name: "the health check", text: health},
+		{name: "a string", text: top + head + "until = { api = \"https://example.com\" }\n", rule: "wait-until-api", err: "step.health.until.api: is a string, not a table"},
+		{name: "poll on the step", text: top + head + "poll = \"30s\"\n" + blocks[1], rule: "unknown-field", err: "step.health.poll: unknown field"},
+		{name: "an empty test", text: swap(ci, done, "    done = {},\n"), rule: "wait-api-test", err: "step.ci.until.api.done: sets neither status nor json"},
+		{name: "json with no in", text: swap(ci, done, "    done = { json = \"state\" },\n"), rule: "wait-api-test-json", err: "step.ci.until.api.done.in: is required with json"},
+		{name: "a status under 100", text: swap(ci, done, "    done = { status = [99] },\n"), rule: "wait-api-test-status", err: "step.ci.until.api.done.status[0]: is 99"},
+		{name: "a poll under 1s", text: swap(ci, `poll = "30s"`, `poll = "500ms"`), rule: "wait-api-poll", err: `step.ci.until.api.poll: "500ms" is under 1s`},
+		{name: "no unanswered", text: swap(health, `poll = "10s",`, `poll = "10s", max_unanswered = 0,`), rule: "wait-api-unanswered", err: "step.health.until.api.max_unanswered: is 0"},
+		{name: "no wait_status", text: swap(health, "wait_status = [502, 503],", ""), rule: "wait-until-api", err: "step.health.until.api.wait_status: is required"},
+		{name: "no fail_status", text: swap(health, "fail_status = [],", ""), rule: "wait-until-api", err: "step.health.until.api.fail_status: is required"},
+		{name: "503 in both", text: swap(health, "fail_status = [],", "fail_status = [503],"), rule: "wait-api-status", err: "step.health.until.api.fail_status: names 503, which wait_status names too"},
+		{name: "poll beside another condition", text: swap(health, "until = {\n", "until = {\n  poll = \"30s\",\n"), rule: "wait-until", err: `step.health.until.poll: "poll" is not a condition`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := example{Name: tt.name, TOML: tt.text}.load()
+			if tt.rule == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.err) || !slices.Equal(brokenRules(err), []string{tt.rule}) {
+				t.Errorf("err = %v (rules %v), want %q from %s alone", err, brokenRules(err), tt.err, tt.rule)
+			}
+		})
+	}
+}

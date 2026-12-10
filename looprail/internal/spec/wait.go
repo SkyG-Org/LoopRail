@@ -1,10 +1,12 @@
 package spec
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/rules"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
@@ -12,10 +14,11 @@ import (
 // of its own, and a condition that is not implemented is no key of until.
 const (
 	UntilFile = "file"
+	UntilAPI  = "api"
 )
 
 // UntilConditions are the conditions until may hold.
-var UntilConditions = []string{UntilFile}
+var UntilConditions = []string{UntilFile, UntilAPI}
 
 // When a file wait removes its file (LRP-0042): each time it starts to
 // wait, each time it starts to wait again after an earlier pass, and once
@@ -37,6 +40,7 @@ var waitFileKeys = []string{"path", "delete_file"}
 // LRP-0041 and LRP-0042 rather than the decoder's.
 type WaitUntil struct {
 	File *WaitFile `toml:"file"`
+	API  *WaitAPI  `toml:"api"`
 
 	// notTable is the type until has when it is no table, and unknown the
 	// keys it holds that are no condition, sorted.
@@ -56,6 +60,9 @@ func (u *WaitUntil) UnmarshalTOML(v any) error {
 		case UntilFile:
 			u.File = &WaitFile{}
 			u.File.decode(m[k])
+		case UntilAPI:
+			u.API = &WaitAPI{}
+			u.API.decode(m[k])
 		default:
 			u.unknown = append(u.unknown, k)
 		}
@@ -66,8 +73,13 @@ func (u *WaitUntil) UnmarshalTOML(v any) error {
 // Condition is the condition until holds, as a run shows it, or "" when it
 // holds none.
 func (u *WaitUntil) Condition() string {
-	if u != nil && u.File != nil {
+	switch {
+	case u == nil:
+		return ""
+	case u.File != nil:
 		return UntilFile
+	case u.API != nil:
+		return UntilAPI
 	}
 	return ""
 }
@@ -75,8 +87,10 @@ func (u *WaitUntil) Condition() string {
 // conditions counts the conditions until holds.
 func (u *WaitUntil) conditions() int {
 	n := 0
-	if u.File != nil {
-		n++
+	for _, set := range []bool{u.File != nil, u.API != nil} {
+		if set {
+			n++
+		}
 	}
 	return n
 }
@@ -96,9 +110,12 @@ type WaitFile struct {
 	problems []waitProblem
 }
 
+// waitProblem is what is wrong with the shape of a condition, found as it
+// decoded: the key it is at, "" for the condition itself, the rule it
+// breaks, nil for the condition's own rule, and the message.
 type waitProblem struct {
 	key  string
-	rule bool // true for wait-delete-file, false for wait-until-file
+	rule *rules.Rule
 	msg  string
 }
 
@@ -131,7 +148,7 @@ func (f *WaitFile) decode(v any) {
 func (f *WaitFile) decodeDelete(v any) {
 	list, ok := v.([]any)
 	if !ok {
-		f.problems = append(f.problems, waitProblem{key: "delete_file", rule: true, msg: "is " + valueType(v) + ", not a list; list any of " + joinOr(DeleteFileWhens)})
+		f.problems = append(f.problems, waitProblem{key: "delete_file", rule: ruleWaitDeleteFile, msg: "is " + valueType(v) + ", not a list; list any of " + joinOr(DeleteFileWhens)})
 		return
 	}
 	f.DeleteFile = []string{}
@@ -140,11 +157,11 @@ func (f *WaitFile) decodeDelete(v any) {
 		key := fmt.Sprintf("delete_file[%d]", i)
 		switch {
 		case !ok:
-			f.problems = append(f.problems, waitProblem{key: key, rule: true, msg: "is " + valueType(x) + ", not one of " + joinOr(DeleteFileWhens)})
+			f.problems = append(f.problems, waitProblem{key: key, rule: ruleWaitDeleteFile, msg: "is " + valueType(x) + ", not one of " + joinOr(DeleteFileWhens)})
 		case !slices.Contains(DeleteFileWhens, s):
-			f.problems = append(f.problems, waitProblem{key: key, rule: true, msg: fmt.Sprintf("%q is not %s", s, joinOr(DeleteFileWhens))})
+			f.problems = append(f.problems, waitProblem{key: key, rule: ruleWaitDeleteFile, msg: fmt.Sprintf("%q is not %s", s, joinOr(DeleteFileWhens))})
 		case slices.Contains(f.DeleteFile, s):
-			f.problems = append(f.problems, waitProblem{key: key, rule: true, msg: fmt.Sprintf("%q is listed twice", s)})
+			f.problems = append(f.problems, waitProblem{key: key, rule: ruleWaitDeleteFile, msg: fmt.Sprintf("%q is listed twice", s)})
 		default:
 			f.DeleteFile = append(f.DeleteFile, s)
 		}
@@ -201,6 +218,9 @@ func (v *validator) waitUntil(s *Step) {
 	if u.File != nil {
 		v.waitFile(s, field+".file", u.File)
 	}
+	if u.API != nil {
+		v.waitAPI(field+".api", u.API)
+	}
 	if s.Outputs != nil && u.Condition() == UntilFile {
 		v.add(s.Field+".outputs", ruleWaitOutputs, "a wait on until.file sets no outputs, so it declares none")
 	}
@@ -212,11 +232,7 @@ func (v *validator) waitFile(s *Step, field string, f *WaitFile) {
 		if p.key != "" {
 			at += "." + p.key
 		}
-		if p.rule {
-			v.add(at, ruleWaitDeleteFile, p.msg)
-		} else {
-			v.add(at, ruleWaitUntilFile, p.msg)
-		}
+		v.add(at, cmp.Or(p.rule, ruleWaitUntilFile), p.msg)
 	}
 	if strings.TrimSpace(f.Path) != "" || slices.ContainsFunc(f.problems, func(p waitProblem) bool { return p.key == "path" || p.key == "" }) {
 		return
@@ -229,8 +245,11 @@ func (v *validator) waitFile(s *Step, field string, f *WaitFile) {
 }
 
 // waitRefs parses the path of a file wait, a template rendered as plain
-// text.
+// text, and the request fields of an api wait.
 func (v *validator) waitRefs(sc scope, s *Step) {
+	if s.Until.API != nil {
+		v.waitAPIRefs(sc, s, s.Until.API)
+	}
 	f := s.Until.File
 	if f == nil {
 		return

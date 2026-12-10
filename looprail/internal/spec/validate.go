@@ -153,6 +153,16 @@ var KindOutputs = map[string]map[string]string{
 	KindMCP: {"text": "string"},
 }
 
+// OwnOutputs are the outputs the step sets itself, besides the ones it
+// declares, by name to type: those of its kind, and on a wait step those of
+// its condition. A wait on until.api sets those of an api step (LRP-0045).
+func (s *Step) OwnOutputs() map[string]string {
+	if s.Kind == KindWait && s.Until.Condition() == UntilAPI {
+		return KindOutputs[KindAPI]
+	}
+	return KindOutputs[s.Kind]
+}
+
 func setFields(s *Step) []string {
 	var set []string
 	for _, f := range []struct {
@@ -353,7 +363,7 @@ func (v *validator) output(s *Step, name string) {
 	field := s.Field + ".outputs." + tmpl.QuoteName(name)
 	if s.Kind == KindAgentGate && name == "verdict" {
 		v.add(field, ruleVerdict)
-	} else if _, own := KindOutputs[s.Kind][name]; own {
+	} else if _, own := s.OwnOutputs()[name]; own {
 		v.add(field, ruleKindOutput, name, article(s.Kind))
 	} else {
 		v.description(field, d.Description)
@@ -480,7 +490,7 @@ func outputs(s *Step) map[string]*Declaration {
 			maps.Copy(out, q.outputs(name))
 		}
 	}
-	for name, typ := range KindOutputs[s.Kind] {
+	for name, typ := range s.OwnOutputs() {
 		out[name] = typeDecl(typ)
 	}
 	return out

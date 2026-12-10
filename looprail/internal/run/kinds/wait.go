@@ -30,6 +30,9 @@ type Wait struct {
 	// within makes an attempt's context end once its time is up; nil is
 	// withTimeLimit.
 	within timeLimit
+	// pause waits d between two requests of until.api, or until ctx ends;
+	// nil waits on a timer.
+	pause func(ctx context.Context, d time.Duration) error
 }
 
 // condition is what one attempt of a wait step waits on. hold returns nil
@@ -37,12 +40,12 @@ type Wait struct {
 // error. begin prepares an attempt before it first looks, later is set for
 // any attempt but the step's first pass, and resumed for the attempt a
 // resume carries on. passed is what the step does once it holds, before it
-// passes.
+// passes, and returns the step's outputs.
 type condition interface {
 	until() string
 	begin(t *engine.Task, later, resumed bool) error
 	hold(ctx context.Context, t *engine.Task) error
-	passed(t *engine.Task) error
+	passed(t *engine.Task) (map[string]any, error)
 	timedOut(timeout string) error
 }
 
@@ -63,7 +66,17 @@ type progress struct {
 
 func (w Wait) Run(ctx context.Context, t *engine.Task) engine.Result {
 	s := t.Step
-	cond, err := conditionOf(t)
+	sec, err := lookupSecrets(s.EnvRefs)
+	if err != nil {
+		return engine.Result{Err: err}
+	}
+	t.Log.Hide(sec.Hide)
+	return sec.result(w.run(ctx, t, sec))
+}
+
+func (w Wait) run(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
+	s := t.Step
+	cond, err := w.conditionOf(t, sec)
 	if err != nil {
 		return engine.Result{Err: err}
 	}
@@ -148,6 +161,7 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 	}
 	stop := keepProgress(a.file, a.n, waited)
 	err := cond.hold(actx, t)
+	var outputs map[string]any
 	timedOutNow := err != nil && timedOut(actx) && ctx.Err() == nil
 	cancel()
 	stop()
@@ -160,7 +174,7 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 	case timedOutNow:
 		err = cond.timedOut(s.Timeout)
 	case err == nil:
-		err = cond.passed(t)
+		outputs, err = cond.passed(t)
 	}
 	if err != nil {
 		t.Log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindResult, Block: block, Text: err.Error()})
@@ -168,7 +182,7 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 	}
 	t.Log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindResult, Block: block, Text: "done"})
 	fmt.Fprintf(t.Output, "looprail: %s: the wait ended after %s\n", s.Name, engine.Elapsed(&started, nil, time.Now().Add(a.before)))
-	return engine.Result{}
+	return engine.Result{Outputs: outputs}
 }
 
 // keepProgress writes how long attempt n waited every progressEvery, until
@@ -213,8 +227,8 @@ func writeProgress(file string, p progress) {
 }
 
 // conditionOf is the condition the step's until holds, its templates
-// rendered once, as the step starts.
-func conditionOf(t *engine.Task) (condition, error) {
+// rendered once, as the step starts, env resolved from sec.
+func (w Wait) conditionOf(t *engine.Task, sec *secrets) (condition, error) {
 	u := t.Step.Until
 	switch {
 	case u != nil && u.File != nil:
@@ -226,6 +240,8 @@ func conditionOf(t *engine.Task) (condition, error) {
 			path = filepath.Join(t.Cwd, path)
 		}
 		return &fileWait{file: u.File, path: path}, nil
+	case u != nil && u.API != nil:
+		return w.apiWait(t, u.API, sec)
 	}
 	return nil, errors.New("until holds no condition this looprail knows")
 }
@@ -261,11 +277,11 @@ func (f *fileWait) hold(ctx context.Context, _ *engine.Task) error {
 	return awaitPath(ctx, f.path)
 }
 
-func (f *fileWait) passed(*engine.Task) error {
+func (f *fileWait) passed(*engine.Task) (map[string]any, error) {
 	if f.file.Deletes(spec.DeleteOnSuccess) {
-		return f.remove()
+		return nil, f.remove()
 	}
-	return nil
+	return nil, nil
 }
 
 func (f *fileWait) timedOut(timeout string) error {

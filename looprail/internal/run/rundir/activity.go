@@ -43,7 +43,7 @@ type Question struct {
 	Proposal    *engine.Proposal    `json:"proposal,omitempty"`
 	WaitingOn   string              `json:"waiting_on,omitempty" jsonschema:"what the run waits on: human for a person's answer, or wait for a wait step waiting on its condition (LRP-0041), which nobody answers"`
 	Description string              `json:"description,omitempty" jsonschema:"for a waiting_on wait entry, which has no ask or choices: the wait step's description, what it waits for"`
-	Until       string              `json:"until,omitempty" jsonschema:"for a waiting_on wait entry: the condition the step waits on, as file"`
+	Until       string              `json:"until,omitempty" jsonschema:"for a waiting_on wait entry: the condition the step waits on, as file or api"`
 	Since       *time.Time          `json:"since,omitempty" jsonschema:"for a waiting_on wait entry: when the step began to wait"`
 }
 
