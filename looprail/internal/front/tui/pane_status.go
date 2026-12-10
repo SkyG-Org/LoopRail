@@ -35,6 +35,7 @@ var (
 		runmodel.Passed:  lipgloss.NewStyle().Bold(true).Foreground(goodColor),
 		runmodel.Failed:  lipgloss.NewStyle().Bold(true).Foreground(badColor),
 		runmodel.Asking:  lipgloss.NewStyle().Bold(true).Foreground(warnColor),
+		runmodel.Waiting: lipgloss.NewStyle().Foreground(commandColor),
 		runmodel.Pending: lipgloss.NewStyle().Bold(true),
 	}
 )
@@ -136,6 +137,9 @@ func runBar(st *State) (state, pill, text string) {
 	if run.State == events.RunRunning {
 		state = runmodel.Running
 	}
+	if run.Idle() {
+		state, pill = runmodel.Waiting, runmodel.Waiting
+	}
 	if run.Pause != "" {
 		state, pill = runmodel.Asking, run.Pause
 	}
@@ -173,7 +177,11 @@ func barParts(run *runmodel.Run) []string {
 	n := map[string]int{}
 	var tokens events.Tokens
 	for _, s := range run.Steps {
-		n[s.Status]++
+		if run.Holds(s) {
+			n[runmodel.Waiting]++
+		} else {
+			n[s.Status]++
+		}
 		if s.Tokens != nil {
 			tokens.In += s.Tokens.In
 			tokens.Out += s.Tokens.Out
@@ -181,7 +189,7 @@ func barParts(run *runmodel.Run) []string {
 			tokens.Unknown = tokens.Unknown || s.Tokens.Unknown
 		}
 	}
-	for _, status := range []string{runmodel.Running, runmodel.Passed, runmodel.Failed, runmodel.Skipped} {
+	for _, status := range []string{runmodel.Running, runmodel.Waiting, runmodel.Passed, runmodel.Failed, runmodel.Skipped} {
 		if n[status] > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", n[status], status))
 		}

@@ -59,7 +59,7 @@ func (s *Server) runTools() []tool {
 		{"run.events", typed(s.events),
 			"The run's events from its own log (step changes, questions, answers, the operator's records, resolutions), newest last, a page at a time. Pass the id of the first event as before for older ones, or of the last as since for newer ones."},
 		{"run.question", typed(s.question),
-			"The questions the run asked that nobody answered yet: step, choices, error, the end of the failed output, the log folder, the summary and any operator response."},
+			"The questions the run asked that nobody answered yet: step, choices, error, the end of the failed output, the log folder, the summary and any operator response. Apart from them, the wait steps waiting on their condition, each with what it waits for and since when: no answer ends a wait."},
 		{"run.capacity", typed(s.capacity),
 			"The run's slots: per limit key the slots in use, waiting and their cap, and the steps running now with how long they have run and what they wait for."},
 		{"run.inputs", typed(s.inputs),
@@ -284,9 +284,19 @@ type questionView struct {
 	Failure *failureView `json:"failure,omitempty"`
 }
 
+// waitStepView is a wait step waiting on its condition, which asks nobody.
+type waitStepView struct {
+	Step       string     `json:"step"`
+	Item       *int       `json:"item,omitempty"`
+	WaitingFor string     `json:"waiting_for"`
+	Until      string     `json:"until"`
+	Since      *time.Time `json:"since,omitempty"`
+}
+
 type questionOut struct {
-	Open []questionView `json:"open"`
-	Note string         `json:"note,omitempty"`
+	Open    []questionView `json:"open"`
+	Waiting []waitStepView `json:"waiting,omitempty"`
+	Note    string         `json:"note,omitempty"`
 }
 
 func (s *Server) question(context.Context, struct{}) (any, error) {
@@ -295,8 +305,14 @@ func (s *Server) question(context.Context, struct{}) (any, error) {
 		return nil, err
 	}
 	out := questionOut{Open: []questionView{}}
-	var size pageSize
 	for _, q := range a.Open {
+		if q.Waits() {
+			out.Waiting = append(out.Waiting, waitStepView{Step: q.Step, Item: q.Item, WaitingFor: q.Description, Until: q.Until, Since: q.Since})
+		}
+	}
+	open := slices.DeleteFunc(slices.Clone(a.Open), rundir.Question.Waits)
+	var size pageSize
+	for _, q := range open {
 		v := questionView{ID: q.ID, Step: q.Step, Item: q.Item, Ask: cut(q.Ask, questionTextBytes), Choices: q.Choices}
 		if f := q.Failure; f != nil {
 			v.Failure = &failureView{Error: cut(f.Error, questionTextBytes), Output: cut(f.Output, maxTextBytes), Log: f.Log,
@@ -304,7 +320,7 @@ func (s *Server) question(context.Context, struct{}) (any, error) {
 				SessionError: cut(f.SessionError, questionTextBytes), Operator: f.Operator}
 		}
 		if !size.fits(v) {
-			out.Note = fmt.Sprintf("%d more open questions: %s with kind = question lists them", len(a.Open)-len(out.Open), Name("run.events"))
+			out.Note = fmt.Sprintf("%d more open questions: %s with kind = question lists them", len(open)-len(out.Open), Name("run.events"))
 			break
 		}
 		out.Open = append(out.Open, v)

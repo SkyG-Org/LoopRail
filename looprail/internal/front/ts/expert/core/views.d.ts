@@ -65,6 +65,9 @@ interface LooprailRunView {
   checkpoint?: string;
   root?: string;
   state: string;
+  // idle says the running run waits only on wait steps, so it shows as
+  // waiting (LRP-0041).
+  idle?: boolean;
   exit?: number | null;
   end?: string;
   verdict?: string;
@@ -150,6 +153,16 @@ interface LooprailItemView {
   outputs?: Record<string, unknown>;
   ended?: string;
   start_state?: string;
+  wait?: LooprailWaitView;
+}
+
+// LooprailWaitView is what a wait step, or its item, waits on while it
+// waits: the step's description, the condition, as file, and since when.
+// No person answers it.
+interface LooprailWaitView {
+  description: string;
+  until?: string;
+  since?: string;
 }
 
 // LooprailStepView is a step view, step(name), named as checks[1]/probe or
@@ -182,6 +195,7 @@ interface LooprailStepView {
   changes?: LooprailChanges;
   files?: LooprailFiles;
   waiting?: string;
+  wait?: LooprailWaitView;
   outputs?: Record<string, unknown>;
   retry?: number;
   feedback?: string;

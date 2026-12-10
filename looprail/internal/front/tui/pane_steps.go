@@ -44,13 +44,13 @@ type SelectedMsg struct {
 // stepMarks are the marks of each state a step's path shows.
 var stepMarks = map[string]string{
 	"": "  ", runmodel.Pending: "  ", runmodel.Running: "..", runmodel.Passed: ui.Pass.Plain,
-	runmodel.Failed: "!!", runmodel.Skipped: "--", runmodel.Asking: "??",
+	runmodel.Failed: "!!", runmodel.Skipped: "--", runmodel.Asking: "??", runmodel.Waiting: "~~",
 }
 
 // stepWords are the words of each state, as the page says them.
 var stepWords = map[string]string{
 	"": "waiting", runmodel.Pending: "waiting", runmodel.Running: "running", runmodel.Passed: "passed",
-	runmodel.Failed: "failed", runmodel.Skipped: "skipped", runmodel.Asking: "needs input",
+	runmodel.Failed: "failed", runmodel.Skipped: "skipped", runmodel.Asking: "needs input", runmodel.Waiting: "waits",
 }
 
 var (
@@ -58,7 +58,7 @@ var (
 	markStyles  = map[string]lipgloss.Style{
 		runmodel.Running: pillStyles[runmodel.Running], runmodel.Passed: pillStyles[runmodel.Passed],
 		runmodel.Failed: pillStyles[runmodel.Failed], runmodel.Asking: pillStyles[runmodel.Asking],
-		runmodel.Skipped: faint,
+		runmodel.Skipped: faint, runmodel.Waiting: pillStyles[runmodel.Waiting],
 	}
 )
 
@@ -130,6 +130,9 @@ type itemRow struct {
 	Last    string
 	Log     string
 	Tries   int
+	// Wait is the item's open wait on its condition, nil when it waits on
+	// nothing.
+	Wait *runmodel.Wait
 }
 
 // group is the group an item folds by: notrun, stopped, or its state.
@@ -208,7 +211,7 @@ func (p *stepsPane) rows(run *runmodel.Run) []stepRow {
 const foldOver = 8
 
 var (
-	firstOrder = map[string]int{runmodel.Asking: 0, runmodel.Failed: 1, "stopped": 2, runmodel.Running: 3}
+	firstOrder = map[string]int{runmodel.Asking: 0, runmodel.Failed: 1, "stopped": 2, runmodel.Running: 3, runmodel.Waiting: 4}
 	foldGroups = [][2]string{{"notrun", "did not run"}, {runmodel.Pending, "waiting"}, {runmodel.Passed, "passed"}, {runmodel.Skipped, "skipped"}}
 )
 
@@ -427,6 +430,8 @@ func itemOf(run *runmodel.Run, s *runmodel.Step, i int, rail bool) itemRow {
 	}
 	if run.Asks(s.Name, &i) {
 		row.Status = runmodel.Asking
+	} else if w := run.WaitOf(s.Name, &i); w != nil && row.Status == runmodel.Running {
+		row.Status, row.Wait = runmodel.Waiting, w
 	}
 	row.Stopped = it != nil && it.Stopped() && row.Status == runmodel.Failed
 	row.NotRun = row.Status == runmodel.Pending && runmodel.Settled(s.Status)
@@ -750,6 +755,9 @@ func stepLine(st *State, r stepRow) string {
 	name := r.path[strings.LastIndex(r.path, "/")+1:]
 	line := fmt.Sprintf("%s %-11s %s%s", mark(status), stepWords[status], strings.Repeat("  ", r.depth), name)
 	notes := stepNotes(run.Executions(r.path), st)
+	if status == runmodel.Waiting {
+		notes = strings.TrimSpace(waitText(pathWait(run, r.path)) + "  " + notes)
+	}
 	if fail := failNote(run, r.path); fail != "" {
 		notes = strings.TrimSpace(notes + "  " + fail)
 	}
@@ -772,6 +780,9 @@ func itemLine(st *State, r stepRow) string {
 	}
 	line := fmt.Sprintf("%s %-11s %s%s%s", m, word, strings.Repeat("  ", r.depth), r.of, it.Label)
 	var notes []string
+	if it.Wait != nil {
+		notes = append(notes, waitText(it.Wait))
+	}
 	if it.Tries > 0 {
 		notes = append(notes, fmt.Sprintf("try %d", it.Tries+1))
 	}
@@ -969,4 +980,27 @@ func recordLine(kind, text string) string {
 		return strings.TrimSpace(lines[len(lines)-1])
 	}
 	return strings.TrimSpace(lines[0])
+}
+
+// pathWait is the first open wait of a step at path, nil when none waits.
+func pathWait(run *runmodel.Run, path string) *runmodel.Wait {
+	for _, w := range run.Waits {
+		if w.Path == path {
+			return w
+		}
+	}
+	return nil
+}
+
+// waitText is what a wait step waiting on its condition w shows: waiting
+// for: its description (LRP-0041), and since when.
+func waitText(w *runmodel.Wait) string {
+	if w == nil {
+		return ""
+	}
+	t := "waiting for: " + w.Description
+	if w.Since != nil {
+		t += " (since " + w.Since.Local().Format("15:04") + ")"
+	}
+	return t
 }

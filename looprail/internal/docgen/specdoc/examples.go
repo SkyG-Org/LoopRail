@@ -1415,7 +1415,7 @@ max_loops = 3
 	},
 	{
 		Name: "retries-on-agent", Section: "failure", Rule: "kind-has-no",
-		Title: "Only shell, shell-gate and api steps have `timeout`, `retries` and `retry_delay`.",
+		Title: "Only shell, shell-gate, api and wait steps have `timeout`, `retries` and `retry_delay`.",
 		TOML: `
 [metadata]
 spec_version = "1.0.0"

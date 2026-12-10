@@ -96,7 +96,8 @@ Each run in `runs` has:
   - its `brief`, the path of its brief file, and `input` and `output`, one-line summaries of what it is given and what it produced.
   - its `changes`, `loops`, `retries` with their feedback, `accepted`, `items`, `waiting`, `outcome`, the first line of its `error` and the operator's note.
 - `tokens`, the run's total so far, and `changes`: the lines the run's agents added and removed, and the files they edited and read. Once the run ended, `outputs`, the run's outputs by name with each value whole.
-- `pending`, what the run waits for: each request with its `id`, `kind`, what it asks and `answer`, the `provide_looprail_input` arguments that answer it.
+- `pending`, what the run waits for a person to answer: each request with its `id`, `kind`, what it asks and `answer`, the `provide_looprail_input` arguments that answer it.
+- `waiting`, the wait steps waiting on their condition: each with its `id`, `step`, `item`, `description`, `until`, the condition, `since`, when it began to wait, and `waited`. No answer ends a wait, so show it as waiting for: <description>, never as a question. A run whose steps at work all wait is `waiting`.
 - `operator`: its `state`, its `error`, its latest `note` on the run, and its latest `status` update, posted every few minutes. The update has a `headline`, a `detail` paragraph, its `worries`, an `estimate` in words, such as "about 12 to 20 min more" or "unknown", with its `eta` times, and a `confidence`.
   - The `eta` has `from` and `to`, its `basis`, what the times rest on, and its `source`: `operator` for the operator's own estimate, judged from what the run did so far, or `computed` when the operator gave none and looprail computed it from the run's timings.
   - For the operator's own estimate, `check` is a sentence that gives looprail's computed range, when the middles of the two ranges are more than about 3 times apart.
@@ -276,7 +277,7 @@ run = ["git tag v{{ inputs.version }}"]
 - When `validate_looprail` reports a file of another spec major (`spec-major`), call `get_looprail_migration` with `file`. It says which steps are automatic for that file, each place left by hand with its line and guide step, and the guides that move it to the spec this looprail reads.
 - For a file of an older major, `migrate_looprail` with `file` answers with the diff of the automatic steps and changes nothing. Once the user agrees, call it with `write` to write the file and every looprail it runs. Change what is left by hand as the guides say, and validate the file again.
 - `start_looprail` refuses a file that is, or runs, a file of an older major, and names the `migrate_looprail` call.
-- Each step is `[[step.<name>]]` with a `kind`: `shell`, `shell-gate`, `agent`, `agent-gate`, `decision-model`, `human`, `api`, `mcp` or `looprail`, which runs another looprail file.
+- Each step is `[[step.<name>]]` with a `kind`: `shell`, `shell-gate`, `agent`, `agent-gate`, `decision-model`, `human`, `api`, `mcp`, `looprail`, which runs another looprail file, or `wait`, which waits until something outside the run holds, such as a file appearing (`until = { file = "<path>" }`).
 - `needs` orders the steps; steps with nothing between them run at the same time.
 - Every static input, step and declared output has a `description`, one sentence on what it is for; a file that leaves one out does not load.
 - `{{ }}` references pass inputs and outputs between steps. A shell step writes outputs to `$LOOPRAIL_OUTPUTS` and declares them under `[step.<name>.outputs]`.

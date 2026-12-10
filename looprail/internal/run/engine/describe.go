@@ -42,6 +42,8 @@ func describe(f *spec.File, s *spec.Step) (model, brief, input string) {
 		input = cmp.Or(s.Method, "GET") + " " + s.URL
 	case s.Kind == spec.KindMCP:
 		input = "tool " + s.Tool
+	case s.Kind == spec.KindWait:
+		input = "waiting for: " + s.Description
 	case brief != "":
 		input = "brief " + filepath.Base(brief)
 	case s.Looprail != "":

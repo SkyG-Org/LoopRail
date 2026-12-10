@@ -6,6 +6,7 @@
 .st-pending, .st-again, .st-open { --st: var(--st-pending) } .st-running { --st: var(--st-running) }
 .st-asking, .st-sent { --st: var(--st-asking) } .st-passed { --st: var(--st-passed) }
 .st-failed { --st: var(--st-failed) } .st-skipped, .st-stopped { --st: var(--st-skipped) }
+.st-waiting { --st: var(--k-wait) }
 
 @keyframes live-pulse { 50% { opacity: .35 } }
 @keyframes rl-pulse { 50% { box-shadow: 0 0 0 2px var(--card), 0 0 0 7px color-mix(in srgb, var(--st) 40%, transparent) } }
@@ -135,6 +136,7 @@ details summary { cursor: pointer }
 .hcell i, .pd i { width: 7px; height: 10px; border-radius: 1.5px; background: var(--track-ahead) }
 .hcell i.done, .pd i.done { background: var(--track-done) } .hcell i.cur, .pd i.cur { background: var(--st-running); animation: live-pulse 1.6s ease-in-out infinite }
 .hcell i.ask, .pd i.ask { background: var(--st-asking) } .hcell i.bad, .pd i.bad { background: var(--fail) } .hcell i.stopped, .pd i.stopped { background: var(--st-skipped) }
+.hcell i.wait, .pd i.wait { background: var(--k-wait) }
 .hcap { font-size: .64rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 700; white-space: nowrap }
 .harc { background: transparent }
 .harc b { background: var(--lbg, var(--card)) }
@@ -151,7 +153,7 @@ details summary { cursor: pointer }
 .pd { display: inline-flex; flex-wrap: wrap; gap: 2px }
 .cellstrip { display: flex; flex-wrap: wrap; gap: 3px }
 .cellstrip .c { display: inline-block; width: 14px; height: 20px; border-radius: 2px; background: var(--track-ahead) }
-.cellstrip .c.done { background: var(--track-done) } .cellstrip .c.cur { background: var(--st-running) } .cellstrip .c.ask { background: var(--st-asking) }
+.cellstrip .c.done { background: var(--track-done) } .cellstrip .c.cur { background: var(--st-running) } .cellstrip .c.ask { background: var(--st-asking) } .cellstrip .c.wait { background: var(--k-wait) }
 .cellstrip .c.bad { background: var(--fail) } .cellstrip .c.stopped { background: var(--st-skipped) }
 
 /* a stop a person presses: it pins the stop and opens its steps */

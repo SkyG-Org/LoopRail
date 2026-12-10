@@ -1,8 +1,8 @@
 // Package model is the view of a run every front end shows: a reducer of
 // the --std events. Run takes the events in order, through Apply, and holds
 // the run, its design, its steps with their items and attempts, the open
-// requests, the limits, the operator and each run's [state]. Apply says
-// what changed, so a front end redraws only that.
+// requests and waits, the limits, the operator and each run's [state].
+// Apply says what changed, so a front end redraws only that.
 //
 // The model keeps pointers, not content: a step's log folder and output
 // log, a turn's dir. What it keeps of each list is bounded. It imports
@@ -92,6 +92,9 @@ type Run struct {
 	// Requests are what the run waits for a person to answer, in the order
 	// they were asked.
 	Requests []*Request
+	// Waits are the wait steps, and items, waiting on their condition, in
+	// the order they began to wait. No person answers them.
+	Waits []*Wait
 	// Offered is the offer to update the files of an older spec major,
 	// nil until its event. It stays once the offer closes, so a page that
 	// opens after the run ended at it can say why.
@@ -150,6 +153,7 @@ type Change struct {
 	Earlier  []string
 	Moved    []Move
 	Requests bool
+	Waits    bool
 	Limits   bool
 	Operator bool
 	Errors   bool
@@ -160,7 +164,7 @@ type Change struct {
 // Empty says the event changed nothing.
 func (c Change) Empty() bool {
 	return !c.Run && !c.Session && !c.Design && len(c.Steps) == 0 && len(c.Earlier) == 0 && len(c.Moved) == 0 &&
-		!c.Requests && !c.Limits && !c.Operator && !c.Errors && len(c.States) == 0
+		!c.Requests && !c.Waits && !c.Limits && !c.Operator && !c.Errors && len(c.States) == 0
 }
 
 func (c *Change) step(name string) {
@@ -300,6 +304,7 @@ func (m *Run) run(ev *events.Run, c *Change) {
 			m.Requests = nil
 			c.Requests = true
 		}
+		m.dropWaits(c, func(*Wait) bool { return true })
 		if m.Limits != nil {
 			m.Limits = nil
 			c.Limits = true
@@ -337,6 +342,7 @@ func (m *Run) done(ev *events.Done, c *Change) {
 		m.Requests = nil
 		c.Requests = true
 	}
+	m.dropWaits(c, func(*Wait) bool { return true })
 	c.Run = true
 }
 
@@ -426,6 +432,11 @@ func (m *Run) Clone() *Run {
 		cp.Attachments = slices.Clone(r.Attachments)
 		out.Requests[i] = &cp
 	}
+	out.Waits = make([]*Wait, len(m.Waits))
+	for i, w := range m.Waits {
+		cp := *w
+		out.Waits[i] = &cp
+	}
 	if m.Operator != nil {
 		op := *m.Operator
 		op.Events = slices.Clone(op.Events)
@@ -458,8 +469,9 @@ var statusOrder = []string{"running", "failed", "pending", "passed", "skipped"}
 const Asking = "asking"
 
 // Status is the status a path shows: Asking when a request names a step
-// at it, else the first of running, failed, pending, passed and skipped
-// any of its executions is in, else empty.
+// at it, Waiting when a wait names a step at it and none of its executions
+// is at work, else the first of running, failed, pending, passed and
+// skipped any of its executions is in, else empty.
 func (m *Run) Status(path string) string {
 	for _, r := range m.Requests {
 		if r.Path == path && r.Step != "" {
@@ -467,6 +479,10 @@ func (m *Run) Status(path string) string {
 		}
 	}
 	execs := m.Executions(path)
+	if slices.ContainsFunc(m.Waits, func(w *Wait) bool { return w.Path == path }) &&
+		!slices.ContainsFunc(execs, m.working) {
+		return Waiting
+	}
 	for _, st := range statusOrder {
 		if slices.ContainsFunc(execs, func(s *Step) bool { return s.Status == st }) {
 			return st

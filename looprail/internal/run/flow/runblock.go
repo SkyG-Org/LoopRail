@@ -225,3 +225,10 @@ func (p prefixed) Record(r logs.Record) {
 func (p prefixed) Resume(context.Context, CheckpointInfo) (bool, error) {
 	return false, errors.New("a looprail a looprail step runs is never asked whether to continue")
 }
+
+// ShowWait passes a wait of the child's on with the looprail step's prefix,
+// as Ask does.
+func (p prefixed) ShowWait(w engine.Wait) func() {
+	w.Step = p.prefix + w.Step
+	return engine.ShowWait(p.f, w)
+}

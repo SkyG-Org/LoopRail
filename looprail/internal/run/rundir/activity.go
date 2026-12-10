@@ -21,11 +21,11 @@ import (
 // also holds its source, the shape of the answer it wants, the
 // files it shows and the operator's proposal.
 //
-// WaitingOn says what the run waits on, and is WaitingOnHuman on every
-// question today. Description, Until and Since are planned, by LRP-0041
-// (wait steps), draft, and never set today: a WaitingOnWait entry will
-// carry the wait step and its for_each item, the step's description, the
-// condition it waits on and when it began to wait, and no ask or choices.
+// WaitingOn says what the run waits on: WaitingOnHuman for a question, and
+// WaitingOnWait for a wait step waiting on its condition (LRP-0041). A
+// WaitingOnWait entry carries the wait step and its for_each item, the
+// step's description, the condition it waits on and when it began to
+// wait, and no ask or choices: nobody answers it.
 type Question struct {
 	ID          string              `json:"id"`
 	Step        string              `json:"step"`
@@ -41,15 +41,15 @@ type Question struct {
 	Default     any                 `json:"default,omitempty"`
 	Attachments []engine.Attachment `json:"attachments,omitempty"`
 	Proposal    *engine.Proposal    `json:"proposal,omitempty"`
-	WaitingOn   string              `json:"waiting_on,omitempty" jsonschema:"what the run waits on: human for a person's answer, as every entry today; planned by LRP-0041 (wait steps), draft: wait for a wait step waiting on its condition"`
-	Description string              `json:"description,omitempty" jsonschema:"planned by LRP-0041 (wait steps), draft, for a waiting_on wait entry, which has no ask or choices: the wait step's description; never set today"`
-	Until       string              `json:"until,omitempty" jsonschema:"planned by LRP-0041 (wait steps), draft, for a waiting_on wait entry: the condition the step waits on, file, command, signal or api; never set today"`
-	Since       *time.Time          `json:"since,omitempty" jsonschema:"planned by LRP-0041 (wait steps), draft, for a waiting_on wait entry: when the step began to wait; never set today"`
+	WaitingOn   string              `json:"waiting_on,omitempty" jsonschema:"what the run waits on: human for a person's answer, or wait for a wait step waiting on its condition (LRP-0041), which nobody answers"`
+	Description string              `json:"description,omitempty" jsonschema:"for a waiting_on wait entry, which has no ask or choices: the wait step's description, what it waits for"`
+	Until       string              `json:"until,omitempty" jsonschema:"for a waiting_on wait entry: the condition the step waits on, as file"`
+	Since       *time.Time          `json:"since,omitempty" jsonschema:"for a waiting_on wait entry: when the step began to wait"`
 }
 
 // What a run waits on, as a Question's WaitingOn and the --std question
-// event's waiting_on say it. WaitingOnWait is planned, by LRP-0041 (wait
-// steps), draft, and nothing sets it yet.
+// event's waiting_on say it: a person's answer, or a wait step's condition
+// (LRP-0041).
 const (
 	WaitingOnHuman = "human"
 	WaitingOnWait  = "wait"
@@ -135,6 +135,16 @@ func ReadActivity(dir string) (Activity, error) {
 				order = append(order, d.ID)
 			}
 			open[d.ID] = questionOf(dir, r, d)
+		case logs.KindWait:
+			var d logs.WaitData
+			if json.Unmarshal(r.Data, &d) != nil {
+				continue
+			}
+			if _, ok := open[d.ID]; !ok {
+				order = append(order, d.ID)
+			}
+			since := d.Since
+			open[d.ID] = Question{ID: d.ID, Step: r.Step, Item: r.Item, WaitingOn: WaitingOnWait, Description: r.Text, Until: d.Until, Since: &since}
 		case logs.KindAnswer, logs.KindClosed:
 			var d logs.ClosedData
 			if json.Unmarshal(r.Data, &d) == nil {
@@ -262,3 +272,7 @@ func Find(project, arg string) (string, error) {
 	}
 	return "", fmt.Errorf("%s is neither a run folder nor the id of a run under %s", arg, RunsDir(project))
 }
+
+// Waits tells whether q is a wait step waiting on its condition, which
+// nobody answers, rather than a question for a person.
+func (q Question) Waits() bool { return q.WaitingOn == WaitingOnWait }

@@ -81,6 +81,30 @@ func TestAWaitIsLeftOutOfThePass(t *testing.T) {
 
 // The run's estimate is unknown while a step is left that no sample
 // covers.
+// A wait step's wait on its condition is held time: neither time waited
+// for a person nor work, and no estimate is made while the step waits.
+func TestAWaitStepsWaitIsHeldApart(t *testing.T) {
+	held := append(slices.Clone(asked), Span{ID: "q2", Step: "code", From: *at(22), To: *at(26), Wait: true})
+	s := New(runOf([]string{"plan", "code"}, passes()...), Recorded(held, nil, time.Time{}), *at(35), Options{})
+	tm := s.Timing()
+	if p := tm.Steps[1].Passes[1]; p.Took != 6*time.Minute || p.Waited != 0 || p.Held != 4*time.Minute {
+		t.Errorf("the second pass took %v, waited %v, held %v; want 6m, 0, 4m", p.Took, p.Waited, p.Held)
+	}
+	if tm.Waited != 5*time.Minute || tm.Held != 4*time.Minute {
+		t.Errorf("the run waited %v, held %v", tm.Waited, tm.Held)
+	}
+
+	run := runOf([]string{"plan", "code"}, passes()...)
+	run.Apply(&events.Question{Event: "question", ID: "q3", Step: "code", WaitingOn: events.WaitingOnWait, Description: "the file", Since: at(33)})
+	s = New(run, Recorded(nil, nil, time.Time{}), *at(35), Options{})
+	if p := s.Progress(); p.State != Waiting {
+		t.Errorf("progress %+v, want code waiting", p)
+	}
+	if e := s.Estimate(); e.Kind != Unknown || e.Why != Holding {
+		t.Errorf("estimate %+v while code waits", e)
+	}
+}
+
 func TestTheRunsEstimateLeavesNoStepOut(t *testing.T) {
 	s := New(runOf([]string{"plan", "code", "review"}, passes()...), Recorded(asked, nil, time.Time{}), *at(35), Options{})
 	if e := s.Estimate(); e.Kind != Range {

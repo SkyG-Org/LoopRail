@@ -204,6 +204,12 @@ func (w *watcher) changes(run *model.Run) {
 		w.seen["\x00pause"] = pause
 		w.line(run, "the run is %s", cmp.Or(pause, "resumed"))
 	}
+	for _, wt := range run.Waits {
+		if key := "\x00wait\x00" + wt.ID; !w.asked[key] {
+			w.asked[key] = true
+			w.line(run, "%s  %s", waitLabel(wt), waitText(wt))
+		}
+	}
 	for _, q := range waitingQuestions(run) {
 		key := questionLabel(q) + "\x00" + q.Ask
 		if !w.asked[key] {
@@ -306,7 +312,7 @@ func (w *watcher) draw(run *model.Run) {
 	var b strings.Builder
 	b.WriteString(watchHeader(w.dir, run, now))
 	b.WriteString("\n\n")
-	b.WriteString(term.TableWith(term.StepsOf(run), now, term.TableOpts{Notes: stepNotes(run), Status: operatorStatus(run)}))
+	b.WriteString(term.TableWith(term.StepsOf(run), now, term.TableOpts{Notes: stepNotes(run), Status: operatorStatus(run), Waits: waitsByStep(run)}))
 	if op := run.Operator; op != nil && op.Note != "" {
 		fmt.Fprintf(&b, "  operator: %s\n", op.Note)
 	}
@@ -428,6 +434,8 @@ func watchHeader(dir string, run *model.Run, now time.Time) string {
 		state = run.Pause
 	case len(waitingQuestions(run)) > 0:
 		state = "waiting for an answer"
+	case run.Idle():
+		state = "waiting"
 	}
 	line := fmt.Sprintf("%s  run %s  %s", looprailOf(run), filepath.Base(dir), state)
 	if last := lastStepTime(run); run.Exit == nil && !last.IsZero() {
@@ -568,4 +576,34 @@ func questionLabel(q *model.Request) string {
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
 	return line
+}
+
+// waitsByStep are the run's open waits of a wait step itself, by the
+// step's name: those of its items show under each item.
+func waitsByStep(run *model.Run) map[string]*model.Wait {
+	out := map[string]*model.Wait{}
+	for _, wt := range run.Waits {
+		if wt.Item == nil {
+			out[wt.Step] = wt
+		}
+	}
+	return out
+}
+
+// waitLabel names the step, or item, a wait is of.
+func waitLabel(wt *model.Wait) string {
+	if wt.Item != nil {
+		return fmt.Sprintf("%s[%d]", wt.Step, *wt.Item)
+	}
+	return wt.Step
+}
+
+// waitText is what a wait step waiting on its condition shows: waiting
+// for: its description (LRP-0041), and since when. No answer ends it.
+func waitText(wt *model.Wait) string {
+	t := "waiting for: " + wt.Description
+	if wt.Since != nil {
+		t += " (since " + wt.Since.Local().Format("15:04:05") + ")"
+	}
+	return t
 }

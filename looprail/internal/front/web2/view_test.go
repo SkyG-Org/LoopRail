@@ -241,6 +241,27 @@ func TestPersonTimeIsShownApart(t *testing.T) {
 	}
 }
 
+// A wait step waiting on its condition shows as waiting for its
+// description: it asks nothing, and its time is held apart from the time
+// the run waited for a person.
+func TestAWaitStepShowsWhatItWaitsFor(t *testing.T) {
+	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	run := model.New()
+	run.Apply(&events.Design{Event: "design", Looprail: "w", Steps: []events.DesignStep{{Step: "ready", Kind: "wait"}}})
+	run.Apply(&events.Run{Event: "run", State: events.RunRunning})
+	run.Apply(&events.Step{Event: "step", Step: "ready", Status: model.Running, Loops: 1, Started: &start})
+	run.Apply(&events.Question{Event: "question", ID: "q1", Step: "ready", WaitingOn: events.WaitingOnWait, Description: "the build is out", Until: "file", Since: &start})
+	waits := NewWaits(start)
+	waits.Observe(run, start)
+	v := Build(Input{Run: run, Now: start.Add(3 * time.Minute), Waits: waits})
+	if v.Now.Verb != "is waiting for: the build is out" || v.Needs != 0 || v.Asking != "" || v.Time.Stopped {
+		t.Errorf("now %+v, needs %d, asking %q, stopped %v", v.Now, v.Needs, v.Asking, v.Time.Stopped)
+	}
+	if v.Time.Waited != nil || v.Time.Held == nil || v.Time.Held.Text != "3:00" {
+		t.Errorf("waited %+v, held %+v", v.Time.Waited, v.Time.Held)
+	}
+}
+
 // A gate's send-backs are counted as the gate's own, and its cap shows
 // only when the server knows it.
 func TestSendBacksShowTheirCapOnlyWhenKnown(t *testing.T) {

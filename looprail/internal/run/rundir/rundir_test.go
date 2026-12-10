@@ -425,8 +425,9 @@ func TestFormatUnfinished(t *testing.T) {
 	Format(&b, State{Looprail: "w", Steps: []engine.StepState{
 		{Name: "a", Kind: "shell", Status: engine.Running, Loops: 2},
 		{Name: "g", Kind: "agent-gate", Status: engine.Failed, Loops: 1, Error: "verdict blockers\nmore", Failover: "x"},
+		{Name: "q", Kind: "wait", Status: engine.Running, Loops: 1},
 	}})
-	for _, want := range []string{"w: not finished", "a     shell       running  2      -", "g     agent-gate  FAILED   1      no", "    error: verdict blockers\n", "    failover: x", "1 failed (g), 1 running (a)"} {
+	for _, want := range []string{"w: not finished", "a     shell       running  2      -", "g     agent-gate  FAILED   1      no", "q     wait        waiting  1      -", "    error: verdict blockers\n", "    failover: x", "1 failed (g), 1 running (a), 1 waiting (q)"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("no %q in:\n%s", want, b.String())
 		}

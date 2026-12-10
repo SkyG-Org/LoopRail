@@ -34,7 +34,7 @@
 <script>
 "use strict";
 const firstView = "__VIEW__";
-const live = new Set(["awaiting_inputs", "running", "needs_input"]);
+const live = new Set(["awaiting_inputs", "running", "needs_input", "waiting"]);
 let nextID = 1, waiting = new Map(), view = firstView, runID = "", timer = null, busy = false, runLive = false, composing = false;
 document.addEventListener("compositionstart", () => { composing = true; });
 document.addEventListener("compositionend", () => { composing = false; });
@@ -318,6 +318,7 @@ async function renderRun() {
       live.has(st.state) ? el("button", { onclick: () => act(async () => { await call("cancel_looprail", { run_id: st.run_id }); }) }, "Cancel") : null,
       st.resumable ? el("button", { class: "primary", onclick: () => act(async () => { await call("resume_looprail", { run_id: st.run_id }); }) }, "Resume from checkpoint") : null),
     (st.pending || []).length ? [el("h2", {}, "Waiting for"), st.pending.map((p) => pendingCard(st, p))] : null,
+    (st.waiting || []).length ? [el("h2", {}, "Waiting steps"), st.waiting.map((w) => el("p", {}, w.step + ": waiting for: " + w.description + " ", el("span", { class: "muted" }, w.since ? "since " + new Date(w.since).toLocaleString() : "")))] : null,
     el("h2", {}, "Steps"),
     el("table", {}, el("tr", {}, ["Step", "Kind", "Status", "Elapsed", "Model", "Tokens", "Changes", "Output"].map((h) => el("th", {}, h))),
       (st.steps || []).map((s) => el("tr", {},

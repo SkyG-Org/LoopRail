@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -95,17 +96,25 @@ func (p *progress) send(ctx context.Context, all []supervisor.Status) {
 
 // progressOf counts the finished steps and the steps of the runs, and says
 // which steps run, with their model and elapsed time, or each run's state
-// when none does.
+// when none does. A wait step that waits on its condition says what for,
+// and since how long, as it is not at work.
 func progressOf(all []supervisor.Status, now time.Time) (done, total int, msg string) {
 	var parts []string
 	for _, st := range all {
 		var running []string
 		for _, s := range st.Steps {
 			total++
-			switch s.Status {
-			case "passed", "skipped":
+			w := slices.IndexFunc(st.Waiting, func(w supervisor.Wait) bool { return w.Step == s.Name })
+			switch {
+			case s.Status == "passed" || s.Status == "skipped":
 				done++
-			case "running":
+			case s.Status == "running" && w >= 0:
+				r := s.Name + " waiting for: " + st.Waiting[w].Description
+				if since := st.Waiting[w].Since; since != nil {
+					r += " " + engine.Elapsed(since, nil, now)
+				}
+				running = append(running, r)
+			case s.Status == "running":
 				r := s.Name + " running"
 				if s.Model != "" {
 					r += " (" + s.Model + ")"

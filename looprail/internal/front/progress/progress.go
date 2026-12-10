@@ -69,15 +69,22 @@ func New(run *model.Run, w *Waits, now time.Time, o Options) *Snapshot {
 }
 
 // Waited is how long the run waited for a person, within its clock.
-func (s *Snapshot) Waited() time.Duration {
+func (s *Snapshot) Waited() time.Duration { return s.clocked(s.Waits.Waited) }
+
+// Held is how long the run's wait steps waited on their condition, within
+// its clock.
+func (s *Snapshot) Held() time.Duration { return s.clocked(s.Waits.Held) }
+
+// clocked is what count counts within the run's clock.
+func (s *Snapshot) clocked(count func(from, to, now time.Time, step string) time.Duration) time.Duration {
 	if s.Start.IsZero() {
-		return s.Waits.Waited(s.Waits.Since(), s.Now, s.Now, "")
+		return count(s.Waits.Since(), s.Now, s.Now, "")
 	}
 	end := s.Now
 	if s.Ended {
 		end = s.Start.Add(s.Elapsed)
 	}
-	return s.Waits.Waited(s.Start, end, s.Now, "")
+	return count(s.Start, end, s.Now, "")
 }
 
 // Late says the waits began after the run started, so they hold none of
@@ -161,11 +168,12 @@ func (s *Snapshot) Progress() Progress {
 }
 
 // Timing is how long a run's finished work took. Every duration leaves out
-// the time the run waited for a person in it, which Waited holds.
+// the time the run waited for a person in it, which Waited holds, and the
+// time its wait steps waited on their condition, which Held holds.
 type Timing struct {
-	// Elapsed is the run's clock, and Waited the time in it the run waited
-	// for a person.
-	Elapsed, Waited time.Duration
+	// Elapsed is the run's clock, Waited the time in it the run waited for
+	// a person, and Held the time its wait steps waited.
+	Elapsed, Waited, Held time.Duration
 	// Steps are the steps with a finished pass or item, in the design's
 	// order, the steps of a looprail step after it.
 	Steps []StepTiming
@@ -174,37 +182,37 @@ type Timing struct {
 // StepTiming is how long a step took: its last pass once it Finished, its
 // earlier passes, and its items that passed.
 type StepTiming struct {
-	Step, Key    string
-	Finished     bool
-	Took, Waited time.Duration
-	Passes       []Pass
-	Items        []ItemTiming
+	Step, Key          string
+	Finished           bool
+	Took, Waited, Held time.Duration
+	Passes             []Pass
+	Items              []ItemTiming
 }
 
 // Pass is one finished pass of a step: an attempt, or a loop before.
 type Pass struct {
-	Started, Finished time.Time
-	Took, Waited      time.Duration
+	Started, Finished  time.Time
+	Took, Waited, Held time.Duration
 }
 
 // ItemTiming is how long after its for_each step started an item passed,
 // its index from 0: items run side by side.
 type ItemTiming struct {
-	Item         int
-	Label        string
-	Took, Waited time.Duration
+	Item               int
+	Label              string
+	Took, Waited, Held time.Duration
 }
 
 // Timing is how long the run's finished work took.
 func (s *Snapshot) Timing() Timing {
-	t := Timing{Elapsed: s.Elapsed, Waited: s.Waited()}
+	t := Timing{Elapsed: s.Elapsed, Waited: s.Waited(), Held: s.Held()}
 	Each(s.Root, func(n *Node) {
 		if n.S == nil {
 			return
 		}
 		st := StepTiming{Step: n.Name, Key: n.Key, Passes: s.passes(n.S)}
 		if p, ok := s.pass(n.S.Started, n.S.Finished, n.S.Name); ok && model.Settled(n.S.Status) {
-			st.Finished, st.Took, st.Waited = true, p.Took, p.Waited
+			st.Finished, st.Took, st.Waited, st.Held = true, p.Took, p.Waited, p.Held
 		}
 		if n.S.Started != nil {
 			st.Items = s.itemTimes(n, *n.S.Started)
@@ -237,17 +245,18 @@ func (s *Snapshot) passes(step *model.Step) []Pass {
 }
 
 // pass is the pass of the step named step from st to fin, the time its
-// questions waited for a person left out; false when it did not finish.
+// questions waited for a person and it waited on its condition left out;
+// false when it did not finish.
 func (s *Snapshot) pass(st, fin *time.Time, step string) (Pass, bool) {
 	if st == nil || fin == nil || !fin.After(*st) {
 		return Pass{}, false
 	}
-	w := s.Waits.Waited(*st, *fin, s.Now, step)
-	return Pass{Started: *st, Finished: *fin, Took: fin.Sub(*st) - w, Waited: w}, true
+	return Pass{Started: *st, Finished: *fin, Took: fin.Sub(*st) - s.Waits.idle(*st, *fin, s.Now, step),
+		Waited: s.Waits.Waited(*st, *fin, s.Now, step), Held: s.Waits.Held(*st, *fin, s.Now, step)}, true
 }
 
 // itemTimes are the items of n that passed after from, each timed from
-// from, the time the run waited for a person left out.
+// from, the time the run waited for a person or on a wait step left out.
 func (s *Snapshot) itemTimes(n *Node, from time.Time) []ItemTiming {
 	var out []ItemTiming
 	for _, it := range n.Items {
@@ -256,8 +265,8 @@ func (s *Snapshot) itemTimes(n *Node, from time.Time) []ItemTiming {
 		}
 		end, ok := s.itemEnd(n, it)
 		if ok && end.After(from) {
-			w := s.Waits.Waited(from, end, s.Now, "")
-			out = append(out, ItemTiming{Item: it.Index, Label: it.Label, Took: end.Sub(from) - w, Waited: w})
+			out = append(out, ItemTiming{Item: it.Index, Label: it.Label, Took: end.Sub(from) - s.Waits.idle(from, end, s.Now, ""),
+				Waited: s.Waits.Waited(from, end, s.Now, ""), Held: s.Waits.Held(from, end, s.Now, "")})
 		}
 	}
 	return out

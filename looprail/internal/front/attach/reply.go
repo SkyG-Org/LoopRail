@@ -72,7 +72,8 @@ func (a *awaiter) Event(_ []byte, line events.Line, err error) {
 // dir that still wait, in the order their events last came, as the events
 // written so far show them. A session that died may leave a question of
 // its own behind, which a later session's ids, counted again from q1, may
-// repeat: the later question comes after it.
+// repeat: the later question comes after it. A wait step waiting on its
+// condition takes no answer, so it is none of them.
 func Waiting(ctx context.Context, dir string) ([]events.Question, error) {
 	var waiting []events.Question
 	state := ""
@@ -91,6 +92,9 @@ func Waiting(ctx context.Context, dir string) ([]events.Question, error) {
 		case *events.Done:
 			waiting = nil
 		case *events.Question:
+			if v.WaitingOn == events.WaitingOnWait {
+				return
+			}
 			waiting = slices.DeleteFunc(waiting, func(q events.Question) bool { return q.ID == v.ID })
 			waiting = append(waiting, *v)
 		case *events.Closed:

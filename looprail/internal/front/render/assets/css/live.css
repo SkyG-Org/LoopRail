@@ -1,17 +1,19 @@
 /* The live page: the state colours beside the palette of theme.css, each
    light-dark(light, dark), the run bar with its meters and stat groups,
    and the header's identity line with its path chips. .st-* sets --st to
-   a state's colour. --sat is the one colour of a saturated limit, and
-   --on-sat the text on it. The end of a run, at the bottom, takes over
-   the header. */
+   a state's colour, waiting's that of the wait kind. --sat is the one
+   colour of a saturated limit, and --on-sat the text on it. The end of a
+   run, at the bottom, takes over the header. */
 :root {
   --st-pending: light-dark(#8a7360, #a8927c); --st-running: light-dark(#2f8a3e, #7fd68c);
   --st-asking: light-dark(#b8680a, #f7b955); --st-passed: light-dark(#5e6f52, #a9bf98);
   --st-failed: light-dark(#d42a20, #ff7a66); --st-skipped: light-dark(#9a8c7e, #8f8274);
+  --st-waiting: light-dark(#2b6f8a, #8ac6dc);
   --sat: light-dark(#9c5a00, #f5b83d); --on-sat: light-dark(#fffaf0, #2a1d05);
 }
 .st-pending { --st: var(--st-pending) } .st-running { --st: var(--st-running) } .st-asking { --st: var(--st-asking) }
 .st-passed { --st: var(--st-passed) } .st-failed { --st: var(--st-failed) } .st-skipped { --st: var(--st-skipped) }
+.st-waiting { --st: var(--st-waiting) }
 
 .runbar { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; font-size: .85rem; color: var(--muted) }
 .runbar .runtext { flex: 1 1 14rem; min-width: 0 }

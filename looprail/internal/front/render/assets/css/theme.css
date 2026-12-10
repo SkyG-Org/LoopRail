@@ -13,9 +13,11 @@
   --k-shell: light-dark(#9a6700, #f5c34a); --k-shell-gate: light-dark(#b3541e, #f7b08a); --k-agent: light-dark(#c9400c, #ff9552);
   --k-agent-gate: light-dark(#b83a6b, #f08fb0); --k-decision-model: light-dark(#7b4bb0, #cfa8ea); --k-human: light-dark(#c4302b, #ff7f7a);
   --k-api: light-dark(#5f6b1e, #c5d16a); --k-mcp: light-dark(#6d5a2a, #d9c58a); --k-looprail: light-dark(#3b7d2a, #93cf7a);
+  --k-wait: light-dark(#2b6f8a, #8ac6dc);
   --k-inputs: light-dark(#8a5a2b, #dba56b);
   --f-shell: #f5b82e; --f-shell-gate: #f7a875; --f-agent: #f2742b; --f-agent-gate: #ee86a6; --f-decision-model: #c9a0e6;
   --f-human: #ee5f55; --f-api: #b5c24a; --f-mcp: #cdb36a; --f-looprail: #7cc05f; --f-inputs: #cf9153;
+  --f-wait: #6fb3cc;
   --f-cap: #a9a7ab; --f-knob: #f5b82e; --f-eye: #fffdf7; --f-pupil: #14100c;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --sans: "Avenir Next", Avenir, Nunito, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -31,6 +33,7 @@
 .k-api { --k: var(--k-api); --kf: var(--f-api) }
 .k-mcp { --k: var(--k-mcp); --kf: var(--f-mcp) }
 .k-looprail { --k: var(--k-looprail); --kf: var(--f-looprail) }
+.k-wait { --k: var(--k-wait); --kf: var(--f-wait) }
 .k-inputs { --k: var(--k-inputs); --kf: var(--f-inputs) }
 
 /* The sun shows in the dark theme, to switch to light, and the moon in the light. */

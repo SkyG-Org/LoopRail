@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Store } = require('../../load.js').load('common/format', 'expert/core/live').live;
+const { Store, waitWords } = require('../../load.js').load('common/format', 'expert/core/live').live;
 
 // store is a Store whose hooks note what they hear.
 function store() {
@@ -65,6 +65,23 @@ test('an open request puts its path asking until it closes', () => {
   s.receive({ type: 'closed', id: 'r1' });
   assert.equal(s.status('plan'), 'running');
   assert.equal(s.open.size, 0);
+});
+
+test('a wait step that waits puts its path waiting, neither running nor asking, until it is at work', () => {
+  const { s } = store();
+  s.receive({ type: 'run', run: { state: 'running', idle: true } });
+  const wait = { description: 'the build is out', until: 'file', since: '2026-12-09T10:00:00Z' };
+  s.receive({ type: 'step', step: step('ready', 'ready', 'running', { kind: 'wait', wait }) });
+  assert.equal(s.status('ready'), 'waiting');
+  assert.equal(s.says('waiting'), 'waiting for its condition');
+  assert.match(waitWords(wait), /^waiting for: the build is out, since \d+ \w+ \d\d:\d\d:\d\d$/);
+  s.receive({ type: 'step', step: step('ready', 'ready', 'running', { kind: 'wait' }) });
+  assert.equal(s.status('ready'), 'running');
+  const items = [{ index: 0, status: 'running', wait }, { index: 1, status: 'passed' }];
+  s.receive({ type: 'step', step: step('each', 'each', 'running', { kind: 'wait', items }) });
+  assert.equal(s.status('each'), 'waiting');
+  s.receive({ type: 'step', step: step('each', 'each', 'running', { kind: 'wait', items: [...items, { index: 2, status: 'running' }] }) });
+  assert.equal(s.status('each'), 'running', 'an item at work puts the step running');
 });
 
 test('a view moved under its loop path leaves its page path', () => {

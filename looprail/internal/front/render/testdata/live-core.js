@@ -113,6 +113,19 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(live.status('review') === null && live.requests().map(r => r.id).join() === 'r2', 'closing the request left ' + live.status('review'));
  await send({ type: 'closed', id: 'r2' });
 
+ // A wait step that waits is no request: the bar shows the run waiting,
+ // not running, and says what the step waits for and since when.
+ const wait = { description: 'the build is out', until: 'file', since: '2026-11-12T01:02:00Z' };
+ await send({ type: 'step', step: { name: 'ready', path: 'ready', kind: 'wait', status: 'running', started: wait.since, wait } });
+ await send({ type: 'run', run: Object.assign({}, live.run(), { idle: true }) });
+ check(live.status('ready') === 'waiting' && live.requests().length === 0 && live.answerAt('ready') === false, 'the wait reads ' + live.status('ready'));
+ check(pill().textContent === 'waiting' && pill().classList.contains('st-waiting'), 'the bar shows ' + pill().className + ' ' + pill().textContent);
+ has(words(), 'ready waiting for: the build is out, since ');
+ check(!words().includes('answer'), 'the bar says the wait waits for an answer: ' + words());
+ await send({ type: 'step', step: { name: 'ready', path: 'ready', kind: 'wait', status: 'passed', started: wait.since, finished: '2026-11-12T01:03:00Z' } });
+ await send({ type: 'run', run: Object.assign({}, live.run(), { idle: false }) });
+ check(pill().textContent === 'running' && !words().includes('waiting for'), 'the bar still shows the wait: ' + words());
+
  n = calls.length;
  await send({ type: 'limits', limits: { agents: { max: 2, in_use: 2, waiting: 1 } } });
  check(calls[n].all, 'a limits change did not paint everything');

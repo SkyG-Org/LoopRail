@@ -25,7 +25,7 @@ import (
 // provider's endpoint; the named agents follow it.
 const everyKindLooprail = `
 [metadata]
-spec_version = "1.1.0"
+spec_version = "1.2.2"
 name = "kinds"
 
 [[step.sh]]
@@ -63,6 +63,12 @@ kind = "human"
 description = "Runs approve."
 needs = ["review"]
 ask = "Ship it?"
+
+[[step.hold]]
+kind = "wait"
+description = "Waits for its folder, which is there."
+needs = ["approve"]
+until = { file = "." }
 
 [[step.nested]]
 kind = "looprail"

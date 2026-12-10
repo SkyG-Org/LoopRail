@@ -414,3 +414,56 @@ func TestLRP0040ExamplesLoad(t *testing.T) {
 		})
 	}
 }
+
+// LRP-0041's and LRP-0042's files load as written, with the step they need
+// and the step header of a snippet added, and each file their text says
+// fails to load fails with the rule it breaks and names the field.
+func TestLRP0041And0042ExamplesLoad(t *testing.T) {
+	waits, files := lrpBlocks(t, 41), lrpBlocks(t, 42)
+	if len(waits) != 1 || len(files) != 2 {
+		t.Fatalf("LRP-0041 has %d TOML examples and LRP-0042 %d, want the device queue, and the queue and its path alone", len(waits), len(files))
+	}
+	const top = "\n[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"x\"\n"
+	const build = "\n[[step.build]]\nkind = \"shell\"\ndescription = \"Builds the app.\"\nrun = [\"true\"]\n"
+	const head = "\n[[step.devqueue]]\nkind = \"wait\"\ndescription = \"Waiting for the next batch device test\"\n"
+	wait, queue, path := top+build+waits[0], top+files[0], top+head+files[1]
+	swap := func(text, from, to string) string {
+		t.Helper()
+		if !strings.Contains(text, from) {
+			t.Fatalf("the example has no %q", from)
+		}
+		return strings.Replace(text, from, to, 1)
+	}
+	const until = "until = {\n  file = \".looprail/device_result.json\",\n}\n"
+	const outputs = "\n[step.devqueue.outputs]\nresult = { description = \"The result.\", schema = { type = \"string\" } }\n"
+	for _, tt := range []struct {
+		name, text, rule, err string
+	}{
+		{name: "the shared fields", text: wait},
+		{name: "a file to remove", text: queue},
+		{name: "the path alone", text: path},
+		{name: "no until", text: swap(wait, until, ""), rule: "wait-until", err: "step.devqueue.until: is required"},
+		{name: "an empty until", text: swap(wait, until, "until = {}\n"), rule: "wait-until", err: "step.devqueue.until: holds no condition"},
+		{name: "two conditions", text: swap(wait, until, "until = { file = \"done\", signal = true }\n"), rule: "wait-until", err: `step.devqueue.until.signal: "signal" is not a condition`},
+		{name: "no condition", text: swap(wait, until, "until = { socket = \"/tmp/s\" }\n"), rule: "wait-until", err: `step.devqueue.until.socket: "socket" is not a condition`},
+		{name: "a zero timeout", text: swap(wait, `timeout = "12h"`, `timeout = "0s"`), rule: "wait-timeout", err: `step.devqueue.timeout: "0s" is not a duration above zero`},
+		{name: "a delay with no retries", text: swap(wait, `timeout = "12h"`, `retry_delay = "1m"`), rule: "wait-timeout", err: "step.devqueue.retry_delay: there is no retry to pause before"},
+		{name: "a blank path", text: swap(path, until, "until = { file = \"\" }\n"), rule: "wait-until-file", err: "step.devqueue.until.file: is blank"},
+		{name: "no path", text: swap(path, until, "until = { file = { delete_file = [\"on_success\"] } }\n"), rule: "wait-until-file", err: "step.devqueue.until.file.path: is required"},
+		{name: "no such value", text: swap(queue, `delete_file = ["on_success"]`, `delete_file = ["on_fail"]`), rule: "wait-delete-file", err: `step.devqueue.until.file.delete_file[0]: "on_fail" is not on_wait_start, on_retry or on_success`},
+		{name: "outputs", text: queue + outputs, rule: "wait-outputs", err: "step.devqueue.outputs: a wait on until.file sets no outputs"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := example{Name: tt.name, TOML: tt.text}.load()
+			if tt.rule == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.err) || !slices.Equal(brokenRules(err), []string{tt.rule}) {
+				t.Errorf("err = %v (rules %v), want %q from %s alone", err, brokenRules(err), tt.err, tt.rule)
+			}
+		})
+	}
+}

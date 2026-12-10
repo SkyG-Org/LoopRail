@@ -59,6 +59,7 @@ namespace looprail.liveLine {
       const v = x[x.length - 1];
       const out: string[] = [];
       if (!v) return out;
+      if (v.wait) out.push(L.waitWords(v.wait));
       if (v.retry) out.push('retry ' + v.retry);
       else if ((v.loops || 0) > 1 && L.again(v) && !(x.length === 1 && v.attempts && v.attempts.length)) out.push('run ' + v.loops);
       const items = v.items || [];
@@ -72,7 +73,7 @@ namespace looprail.liveLine {
     }
 
     // inside sums up the steps inside a looprail step: how many finished,
-    // and whether one asks, runs or failed.
+    // and whether one asks, runs, waits or failed.
     function inside(path: string): string {
       const ps = line.inside(path);
       if (!ps.length || (!L.status(path) && !ps.some((p) => L.status(p)))) return '';
@@ -80,6 +81,7 @@ namespace looprail.liveLine {
       const parts = [(n.passed || 0) + (n.skipped || 0) + ' of ' + count(ps.length, 'step') + ' done'];
       if (n.asking) parts.push(n.asking + (n.asking === 1 ? ' needs' : ' need') + ' input');
       if (n.running) parts.push(n.running + ' running');
+      if (n.waiting) parts.push(n.waiting + ' waiting for ' + (n.waiting === 1 ? 'its' : 'their') + ' condition');
       if (n.failed) parts.push(n.failed + ' failed');
       return parts.join(', ');
     }

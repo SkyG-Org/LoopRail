@@ -150,6 +150,11 @@ func (m *model) object(t reflect.Type, name, where string) map[string]any {
 		if len(f.Elem) > 0 {
 			r.Rules = append(r.Rules, prefixRules("Each entry: ", schemaRules(f.Elem))...)
 		}
+		if f.OrString {
+			s = orString(s)
+			r.Type = "string or " + r.Type
+			r.Rules = append(r.Rules, "A string must not be blank.")
+		}
 		tab.Rows = append(tab.Rows, r)
 		props[key] = s
 		if f.Required {
@@ -164,6 +169,18 @@ func (m *model) object(t reflect.Type, name, where string) map[string]any {
 		s["required"] = required
 	}
 	return s
+}
+
+// orString lets a field's table also be written as a string that is not
+// blank, keeping the field's description beside both.
+func orString(s map[string]any) map[string]any {
+	table := maps.Clone(s)
+	out := map[string]any{"anyOf": []any{map[string]any{"type": "string", "pattern": `\S`}, table}}
+	if d, ok := table["description"]; ok {
+		out["description"] = d
+		delete(table, "description")
+	}
+	return out
 }
 
 func blank(s map[string]any) {
@@ -283,6 +300,10 @@ func schemaRules(kw map[string]any) []string {
 	var out []string
 	for _, k := range slices.Sorted(maps.Keys(kw)) {
 		switch v := kw[k].(type) {
+		case bool:
+			if k == "uniqueItems" && v {
+				out = append(out, "No entry may be listed twice.")
+			}
 		case []string:
 			switch k {
 			case "enum":

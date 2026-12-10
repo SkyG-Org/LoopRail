@@ -6,6 +6,7 @@ Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`, and 
 - A step must set exactly those. A missing or undeclared output, or a value that fails its `schema`, fails the step.
 - An api or mcp step picks them out of an answer that may hold more.
 - A looprail step declares no outputs of its own: it gets them from the looprail it runs. See [Looprail outputs](looprail-outputs.md).
+- A wait step sets no outputs of its own. It declares outputs only where its condition sets them, and `until.file` sets none: see [`wait` steps](#wait-steps).
 
 ## Outputs a kind sets
 
@@ -28,6 +29,7 @@ A decision-model question sets:
 These outputs are never declared, so they have no `description`. Only a declared output needs one.
 
 - A human or decision-model step that sets `outputs` fails: its kind has none.
+- A wait step on `until.file` that declares outputs fails: its condition has none.
 - An agent-gate that declares `verdict` fails: it is the gate's own.
 - An api or mcp step may not declare the outputs its kind sets.
 

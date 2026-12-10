@@ -35,8 +35,11 @@ type waiter struct {
 	agent   bool
 	typed   bool
 	about   bool
-	check   func(engine.Answer) error
-	ch      chan engine.Answer
+	// wait marks a wait step waiting on its condition, which takes no
+	// answer.
+	wait  bool
+	check func(engine.Answer) error
+	ch    chan engine.Answer
 }
 
 // Ask sends a question event and waits for its answer on stdin. The
@@ -87,7 +90,7 @@ func (s *Std) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 func (s *Std) Revise(q engine.Question) {
 	s.ask.mu.Lock()
 	defer s.ask.mu.Unlock()
-	i := slices.IndexFunc(s.ask.waiting, func(w *waiter) bool { return w.step == q.Step && sameItem(w.item, q.Item) })
+	i := slices.IndexFunc(s.ask.waiting, func(w *waiter) bool { return w.step == q.Step && sameItem(w.item, q.Item) && !w.wait })
 	if i < 0 {
 		return
 	}
@@ -219,13 +222,17 @@ func (s *Std) take(key string, ans engine.Answer) (w *waiter, wasID bool, bad *e
 	defer s.ask.mu.Unlock()
 	i := slices.IndexFunc(s.ask.waiting, func(w *waiter) bool { return w.id == key })
 	if i < 0 {
-		i = slices.IndexFunc(s.ask.waiting, func(w *waiter) bool { return w.step == key })
+		i = slices.IndexFunc(s.ask.waiting, func(w *waiter) bool { return w.step == key && !w.wait })
 	}
 	if i < 0 {
 		n, err := strconv.Atoi(strings.TrimPrefix(key, "q"))
 		return nil, err == nil && n >= 1 && n <= s.ask.asked && key == questionID(n), nil
 	}
-	w = s.ask.waiting[i]
+	if w = s.ask.waiting[i]; w.wait {
+		e := badInput("answer", fmt.Sprintf("%s is step %s waiting on its condition, which no answer ends", w.id, w.step))
+		e.ID = w.id
+		return nil, false, &e
+	}
 	declined := w.agent && ans.Action == engine.ActionDecline
 	if ans.Action != "" && !declined && !slices.Contains(w.choices, ans.Action) {
 		e := badInput("action", fmt.Sprintf("%q is not a choice of question %s; choose %s", ans.Action, w.id, strings.Join(w.choices, ", ")))
@@ -254,4 +261,33 @@ func (s *Std) take(key string, ans engine.Answer) (w *waiter, wasID bool, bad *e
 	}
 	s.ask.waiting = slices.Delete(s.ask.waiting, i, i+1)
 	return w, false, nil
+}
+
+// ShowWait sends a wait step's wait as a question event that waits on its
+// condition, under an id of its own: waiting_on wait, with the step's
+// description, its condition and when it began to wait, and no ask or
+// choices. An answer to it is refused. The function it returns sends it as
+// closed. It makes Std an engine.WaitShower.
+func (s *Std) ShowWait(wt engine.Wait) func() {
+	w := &waiter{step: wt.Step, item: wt.Item, wait: true}
+	s.ask.mu.Lock()
+	s.ask.asked++
+	w.id = questionID(s.ask.asked)
+	s.ask.waiting = append(s.ask.waiting, w)
+	since := wt.Since
+	s.emit(events.Question{Event: "question", ID: w.id, Step: wt.Step, Item: wt.Item, WaitingOn: events.WaitingOnWait,
+		Description: wt.Description, Until: wt.Until, Since: &since})
+	s.ask.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			s.ask.mu.Lock()
+			defer s.ask.mu.Unlock()
+			n := len(s.ask.waiting)
+			s.ask.waiting = slices.DeleteFunc(s.ask.waiting, func(o *waiter) bool { return o == w })
+			if len(s.ask.waiting) < n {
+				s.emit(events.Closed{Event: "closed", ID: w.id})
+			}
+		})
+	}
 }

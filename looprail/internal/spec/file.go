@@ -37,9 +37,10 @@ const (
 	KindAPI           = "api"
 	KindMCP           = "mcp"
 	KindLooprail      = "looprail"
+	KindWait          = "wait"
 )
 
-var Kinds = []string{KindAgent, KindShell, KindAgentGate, KindShellGate, KindDecisionModel, KindHuman, KindAPI, KindMCP, KindLooprail}
+var Kinds = []string{KindAgent, KindShell, KindAgentGate, KindShellGate, KindDecisionModel, KindHuman, KindAPI, KindMCP, KindLooprail, KindWait}
 
 // Methods are the HTTP methods an api step may use.
 var Methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
@@ -356,6 +357,7 @@ type Step struct {
 	StateUpdate   *StateUpdates           `toml:"state_update"`
 	Looprail      string                  `toml:"looprail"`
 	Override      []*Override             `toml:"override"`
+	Until         *WaitUntil              `toml:"until"`
 	// OldProvider is decoded only so that loading can say where a step's
 	// provider went.
 	OldProvider *string `toml:"provider"`

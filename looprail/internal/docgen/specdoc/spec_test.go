@@ -564,6 +564,8 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		score = "[step.a.questions.q]\ntype = \"score\"\n"
 		pick  = "[step.a.questions.q]\ntype = \"choice\"\ncriteria = { a = \"An a.\" }\n"
 		defs  = "[agents.a]\nlifetime = \"step\"\n\n[[agents.a.llm]]\nprovider = \"claude\"\n"
+		wtop  = "[metadata]\nspec_version = \"1.2.2\"\nname = \"x\"\n"
+		wait  = "[[step.w]]\nkind = \"wait\"\ndescription = \"A file.\"\n"
 	)
 	for _, tt := range []struct {
 		name, toml string
@@ -671,6 +673,17 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		{"output max_length 2.0", top + shell + "[step.a.outputs.o]\ndescription = \"The o.\"\nschema = { type = \"string\", maxLength = 2.0 }\n", true},
 		{"output max_length 2.5", top + shell + "[step.a.outputs.o]\ndescription = \"The o.\"\nschema = { type = \"string\", maxLength = 2.5 }\n", false},
 		{"int input bounds and default 2.0", top + "[inputs.static.i]\ndescription = \"The i.\"\nschema = { type = \"integer\", minimum = 1.0, maximum = 3.0 }\ndefault = 2.0\n" + shell, true},
+		{"wait on a path", wtop + wait + "until = { file = \"done\" }\n", true},
+		{"wait on a table", wtop + wait + "until = { file = { path = \"done\", delete_file = [\"on_retry\", \"on_success\"] } }\n", true},
+		{"wait on a blank path", wtop + wait + "until = { file = \" \" }\n", false},
+		{"wait on a table with no path", wtop + wait + "until = { file = { delete_file = [] } }\n", false},
+		{"wait removing twice", wtop + wait + "until = { file = { path = \"done\", delete_file = [\"on_retry\", \"on_retry\"] } }\n", false},
+		{"wait on a number", wtop + wait + "until = { file = 1 }\n", false},
+		{"wait with no until", wtop + wait, false},
+		{"wait with retries", wtop + wait + "until = { file = \"done\" }\ntimeout = \"1h\"\nretries = 2\nretry_delay = \"1m\"\n", true},
+		{"wait with an idle_limit", wtop + wait + "until = { file = \"done\" }\nidle_limit = \"1h\"\n", false},
+		{"wait with run", wtop + wait + "until = { file = \"done\" }\nrun = [\"true\"]\n", false},
+		{"shell with until", wtop + shell + "until = { file = \"done\" }\n", false},
 	} {
 		errs := c.check(c.root, tomlAsJSON(t, tt.toml), "file")
 		var doc map[string]any

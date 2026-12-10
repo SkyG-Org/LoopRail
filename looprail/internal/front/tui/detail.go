@@ -350,6 +350,10 @@ func (p *detailPane) head(st *State, sh shown, f facet) string {
 	if asking {
 		status = runmodel.Asking
 	}
+	wait := waitShown(st.Run, sh, f)
+	if wait != nil && !asking {
+		status = runmodel.Waiting
+	}
 	parts := []string{pill(status), titleStyle.Render(name)}
 	if t := spent(f, st.Now); t != "" {
 		parts = append(parts, faint.Render(t))
@@ -360,6 +364,8 @@ func (p *detailPane) head(st *State, sh shown, f facet) string {
 	switch {
 	case asking:
 		parts = append(parts, "waits for an answer")
+	case wait != nil:
+		parts = append(parts, waitText(wait))
 	case f.waiting != "":
 		parts = append(parts, "waiting for "+f.waiting)
 	}
@@ -375,6 +381,18 @@ func pill(status string) string {
 		return style.Render(word)
 	}
 	return word
+}
+
+// waitShown is the open wait of the step, or the item, shown, when its
+// current run is shown; nil when it waits on nothing.
+func waitShown(run *runmodel.Run, sh shown, f facet) *runmodel.Wait {
+	if f.kind != "current" {
+		return nil
+	}
+	if sh.item != nil {
+		return run.WaitOf(sh.step.Name, &sh.item.Index)
+	}
+	return run.WaitOf(sh.step.Name, nil)
 }
 
 // asks says a request waits for an answer about the step, or the item,

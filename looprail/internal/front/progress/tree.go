@@ -29,6 +29,10 @@ const (
 	// Open is an item of a for_each step whose event has not come: no
 	// event says an item started, so it is not finished, not running.
 	Open = "open"
+	// Waiting is a wait step, an item of one, or a frame whose running
+	// steps all wait so: running, but waiting on its condition rather than
+	// at work (LRP-0041).
+	Waiting = "waiting"
 )
 
 // Frame is one run of a looprail file: the run itself, an item of a
@@ -57,6 +61,9 @@ type Node struct {
 	// Q is the open question of the step, or of the first item of it that
 	// asks.
 	Q *model.Request
+	// W is the open wait of the step, or of the first item of it that
+	// waits on its condition.
+	W *model.Wait
 	// Rej counts the times the gate sent the run back, at least that many
 	// when More; Max is its max_loops when the caller knows it.
 	Rej  int
@@ -84,6 +91,7 @@ type Item struct {
 	St               string
 	It               *model.Item
 	Q                *model.Request
+	W                *model.Wait
 	// Frame is the item's run, for a looprail step's item, and Loop names
 	// it.
 	Frame *Frame
@@ -244,6 +252,10 @@ func (t *Tree) own(n *Node, under *Frame) string {
 		}
 		return Asking
 	}
+	if w := t.Run.WaitOf(n.Key, nil); w != nil && n.S != nil && n.S.Status == model.Running {
+		n.W = w
+		return Waiting
+	}
 	inner := ""
 	switch {
 	case under != nil:
@@ -255,8 +267,11 @@ func (t *Tree) own(n *Node, under *Frame) string {
 		if it.Q != nil && n.Q == nil {
 			n.Q = it.Q
 		}
+		if it.W != nil && n.W == nil {
+			n.W = it.W
+		}
 	}
-	if inner == Asking || inner == Failed {
+	if inner == Asking || inner == Failed || inner == Waiting && (n.S == nil || n.S.Status == model.Running) {
 		return inner
 	}
 	if n.S == nil {
@@ -288,6 +303,9 @@ func (t *Tree) itemState(n *Node, it *Item) string {
 		if q := it.Frame.question(); q != nil {
 			it.Q = q
 		}
+		if w := it.Frame.wait(); w != nil {
+			it.W = w
+		}
 		switch {
 		case inner == Asking || inner == Failed:
 			return inner
@@ -309,6 +327,10 @@ func (t *Tree) itemState(n *Node, it *Item) string {
 			return Failed
 		}
 		return Asking
+	}
+	if w := t.Run.WaitOf(n.Key, &idx); w != nil && it.It != nil && it.It.Status == model.Running {
+		it.W = w
+		return Waiting
 	}
 	switch {
 	case it.It == nil && n.S != nil && n.S.Status == model.Running:
@@ -363,9 +385,10 @@ func settledState(st string) bool {
 }
 
 // state is a frame's state from its steps: asking or failed when one
-// asks, running once one started, passed once all settled.
+// asks, running once one started, waiting while those that run all wait,
+// passed once all settled.
 func (f *Frame) state() string {
-	var asking, failed, started, open bool
+	var asking, failed, started, open, running, waiting bool
 	for _, n := range f.Nodes {
 		switch n.St {
 		case Asking:
@@ -375,7 +398,9 @@ func (f *Frame) state() string {
 		case Pending, Again:
 			open = true
 		case Running, Open:
-			open, started = true, true
+			open, started, running = true, true, true
+		case Waiting:
+			open, started, waiting = true, true, true
 		default:
 			started = true
 		}
@@ -385,12 +410,24 @@ func (f *Frame) state() string {
 		return Failed
 	case asking:
 		return Asking
+	case waiting && !running:
+		return Waiting
 	case started && open:
 		return Running
 	case started:
 		return Passed
 	}
 	return Pending
+}
+
+// wait is the first open wait in the frame, at any depth.
+func (f *Frame) wait() *model.Wait {
+	for _, n := range f.Nodes {
+		if n.W != nil {
+			return n.W
+		}
+	}
+	return nil
 }
 
 // question is the first open question in the frame, at any depth.
@@ -404,7 +441,7 @@ func (f *Frame) question() *model.Request {
 }
 
 func itemsState(items []*Item) string {
-	var asking, running bool
+	var asking, running, waiting bool
 	for _, it := range items {
 		switch it.St {
 		case Failed:
@@ -413,6 +450,8 @@ func itemsState(items []*Item) string {
 			asking = true
 		case Running, Open:
 			running = true
+		case Waiting:
+			waiting = true
 		}
 	}
 	switch {
@@ -420,6 +459,8 @@ func itemsState(items []*Item) string {
 		return Asking
 	case running:
 		return Running
+	case waiting:
+		return Waiting
 	}
 	return ""
 }
@@ -452,11 +493,11 @@ func Gate(kind string, s *model.Step) bool {
 }
 
 // Live says a state is one the focus follows.
-func Live(st string) bool { return st == Asking || st == Failed || st == Running }
+func Live(st string) bool { return st == Asking || st == Failed || st == Running || st == Waiting }
 
 // Focus is the place that runs now: the step a person is asked about,
-// else one that failed and asks, else the one running longest, and the
-// way down to it. A pinned stop narrows it to the steps in that stop, or,
+// else one that failed and asks, else the one running longest, else the
+// wait step waiting longest, and the way down to it. A pinned stop narrows it to the steps in that stop, or,
 // when none of them is live, to the stop itself, with no leaf.
 type Focus struct {
 	Leaf  *Node
@@ -566,6 +607,8 @@ func rank(st string) int {
 		return 0
 	case Failed:
 		return 1
+	case Waiting:
+		return 3
 	}
 	return 2
 }

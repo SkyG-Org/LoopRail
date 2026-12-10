@@ -86,7 +86,7 @@ func (t *runTelemetry) end(ctx context.Context, code int) {
 func (t *runTelemetry) runEnd(ctx context.Context, code int) telemetry.RunEndEvent {
 	ev := telemetry.RunEndEvent{
 		Via: t.via, Mode: telemetry.ModeFresh, Exit: code, Ms: time.Since(t.start).Milliseconds(),
-		Questions: t.report.Questions,
+		Questions: t.report.Questions, WaitMs: t.report.WaitMs,
 	}
 	if t.report.Continued {
 		ev.Mode = telemetry.ModeContinue

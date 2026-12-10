@@ -115,6 +115,14 @@ func (c checker) object(s map[string]any, v any, path string) []string {
 			if isArr && float64(len(arr)) > kw.(float64) {
 				add("has more than %v items", kw)
 			}
+		case "uniqueItems":
+			if isArr && kw.(bool) {
+				for i := range arr {
+					if slices.IndexFunc(arr[:i], func(e any) bool { return reflect.DeepEqual(e, arr[i]) }) >= 0 {
+						add("lists %v twice", arr[i])
+					}
+				}
+			}
 		case "minLength":
 			if isStr && float64(len([]rune(str))) < kw.(float64) {
 				add("is shorter than %v", kw)

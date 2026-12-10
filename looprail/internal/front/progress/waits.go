@@ -14,11 +14,13 @@ import (
 // that opened and closed in it was not seen happen.
 const replayBurst = 2 * time.Second
 
-// Span is how long one question waited for a person: To is zero while it
-// is open.
+// Span is how long one question waited for a person, or, when Wait is
+// set, how long one wait step waited on its condition (LRP-0041): To is
+// zero while it is open.
 type Span struct {
 	ID, Step string
 	From, To time.Time
+	Wait     bool
 }
 
 // Settle is when an item of a for_each step that runs no looprail
@@ -31,11 +33,12 @@ type Settle struct {
 	At   time.Time
 }
 
-// Waits is what no event times: when each question opened and closed, when
-// each item of a for_each step that runs no looprail settled, and when the
-// run ended. A reader that follows the run live fills it with Observe; a
-// reader of a run folder builds it with Recorded. Its zero value is not
-// usable. It is not safe for concurrent use.
+// Waits is what no event times: when each question and each wait step's
+// wait opened and closed, when each item of a for_each step that runs no
+// looprail settled, and when the run ended. A reader that follows the run
+// live fills it with Observe; a reader of a run folder builds it with
+// Recorded. Its zero value is not usable. It is not safe for concurrent
+// use.
 type Waits struct {
 	since time.Time
 	spans []Span
@@ -52,8 +55,8 @@ func NewWaits(now time.Time) *Waits {
 }
 
 // Recorded is the waits of a run whose record holds it from its start: the
-// spans of its questions, when its items settled, and when it ended, zero
-// while it goes. A span still open has a zero To.
+// spans of its questions and waits, when its items settled, and when it
+// ended, zero while it goes. A span still open has a zero To.
 func Recorded(spans []Span, settles []Settle, ended time.Time) *Waits {
 	w := &Waits{spans: slices.Clone(spans), open: map[string]int{}, items: map[string]time.Time{}, ended: ended}
 	for i, s := range w.spans {
@@ -82,16 +85,25 @@ func LoopOf(step *model.Step) string {
 // Observe takes the model as it stands at now.
 func (w *Waits) Observe(run *model.Run, now time.Time) {
 	seen := map[string]bool{}
-	for _, r := range run.Requests {
-		if r.Kind != model.KindQuestion {
-			continue
-		}
-		key := r.ID + "\x00" + r.Step
+	open := func(id, step string, from time.Time, wait bool) {
+		key := id + "\x00" + step
 		seen[key] = true
 		if _, ok := w.open[key]; !ok {
 			w.open[key] = len(w.spans)
-			w.spans = append(w.spans, Span{ID: r.ID, Step: r.Step, From: now})
+			w.spans = append(w.spans, Span{ID: id, Step: step, From: from, Wait: wait})
 		}
+	}
+	for _, r := range run.Requests {
+		if r.Kind == model.KindQuestion {
+			open(r.ID, r.Step, now, false)
+		}
+	}
+	for _, wt := range run.Waits {
+		from := now
+		if wt.Since != nil {
+			from = *wt.Since
+		}
+		open(wt.ID, wt.Step, from, true)
 	}
 	for key, i := range w.open {
 		if seen[key] {
@@ -146,12 +158,31 @@ func (w *Waits) Unseen(t time.Time) bool {
 // those of the step named step when it is not empty. A question still open
 // counts until now. Questions open at the same time count once: it is the
 // time the run waited, which grows as a clock does while any of them is
-// open.
+// open. A wait step's wait is no question: Held counts it.
 func (w *Waits) Waited(from, to, now time.Time, step string) time.Duration {
+	return w.within(from, to, now, step, func(s Span) bool { return !s.Wait })
+}
+
+// Held is how long wait steps waited on their condition within [from, to],
+// as Waited counts the questions: neither time waiting for a person nor
+// time at work.
+func (w *Waits) Held(from, to, now time.Time, step string) time.Duration {
+	return w.within(from, to, now, step, func(s Span) bool { return s.Wait })
+}
+
+// idle is how long the run waited within [from, to], for a person or on a
+// wait step's condition: the time no work counts.
+func (w *Waits) idle(from, to, now time.Time, step string) time.Duration {
+	return w.within(from, to, now, step, func(Span) bool { return true })
+}
+
+// within is how long the spans pick takes were open within [from, to],
+// those open at the same time once.
+func (w *Waits) within(from, to, now time.Time, step string, pick func(Span) bool) time.Duration {
 	type cut struct{ a, b time.Time }
 	var cuts []cut
 	for _, s := range w.spans {
-		if step != "" && s.Step != step {
+		if step != "" && s.Step != step || !pick(s) {
 			continue
 		}
 		end := s.To
@@ -176,8 +207,8 @@ func (w *Waits) Waited(from, to, now time.Time, step string) time.Duration {
 	return total
 }
 
-// OpenSince is when the question id of step opened, zero when it is not
-// open or was not seen.
+// OpenSince is when the question, or wait, id of step opened, zero when it
+// is not open or was not seen.
 func (w *Waits) OpenSince(id, step string) time.Time {
 	if i, ok := w.open[id+"\x00"+step]; ok {
 		return w.spans[i].From
@@ -186,7 +217,19 @@ func (w *Waits) OpenSince(id, step string) time.Time {
 }
 
 // AnyOpen says a question waits now.
-func (w *Waits) AnyOpen() bool { return len(w.open) > 0 }
+func (w *Waits) AnyOpen() bool { return w.anyOpen(false) }
+
+// AnyHeld says a wait step waits on its condition now.
+func (w *Waits) AnyHeld() bool { return w.anyOpen(true) }
+
+func (w *Waits) anyOpen(wait bool) bool {
+	for _, i := range w.open {
+		if w.spans[i].Wait == wait {
+			return true
+		}
+	}
+	return false
+}
 
 // ItemEnd is when item of the step whose loop path is loop settled, loop
 // as LoopOf names it, and whether that was seen happen rather than

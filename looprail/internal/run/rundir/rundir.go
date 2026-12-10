@@ -638,3 +638,22 @@ func (r *Record) SetOutputs(outputs map[string]any) {
 		r.keep(r.write())
 	}
 }
+
+// Wait records w, a wait step that began to wait, and returns its id, from
+// the count questions take theirs from, as 2-3. WaitEnded closes it.
+func (r *Record) Wait(w engine.Wait) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asked++
+	id := fmt.Sprintf("%d-%d", r.log.Session(), r.asked)
+	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindWait, Step: w.Step, Item: w.Item, Text: w.Description,
+		Data: logs.WaitData{ID: id, Until: w.Until, Since: w.Since}})
+	return id
+}
+
+// WaitEnded records that the wait id of w ended: its condition held, it
+// failed or timed out, or the run stopped.
+func (r *Record) WaitEnded(id string, w engine.Wait) {
+	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindClosed, Step: w.Step, Item: w.Item, Text: "the wait ended",
+		Data: logs.ClosedData{ID: id}})
+}

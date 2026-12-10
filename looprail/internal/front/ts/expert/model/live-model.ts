@@ -213,9 +213,9 @@ namespace looprail.items {
 
   const SETTLED = new Set(['passed', 'failed', 'skipped']);
   // A list longer than FOLD folds what passed or waits, and puts what
-  // asks, failed, was stopped or runs FIRST, in that order; a list longer
-  // than FILTER has a filter. A looprail step's list folds only what
-  // passed.
+  // asks, failed, was stopped, runs or waits on its condition FIRST, in
+  // that order; a list longer than FILTER has a filter. A looprail step's
+  // list folds only what passed.
   const FOLD = 8;
   const FILTER = 12;
   const FIRST = new Map([
@@ -223,6 +223,7 @@ namespace looprail.items {
     ['failed', 1],
     ['stopped', 2],
     ['running', 3],
+    ['waiting', 4],
   ]);
   const GROUPS: [string, string][] = [
     ['notrun', 'did not run'],
@@ -468,6 +469,8 @@ namespace looprail.items {
     const ran = rail ? kids.some((k) => k.started) : lines.length > 0;
     if (!settled(st)) st = ran && rec.cur && rec.status === 'running' ? 'running' : 'pending';
     if (settled(st) && !to) for (const k of kids) if (k.finished && (!to || time(k.finished) > time(to))) to = k.finished;
+    const wait = rec.cur && it && it.wait && !settled(st) ? it.wait : null;
+    if (wait) st = 'waiting';
     if (rec.cur && asks(name, i)) st = 'asking';
     const said = lines.filter((l) => l.kind !== 'decision').pop();
     // An item the engine cancelled when another failed fails with the
@@ -489,11 +492,13 @@ namespace looprail.items {
       stopped,
       last: stopped
         ? 'stopped when another item failed'
-        : it && it.error
-          ? firstLine(it.error).replace(/^run\[\d+\] \(.*?\):? /, '')
-          : said
-            ? firstLine(said.text)
-            : '',
+        : wait
+          ? live().waitWords(wait)
+          : it && it.error
+            ? firstLine(it.error).replace(/^run\[\d+\] \(.*?\):? /, '')
+            : said
+              ? firstLine(said.text)
+              : '',
       error: it && it.error,
       outcome: it && it.outcome,
       outputs: it && it.outputs,
@@ -513,6 +518,7 @@ namespace looprail.items {
   export function state(rec: Run | null | undefined, name: string): string {
     if (!rec) return 'pending';
     if (rec.cur && asks(name)) return 'asking';
+    if (rec.cur && live().waiting(rec.v)) return 'waiting';
     return rec.status || 'pending';
   }
 

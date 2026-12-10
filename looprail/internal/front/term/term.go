@@ -26,7 +26,7 @@ func IsTerminal(f *os.File) bool {
 // plain form of the output package's Pass.
 var Marks = map[string]string{
 	model.Pending: "  ", model.Running: "..", model.Passed: ui.Pass.Plain,
-	model.Failed: "!!", model.Skipped: "--",
+	model.Failed: "!!", model.Skipped: "--", model.Waiting: "~~",
 }
 
 // stepLabel is a step's name with its loop, items, accepted, limited and

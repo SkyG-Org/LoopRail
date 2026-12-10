@@ -41,6 +41,10 @@ type field struct {
 	Blank bool
 	// Type is how the spec names the type, where the Go type says too little.
 	Type string
+	// OrString marks a table that may also be written as a string, its one
+	// required field, as until.file is a path or a table with path. The
+	// schema takes a string that is not blank, or the table.
+	OrString bool
 }
 
 // tableInfo names a table of fields. A table with a Base takes the
@@ -114,9 +118,17 @@ var tables = map[string]tableInfo{
 		Desc: "The kind of answer the step asks for, under the rules of the `ask_human` tool.",
 	},
 	"human-attachment": {Title: "Human attachment", Where: "`input.attachments`, on a human step"},
-	"input":            {Title: "Static input", Where: "`inputs.static.<name>`"},
-	"output":           {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output"},
-	"override":         {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
+	"wait-until": {
+		Title: "Wait until", Where: "`until = { ... }`, on a wait step",
+		Desc: "The condition a wait step waits on: exactly one of its keys.",
+	},
+	"wait-file": {
+		Title: "Wait file", Where: "`until = { file = { ... } }`, on a wait step",
+		Desc: "The file a wait step waits for, and when the step removes it.",
+	},
+	"input":    {Title: "Static input", Where: "`inputs.static.<name>`"},
+	"output":   {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output"},
+	"override": {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
 	"operator": {
 		Title: "Operator", Where: "`[operator]`",
 		Desc: "The run's operator: the agent it runs on, a brief added to its default one, when it checks on a quiet step, and its budget. Only the top run's file's table runs; a looprail a looprail step runs keeps its table for when it is run on its own.",
@@ -283,7 +295,7 @@ var fields = map[string]field{
 		Required: true,
 		Schema:   map[string]any{"pattern": `\S`},
 		Rules:    []string{"Must not be blank."},
-		Desc:     "One sentence on what the step does.",
+		Desc:     "One sentence on what the step does. A wait step is shown as waiting for it, so it names what the step waits for.",
 	},
 	"step.needs": {
 		Desc: "The steps that must settle before this one starts. A step may reference only the steps it needs, directly or through others. Each name must exist, appear once, not be the step itself, and the needs may not form a cycle.",
@@ -407,6 +419,26 @@ var fields = map[string]field{
 		Rules:    []string{"Must not be blank."},
 	},
 	"human-attachment.label": {Desc: "What the file is shown as. Unset, its name."},
+	"step.until": {
+		Def:    "wait-until",
+		Desc:   "The condition a wait step waits on, as its one key: " + oneOf(spec.UntilConditions) + ". The step passes once it holds. In JSON, an object with the same keys. See [`wait` steps](#wait-steps).",
+		Schema: map[string]any{"minProperties": 1},
+	},
+	"wait-until.file": {
+		Def: "wait-file", OrString: true,
+		Desc: "Waits for a file or a folder to exist at a path. A string is the path, the same as `{ path = \"<string>\" }`, and a table may also set `delete_file`. See [Waiting for a file](#waiting-for-a-file).",
+	},
+	"wait-file.path": {
+		Required: true,
+		Desc:     "The path waited for: a template, rendered as plain text once, when the step starts. A relative path is from the step's `cwd`.",
+		Schema:   map[string]any{"pattern": `\S`},
+		Rules:    []string{"Must not be blank."},
+	},
+	"wait-file.delete_file": {
+		Desc:   "When the step removes the file at `path`. Unset, it never removes it. See [Removing the file](#removing-the-file).",
+		Schema: map[string]any{"uniqueItems": true},
+		Elem:   map[string]any{"enum": spec.DeleteFileWhens},
+	},
 	"step.method": {
 		Desc:   "The HTTP method of an api step. Unset, it is `GET`.",
 		Schema: map[string]any{"enum": spec.Methods}, Blank: true,
@@ -626,6 +658,7 @@ var kindDescs = map[string]string{
 	spec.KindAPI:           "Sends one HTTP request to `url`, with `method`, `headers` and `body`. A redirect is not followed: it is the answer, and like any status outside 2xx it fails the step. Its outputs are `status_code` and `body`, plus those it declares, picked by name from the JSON object the response holds.",
 	spec.KindLooprail:      "Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. Its steps show as `<step>/<its step>`, or `<step>[<item>]/<its step>` with `for_each`. See [Looprail steps](#looprail-steps).",
 	spec.KindMCP:           "Calls `tool` on an MCP server, reached at `url` or started with `command`, with `arguments`. A redirect from `url` is not followed, and fails the step. A result marked as an error fails it. Its output is `text`, the result's text, plus those it declares, picked by name from the structured content, or from the text when it is a JSON object.",
+	spec.KindWait:          "Waits for something outside the run, the condition `until` holds, and passes once it holds. It fails when its `timeout` runs out, takes no slot of any limit, and is shown as waiting for its `description`, not as a question or a step at work.",
 }
 
 // kindOutputDescs says what outputs a kind sets itself, for the kinds
@@ -634,6 +667,7 @@ var kindOutputDescs = map[string]string{
 	spec.KindAgentGate:     "`verdict`, a string, besides those it declares",
 	spec.KindHuman:         "`answer`: the reply, a string, or with `input` the answer of its kind; and with a `form`, one output per field",
 	spec.KindDecisionModel: "one per question, of the same name; `<question>_confidence` for a `choice` or a `score`; and `<question>_probabilities` for one with `probabilities = true`",
+	spec.KindWait:          "none of its own; a condition sets outputs only where its LRP says so, and `until.file` sets none, so a step on it declares none",
 }
 
 // groupDescs says in one sentence what each rule group checks. Its page
@@ -662,6 +696,7 @@ var groupDescs = map[string]string{
 	"operator":          "The `[operator]` table: its agent, its `stuck_after`, its `status_every` and its budget.",
 	"state":             "The `[state]` table: its entries' names and defaults, and the keys of a step's `state_update`.",
 	"human-input":       "A human step's `input`: its kind, its options, a form's schema, its default and its attachments.",
+	"wait-steps":        "A wait step's `until` and the condition it holds, its `timeout`, `retries` and `retry_delay`, and the outputs it may declare.",
 	"state-update":      "What a step's `state_update` names: the state, the one reference it puts, `for_each` and `append`.",
 	"state-types":       "Whether what a `state_update` puts fits the state: its type, the fields of its items and its enum values.",
 }

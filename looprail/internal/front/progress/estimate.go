@@ -2,8 +2,8 @@ package progress
 
 import "time"
 
-// minWork is how much work, person time left out, a run does before an
-// estimate is tried: less is too little to go on.
+// minWork is how much work, person and wait time left out, a run does
+// before an estimate is tried: less is too little to go on.
 const minWork = 5 * time.Minute
 
 // overrun is how close to the slowest sample the running work may come
@@ -30,8 +30,8 @@ const (
 type Why string
 
 const (
-	// LittleWork is under five minutes of work, person time left out, or
-	// no step started.
+	// LittleWork is under five minutes of work, person and wait time left
+	// out, or no step started.
 	LittleWork Why = "little_work"
 	// NoSamples is a first pass of a step not seen to end, and fewer than
 	// two items of the for_each step finished.
@@ -45,6 +45,10 @@ const (
 	MoreLeft Why = "more_left"
 	// Ended is a run that ended: nothing is left.
 	Ended Why = "ended"
+	// Holding is a step that runs now that is a wait step waiting on its
+	// condition: when the condition holds is not work, and nothing times
+	// it.
+	Holding Why = "waiting"
 )
 
 // Source is what an estimate's samples are.
@@ -80,14 +84,15 @@ type Basis struct {
 	// From is what the samples are; empty when there are none.
 	From Source
 	// Samples are how long each took, the time the run waited for a person
-	// left out: an earlier pass, or an item timed from its step's start.
+	// or on a wait step left out: an earlier pass, or an item timed from its
+	// step's start.
 	// Fastest and Slowest are their spread.
 	Samples          []time.Duration
 	Fastest, Slowest time.Duration
 	// Of is how many items the for_each step has, for Items.
 	Of int
-	// In is how far in the work is, person time left out: the pass that
-	// runs now, or the for_each step since it started.
+	// In is how far in the work is, person and wait time left out: the pass
+	// that runs now, or the for_each step since it started.
 	In time.Duration
 	// Unseen says some samples began before the waits began, so they may
 	// hold time the run waited for a person that none took out.
@@ -100,7 +105,10 @@ func (s *Snapshot) Estimate() Estimate {
 	if s.Ended {
 		return Estimate{Kind: Unknown, Why: Ended}
 	}
-	work := s.Elapsed - s.Waits.Waited(s.Start, s.Now, s.Now, "")
+	if f := s.Focus; f != nil && f.Leaf != nil && f.Leaf.St == Waiting {
+		return Estimate{Kind: Unknown, Why: Holding, Step: f.Leaf.Name, Key: f.Leaf.Key}
+	}
+	work := s.Elapsed - s.Waits.idle(s.Start, s.Now, s.Now, "")
 	if s.Start.IsZero() || work < minWork {
 		return Estimate{Kind: Unknown, Why: LittleWork}
 	}
@@ -183,7 +191,7 @@ func (s *Snapshot) repeat() (Estimate, bool) {
 		b.Samples = append(b.Samples, p.Took)
 		b.Unseen = b.Unseen || s.Waits.Unseen(p.Started)
 	}
-	b.In = s.Now.Sub(*step.Started) - s.Waits.Waited(*step.Started, s.Now, s.Now, step.Name)
+	b.In = s.Now.Sub(*step.Started) - s.Waits.idle(*step.Started, s.Now, s.Now, step.Name)
 	return ranged(f.Leaf, b), true
 }
 
@@ -192,7 +200,7 @@ func (s *Snapshot) repeat() (Estimate, bool) {
 // running longest has no bound at all.
 func (s *Snapshot) counted() (Estimate, bool) {
 	n := s.EachStep()
-	if n == nil || n.S == nil || n.S.Started == nil || n.St == Passed {
+	if n == nil || n.S == nil || n.S.Started == nil || n.St == Passed || n.St == Waiting {
 		return Estimate{}, false
 	}
 	from := *n.S.Started
@@ -204,7 +212,7 @@ func (s *Snapshot) counted() (Estimate, bool) {
 	for _, it := range items {
 		b.Samples = append(b.Samples, it.Took)
 	}
-	b.In = s.Now.Sub(from) - s.Waits.Waited(from, s.Now, s.Now, "")
+	b.In = s.Now.Sub(from) - s.Waits.idle(from, s.Now, s.Now, "")
 	return ranged(n, b), true
 }
 

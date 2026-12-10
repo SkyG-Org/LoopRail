@@ -213,6 +213,8 @@ type Operator struct {
 	// asking counts the questions of each unit, by stepKey, that wait for a
 	// person: no stuck check is queued for it while one waits.
 	asking map[string]int
+	// waits holds the units of wait steps, which are never stuck.
+	waits map[string]bool
 	// statusTimer queues the next status turn, nil once stopped. changes
 	// counts the steps that started or ended and the questions that opened,
 	// and posted is what changes was as the status turn that posted the
@@ -1102,6 +1104,11 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 		o.changes++
 	}
 	o.loops[key], o.retries[key] = ev.Loops, ev.Retry
+	// A wait step is quiet by design while it waits on its condition, for
+	// hours if need be (LRP-0041), so it is never stuck.
+	if ev.Kind == spec.KindWait {
+		o.waits[key] = true
+	}
 	o.status[key] = ev.Status
 	if ev.Status == engine.Running {
 		o.arm(key, ev.Step)
@@ -1215,7 +1222,7 @@ func (o *Operator) arm(key, step string) {
 func (o *Operator) stuck(key, step string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.state != live || o.status[key] != engine.Running || o.asking[key] > 0 {
+	if o.state != live || o.status[key] != engine.Running || o.asking[key] > 0 || o.waits[key] {
 		return
 	}
 	if slices.ContainsFunc(o.lanes[laneNotes].queue, func(j *job) bool { return j.stuck == key }) {
@@ -1375,7 +1382,7 @@ func blank(cfg Config) *Operator {
 	o := &Operator{cfg: cfg, hide: func(s string) string { return s },
 		stuckAfter: cfg.StuckAfter, turnLimit: cfg.TurnLimit, tokenCap: cfg.TokenCap, startBackoff: cmp.Or(cfg.StartBackoff, startBackoff),
 		plainWake: make(chan struct{}, 1), changed: make(chan struct{}),
-		loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}, asking: map[string]int{},
+		loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}, asking: map[string]int{}, waits: map[string]bool{},
 		waited: map[string]time.Duration{}, openWaits: map[string]int{}, waitFrom: map[string]time.Time{}}
 	o.lanes = [3]*lane{
 		laneQuestions:      {workers: questionWorkers, fresh: true},

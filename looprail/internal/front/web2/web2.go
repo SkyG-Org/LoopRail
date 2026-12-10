@@ -192,6 +192,7 @@ func untimed(v *View) {
 	}
 	v.Time.Elapsed = *untime(&v.Time.Elapsed)
 	v.Time.Waited = untime(v.Time.Waited)
+	v.Time.Held = untime(v.Time.Held)
 }
 
 // fold is a chevron of the header: the section it folds, whether that

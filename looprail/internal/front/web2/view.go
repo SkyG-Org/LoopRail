@@ -430,6 +430,11 @@ func (b *builder) stepNow(v *View, n *Now) {
 		n.Verb = "is asking you"
 	case progress.Failed:
 		n.Verb = "failed and asks what to do"
+	case progress.Waiting:
+		n.Verb = "is " + waitWords(l.W)
+		if l.W != nil && l.W.Since != nil {
+			n.Sub = "Waiting " + inWords(b.now.Sub(*l.W.Since)) + " so far; it goes on once its condition holds, and no answer ends it."
+		}
 	}
 	if l.St != progress.Asking && l.St != progress.Failed {
 		return
@@ -529,6 +534,8 @@ func segClass(st string) string {
 		return "cur"
 	case progress.Asking:
 		return "cur ask"
+	case progress.Waiting:
+		return "wait"
 	case progress.Failed:
 		return "bad"
 	case progress.Stopped:
@@ -620,7 +627,7 @@ func (b *builder) layers() []Layer {
 		}
 		if f.Leaf != nil {
 			l.Class = "st-" + f.Leaf.St
-			l.Note = f.Leaf.Name + " " + stateWords[f.Leaf.St]
+			l.Note = f.Leaf.Name + " " + nodeWords(f.Leaf)
 			if since := progress.Started(f.Leaf); !since.IsZero() && progress.Live(f.Leaf.St) {
 				l.Note += " for " + inWords(b.now.Sub(since))
 			}
@@ -700,7 +707,7 @@ func (b *builder) tiles(n *progress.Node, on *progress.Item) *Tiles {
 	for _, it := range n.Items {
 		tile := Tile{Label: tileLabel(it.Label), Class: "st-" + it.St, Title: it.Name + " · " + stateWords[it.St], Selected: it == on,
 			Href: b.href(it.Loop), Loop: it.Loop, Current: b.pinnedOn(n, it), Name: it.Name, Words: stateWords[it.St]}
-		tile.Sub = stateWords[it.St]
+		tile.Sub = itemWords(it)
 		if it.Frame != nil {
 			for _, x := range it.Frame.Nodes {
 				tile.Dots = append(tile.Dots, Cell{Class: segClass(x.St), Title: x.Name + " · " + stateWords[x.St]})
@@ -760,6 +767,10 @@ func (b *builder) timeLine() TimeLine {
 			tl.WaitedNote = "only since this page joined"
 		}
 	}
+	if h := b.snap.Held(); h > 0 || b.waits.AnyHeld() && !b.Over {
+		c := b.clockOf(h, b.waits.AnyHeld() && !b.ended && !b.Over)
+		tl.Held = &c
+	}
 	if b.late() {
 		tl.Late = "Page joined mid-run; earlier history may be incomplete."
 	}
@@ -772,7 +783,7 @@ func (b *builder) timeLine() TimeLine {
 		tl.Head, tl.Kind = "No longer following the run", ""
 		return tl
 	}
-	if b.focus != nil && b.focus.Leaf != nil && b.focus.Leaf.St != progress.Running && !slices.ContainsFunc(b.tree.Leaves, func(x progress.Leaf) bool { return x.Node.St == progress.Running }) {
+	if b.focus != nil && b.focus.Leaf != nil && b.focus.Leaf.St != progress.Running && b.focus.Leaf.St != progress.Waiting && !slices.ContainsFunc(b.tree.Leaves, func(x progress.Leaf) bool { return x.Node.St == progress.Running }) {
 		tl.Stopped = true
 	}
 	b.estimate(&tl)
@@ -883,7 +894,7 @@ func clip(s string, n int) string {
 var stateWords = map[string]string{
 	progress.Pending: "not started", progress.Running: "running", progress.Asking: "asks you", progress.Failed: "failed, asks you",
 	progress.Sent: "sent back", progress.Stopped: "failed", progress.Passed: "passed", progress.Skipped: "skipped",
-	progress.Again: "will run again", progress.Open: "not finished",
+	progress.Again: "will run again", progress.Open: "not finished", progress.Waiting: "waiting",
 }
 
 // crumb is the way down chain, as outer · item 2 of 3 · 900 › inner, each

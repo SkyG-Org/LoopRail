@@ -127,7 +127,8 @@ type asking struct {
 // it was asked in. A question of an earlier session can no longer be
 // answered, so it closes at that session's last record, and the time the
 // run was down is not a wait. A question still open when the run ended
-// closes then.
+// closes then. A wait step's wait on its condition is a span marked Wait,
+// which opens and closes as a question does.
 func recordedWaits(recs []logs.Record, now, ended time.Time) ([]progress.Span, []progress.Settle) {
 	var spans []progress.Span
 	open := map[string]asking{}
@@ -171,6 +172,20 @@ func recordedWaits(recs []logs.Record, now, ended time.Time) ([]progress.Span, [
 			}
 			open[d.ID] = asking{span: len(spans), item: r.Item, status: st}
 			spans = append(spans, progress.Span{ID: d.ID, Step: r.Step, From: r.At})
+		case logs.KindWait:
+			var d logs.WaitData
+			if json.Unmarshal(r.Data, &d) != nil || d.ID == "" {
+				continue
+			}
+			if _, ok := open[d.ID]; ok {
+				continue
+			}
+			st, ok := status[unitKey(r.Step, r.Item)]
+			if !ok {
+				st = model.Pending
+			}
+			open[d.ID] = asking{span: len(spans), item: r.Item, status: st}
+			spans = append(spans, progress.Span{ID: d.ID, Step: r.Step, From: cmp.Or(d.Since, r.At), Wait: true})
 		case logs.KindAnswer, logs.KindClosed:
 			var d logs.ClosedData
 			if json.Unmarshal(r.Data, &d) == nil && d.ID != "" {

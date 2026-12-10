@@ -114,6 +114,10 @@ type TableOpts struct {
 	// Status is the operator's latest status update, shown on a line under
 	// the table, or nil for none.
 	Status *events.Operator
+	// Waits are the open waits of the wait steps waiting on their
+	// condition, by the step's name: each shows as waiting for its
+	// description, not as running.
+	Waits map[string]*model.Wait
 }
 
 // Table lists the steps with their elapsed time, the model that runs them,
@@ -188,6 +192,11 @@ func buildTable(steps []*model.Step, now time.Time, o TableOpts, clipTo int) ([]
 		} else if s.Tokens != nil {
 			tokens.Code = Cyan
 		}
+		status := Cell{Marks[s.Status] + " " + s.Status, statusColor[s.Status], ""}
+		if w := o.Waits[s.Name]; w != nil && s.Status == model.Running {
+			status, elapsed.Code = Cell{Marks[model.Waiting] + " " + model.Waiting, Cyan, ""}, Dim
+			output = Cell{clip("waiting for: "+w.Description, clipTo), Cyan, ""}
+		}
 		name := Cell{Text: stepLabel(s)}
 		switch s.Status {
 		case model.Running:
@@ -198,7 +207,7 @@ func buildTable(steps []*model.Step, now time.Time, o TableOpts, clipTo int) ([]
 			name.Code = Dim
 		}
 		rows = append(rows, []Cell{
-			{Marks[s.Status] + " " + s.Status, statusColor[s.Status], ""}, name, elapsed,
+			status, name, elapsed,
 			{dash(s.Model), Magenta, ""}, tokens, brief, {dash(clip(s.Input, clipTo)), "", ""}, output,
 		})
 	}

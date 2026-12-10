@@ -260,7 +260,8 @@ type RunOutput struct {
 	Tokens     *supervisor.Tokens          `json:"tokens,omitempty" jsonschema:"what the steps' agents spent so far, summed: input with cached tokens, output, the context of running turns; unknown: a cut-off turn went unreported"`
 	Changes    *engine.Changes             `json:"changes,omitempty" jsonschema:"the lines the run's agents added and removed, and the files they edited and read"`
 	Outputs    map[string]any              `json:"outputs,omitempty" jsonschema:"the looprail's outputs by name, each value whole, once the run ended"`
-	Pending    []RequestOutput             `json:"pending" jsonschema:"what the run waits for, each with the call that answers it"`
+	Pending    []RequestOutput             `json:"pending" jsonschema:"what the run waits for a person to answer, each with the call that answers it"`
+	Waiting    []WaitOutput                `json:"waiting,omitempty" jsonschema:"the wait steps waiting on their condition, apart from pending: no answer ends one, so show each as waiting for its description, never as a question"`
 	Operator   *OperatorOutput             `json:"operator,omitempty"`
 	Limited    []string                    `json:"limited,omitempty" jsonschema:"the steps whose harness hit a usage or rate limit, or a 4xx or 5xx API error from its provider: resume the run once the limit resets or the provider recovers"`
 	Errors     []string                    `json:"errors,omitempty"`
@@ -295,7 +296,7 @@ type StepOutput struct {
 	Retries      []string           `json:"retries,omitempty" jsonschema:"the feedback of each retry of the step's current loop, in order, empty for one with none"`
 	Accepted     *bool              `json:"accepted,omitempty"`
 	Items        map[string]int     `json:"items,omitempty" jsonschema:"how many of a for_each step's items are in each status"`
-	Waiting      string             `json:"waiting,omitempty" jsonschema:"what a running step waits for, such as a slot"`
+	Waiting      string             `json:"waiting,omitempty" jsonschema:"what a running step waits for, such as a slot, or a wait step's description while it waits on its condition"`
 	Outcome      string             `json:"outcome,omitempty" jsonschema:"how the step ended, such as limited"`
 	Error        string             `json:"error,omitempty" jsonschema:"the first line of the step's error"`
 	OperatorNote string             `json:"operator_note,omitempty"`
@@ -325,6 +326,17 @@ type RequestOutput struct {
 	Recommended  string                  `json:"recommended,omitempty" jsonschema:"the provide_looprail_input arguments that give the operator's recommended answer, only if the user takes it"`
 	Proposed     string                  `json:"proposed,omitempty" jsonschema:"the provide_looprail_input arguments that give the operator's proposal, only if the user takes it"`
 	Terminal     string                  `json:"terminal,omitempty" jsonschema:"for a run another process runs, the looprail runs answer command the user answers it with from a terminal"`
+}
+
+// WaitOutput is a wait step of a RunOutput that waits on its condition.
+type WaitOutput struct {
+	ID          string     `json:"id"`
+	Step        string     `json:"step"`
+	Item        *int       `json:"item,omitempty"`
+	Description string     `json:"description" jsonschema:"what the step waits for: show it as waiting for: <description>"`
+	Until       string     `json:"until" jsonschema:"the condition the step waits on, such as file"`
+	Since       *time.Time `json:"since,omitempty" jsonschema:"when the step began to wait"`
+	Waited      string     `json:"waited,omitempty" jsonschema:"how long the step has waited, as 3m07s, until the answer"`
 }
 
 // OperatorOutput is the run's operator.
@@ -415,10 +427,21 @@ func runOutput(st supervisor.Status, v view, now time.Time) RunOutput {
 		if !whole && s.Status != "running" && s.Status != "failed" && (v.step == "" || s.Name != v.step) {
 			continue
 		}
-		out.Steps = append(out.Steps, stepOutput(s, now))
+		so := stepOutput(s, now)
+		if i := slices.IndexFunc(st.Waiting, func(w supervisor.Wait) bool { return w.Step == s.Name }); i >= 0 && so.Waiting == "" {
+			so.Waiting = st.Waiting[i].Description
+		}
+		out.Steps = append(out.Steps, so)
 	}
 	for _, q := range st.Pending {
 		out.Pending = append(out.Pending, requestOutput(st, q))
+	}
+	for _, w := range st.Waiting {
+		wo := WaitOutput{ID: w.ID, Step: w.Step, Item: w.Item, Description: w.Description, Until: w.Until, Since: w.Since}
+		if w.Since != nil {
+			wo.Waited = engine.Elapsed(w.Since, nil, now)
+		}
+		out.Waiting = append(out.Waiting, wo)
 	}
 	return out
 }

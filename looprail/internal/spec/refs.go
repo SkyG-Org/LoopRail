@@ -66,6 +66,9 @@ func (v *validator) refs(s *Step) {
 	if s.Kind == KindHuman && s.Input != nil {
 		v.humanRefs(sc, s)
 	}
+	if s.Kind == KindWait && s.Until != nil {
+		v.waitRefs(sc, s)
+	}
 }
 
 func (v *validator) forEach(s *Step, sc *scope) {

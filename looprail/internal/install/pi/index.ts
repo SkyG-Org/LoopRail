@@ -106,7 +106,7 @@ type Run = {
 };
 
 const ENDED = new Set(["passed", "failed", "cancelled", "interrupted"]);
-const ACTIVE = new Set(["running", "needs_input", "awaiting_inputs"]);
+const ACTIVE = new Set(["running", "needs_input", "awaiting_inputs", "waiting"]);
 
 export default function looprailExtension(pi: ExtensionAPI) {
 	// With both a project and a global install pi loads two copies of this
@@ -860,6 +860,7 @@ function stateIcon(theme: Theme, state: string): string {
 		case "interrupted":
 			return theme.fg("warning", "■");
 		case "running":
+		case "waiting":
 			return theme.fg("accent", "●");
 		case "needs_input":
 		case "awaiting_inputs":

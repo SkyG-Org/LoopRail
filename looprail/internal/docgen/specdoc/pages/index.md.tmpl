@@ -1,6 +1,6 @@
 A looprail is a file that `looprail` runs, in TOML or JSON.
 
-- It holds named steps: a shell command, a gate, an agent, a decision model, a question for a person, an HTTP request, an MCP tool call or another looprail.
+- It holds named steps: a shell command, a gate, an agent, a decision model, a question for a person, an HTTP request, an MCP tool call, another looprail or a wait for something outside the run.
 - Steps run in the order their `needs` give, and each passes typed outputs to later steps.
 
 This is spec {% .SpecVersion %}, which `looprail version` prints. A binary loads files of its own major with a `spec_version` no higher than its own: see [Versions](#versions).

@@ -178,6 +178,12 @@ func pickQuestionOn(dir string, a *answerRequest, errs *ui.Out) (rundir.Question
 	if err != nil {
 		return rundir.Question{}, err
 	}
+	// A wait step waiting on its condition is no question: no answer ends
+	// it (LRP-0041).
+	if i := slices.IndexFunc(open, func(q rundir.Question) bool { return q.Waits() && q.ID == a.ID }); i >= 0 {
+		return refuse("%s is step %s waiting for: %s; a wait takes no answer, and ends once its condition holds", a.ID, open[i].Step, open[i].Description)
+	}
+	open = slices.DeleteFunc(open, rundir.Question.Waits)
 	if _, err := rundir.Owner(dir); err != nil || st.Exit != nil && len(open) == 0 {
 		return refuse("the run in %s is not running: no looprail process holds it, so nothing can take an answer", dir)
 	}

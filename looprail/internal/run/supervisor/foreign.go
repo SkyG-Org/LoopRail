@@ -257,7 +257,7 @@ func (s *Supervisor) drop(name, dir string) {
 	if r == nil || r.proc != nil || !r.foreign {
 		return
 	}
-	r.foreign, r.pid, r.pending = false, 0, nil
+	r.foreign, r.pid, r.pending, r.waits = false, 0, nil, nil
 	if r.state.Live() {
 		r.state = Interrupted
 	}
@@ -369,13 +369,19 @@ func (r *run) fromRecord(lk look) {
 		}
 	}
 	r.events, r.nEvents, r.output = nil, 0, nil
-	r.pending = nil
+	r.pending, r.waits = nil, nil
 	for _, q := range lk.open {
+		if q.Waits() {
+			r.waits = append(r.waits, Wait{ID: q.ID, Step: q.Step, Item: q.Item, Description: q.Description, Until: q.Until, Since: q.Since})
+			continue
+		}
 		r.pending = append(r.pending, Request{ID: q.ID, Kind: KindQuestion, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: q.Failure})
 	}
 	switch {
-	case lk.live && len(lk.open) > 0:
+	case lk.live && len(r.pending) > 0:
 		r.state = NeedsInput
+	case lk.live && onlyWaits(recordAtWork(st.Steps), r.waits):
+		r.state = Waiting
 	case lk.live:
 		r.state = Running
 	default:
@@ -385,6 +391,23 @@ func (r *run) fromRecord(lk look) {
 	if r.state == Failed && st.Exit != nil {
 		r.errors = []string{fmt.Sprintf("looprail run exited %d", *st.Exit)}
 	}
+}
+
+// recordAtWork is the running steps and items of a run's record.
+func recordAtWork(steps []engine.StepState) []place {
+	var out []place
+	for _, s := range steps {
+		if s.Status != engine.Running {
+			continue
+		}
+		out = append(out, place{step: s.Name})
+		for _, it := range s.Items {
+			if it.Status == engine.Running {
+				out = append(out, place{step: s.Name, item: &it.Index})
+			}
+		}
+	}
+	return out
 }
 
 // recordState is the state of a run that nothing runs, as its record says.

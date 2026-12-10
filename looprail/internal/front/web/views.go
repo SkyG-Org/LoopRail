@@ -26,6 +26,8 @@ type runState struct {
 	exit  *int
 	end   string
 	ask   bool
+	// idle is the model's Idle: the run waits only on wait steps.
+	idle bool
 	// operated says the run had an operator, which a Self-reflect after
 	// its end opens again.
 	operated bool
@@ -55,7 +57,10 @@ type runView struct {
 	Root string `json:"root,omitempty"`
 	// State is running until the page ends, then done.
 	State string `json:"state"`
-	Exit  *int   `json:"exit,omitempty"`
+	// Idle says a running run waits only on wait steps, so the page shows
+	// it as waiting, not as running or asking (LRP-0041).
+	Idle bool `json:"idle,omitempty"`
+	Exit *int `json:"exit,omitempty"`
 	// End is how a run that is done with an exit ended: passed, failed,
 	// cancelled or interrupted, as its done event says, else from the
 	// exit, for a producer that sends none. Verdict says why.
@@ -175,11 +180,13 @@ type stepView struct {
 	Changes  *events.Changes `json:"changes,omitempty"`
 	Files    *events.Files   `json:"files,omitempty"`
 	Waiting  string          `json:"waiting,omitempty"`
-	Outputs  map[string]any  `json:"outputs,omitempty"`
-	Retry    int             `json:"retry,omitempty"`
-	Feedback string          `json:"feedback,omitempty"`
-	Items    []*itemView     `json:"items,omitempty"`
-	Recent   []liveLine      `json:"recent,omitempty"`
+	// Wait is what a wait step waits on while it waits, nil otherwise.
+	Wait     *waitView      `json:"wait,omitempty"`
+	Outputs  map[string]any `json:"outputs,omitempty"`
+	Retry    int            `json:"retry,omitempty"`
+	Feedback string         `json:"feedback,omitempty"`
+	Items    []*itemView    `json:"items,omitempty"`
+	Recent   []liveLine     `json:"recent,omitempty"`
 	// Labels name the items of a for_each step's current loop by the values
 	// of each, as JSON: whole from the list once it is known, else as the
 	// item's event holds it, which may be cut short. Lines are each item's own last lines, by index, so
@@ -234,6 +241,24 @@ type itemView struct {
 	Ended *time.Time `json:"ended,omitempty"`
 	// StartState is the start-state.json of the item's run.
 	StartState string `json:"start_state,omitempty"`
+	// Wait is what the item of a wait step waits on while it waits.
+	Wait *waitView `json:"wait,omitempty"`
+}
+
+// waitView is what a wait step, or its item, waits on: the step's
+// description, the condition, as file, and when it began to wait. No
+// person answers it (LRP-0041).
+type waitView struct {
+	Description string     `json:"description"`
+	Until       string     `json:"until,omitempty"`
+	Since       *time.Time `json:"since,omitempty"`
+}
+
+func waitOf(w *model.Wait) *waitView {
+	if w == nil {
+		return nil
+	}
+	return &waitView{Description: w.Description, Until: w.Until, Since: w.Since}
 }
 
 type liveLine struct {
@@ -384,6 +409,7 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 	}
 	st := &w.view
 	st.state, st.exit, st.end, st.ask, st.controls, st.session = run.State, run.Exit, run.End, run.Ask, run.Controls, run.Session
+	st.idle = run.Idle()
 	st.operated = st.operated || run.Ask || run.Operator != nil
 	st.offered, st.migrated = run.Offered, run.Migrated
 	if run.Operator != nil {
@@ -442,6 +468,7 @@ func (w *Web) refreshRun() {
 	if st.state == "" || st.state == events.RunStarting {
 		r.State = events.RunStarting
 	}
+	r.Idle = r.State == events.RunRunning && st.idle && !w.over
 	r.Controls = st.controls && !w.over
 	r.ControlNote = ""
 	if w.resume != "" {
@@ -527,7 +554,7 @@ func (w *Web) changedStep(s *model.Step, run *model.Run) {
 		w.outputLogs[outputKey(s.Name, &i)] = it.OutputLog
 	}
 	w.namedStartStates(s)
-	v := stepOf(s)
+	v := stepOf(s, run)
 	v.Labels = run.ItemLabels(s, v.Labels)
 	w.times[s.Name] = timesOf(s)
 	ls.fill(v, w.times[s.Name])
@@ -556,9 +583,9 @@ func decidedAt(s *model.Step) time.Time {
 	return time.Now().UTC()
 }
 
-// stepOf is the page's view of the step s, but for its lines, which
-// liveStep.fill gives it.
-func stepOf(s *model.Step) *stepView {
+// stepOf is the page's view of the step s of run, but for its lines,
+// which liveStep.fill gives it.
+func stepOf(s *model.Step, run *model.Run) *stepView {
 	v := &stepView{Dropped: s.Dropped, Cut: slices.Clone(s.Cut), Name: s.Name, Path: s.Path, Kind: s.Kind, Status: s.Status,
 		Loops: s.Loops, Accepted: s.Accepted != nil && *s.Accepted, Error: s.Error, Outcome: s.Outcome, Started: s.Started,
 		Finished: s.Finished, Model: s.Model, Input: s.Input, Output: s.Output, Tokens: s.Tokens, Changes: s.Changes,
@@ -570,6 +597,10 @@ func stepOf(s *model.Step) *stepView {
 	}
 	v.Items = itemsOf(s.Items)
 	v.Labels = labelsOf(s.Items)
+	v.Wait = waitOf(run.WaitOf(s.Name, nil))
+	for _, it := range v.Items {
+		it.Wait = waitOf(run.WaitOf(s.Name, &it.Index))
+	}
 	for _, a := range s.Attempts {
 		v.Attempts = append(v.Attempts, attemptView{Kind: a.Kind, Loop: a.Loop, Retry: a.Retry, Feedback: a.Feedback, Status: a.Status,
 			Started: a.Started, Finished: a.Finished, Output: a.Output, Error: a.Error, Outputs: a.Outputs, Outcome: a.Outcome,

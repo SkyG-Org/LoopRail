@@ -121,6 +121,7 @@ type RunEndEvent struct {
 	LoopsUsed      int            `json:"loops_used" desc:"How many on_fail loops ran in this invocation."`
 	LoopsExhausted bool           `json:"loops_exhausted" desc:"Whether the run failed with a step that had used all its max_loops."`
 	Questions      int            `json:"questions" desc:"How many questions a person answered."`
+	WaitMs         int64          `json:"wait_ms" desc:"How long the run's wait steps waited on their condition, in milliseconds, summed over the steps: neither time a person was waited on nor time a step worked."`
 	Nested         int            `json:"nested" desc:"How many looprail steps the top-level file has."`
 	Harnesses      []string       `json:"harnesses,omitempty" desc:"The harnesses the file's agents start."`
 }

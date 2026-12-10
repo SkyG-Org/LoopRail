@@ -694,3 +694,31 @@ func TestARunKnownHereThatAnotherProcessResumesDropsWhatItsLastAttemptSaid(t *te
 		t.Errorf("detail after another process resumed it: %d events, %v", len(d.Events), err)
 	}
 }
+
+func TestARunAnotherProcessRunsThatOnlyWaitsShowsItsWaitApart(t *testing.T) {
+	s, project, runs := foreignSupervisor(t)
+	dir, _ := foreignRun(t, runs, "code-1", rundir.State{Looprail: "code", File: "code.toml", Project: project, Started: time.Now().UTC(),
+		Steps: []engine.StepState{{Name: "devqueue", Kind: "wait", Status: engine.Running, Loops: 1}}})
+	l, err := logs.Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := l.Run(nil)
+	since := time.Now().UTC().Truncate(time.Second)
+	run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindWait, Step: "devqueue", Text: "the device test", Data: logs.WaitData{ID: "1-1", Until: "file", Since: since}})
+	run.Close()
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.Status(context.Background(), "code-1", 0)
+	if err != nil || len(all) != 1 {
+		t.Fatalf("status: %+v, %v", all, err)
+	}
+	st := all[0]
+	if st.State != Waiting || len(st.Pending) != 0 || len(st.Waiting) != 1 {
+		t.Fatalf("state %s, pending %+v, waiting %+v", st.State, st.Pending, st.Waiting)
+	}
+	if w := st.Waiting[0]; w.ID != "1-1" || w.Step != "devqueue" || w.Description != "the device test" || w.Until != "file" || w.Since == nil || !w.Since.Equal(since) {
+		t.Errorf("wait %+v", w)
+	}
+}

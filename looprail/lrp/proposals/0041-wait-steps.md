@@ -2,9 +2,9 @@
 lrp: 41
 title: Wait steps
 author: Ariel Sosnovsky
-status: draft
+status: implemented
 type: feature
-since:
+since: 1.2.2
 supersedes:
 migration:
 ---
@@ -153,4 +153,4 @@ A file that names the kind and declares an earlier version fails under the since
 
 This LRP sets no condition of its own, so it is implemented together with at least one of [LRP-0042](#lrp-0042-wait-for-a-file) to [LRP-0045](#lrp-0045-wait-for-an-api). A condition whose LRP is not implemented fails at load as an unknown key of `until`.
 
-The page on steps ([LRP-0006](#lrp-0006-steps)), which lists the kinds, and the pages on timeouts ([LRP-0026](#lrp-0026-step-timeouts-and-retries)) and limits ([LRP-0023](#lrp-0023-limits)) gain the kind when this LRP is implemented.
+The page on steps ([LRP-0006](#lrp-0006-steps)), which lists the kinds, and the pages on timeouts ([LRP-0026](#lrp-0026-step-timeouts-and-retries)) and limits ([LRP-0023](#lrp-0023-limits)) gain the kind when this LRP is implemented. Implemented on spec 1.2.1 together with [LRP-0042](#lrp-0042-wait-for-a-file), it makes 1.2.2, and the kind and `until` are since that version.

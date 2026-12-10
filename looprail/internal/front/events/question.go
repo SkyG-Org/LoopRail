@@ -31,25 +31,24 @@ type Question struct {
 	Attachments []Attachment    `json:"attachments,omitempty"`
 	Proposal    *Proposal       `json:"proposal,omitempty"`
 
-	// WaitingOn says what the run waits on: WaitingOnHuman on every
-	// question today. Kind is already the kind of an agent's question, so
-	// this field has its own name.
+	// WaitingOn says what the run waits on: WaitingOnHuman for a question
+	// for a person, WaitingOnWait for a wait step waiting on its condition.
+	// Kind is already the kind of an agent's question, so this field has
+	// its own name.
 	WaitingOn string `json:"waiting_on,omitempty"`
-	// Description, Until and Since are planned, by LRP-0041 (wait steps),
-	// draft, and never set today: a WaitingOnWait entry will carry the
-	// wait step and its for_each item, the step's description, the
-	// condition it waits on (file, command, signal or api) and when it
-	// began to wait, and no ask or choices.
+	// Description, Until and Since are set on a WaitingOnWait entry, which
+	// carries the wait step and its for_each item, the step's description,
+	// the condition it waits on, as file, and when it began to wait, and no
+	// ask or choices (LRP-0041). Nobody answers it: a closed event ends it.
 	Description string     `json:"description,omitempty"`
 	Until       string     `json:"until,omitempty"`
 	Since       *time.Time `json:"since,omitempty"`
 }
 
 // What a run waits on, as a question's WaitingOn says it. WaitingOnHuman
-// is a person's answer, which every question today waits on. WaitingOnWait
-// is planned, by LRP-0041 (wait steps), draft, and nothing sends it yet: a
-// step of kind wait waiting on its condition, shown as waiting and not as
-// a question for a person.
+// is a person's answer. WaitingOnWait is a step of kind wait waiting on
+// its condition (LRP-0041), shown as waiting and not as a question for a
+// person.
 const (
 	WaitingOnHuman = "human"
 	WaitingOnWait  = "wait"
@@ -184,7 +183,7 @@ type AccessRequest struct {
 func init() {
 	register(entry{
 		order: 50, name: "question", direction: DirEvent,
-		summary: "A human step, a failover or a step's agent asks a person.",
+		summary: "A human step, a failover or a step's agent asks a person, or a wait step begins to wait on its condition.",
 		details: []string{
 			"A failover's question carries failure and the choices retry, skip and stop, or skip and stop alone once the step spent its max_retries, and fix once the operator proposed a fix step.",
 			"feedback, while retries are left, and ask follow them when the failed step is a gate and the named agent of its on_fail target, or its own, has a live session.",
@@ -263,10 +262,10 @@ func init() {
 			"proposal.text":       {Type: "string", What: "A note to answer with. Absent when none."},
 			"proposal.evidence":   {Type: "string", What: "What the proposal rests on."},
 
-			"waiting_on":  {Type: "string", What: "What the run waits on: human, a person's answer, as every question today. Planned, LRP-0041 (wait steps), draft: wait, a wait step waiting on its condition. Absent from older producers: human."},
-			"description": {Type: "string", What: "Planned, LRP-0041 (wait steps), draft: on a waiting_on wait entry, the wait step's description. Such an entry carries step and item, and no ask or choices. Never sent today."},
-			"until":       {Type: "string", What: "Planned, LRP-0041 (wait steps), draft: on a waiting_on wait entry, the condition the step waits on: file, command, signal or api. Never sent today."},
-			"since":       {Type: "string", What: "Planned, LRP-0041 (wait steps), draft: on a waiting_on wait entry, when the step began to wait, as RFC 3339. Never sent today."},
+			"waiting_on":  {Type: "string", What: "What the run waits on: human, a person's answer; or wait, a wait step waiting on its condition (LRP-0041), which no answer ends and a closed event ends. Absent from older producers: human."},
+			"description": {Type: "string", What: "On a waiting_on wait entry, the wait step's description, which a front end shows as waiting for: <description>. Such an entry carries step and item, and no ask or choices. Else absent."},
+			"until":       {Type: "string", What: "On a waiting_on wait entry, the condition the step waits on: file. Else absent."},
+			"since":       {Type: "string", What: "On a waiting_on wait entry, when the step began to wait, as RFC 3339. Else absent."},
 		},
 	})
 }

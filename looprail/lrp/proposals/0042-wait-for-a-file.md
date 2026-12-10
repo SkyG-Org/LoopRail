@@ -2,9 +2,9 @@
 lrp: 42
 title: Wait for a file
 author: Ariel Sosnovsky
-status: draft
+status: implemented
 type: feature
-since:
+since: 1.2.2
 supersedes:
 migration:
 ---
@@ -102,4 +102,4 @@ Files that fail to load:
 
 ## Compatibility
 
-Every file that loads today still loads and means the same. `until` is a field of the `wait` kind alone, which [LRP-0041](#lrp-0041-wait-steps) adds, so no file used `until.file`.
+Every file that loads today still loads and means the same. `until` is a field of the `wait` kind alone, which [LRP-0041](#lrp-0041-wait-steps) adds, so no file used `until.file`. Implemented on spec 1.2.1 together with [LRP-0041](#lrp-0041-wait-steps), it makes 1.2.2, and `until.file` and its fields are since that version.
