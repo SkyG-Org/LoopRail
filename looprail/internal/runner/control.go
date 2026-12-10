@@ -62,3 +62,10 @@ func ignoreOldSignal() {
 }
 
 var ignoringUSR1 sync.Once
+
+// Signallable is a front end that takes signals to the run's wait steps on
+// until.signal (LRP-0044): SetSignals gives it the function that sends one,
+// the run's engine.Signals' Send, which answers what became of it.
+type Signallable interface {
+	SetSignals(send func(target string, fail bool, message string) engine.SignalAnswer)
+}

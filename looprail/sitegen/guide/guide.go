@@ -170,7 +170,7 @@ var groups = []nav{
 	{label: "Overview", sub: []nav{{id: "glossary"}, {id: "agent-setup"}, {id: "configuration"}}},
 	{label: "Running a looprail", sub: []nav{
 		{id: "ways-to-run-one"}, {id: "updating-an-older-file"}, {id: "confirming-a-new-run"}, {id: "run-from-list"}, {id: "in-a-terminal"}, {id: "in-a-browser"}, {id: "looprail-page"}, {id: "simple-page"}, {id: "state-view"}, {id: "leaving-a-run"}, {id: "from-an-agent"}, {id: "desktop-notifications"},
-		{id: "nix-shell"}, {id: "running-unattended"}, {id: "answering-from-another-terminal"}, {id: "limits-across-runs"}, {id: "agent-steps-during-a-run"}, {id: "agent-questions"}, {id: "notifications"},
+		{id: "nix-shell"}, {id: "running-unattended"}, {id: "answering-from-another-terminal"}, {id: "signalling-a-wait-step"}, {id: "limits-across-runs"}, {id: "agent-steps-during-a-run"}, {id: "agent-questions"}, {id: "notifications"},
 	}},
 	{label: "The --web server", sub: []nav{{id: "routes"}, {id: "before-the-file-loads"}, {id: "the-operators-replies-and-content"}}},
 	{label: "Common patterns and failures", sub: []nav{{id: "examples"}, {id: "answering-a-failure"}, {id: "changing-a-step-for-one-run"}}},

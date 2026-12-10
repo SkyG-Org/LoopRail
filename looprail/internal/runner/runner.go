@@ -341,6 +341,12 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 		c.SetControl(ctl.do)
 		defer c.SetControl(nil)
 	}
+	// The front end keeps the run's signals once the run ended: they refuse a
+	// signal then, or keep one for a step that was waiting when it stopped.
+	signals := engine.NewSignals()
+	if s, ok := front.(Signallable); ok {
+		s.SetSignals(signals.Send)
+	}
 	var opened func(*rundir.Record)
 	if opts.opened != nil {
 		opened = func(rec *rundir.Record) { opts.opened(dir, rec) }
@@ -356,9 +362,10 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 		KindSlots: KindSlots(opts.Kinds),
 		Gate:      ctl.gate,
 		Front:     front, Output: output,
-		Report: &tel.report,
-		Gone:   func() bool { return Gone(ctx) },
-		Opened: opened,
+		Report:  &tel.report,
+		Gone:    func() bool { return Gone(ctx) },
+		Opened:  opened,
+		Signals: signals,
 	})
 	if opts.closed != nil {
 		opts.closed()

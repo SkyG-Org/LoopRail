@@ -77,6 +77,7 @@ var seeAlso = map[string][]link{
 	"runs resume":        {{"Listing and resuming runs", "../../../site/mds/run-folder.md#listing-and-resuming-runs"}, {"Checkpoints", "../../../site/mds/run-folder.md#checkpoints"}},
 	"runs status":        {{"Watching a run", "../../../site/mds/run-folder.md#watching-a-run"}},
 	"runs answer":        {{"Answering from another terminal", "../../../site/mds/run-control.md#answering-from-another-terminal"}, {"Agent questions", "../../../site/mds/agent-questions.md"}},
+	"runs signal":        {{"Signalling a wait step", "../../../site/mds/run-control.md#signalling-a-wait-step"}, {"Waiting for a signal", "../../LRPS/kinds/wait.md#waiting-for-a-signal"}},
 	"runs ask":           {{"Asking it a question", "../../../site/mds/operator.md#asking-it-a-question"}},
 	"runs reflect":       {{"Self-reflect", "../../../site/mds/operator.md#self-reflect"}},
 	"list":               {{"Starting a run from the list", "../../../site/mds/list.md"}, {"Ways to run one", "../../../site/mds/running.md#ways-to-run-one"}},

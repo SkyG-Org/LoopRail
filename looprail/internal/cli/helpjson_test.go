@@ -194,6 +194,15 @@ run = ["exit 1"]
 			return []string{"runs", "status", "--json", dir}
 		}, []string{"state.steps", "waiting"}},
 	},
+	"runs signal": {
+		{"a signal a recorded run refuses", func(t *testing.T) []string {
+			dir := filepath.Join(t.TempDir(), "state-run")
+			if err := os.CopyFS(dir, os.DirFS(stateRunDir)); err != nil {
+				t.Fatal(err)
+			}
+			return []string{"runs", "signal", "--json", dir, "plan", "fail", "Not now."}
+		}, nil},
+	},
 	"doctor": {
 		{"no looprail", func(t *testing.T) []string {
 			fakePath(t, "-models", "small,big")

@@ -9,6 +9,8 @@ Run
   runs resume         Continue a run from its checkpoint
   runs status         Show a run's state, or follow it live
   runs answer         Answer a question a running run waits on
+  runs signal         Send a signal to a wait step on until.signal, to release
+                      it or fail it
   runs ask            Ask a run's operator a question
   runs reflect        Have a run's operator look back at the run
 

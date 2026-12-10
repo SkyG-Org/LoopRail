@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,13 +52,20 @@ func runInAnotherAt(t *testing.T, dir, cwd, path string) (stdout *lockedBuffer, 
 // test ends, and returns its stdout and a wait for its exit.
 func startAnother(t *testing.T, cmd *exec.Cmd) (stdout *lockedBuffer, wait func() error) {
 	t.Helper()
-	stdout = &lockedBuffer{}
-	var stderr lockedBuffer
-	cmd.Stdout, cmd.Stderr = stdout, &stderr
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
+	return startAnotherWith(t, cmd, stdin)
+}
+
+// startAnotherWith is startAnother with stdin, cmd's stdin pipe, which the
+// caller may write replies to.
+func startAnotherWith(t *testing.T, cmd *exec.Cmd, stdin io.WriteCloser) (stdout *lockedBuffer, wait func() error) {
+	t.Helper()
+	stdout = &lockedBuffer{}
+	var stderr lockedBuffer
+	cmd.Stdout, cmd.Stderr = stdout, &stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

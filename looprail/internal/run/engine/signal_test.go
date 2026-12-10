@@ -49,17 +49,25 @@ func TestSignalsRefuseWhatNoWaitingSignalStepTakes(t *testing.T) {
 	s := NewSignals()
 	refused := func(target string, fail bool, message, reason string) {
 		t.Helper()
-		if a := s.Send(target, fail, message); a.Outcome != SignalRefused || !strings.Contains(a.Reason, reason) {
+		if a := s.Send(target, fail, message); a.Outcome != SignalRefused || a.Early || !strings.Contains(a.Reason, reason) {
 			t.Errorf("%s: %+v, want refused with %q", target, a, reason)
 		}
 	}
-	refused("q", false, "", "has not started its steps")
+	// A signal that came before the step waits is refused as early, so its
+	// sender can tell it from the rest and send it again.
+	early := func(target, reason string) {
+		t.Helper()
+		if a := s.Send(target, false, ""); a.Outcome != SignalRefused || !a.Early || !strings.Contains(a.Reason, reason) {
+			t.Errorf("%s: %+v, want refused as early with %q", target, a, reason)
+		}
+	}
+	early("q", "has not started its steps")
 	var kept []Signal
 	s.Open(f, func(sig Signal) SignalAnswer {
 		kept = append(kept, sig)
 		return SignalAnswer{Outcome: SignalKept}
 	})
-	refused("q", false, "", "step q has not started to wait: a signal sent early is not kept")
+	early("q", "step q has not started to wait: a signal sent early is not kept")
 	refused("nope", false, "", "the run has no step nope")
 	refused("sh", false, "", "step sh is a shell step")
 	refused("fw", true, "", "step fw waits on until.file, not until.signal")
@@ -71,7 +79,7 @@ func TestSignalsRefuseWhatNoWaitingSignalStepTakes(t *testing.T) {
 	w := s.Await("q", nil)
 	item := 1
 	wi := s.Await("items", &item)
-	refused("items[0]", false, "", "step items[0] has not started to wait")
+	early("items[0]", "step items[0] has not started to wait")
 	if a := s.Send("items[1]", true, "device b failed"); a.Outcome != SignalTaken {
 		t.Fatalf("the waiting item refused its signal: %+v", a)
 	}
@@ -87,9 +95,9 @@ func TestSignalsRefuseWhatNoWaitingSignalStepTakes(t *testing.T) {
 	}
 
 	s.Mark("q", nil, SignalRetrying)
-	refused("q", false, "", "step q is in its retry_delay")
+	early("q", "step q is in its retry_delay")
 	s.Mark("q", nil, SignalStopped)
-	refused("q", false, "", "step q is not waiting: the run is ending its steps")
+	early("q", "step q is not waiting: the run is ending its steps")
 	if len(kept) != 0 {
 		t.Errorf("a signal sent while the run winds down was kept: %+v", kept)
 	}

@@ -250,11 +250,25 @@ func (m *Run) error(ev *events.Error, c *Change) {
 		c.Requests = true
 		return
 	}
+	// A reply refused for the same reason as one before, as a signal sent
+	// again while it is early is, replaces that refusal, so that a sender's
+	// retries keep one error and leave the others in place.
+	m.Errors = slices.DeleteFunc(m.Errors, func(e events.Error) bool { return sameRefusal(e, *ev) })
 	m.Errors = append(m.Errors, *ev)
 	if len(m.Errors) > KeptErrors {
 		m.Errors = slices.Delete(m.Errors, 0, len(m.Errors)-KeptErrors)
 	}
 	c.Errors = true
+}
+
+// sameRefusal is whether a and b each refuse a reply, with the same error,
+// field, question, step and message.
+func sameRefusal(a, b events.Error) bool {
+	if a.Reply == "" || b.Reply == "" || a.Migrate != nil || b.Migrate != nil {
+		return false
+	}
+	a.Reply, b.Reply = "", ""
+	return a == b
 }
 
 // formOf is the open inputs form, confirmation or question a bad input

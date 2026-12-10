@@ -128,6 +128,18 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.provide)
 			}},
+		{"Send a signal that releases or fails a wait on until.signal, from outside the run, and answer with what became of it.",
+			[]string{
+				"A waiting step takes the first signal: a release passes it, and a failure fails it with the message as its reason.",
+				"A stopped run keeps it for a step that was waiting when it stopped, applied on resume; a later one replaces it.",
+				"A refused signal is an error that says why, and changes nothing.",
+				"early true marks a refused signal sent before the step waits, which is not kept: send it again until it is taken.",
+				"It works on any run the server reports, a foreign one too, as looprail runs signal does.",
+			},
+			`{"run_id":"release-3f9a01c2","step":"ci","fail":true,"message":"The tests failed."}`, signalIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.signal)
+			}},
 		{"Ask the operator of a running or ended run something, such as what is going on, and answer with what it says.",
 			[]string{
 				"The run's looprail must enable an operator.",
@@ -214,7 +226,7 @@ func toolSpecs() []toolSpec {
 
 var toolNames = []string{
 	"validate_looprail", "list_looprails", "start_looprail", "resume_looprail", "cancel_looprail",
-	"get_looprail_status", EventsTool, "provide_looprail_input", "ask_operator", "reflect", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide",
+	"get_looprail_status", EventsTool, "provide_looprail_input", "signal_looprail", "ask_operator", "reflect", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide",
 	"get_looprail_migration", "migrate_looprail", "get_looprail_cli",
 }
 
