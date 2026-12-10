@@ -1,0 +1,94 @@
+[metadata]
+spec_version = "1.2.1"
+name = "triage"
+description = "Lists the TODO and FIXME comments of a folder, has an agent sort them into worth fixing and not, lets a person pick the ones to fix, and fixes each pick with a looprail of its own."
+
+[inputs.static]
+target = {
+  description = "The folder whose TODO and FIXME comments to triage, from where the run starts.",
+  schema = { type = "string", minLength = 1 }
+}
+
+[agents.sorter]
+lifetime = "step"
+llm = [{ provider = "claude", model = "sonnet" }]
+
+# One fix at a time, so two agents never edit the same file at once. The
+# limit covers the agent steps of every fix.toml this run starts.
+[limits.agent.claude-agent-acp]
+max_parallel = 1
+
+# A shell step lists the comments, so the example needs no login to a
+# tracker. Its paths, and the looprail work runs, are from where the run
+# starts: the top folder of this repository.
+[[step.list]]
+kind = "shell"
+description = "Lists each TODO and FIXME comment of the folder, with its file, line and text."
+run = ["sh docs/examples/triage/list.sh {{ inputs.target }}"]
+
+[step.list.outputs]
+items = {
+  description = "One entry per comment.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["file", "line", "text"],
+      properties = {
+        file = { type = "string" },
+        line = { type = "integer" },
+        text = { type = "string" }
+      }
+    }
+  }
+}
+
+[[step.sort]]
+kind = "agent"
+description = "The agent turns each comment into an option, grouped by whether it is worth fixing now, and selects those that are."
+needs = ["list"]
+agent = { name = "sorter" }
+brief = "briefs/sort.md"
+
+[step.sort.outputs]
+options = {
+  description = "One option per comment, in the order of the list.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["id", "label", "group", "selected", "file", "line", "text"],
+      properties = {
+        id = { type = "string" },
+        label = { type = "string" },
+        description = { type = "string" },
+        group = {
+          type = "string",
+          enum = ["Worth fixing now", "Leave for later"]
+        },
+        selected = { type = "boolean" },
+        file = { type = "string" },
+        line = { type = "integer" },
+        text = { type = "string" }
+      }
+    }
+  }
+}
+
+# The person sees the options under their groups, the agent's picks already
+# ticked, and answer is the options they keep, whole, in the list's order.
+[[step.pick]]
+kind = "human"
+description = "A person picks the comments to fix."
+needs = ["sort"]
+ask = "Which comments should be fixed now? The agent's picks are selected."
+input = { kind = "multi_choice", options = "{{ steps.sort.outputs.options }}" }
+
+# Once per pick. Its file, line and text are fix.toml's static inputs; its
+# other fields are left out.
+[[step.fix]]
+kind = "looprail"
+description = "Fixes one picked comment."
+needs = ["pick"]
+for_each = "{{ steps.pick.outputs.answer }}"
+looprail = "docs/examples/triage/fix.toml"

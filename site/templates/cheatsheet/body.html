@@ -772,8 +772,45 @@ model = "jev-1.14.0"</code></pre>
                             <tr>
                                 <td data-k="human"><svg class="mini k-human" width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="7" width="28" height="18" rx="9" fill="var(--f-human)" /><use class="ic" href="#icon-human" x="9" y="9" width="14" height="14" /></svg><code>human</code></td>
                                 <td>
-                                    Ask a person (<code>ask</code>,
-                                    <code>choices</code>)
+                                    Ask a person (<code>ask</code>, and
+                                    <code>choices</code> or <code>input</code>)
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><code>input.kind</code></td>
+                                <td>
+                                    <code>text</code> · <code>confirm</code> ·
+                                    <code>choice</code> ·
+                                    <code>multi_choice</code> ·
+                                    <code>form</code>; sets the type of
+                                    <code>answer</code>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><code>input.options</code></td>
+                                <td>
+                                    A choice's: strings, or tables with
+                                    <code>id</code>, <code>label</code>,
+                                    <code>group</code>, <code>selected</code>;
+                                    or one <code>{{"{{ list }}"}}</code>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><code>input.schema</code></td>
+                                <td>A form's fields; one output each</td>
+                            </tr>
+                            <tr>
+                                <td><code>input.default</code></td>
+                                <td>
+                                    Empty reply's answer (text, confirm,
+                                    form). A choice uses <code>selected</code>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><code>input.attachments</code></td>
+                                <td>
+                                    Files shown:
+                                    <code>[{ path, label }]</code>
                                 </td>
                             </tr>
                             <tr>
