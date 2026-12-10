@@ -86,6 +86,8 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 	41: {KindPlace(KindWait), "step.until"},
 	42: {"wait-until.file", "wait-file.path", "wait-file.delete_file"},
 }, "1.2.3": {
+	43: {"wait-until.command"},
+}, "1.2.4": {
 	44: {"wait-until.signal"},
 }})
 

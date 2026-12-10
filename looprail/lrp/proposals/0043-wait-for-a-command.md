@@ -2,9 +2,9 @@
 lrp: 43
 title: Wait for a command
 author: Ariel Sosnovsky
-status: draft
+status: implemented
 type: feature
-since:
+since: 1.2.3
 supersedes:
 migration:
 ---

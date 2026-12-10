@@ -468,6 +468,46 @@ func TestLRP0041And0042ExamplesLoad(t *testing.T) {
 	}
 }
 
+// LRP-0043's file loads as written, with the steps it needs added, and the
+// files its text says fail to load fail with wait-until-command, naming
+// the field.
+func TestLRP0043ExamplesLoad(t *testing.T) {
+	blocks := lrpBlocks(t, 43)
+	if len(blocks) != 1 {
+		t.Fatalf("LRP-0043 has %d TOML examples, want CI on a pull request", len(blocks))
+	}
+	const top = "\n[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"x\"\n"
+	const needs = "\n[[step.code]]\nkind = \"shell\"\ndescription = \"Makes the change.\"\nrun = [\"true\"]\n" +
+		"\n[[step.push]]\nkind = \"shell\"\ndescription = \"Pushes it.\"\nneeds = [\"code\"]\nrun = [\"true\"]\n" +
+		"\n[step.push.outputs]\npr = { description = \"The pull request.\", schema = { type = \"integer\" } }\n"
+	ci := top + needs + blocks[0]
+	const until = "until = {\n  command = [\"sh ci-wait.sh {{ steps.push.outputs.pr }}\"],\n}\n"
+	if !strings.Contains(ci, until) {
+		t.Fatalf("the example has no %q", until)
+	}
+	for _, tt := range []struct {
+		name, text, err string
+	}{
+		{name: "CI on a pull request", text: ci},
+		{name: "no command", text: strings.Replace(ci, until, "until = { command = [] }\n", 1), err: "step.ci.until.command: is empty"},
+		{name: "a string alone", text: strings.Replace(ci, until, "until = { command = \"sh ci-wait.sh\" }\n", 1), err: "step.ci.until.command: is a string, not a list"},
+		{name: "a blank entry", text: strings.Replace(ci, until, "until = { command = [\"true\", \"\"] }\n", 1), err: "step.ci.until.command[1]: is blank"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := example{Name: tt.name, TOML: tt.text}.load()
+			if tt.err == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.err) || !slices.Equal(brokenRules(err), []string{"wait-until-command"}) {
+				t.Errorf("err = %v (rules %v), want %q from wait-until-command alone", err, brokenRules(err), tt.err)
+			}
+		})
+	}
+}
+
 // LRP-0044's files load as written, with the steps the CI one needs, and
 // each file its text says fails to load fails with the rule it breaks and
 // names the field.

@@ -68,7 +68,7 @@ func (w *signalWait) begin(t *engine.Task, _, resumed bool) error {
 	return nil
 }
 
-func (w *signalWait) hold(ctx context.Context, t *engine.Task) error {
+func (w *signalWait) hold(ctx context.Context, t *engine.Task, _ attempt) error {
 	if w.got == nil {
 		select {
 		case sig := <-w.wait.C:
@@ -104,7 +104,9 @@ func (w *signalWait) result(t *engine.Task) error {
 	return errors.New("until.signal: a signal failed the step")
 }
 
-func (w *signalWait) passed(*engine.Task) error { return nil }
+func (w *signalWait) passed(*engine.Task) (map[string]any, error) { return nil, nil }
+
+func (w *signalWait) close() {}
 
 func (w *signalWait) timedOut(timeout string) error {
 	return fmt.Errorf("until.signal: no signal came; timed out after %s", timeout)
