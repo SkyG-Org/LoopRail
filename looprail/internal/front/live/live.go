@@ -50,7 +50,7 @@ func Of(r logs.Record) (kind, text string, ok bool) {
 		return Command, r.Text, true
 	case logs.KindResult:
 		if r.Source == logs.SourceAgent {
-			return Tool, r.Text, true
+			return Tool, logs.ResultText(r), true
 		}
 	case logs.KindOutput, logs.KindStderr:
 		return Log, r.Text, true
@@ -60,15 +60,26 @@ func Of(r logs.Record) (kind, text string, ok bool) {
 	return "", "", false
 }
 
-// Lines are the lines of a record's text.
+// Lines are the lines of a record's text, as logs.ResultText gives it.
 func Lines(r logs.Record) []string {
-	return strings.Split(strings.TrimRight(r.Text, "\n"), "\n")
+	return strings.Split(strings.TrimRight(logs.ResultText(r), "\n"), "\n")
 }
 
-// Summary is the first line of a record's text, cut to SummaryWidth
-// characters.
-func Summary(r logs.Record) string {
+// OneLine is a record on one line: the first line of its text, then the
+// first line of a failed tool call's error after ": ". A view with one line
+// per record shows it so.
+func OneLine(r logs.Record) string {
 	text, _, _ := strings.Cut(strings.TrimSpace(r.Text), "\n")
+	if e := logs.ResultError(r); e != "" {
+		first, _, _ := strings.Cut(e, "\n")
+		text += ": " + strings.TrimSpace(first)
+	}
+	return text
+}
+
+// Summary is OneLine cut to SummaryWidth characters.
+func Summary(r logs.Record) string {
+	text := OneLine(r)
 	if runes := []rune(text); len(runes) > SummaryWidth {
 		return string(runes[:SummaryWidth]) + "…"
 	}

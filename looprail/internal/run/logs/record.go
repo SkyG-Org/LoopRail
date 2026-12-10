@@ -27,6 +27,7 @@ package logs
 import (
 	"encoding/json"
 	"time"
+	"unicode/utf8"
 
 	"github.com/SkyG-Org/Looprail/looprail/bgtask"
 )
@@ -328,11 +329,49 @@ type AgentCallData struct {
 }
 
 // AgentResultData is the data of an agent's tool call ending, with the
-// lines it added and removed.
+// lines it added and removed, and for a failed call the text it returned,
+// when it returned any.
 type AgentResultData struct {
 	ID      string `json:"id"`
 	Added   int    `json:"added"`
 	Removed int    `json:"removed"`
+	Error   string `json:"error,omitempty"`
+}
+
+// ErrorLimit caps how many characters of a failed tool call's error its
+// result record holds, the trailing "..." of a cut error included.
+const ErrorLimit = 2000
+
+// CutError is the error text s cut to ErrorLimit characters, ending in
+// "..." when it was longer. Cut s only once its secrets are hidden: a cut
+// through a secret would leave its start for the hiding to miss.
+func CutError(s string) string {
+	if utf8.RuneCountInString(s) <= ErrorLimit {
+		return s
+	}
+	return string([]rune(s)[:ErrorLimit-len("...")]) + "..."
+}
+
+// ResultError is the error text of an agent's failed tool call that the
+// result record r holds, and "" for any other record.
+func ResultError(r Record) string {
+	if r.Source != SourceAgent || r.Kind != KindResult || len(r.Data) == 0 {
+		return ""
+	}
+	var d AgentResultData
+	if json.Unmarshal(r.Data, &d) != nil {
+		return ""
+	}
+	return d.Error
+}
+
+// ResultText is a record's text, with the error of an agent's failed tool
+// call on the lines under it. Every live view of a record shows it so.
+func ResultText(r Record) string {
+	if e := ResultError(r); e != "" {
+		return r.Text + "\n" + e
+	}
+	return r.Text
 }
 
 // ShellCallData is the data of a shell command starting: its index in the

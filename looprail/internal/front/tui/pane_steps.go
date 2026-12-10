@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/live"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 )
@@ -935,14 +936,14 @@ func followLast(reader *content.Reader, log string) *follower {
 	}
 	f := &follower{id: tailIDs.Add(1), stop: stop}
 	if len(last) > 0 {
-		f.line = recordLine(last[0].Kind, last[0].Text)
+		f.line = recordLine(last[0])
 	}
 	lines := make(chan string)
 	go func() {
 		defer close(lines)
 		for rec := range more {
 			select {
-			case lines <- recordLine(rec.Kind, rec.Text):
+			case lines <- recordLine(rec):
 			case <-ctx.Done():
 				return
 			}
@@ -978,16 +979,17 @@ func (f *follower) wait(log string) tea.Cmd {
 }
 
 // recordLine is how a record reads on one line: a thought or a message by
-// its growing last line, anything else by its first.
-func recordLine(kind, text string) string {
-	lines := strings.Split(strings.TrimSpace(text), "\n")
-	switch kind {
+// its growing last line, anything else by its first, with a failed tool
+// call's error after it, as live.OneLine gives it.
+func recordLine(r content.Record) string {
+	lines := strings.Split(strings.TrimSpace(r.Text), "\n")
+	switch r.Kind {
 	case "thought":
 		return "“" + strings.TrimSpace(lines[len(lines)-1])
 	case "message":
 		return strings.TrimSpace(lines[len(lines)-1])
 	}
-	return strings.TrimSpace(lines[0])
+	return strings.TrimSpace(live.OneLine(r))
 }
 
 // pathWait is the first open wait of a step at path, nil when none waits.

@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/live"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 )
@@ -701,9 +702,9 @@ func (p *trailPane) rowLine(st *State, r trailRow) string {
 	}
 	rec := p.recs[r.rec].rec
 	if p.flat {
-		return fmt.Sprintf("%s  %-14s %-8s %-8s %s", clockOf(rec), stepLabel(rec), rec.Source, rec.Kind, oneLine(rec.Text))
+		return fmt.Sprintf("%s  %-14s %-8s %-8s %s", clockOf(rec), stepLabel(rec), rec.Source, rec.Kind, oneLine(recordText(rec)))
 	}
-	return fmt.Sprintf("    %s  %-6s %s", clockOf(rec), recordTag(rec), oneLine(rec.Text))
+	return fmt.Sprintf("    %s  %-6s %s", clockOf(rec), recordTag(rec), oneLine(recordText(rec)))
 }
 
 // episodeLine is an episode's header: whether it is folded, its step and
@@ -776,6 +777,10 @@ func recordTag(r content.Record) string {
 }
 
 func clockOf(r content.Record) string { return r.At.Local().Format("15:04:05") }
+
+// recordText is a record's text, with a failed tool call's error on the
+// lines under it, as live.Lines gives it.
+func recordText(r content.Record) string { return strings.Join(live.Lines(r), "\n") }
 
 // oneLine is text on one line, its line ends marked.
 func oneLine(text string) string {
