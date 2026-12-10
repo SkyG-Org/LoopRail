@@ -36,22 +36,11 @@ func Signal(ctx context.Context, dir, mode, target string, fail bool, message st
 	}
 	var answer engine.SignalAnswer
 	err = Await(ctx, dir, mode, line, func(l events.Line) (bool, error) {
-		switch e := l.Value.(type) {
-		case *events.Signal:
-			if e.Reply != id {
-				return false, nil
-			}
-			answer = engine.SignalAnswer{Outcome: engine.SignalOutcome(e.Outcome)}
-			return true, nil
-		case *events.Error:
-			if e.Reply != id {
-				return false, nil
-			}
-			answer = engine.RefuseSignal("%s", e.Message)
-			answer.Early = e.Error == events.NotWaiting
-			return true, nil
+		a, ok := SignalAnswered(l, id)
+		if ok {
+			answer = a
 		}
-		return false, nil
+		return ok, nil
 	})
 	switch {
 	case errors.Is(err, ErrGone) && !rundir.Running(dir):
@@ -66,6 +55,38 @@ func Signal(ctx context.Context, dir, mode, target string, fail bool, message st
 		return engine.SignalAnswer{}, err
 	}
 	return answer, nil
+}
+
+// SignalAnswered is what became of the signal reply id, when the event l
+// answers it: the signal event of a signal the run took or kept, or the
+// error event of one it refused.
+func SignalAnswered(l events.Line, id string) (engine.SignalAnswer, bool) {
+	switch e := l.Value.(type) {
+	case *events.Signal:
+		if e.Reply == id {
+			return engine.SignalAnswer{Outcome: engine.SignalOutcome(e.Outcome)}, true
+		}
+	case *events.Error:
+		if e.Reply == id {
+			a := engine.RefuseSignal("%s", e.Message)
+			a.Early = e.Error == events.NotWaiting
+			return a, true
+		}
+	}
+	return engine.SignalAnswer{}, false
+}
+
+// SignalAnswer is what became of a signal, for a front end, which reads
+// the run through this package and not run/engine.
+type SignalAnswer = engine.SignalAnswer
+
+// Refused says the signal a answers changed nothing.
+func Refused(a SignalAnswer) bool { return a.Outcome == engine.SignalRefused }
+
+// SignalPlace names a step, or its item, as a signal names it, for a
+// front end that offers to send one.
+func SignalPlace(step string, item *int) string {
+	return engine.SignalPlace(step, item)
 }
 
 // SignalText says what became of a signal, a release or with fail a
@@ -99,4 +120,18 @@ func SignalName(target string) string {
 		return sig.Place()
 	}
 	return strings.TrimSpace(target)
+}
+
+// SignalKeepers is ks, the steps that keep a signal sent to a stopped
+// run, as the run event carries them.
+func SignalKeepers(ks []rundir.SignalKeeper) []events.SignalKeeper {
+	var out []events.SignalKeeper
+	for _, k := range ks {
+		e := events.SignalKeeper{Step: k.Step, Item: k.Item}
+		if k.Kept != nil {
+			e.Kept = &events.KeptSignal{Fail: k.Kept.Fail, Message: k.Kept.Message}
+		}
+		out = append(out, e)
+	}
+	return out
 }

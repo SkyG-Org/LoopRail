@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 )
@@ -23,7 +25,9 @@ import (
 // brief. It is the right column of the Steps view. Once a step is opened
 // it has the keys: the action table scrolls it, [ and ] move between the
 // attempts, < and > between the step's executions and items, PgUp and
-// PgDn scroll the output, and Esc closes it.
+// PgDn scroll the output, and Esc closes it. A wait step's detail shows its
+// wait, and the action table's R and F release and fail one on
+// until.signal, after a confirm, whether it is opened or only selected.
 func init() {
 	panes.Register(PaneDef{Name: "detail", Place: PlaceDetail,
 		Opens: func(st *State) bool { return st.Opened != "" || st.Selected != "" },
@@ -49,6 +53,8 @@ type detailPane struct {
 	brief  brief
 	// sel is the latest row the steps selected.
 	sel SelectedMsg
+	// note is what came of the latest signal sent from here.
+	note signalNote
 }
 
 // target is one execution of the opened step, by its name, or one of its
@@ -183,6 +189,8 @@ func (p *detailPane) Update(msg tea.Msg, st *State) tea.Cmd {
 		if p.tail != nil {
 			cmds = append(cmds, p.tail.Update(msg))
 		}
+	case signalledMsg:
+		p.signalled(msg)
 	}
 	return tea.Batch(append(cmds, p.sync(st))...)
 }
@@ -354,7 +362,11 @@ func (p *detailPane) head(st *State, sh shown, f facet) string {
 	if wait != nil && !asking {
 		status = runmodel.Waiting
 	}
-	parts := []string{pill(status), titleStyle.Render(name)}
+	word := pill(status)
+	if status == runmodel.Waiting {
+		word = pillStyles[runmodel.Waiting].Render(waitWord(wait))
+	}
+	parts := []string{word, titleStyle.Render(name)}
 	if t := spent(f, st.Now); t != "" {
 		parts = append(parts, faint.Render(t))
 	}
@@ -462,6 +474,7 @@ func (p *detailPane) facts(st *State, sh shown, f facet, width int) []string {
 		out = append(out, "", titleStyle.Render(title))
 		out = append(out, body...)
 	}
+	out = append(out, p.waitLines(st, sh, f, width)...)
 	if f.decision != "" {
 		out = append(out, "", faint.Render(f.decision))
 	}
@@ -633,4 +646,218 @@ func (p *detailPane) drawBrief(width int) string {
 		p.brief.width, p.brief.drawn = width, Markdown(p.brief.text, width)
 	}
 	return p.brief.drawn
+}
+
+// signalNote is what came of the latest signal sent from the screen: to
+// place, a release or with fail a failure, and its text. sending says no
+// answer came yet, and bad that the signal changed nothing.
+type signalNote struct {
+	place, text        string
+	fail, sending, bad bool
+}
+
+// signalledMsg is what came of the signal sent to place.
+type signalledMsg struct {
+	place  string
+	fail   bool
+	answer attach.SignalAnswer
+	err    error
+}
+
+func signalSort(fail bool) string {
+	if fail {
+		return "failure"
+	}
+	return "release"
+}
+
+// signalWait is the wait the pane shows that takes a signal from here: the
+// current run of the step, or item, shown waits on until.signal and takes
+// one now, the screen reads the run's folder, the run is not over, and no
+// signal sent from here waits for its answer. It is nil otherwise, as for
+// every wait on until.file, until.command or until.api.
+func (p *detailPane) signalWait(st *State) *runmodel.Wait {
+	if st.Reader == nil || st.Run.Exit != nil || p.note.sending {
+		return nil
+	}
+	sh, ok := p.shown(st.Run)
+	if !ok {
+		return nil
+	}
+	w := waitShown(st.Run, sh, sh.attempts[p.selected(len(sh.attempts))])
+	if w == nil || !w.Signalled() {
+		return nil
+	}
+	return w
+}
+
+// signal sends the step, or item, w waits on a release, or with fail a
+// failure with message, as looprail signal does, and says what came of it
+// once the run answers.
+func (p *detailPane) signal(st *State, w *runmodel.Wait, fail bool, message string) tea.Cmd {
+	place := attach.SignalPlace(w.Step, w.Item)
+	p.note = signalNote{place: place, fail: fail, sending: true, text: "Sending the " + signalSort(fail) + " to step " + place + "."}
+	dir := st.Reader.Dir()
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), replyWait)
+		defer cancel()
+		answer, err := attach.Signal(ctx, dir, Mode, place, fail, message)
+		return signalledMsg{place: place, fail: fail, answer: answer, err: err}
+	}
+}
+
+// signalled takes what came of the signal sent.
+func (p *detailPane) signalled(msg signalledMsg) {
+	if !p.note.sending || msg.place != p.note.place || msg.fail != p.note.fail {
+		return
+	}
+	p.note.sending = false
+	if msg.err != nil {
+		p.note.text, p.note.bad = "Could not send the "+signalSort(msg.fail)+" to step "+msg.place+": "+msg.err.Error(), true
+		return
+	}
+	p.note.text, p.note.bad = attach.SignalText(msg.place, msg.fail, msg.answer), attach.Refused(msg.answer)
+}
+
+// placeOf is the step, or item, sh shows, as a signal names it.
+func placeOf(sh shown) string {
+	if sh.item == nil {
+		return attach.SignalPlace(sh.step.Name, nil)
+	}
+	return attach.SignalPlace(sh.step.Name, &sh.item.Index)
+}
+
+// designStep is the design's entry of the step at path, nil when it names
+// none.
+func designStep(run *runmodel.Run, path string) *events.DesignStep {
+	if run.Design == nil {
+		return nil
+	}
+	for i := range run.Design.Steps {
+		if run.Design.Steps[i].Step == path {
+			return &run.Design.Steps[i]
+		}
+	}
+	return nil
+}
+
+// waitLines are what a wait step, or its item, shows of its wait in the
+// attempt f: while it waits, what it waits for, on what, since when, and
+// each of its facts; once it settled, how it ended; what came of the
+// latest signal sent to it from here; and the settings its file writes.
+func (p *detailPane) waitLines(st *State, sh shown, f facet, width int) []string {
+	run := st.Run
+	d := designStep(run, sh.step.Path)
+	w := waitShown(run, sh, f)
+	if w == nil && (d == nil || d.Wait == nil) {
+		return nil
+	}
+	wrap := lipgloss.NewStyle().Width(max(width, 10))
+	out := []string{"", titleStyle.Render("Wait")}
+	if w != nil {
+		now := stateNow(st)
+		out = append(out, wrap.Render("Waiting for  "+w.Description), "Condition    until."+w.Until)
+		if w.Since != nil {
+			out = append(out, "Waited       "+runmodel.WaitTime(w.Waited(now))+", since "+w.Since.Local().Format("15:04"))
+		}
+		for _, fact := range w.Facts(now) {
+			out = append(out, wrap.Render("· "+fact))
+		}
+		if w.Signalled() {
+			out = append(out, faint.Render("R releases it and F fails it, each after a confirm."))
+		}
+	} else {
+		label := "Waits for    "
+		if runmodel.Settled(f.status) {
+			label = "Waited for   "
+		}
+		if d.Description != "" {
+			out = append(out, wrap.Render(label+d.Description))
+		}
+		out = append(out, "Condition    until."+d.Wait.Until)
+		if end := waitEnd(f); end != "" {
+			out = append(out, wrap.Render("Ended        "+end))
+		}
+	}
+	if n := p.note; n.place != "" && n.place == placeOf(sh) {
+		style := faint
+		if n.bad {
+			style = refusedStyle
+		}
+		out = append(out, style.Render(wrap.Render(n.text)))
+	}
+	if d != nil && d.Wait != nil {
+		out = append(append(out, "", faint.Render("Settings")), waitSettings(d.Wait)...)
+	}
+	return out
+}
+
+// waitEnd is how the wait of the attempt f ended: its condition held, it
+// timed out, or its condition reported a failure, with the reason; "" for
+// an attempt that did not settle so.
+func waitEnd(f facet) string {
+	switch {
+	case f.status == runmodel.Passed:
+		return "its condition held"
+	case f.status != runmodel.Failed:
+		return ""
+	case f.outcome == runmodel.OutcomeTimedOut:
+		return "it timed out"
+	case f.outcome != "":
+		return ""
+	}
+	if first, _, _ := strings.Cut(f.err, "\n"); first != "" {
+		return "its condition reported a failure: " + first
+	}
+	return "its condition reported a failure"
+}
+
+// waitSettings are the settings of a wait step as its file writes them, a
+// template as its text.
+func waitSettings(w *events.DesignWait) []string {
+	var out []string
+	add := func(key, value string) {
+		if value != "" {
+			out = append(out, fmt.Sprintf("  %-15s %s", key, value))
+		}
+	}
+	add("until", w.Until)
+	add("timeout", w.Timeout)
+	if w.Retries > 0 {
+		add("retries", strconv.Itoa(w.Retries))
+	}
+	add("retry_delay", w.RetryDelay)
+	add("path", w.Path)
+	add("delete_file", strings.Join(w.DeleteFile, ", "))
+	add("command", argvText(w.Command))
+	if a := w.API; a != nil {
+		add("url", a.URL)
+		add("method", a.Method)
+		add("poll", a.Poll)
+		add("wait_status", statusText(a.WaitStatus))
+		add("fail_status", statusText(a.FailStatus))
+		add("max_unanswered", strconv.Itoa(a.MaxUnanswered))
+	}
+	return out
+}
+
+// argvText is a command's arguments joined, each that is empty or holds a
+// space or a quote quoted.
+func argvText(argv []string) string {
+	parts := make([]string, len(argv))
+	for i, a := range argv {
+		parts[i] = a
+		if a == "" || strings.ContainsAny(a, " \t\n\"'") {
+			parts[i] = strconv.Quote(a)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+func statusText(codes []int) string {
+	parts := make([]string, len(codes))
+	for i, c := range codes {
+		parts[i] = strconv.Itoa(c)
+	}
+	return strings.Join(parts, ", ")
 }

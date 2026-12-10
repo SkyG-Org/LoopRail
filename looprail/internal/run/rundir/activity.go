@@ -45,6 +45,14 @@ type Question struct {
 	Description string              `json:"description,omitempty" jsonschema:"for a waiting_on wait entry, which has no ask or choices: the wait step's description, what it waits for"`
 	Until       string              `json:"until,omitempty" jsonschema:"for a waiting_on wait entry: the condition the step waits on, as file, command, signal or api"`
 	Since       *time.Time          `json:"since,omitempty" jsonschema:"for a waiting_on wait entry: when the step began to wait"`
+	Attempt     int                 `json:"attempt,omitempty" jsonschema:"for a waiting_on wait entry: the attempt under way, from 1"`
+	Attempts    int                 `json:"attempts,omitempty" jsonschema:"for a waiting_on wait entry: how many attempts the step may make, its retries and its first"`
+	Timeout     string              `json:"timeout,omitempty" jsonschema:"for a waiting_on wait entry: the step's timeout, as written; absent with none"`
+	TimeoutAt   *time.Time          `json:"timeout_at,omitempty" jsonschema:"for a waiting_on wait entry: when the attempt's timeout runs out; absent with none, and in a retry_delay"`
+	RetryAt     *time.Time          `json:"retry_at,omitempty" jsonschema:"for a waiting_on wait entry: set while the step is in its retry_delay, when its next attempt starts to wait"`
+	Signal      bool                `json:"takes_signal,omitempty" jsonschema:"for a waiting_on wait entry on until.signal: the step takes a signal now, a release or a failure"`
+	Command     string              `json:"runs,omitempty" jsonschema:"for a waiting_on wait entry on until.command: the command that runs, its hidden values masked"`
+	API         *engine.WaitAPI     `json:"api,omitempty" jsonschema:"for a waiting_on wait entry on until.api: what its requests met in the attempt under way"`
 }
 
 // What a run waits on, as a Question's WaitingOn and the --std question
@@ -143,8 +151,7 @@ func ReadActivity(dir string) (Activity, error) {
 			if _, ok := open[d.ID]; !ok {
 				order = append(order, d.ID)
 			}
-			since := d.Since
-			open[d.ID] = Question{ID: d.ID, Step: r.Step, Item: r.Item, WaitingOn: WaitingOnWait, Description: r.Text, Until: d.Until, Since: &since}
+			open[d.ID] = waitQuestion(r, d)
 		case logs.KindAnswer, logs.KindClosed:
 			var d logs.ClosedData
 			if json.Unmarshal(r.Data, &d) == nil {
@@ -276,3 +283,15 @@ func Find(project, arg string) (string, error) {
 // Waits tells whether q is a wait step waiting on its condition, which
 // nobody answers, rather than a question for a person.
 func (q Question) Waits() bool { return q.WaitingOn == WaitingOnWait }
+
+// waitQuestion is the wait the run's log record r, with its data d, shows.
+func waitQuestion(r logs.Record, d logs.WaitData) Question {
+	since := d.Since
+	q := Question{ID: d.ID, Step: r.Step, Item: r.Item, WaitingOn: WaitingOnWait, Description: r.Text, Until: d.Until, Since: &since,
+		Attempt: d.Attempt, Attempts: d.Attempts, Timeout: d.Timeout, TimeoutAt: d.TimeoutAt, RetryAt: d.RetryAt, Signal: d.Signal, Command: d.Command}
+	if d.API != nil {
+		api := engine.WaitAPI(*d.API)
+		q.API = &api
+	}
+	return q
+}

@@ -127,6 +127,10 @@ facts = ["trail"]
 web = "setup"
 pane = "setup"
 
+[[element]]
+web = "signal"
+pane = "detail"
+
 [[exempt]]
 web = "trail-grip"
 what = "drag to resize"

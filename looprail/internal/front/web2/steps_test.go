@@ -13,6 +13,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
@@ -174,8 +175,8 @@ func TestPressingAStopPinsIt(t *testing.T) {
 }
 
 // The Steps panel reads as the Expert page's details of a step: each of
-// its headings and lv- classes is one of live-detail.ts or live-io.ts, but
-// the two sections the Expert page draws elsewhere.
+// its headings and lv- classes is one of live-detail.ts, live-io.ts or
+// live-signal.ts, but the two sections the Expert page draws elsewhere.
 func TestTheStepsPanelReadsAsTheExpertPage(t *testing.T) {
 	read := func(path ...string) string {
 		b, err := os.ReadFile(filepath.Join(path...))
@@ -185,7 +186,7 @@ func TestTheStepsPanelReadsAsTheExpertPage(t *testing.T) {
 		return string(b)
 	}
 	tmpl := read("assets", "page.html.tmpl")
-	expert := read("..", "ts", "expert", "detail", "live-detail.ts") + read("..", "ts", "expert", "line", "live-io.ts")
+	expert := read("..", "ts", "expert", "detail", "live-detail.ts") + read("..", "ts", "expert", "line", "live-io.ts") + read("..", "ts", "expert", "requests", "live-signal.ts")
 	for _, label := range []string{"In this run", "Output", "Outputs", "Attempts", "Ran with each", "Configuration"} {
 		if !strings.Contains(tmpl, ">"+label) || !strings.Contains(expert, "'"+label) {
 			t.Errorf("the heading %q is not in both pages", label)
@@ -541,5 +542,77 @@ func TestAJSONOutputIsATree(t *testing.T) {
 	b := Build(Input{Run: run, Waits: waits, Now: at, Pin: "b"})
 	if s := b.Steps; s == nil || s.Output != "{not json" || s.OutputTree != "" {
 		t.Errorf("the text output: %+v", b.Steps)
+	}
+}
+
+// A wait step that waits shows its facts on the Steps panel and in the
+// Now strip's list of waits, which is apart from what the run asks; the
+// run bar says waiting while only waits are unsettled. Only a wait on
+// until.signal that takes a signal offers Release… and Fail…; its
+// settings show as the design writes them, a template as its text; and a
+// settled wait says how it ended.
+func TestAWaitShowsItsFactsAndOnlyASignalWaitOffersReleaseAndFail(t *testing.T) {
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	design := &events.Design{Event: "design", Looprail: "w", Steps: []events.DesignStep{
+		{Step: "ci", Kind: "wait", Wait: &events.DesignWait{Until: "api", Timeout: "90m",
+			API: &events.DesignWaitAPI{URL: "https://ci.example/{{ env.BUILD }}", Method: "GET", Poll: "30s", MaxUnanswered: 5}}},
+		{Step: "go", Kind: "wait", Wait: &events.DesignWait{Until: "signal"}},
+		{Step: "ready", Kind: "wait", Wait: &events.DesignWait{Until: "file", Path: "out/ready"}},
+	}}
+	evs := []any{&events.Run{Event: "run", State: events.RunRunning}}
+	for _, q := range []events.Question{
+		{Step: "ci", Until: "api", API: &events.WaitAPI{Requests: 4, Status: 503, Unanswered: 2, MaxUnanswered: 5}},
+		{Step: "go", Until: "signal", TakesSignal: true},
+		{Step: "ready", Until: "file"},
+	} {
+		q.Event, q.ID, q.WaitingOn, q.Description, q.Since = "question", "w-"+q.Step, events.WaitingOnWait, "the "+q.Step, &at
+		evs = append(evs, &events.Step{Event: "step", Step: q.Step, Status: model.Running, Loops: 1, Started: &at}, &q)
+	}
+	run, waits := runOf(design, evs...)
+	now := at.Add(3 * time.Minute)
+	v := Build(Input{Run: run, Waits: waits, Now: now})
+	if v.RunBar.State != "st-waiting" || v.RunBar.Words != "waiting" || v.Needs != 0 || len(v.Now.Waits) != 3 {
+		t.Fatalf("the run bar %s %s, needs %d, waits %+v", v.RunBar.State, v.RunBar.Words, v.Needs, v.Now.Waits)
+	}
+	if w := v.Now.Waits[0]; w.Name != "ci" || w.Words != "waiting for: the ci" || !strings.Contains(w.Facts, "last status 503 · 2 of 5 unanswered in a row") {
+		t.Errorf("the Now strip's wait %+v", w)
+	}
+	for _, c := range []struct {
+		pin    string
+		signal bool
+		facts  []string
+	}{
+		{"ci", false, []string{"until.api", "waited 3m", "4 requests sent", "last status 503", "2 of 5 unanswered in a row"}},
+		{"go", true, []string{"until.signal", "waited 3m", "takes a signal: release or fail"}},
+		{"ready", false, []string{"until.file", "waited 3m"}},
+	} {
+		v := Build(Input{Run: run, Waits: waits, Now: now, Pin: c.pin})
+		if v.Steps == nil || v.Steps.Wait == nil {
+			t.Fatalf("%s: no wait on the panel: %+v", c.pin, v.Steps)
+		}
+		for _, f := range c.facts {
+			if !slices.Contains(v.Steps.Wait.Facts, f) {
+				t.Errorf("%s: the facts %q have no %q", c.pin, v.Steps.Wait.Facts, f)
+			}
+		}
+		html := part(t, v, "detail")
+		release := strings.Contains(html, `class="btn lv-release" data-signal="`+c.pin+`">Release…</button>`)
+		fail := strings.Contains(html, `class="btn lv-fail" data-signal="`+c.pin+`" data-fail>Fail…</button>`)
+		if release != c.signal || fail != c.signal {
+			t.Errorf("%s: Release %v and Fail %v, want %v", c.pin, release, fail, c.signal)
+		}
+	}
+	config := Build(Input{Run: run, Waits: waits, Now: now, Pin: "ci"}).Steps.Config
+	if !slices.Contains(config, Fact{Name: "api.url", Value: "https://ci.example/{{ env.BUILD }}"}) || !slices.Contains(config, Fact{Name: "timeout", Value: "90m"}) {
+		t.Errorf("the wait's settings %+v", config)
+	}
+	end := at.Add(4 * time.Minute)
+	run.Apply(&events.Step{Event: "step", Step: "ci", Status: model.Failed, Outcome: model.OutcomeTimedOut, Error: "timed out after 90m", Loops: 1, Started: &at, Finished: &end})
+	run.Apply(&events.Step{Event: "step", Step: "ready", Status: model.Passed, Loops: 1, Started: &at, Finished: &end})
+	for pin, want := range map[string]string{"ci": "it timed out", "ready": "its condition held"} {
+		d := Build(Input{Run: run, Waits: waits, Now: end, Pin: pin}).Steps
+		if d.Wait != nil || !slices.Contains(d.Facts, Fact{Name: "How it ended", Value: want}) {
+			t.Errorf("%s once settled: wait %+v, facts %+v", pin, d.Wait, d.Facts)
+		}
 	}
 }

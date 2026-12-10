@@ -176,7 +176,7 @@ namespace looprail.io {
             sig: it.status + '|' + (it.error || '') + '|' + (it.retries || 0) + '|' + lines.length + ':' + (lastLine ? lastLine.kind + lastLine.text.length : ''),
             make: () => {
               const x = el('div', 'lv');
-              x.append(el('h3', 'lv-title', 'In this run · ' + L.says(it.status)));
+              x.append(el('h3', 'lv-title', 'In this run · ' + L.says(it.status, it.until)));
               if (it.error) x.append(el('pre', 'lv-err', it.error));
               if (it.retries) x.append(el('p', 'lv-more', it.retries + (it.retries === 1 ? ' earlier try' : ' earlier tries') + ' of this item.'));
               if (lines.length) x.append(looprail.detail.feed(lines, key, L.over() || looprail.items.settled(it.status)));

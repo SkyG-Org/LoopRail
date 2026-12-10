@@ -61,12 +61,18 @@ func (a *apiWait) close() {}
 // hold sends the request until an answer ends the wait or fails it, or
 // max_unanswered requests in a row get no answer. Any answer sets that
 // count back to zero.
-func (a *apiWait) hold(ctx context.Context, t *engine.Task, _ attempt) error {
+func (a *apiWait) hold(ctx context.Context, t *engine.Task, at attempt) error {
 	unanswered := 0
 	for {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		at.shows(func(w *engine.Wait) {
+			if w.API != nil {
+				w.API.Requests++
+				w.API.NextAt = nil
+			}
+		})
 		rctx, cancel := context.WithTimeoutCause(ctx, a.answerWithin, noAnswerWithin(a.answerWithin))
 		ans, err := a.req.send(rctx, t, 0, t.Step.Timeout, func(r *reply) bool {
 			v, _ := a.judge(r)
@@ -94,6 +100,15 @@ func (a *apiWait) hold(ctx context.Context, t *engine.Task, _ attempt) error {
 				return failed(t, errors.New(why))
 			}
 		}
+		next := time.Now().Add(a.api.PollEvery()).UTC().Round(0)
+		at.shows(func(w *engine.Wait) {
+			if w.API != nil {
+				w.API.Unanswered, w.API.NextAt = unanswered, &next
+				if a.last != nil {
+					w.API.Status = a.last.code
+				}
+			}
+		})
 		if err := a.pause(ctx, a.api.PollEvery()); err != nil {
 			return err
 		}
@@ -260,4 +275,9 @@ func sleep(ctx context.Context, d time.Duration) error {
 	case <-timer.C:
 		return nil
 	}
+}
+
+// show has the wait count the requests of the attempt from none.
+func (a *apiWait) show(_ *engine.Task, w *engine.Wait) {
+	w.API = &engine.WaitAPI{MaxUnanswered: a.api.Unanswered()}
 }

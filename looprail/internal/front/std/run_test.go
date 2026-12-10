@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
 // lineChan hands each line written to the test, without blocking the
@@ -91,7 +92,7 @@ func want(t *testing.T, ev map[string]any, fields map[string]any) {
 
 // A run sends run as starting, then as each part of its state changes,
 // running once its own inputs are in, and done, with the resume command,
-// just before done.
+// just before done, with the steps that keep a signal once it stopped.
 func TestTheRunEventFollowsTheRun(t *testing.T) {
 	a := newAttached(t)
 	s := a.s
@@ -126,8 +127,13 @@ func TestTheRunEventFollowsTheRun(t *testing.T) {
 	if ev := a.next(); ev["controls"] != nil {
 		t.Fatalf("controls after SetControl(nil): %v", ev)
 	}
+	// The run stopped while go waited on until.signal: go keeps a signal.
+	if err := rundir.SignalWaiting(dir, "go"); err != nil {
+		t.Fatal(err)
+	}
 	s.Done(1, "cancelled", nil)
-	want(t, a.next(), map[string]any{"event": "run", "state": "done", "resume": "looprail run --continue --dir " + dir + " w.toml", "title": "Fix the fixture"})
+	want(t, a.next(), map[string]any{"event": "run", "state": "done", "resume": "looprail run --continue --dir " + dir + " w.toml", "title": "Fix the fixture",
+		"signals": []any{map[string]any{"step": "go"}}})
 	want(t, a.next(), map[string]any{"event": "done", "exit": 1.0})
 	s.Paused(engine.Paused)
 	a.none()

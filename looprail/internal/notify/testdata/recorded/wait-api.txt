@@ -1,0 +1,8 @@
+# default
+done.passed  Looprail: pr passed
+# all
+run.started  Looprail: pr started
+step.passed  Looprail: pr has a step that passed
+step.passed  Looprail: pr has a step that passed
+step.passed  Looprail: pr has a step that passed
+done.passed  Looprail: pr passed

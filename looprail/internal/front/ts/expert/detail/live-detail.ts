@@ -1,6 +1,8 @@
 // live-detail.js shows what each step of the run does on the live page:
 // its state and time, its live output, what it wrote, its tokens, the files
-// it touched, its attempts and its items. A section of class lv goes under
+// it touched, its attempts and its items; for a wait step, what it waits
+// on, Release… and Fail… while it takes a signal, its settings and how it
+// ended. A section of class lv goes under
 // the head of every card with a data-path and the copies page.js puts in a
 // panel among them; the modal of the Line view (live-io.js) borrows the
 // section and its parts through looprail.detail.
@@ -89,8 +91,8 @@ namespace looprail.detail {
     return d;
   }
 
-  function stateWords(st: string | undefined): HTMLElement {
-    return el('span', 'lv-st st-' + st, st === undefined ? '' : live.says(st));
+  function stateWords(st: string | undefined, on?: string): HTMLElement {
+    return el('span', 'lv-st st-' + st, st === undefined ? '' : live.says(st, on));
   }
 
   function time(from: string | undefined, to: string | null | undefined): HTMLElement {
@@ -220,7 +222,7 @@ namespace looprail.detail {
 
   function head(v: LooprailStepView, st: string, name: string | undefined): HTMLElement {
     const line = el('div', 'lv-head');
-    line.append(stateWords(st));
+    line.append(stateWords(st, live.until(v)));
     if (name) line.append(el('strong', 'lv-name', name));
     line.append(time(v.started, v.finished));
     if (v.model) line.append(el('code', 'lv-model', v.model));
@@ -260,7 +262,7 @@ namespace looprail.detail {
       // An item is timed from its first line to its end, as the page heard
       // them; the engine reports neither.
       const from = v.begun ? v.begun[it.index] : undefined;
-      line.append(stateWords(ist), el('strong', 'lv-name', itemName(v, it)));
+      line.append(stateWords(ist, ist === 'waiting' && it.wait ? it.wait.until : ''), el('strong', 'lv-name', itemName(v, it)));
       if (from) line.append(time(from, it.ended || (it.status === 'pending' || it.status === 'running' ? null : from)));
       if (it.model) line.append(el('code', 'lv-model', it.model));
       if (ist === 'waiting' && it.wait) line.append(el('span', 'lv-note', live.waitWords(it.wait)));
@@ -268,6 +270,9 @@ namespace looprail.detail {
       if (tokens(it.tokens)) line.append(el('span', 'lv-note', tokens(it.tokens)));
       u.dataset.item = String(it.index);
       u.append(line);
+      if (ist === 'waiting' && it.wait) u.append(waitPart(it.wait, false));
+      const end = live.waitEnd(v.kind, it.status, it.outcome, it.error);
+      if (end) u.append(el('p', 'lv-more lv-waitend', 'How it ended: ' + end));
       if (it.error) u.append(el('pre', 'lv-err', it.error));
       if (it.output) u.append(output(v, it.output));
       const lines = (v.recent || []).filter((l) => l.item === it.index);
@@ -340,6 +345,7 @@ namespace looprail.detail {
     x.append(head(v, st, named ? v.name : ''));
     const r = requestFor(v);
     if (r) x.append(ask(r, path));
+    if (st === 'waiting' && v.wait) x.append(waitPart(v.wait, true));
     if (v.error) x.append(el('pre', 'lv-err', v.error));
     if (v.recent && v.recent.length) {
       const out = el('div', 'lv-part lv-output');
@@ -359,12 +365,59 @@ namespace looprail.detail {
     row(spent, 'Tokens', tokens(v.tokens));
     row(spent, 'Changes', changes(v.changes));
     row(spent, 'Tool calls', v.tools ? String(v.tools) : '');
+    row(spent, 'How it ended', live.waitEnd(v.kind, v.status, v.outcome, v.error));
     if (spent.children.length) x.append(spent);
     const f = files(v);
     if (f) x.append(f);
     items(v, x);
     attempts(v, x);
+    const set = waitSettings(v.path);
+    if (set) x.append(set);
     return x;
+  }
+
+  // waitPart is what a wait that waits says: its facts, and Release… and
+  // Fail… while it takes a signal. headed gives it its heading, as a
+  // step's own part, not an item's.
+  function waitPart(w: LooprailWaitView, headed: boolean): HTMLElement {
+    const part = el('div', 'lv-part lv-wait');
+    if (headed) part.append(el('h4', '', 'Waiting'));
+    const ul = el('ul', 'lv-waitfacts');
+    live.waitFacts(w).forEach((f) => {
+      ul.append(el('li', '', f));
+    });
+    part.append(ul);
+    if (w.signal && !live.over()) part.append(looprail.signal.buttons(w.signal));
+    return part;
+  }
+
+  // waitSettings is a wait step's condition and settings, as the design
+  // writes them, each template as its text; null for any other step.
+  function waitSettings(path: string | undefined): HTMLElement | null {
+    const d = live.design();
+    const s = d ? d.steps.filter((x) => x.step === path)[0] : null;
+    const w = s && s.wait;
+    if (!w) return null;
+    const dl = el('dl', 'lv-meta');
+    const ints = (ns: number[] | undefined) => (ns || []).join(', ');
+    row(dl, 'until', w.until);
+    row(dl, 'timeout', w.timeout || '');
+    row(dl, 'retries', w.retries ? String(w.retries) : '');
+    row(dl, 'retry_delay', w.retry_delay || '');
+    row(dl, 'path', w.path || '');
+    row(dl, 'delete_file', (w.delete_file || []).join(', '));
+    row(dl, 'command', (w.command || []).join('\n'));
+    if (w.api) {
+      row(dl, 'api.url', w.api.url);
+      row(dl, 'api.method', w.api.method);
+      row(dl, 'api.poll', w.api.poll);
+      row(dl, 'api.wait_status', ints(w.api.wait_status));
+      row(dl, 'api.fail_status', ints(w.api.fail_status));
+      row(dl, 'api.max_unanswered', String(w.api.max_unanswered));
+    }
+    const part = el('div', 'lv-part lv-waitset');
+    part.append(el('h4', '', 'Wait settings'), dl);
+    return part;
   }
 
   // section is the live section of a page path, or null when nothing ran
@@ -377,7 +430,7 @@ namespace looprail.detail {
     s.dataset.path = path;
     s.setAttribute('aria-label', 'What it does in this run');
     const h = el('h3', 'lv-title');
-    h.append('In this run ', stateWords(st));
+    h.append('In this run ', stateWords(st, runs.map(live.until).filter(Boolean)[0]));
     s.append(h);
     if (runs.length === 1) {
       s.append(execution(runs[0], path, runs[0].name !== path));
@@ -386,7 +439,7 @@ namespace looprail.detail {
     s.append(el('p', 'lv-sub', runs.length + ' executions'));
     runs.forEach((v, i) => {
       const vs = state(v);
-      const d = details('lv-exec st-' + vs, v.name + '|exec', [stateWords(vs), el('strong', 'lv-name', v.name), time(v.started, v.finished)], i === runs.length - 1);
+      const d = details('lv-exec st-' + vs, v.name + '|exec', [stateWords(vs, live.until(v)), el('strong', 'lv-name', v.name), time(v.started, v.finished)], i === runs.length - 1);
       d.append(execution(v, path, false));
       s.append(d);
     });

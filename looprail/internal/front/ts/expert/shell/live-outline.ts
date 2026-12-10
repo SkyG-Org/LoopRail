@@ -26,9 +26,10 @@ namespace looprail.liveOutline {
       a.insertBefore(b, a.querySelector(':scope > .kd'));
     }
     b.className = 'st st-' + st;
-    b.textContent = live.says(st);
+    const said = live.says(st, live.executions(path).map(live.until).filter(Boolean)[0]);
+    b.textContent = said;
     li.dataset.status = st;
-    li.dataset.state = live.says(st);
+    li.dataset.state = said;
   }
 
   export function start(): void {

@@ -1,7 +1,11 @@
 package tui
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -10,6 +14,11 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/exp/teatest"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 const (
@@ -285,5 +294,116 @@ func TestLeavingARunThatGoesOnAsksFirst(t *testing.T) {
 	s.press("q")
 	if s.a.dialog != nil || !s.a.left {
 		t.Error("q on a followed run did not leave at once")
+	}
+}
+
+// Only a wait on until.signal that takes a signal now offers Release and
+// Fail, each behind a confirm; no other wait has a way to end it.
+func TestOnlyASignalWaitOffersReleaseAndFail(t *testing.T) {
+	for _, until := range []string{"file", "command", "api", "signal"} {
+		t.Run(until, func(t *testing.T) {
+			takes := strconv.FormatBool(until == "signal")
+			d := drive(t, 160, `{"event":"design","looprail":"w","steps":[{"step":"window","kind":"wait","wait":{"until":"`+until+`"}}]}`,
+				`{"event":"run","state":"running","controls":true}`, `{"event":"step","step":"window","status":"running","loops":1}`,
+				`{"event":"question","id":"q1","step":"window","waiting_on":"wait","description":"the window","until":"`+until+`","takes_signal":`+takes+`}`)
+			offered := slices.ContainsFunc(d.a.actions(), func(act action) bool {
+				return (act.name == "Release the wait step" || act.name == "Fail the wait step") && act.when(d.a)
+			})
+			if offered != (until == "signal") || strings.Contains(d.footer(), "R release") != (until == "signal") {
+				t.Fatalf("a wait on until.%s offers Release or Fail: %v; the footer: %q", until, offered, d.footer())
+			}
+			d.press("R")
+			if until != "signal" {
+				if d.a.dialog != nil {
+					t.Errorf("R on a wait on until.%s opened %q", until, d.a.dialog.title)
+				}
+				return
+			}
+			if d.a.dialog == nil || d.a.dialog.title != "Release step window?" {
+				t.Fatalf("R opened %+v", d.a.dialog)
+			}
+			d.press("esc", "F")
+			if d.a.dialog == nil || d.a.dialog.title != "Fail step window?" || !strings.Contains(d.screen(), "3  Fail it with a message") {
+				t.Errorf("F opened %+v:\n%s", d.a.dialog, d.screen())
+			}
+		})
+	}
+}
+
+// Fail with a message and Release each send the signal reply once
+// confirmed, through the run's folder, and show what came of it: a refusal
+// with its reason, which leaves the step waiting, and the release taken.
+func TestReleaseAndFailSendTheSignalAndShowWhatCameOfIt(t *testing.T) {
+	dir := t.TempDir()
+	claim, err := rundir.ClaimRun(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { claim.Release() })
+	w, err := rundir.OpenEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { w.Close() })
+	write := func(lines ...string) {
+		for _, l := range lines {
+			if err := w.Write([]byte(l)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	write(`{"event":"design","looprail":"deploy","steps":[{"step":"window","kind":"wait","description":"The release window","wait":{"until":"signal"}}]}`,
+		`{"event":"run","state":"running","controls":true}`, `{"event":"step","step":"window","status":"running","loops":1}`,
+		`{"event":"question","id":"q1","step":"window","waiting_on":"wait","description":"The release window","until":"signal","takes_signal":true}`)
+	tm := teatest.NewTestModel(t, testApp(panes), teatest.WithInitialTermSize(160, 40))
+	t.Cleanup(func() { tm.Quit() })
+	ctx, cancel := context.WithCancel(t.Context())
+	attached := make(chan struct{})
+	go func() {
+		defer close(attached)
+		attach.Attach(ctx, dir, attach.Adapt(viewer{send: tm.Send}))
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-attached
+	})
+	shows := func(want string) {
+		t.Helper()
+		teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return strings.Contains(plain(string(b)), want) }, teatest.WithDuration(10*time.Second))
+	}
+	signal := func(n int) map[string]any {
+		t.Helper()
+		var r map[string]any
+		waitfor.WaitFor(t, "the signal reply", func() bool {
+			b, _ := os.ReadFile(filepath.Join(dir, rundir.RepliesFile))
+			lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+			return len(lines) >= n && json.Unmarshal([]byte(lines[n-1]), &r) == nil
+		})
+		return r
+	}
+	shows("R release")
+	for _, k := range []tea.Msg{press("F"), press("3"), typing("too slow"), press("enter")} {
+		tm.Send(k)
+	}
+	if r := signal(1); r["signal"] != "window" || r["fail"] != true || r["message"] != "too slow" {
+		t.Fatalf("Fail sent %v", r)
+	} else {
+		write(`{"event":"error","error":"refused","message":"step window is not waiting: it has settled","reply":"` + r["id"].(string) + `"}`)
+	}
+	shows("the run refused the failure to step window: step window is not waiting: it has settled")
+	tm.Send(press("R"))
+	shows("Release step window?")
+	tm.Send(press("2"))
+	if r := signal(2); r["signal"] != "window" || r["fail"] != nil || r["message"] != nil {
+		t.Fatalf("Release sent %v", r)
+	} else {
+		write(`{"event":"signal","signal":"window","outcome":"taken","reply":"`+r["id"].(string)+`"}`, `{"event":"closed","id":"q1"}`,
+			`{"event":"step","step":"window","status":"passed","loops":1}`)
+	}
+	shows("step window took the release")
+	tm.Send(ctrlC)
+	final := plain(tm.FinalModel(t, teatest.WithFinalTimeout(10*time.Second)).(*app).View())
+	if !strings.Contains(final, "Ended        its condition held") || strings.Contains(final, "R release") {
+		t.Errorf("once released the screen is:\n%s", final)
 	}
 }

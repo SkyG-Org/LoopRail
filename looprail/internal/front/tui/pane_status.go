@@ -129,6 +129,12 @@ func runBar(st *State) (state, pill, text string) {
 		if run.Resume != "" {
 			text += " To continue it, run " + run.Resume
 		}
+		if kept := run.KeptSignalsText(); kept != "" {
+			if run.Resume != "" {
+				text += "."
+			}
+			text += " " + kept
+		}
 		return state, verdict(run), text
 	case st.Over:
 		return runmodel.Pending, "not followed", "looprail stopped following the run: no process runs it."

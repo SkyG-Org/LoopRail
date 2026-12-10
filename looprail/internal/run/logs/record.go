@@ -96,8 +96,8 @@ const (
 	// its text why, as timed out: ClosedData.
 	KindClosed = "closed"
 	// KindWait is a wait step that began to wait on its condition (LRP-0041),
-	// its text the step's description: WaitData. A closed record with its id
-	// ends it.
+	// its text the step's description: WaitData. A later one with the same
+	// id shows the wait anew, and a closed record with its id ends it.
 	KindWait = "wait"
 	// KindThought is a piece of an agent's thinking, with no data.
 	KindThought = "thought"
@@ -283,11 +283,30 @@ type ClosedData struct {
 
 // WaitData is the data of a wait: its id, which the closed record that ends
 // it names, the condition the step waits on, as file, command, signal or
-// api, and when it began to wait.
+// api, when it began to wait, and what the wait met so far, as
+// engine.Wait has it.
 type WaitData struct {
-	ID    string    `json:"id"`
-	Until string    `json:"until"`
-	Since time.Time `json:"since"`
+	ID        string       `json:"id"`
+	Until     string       `json:"until"`
+	Since     time.Time    `json:"since"`
+	Attempt   int          `json:"attempt,omitempty"`
+	Attempts  int          `json:"attempts,omitempty"`
+	Timeout   string       `json:"timeout,omitempty"`
+	TimeoutAt *time.Time   `json:"timeout_at,omitempty"`
+	RetryAt   *time.Time   `json:"retry_at,omitempty"`
+	Signal    bool         `json:"takes_signal,omitempty"`
+	Command   string       `json:"runs,omitempty"`
+	API       *WaitAPIData `json:"api,omitempty"`
+}
+
+// WaitAPIData is what the requests of a wait on until.api met, as
+// engine.WaitAPI has it.
+type WaitAPIData struct {
+	Requests      int        `json:"requests"`
+	Status        int        `json:"status,omitempty"`
+	Unanswered    int        `json:"unanswered"`
+	MaxUnanswered int        `json:"max_unanswered"`
+	NextAt        *time.Time `json:"next_at,omitempty"`
 }
 
 // AnswerData is the data of an answer: the question's id and the choice

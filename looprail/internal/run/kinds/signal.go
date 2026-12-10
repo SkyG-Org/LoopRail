@@ -131,3 +131,10 @@ func (w *signalWait) settle(t *engine.Task, state engine.SignalState) {
 		rundir.KeepSignal(t.RunDir, *w.got)
 	}
 }
+
+// show marks the wait as one that takes a signal, unless no signal can
+// reach the step, as in a looprail that a looprail step runs, or a signal
+// kept while the run was stopped already settles the attempt.
+func (w *signalWait) show(t *engine.Task, wt *engine.Wait) {
+	wt.Signal = t.Signals != nil && w.got == nil
+}

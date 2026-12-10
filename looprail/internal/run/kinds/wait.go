@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
@@ -114,13 +115,15 @@ func (w Wait) run(ctx context.Context, t *engine.Task, sec *secrets) engine.Resu
 		start = readProgress(file)
 	}
 	limit, pause, of := s.TimeLimit(), s.RetryPause(), s.Attempts()
+	// delay is the next attempt's wait, shown from its retry_delay on.
+	var delay *shown
 	for n := start.Attempt; ; n++ {
 		resumed := t.Resume && n == start.Attempt
 		var before time.Duration
 		if resumed {
 			before = start.Waited
 		}
-		res := w.attempt(ctx, t, cond, attemptOf{n: n, of: of, limit: limit, before: before, resumed: resumed, file: file}, within)
+		res := w.attempt(ctx, t, cond, attemptOf{n: n, of: of, limit: limit, before: before, resumed: resumed, file: file, shown: delay, hide: sec.Hide}, within)
 		if ctx.Err() != nil {
 			settle(t, cond, engine.SignalStopped)
 			return res
@@ -141,11 +144,19 @@ func (w Wait) run(ctx context.Context, t *engine.Task, sec *secrets) engine.Resu
 		}
 		fmt.Fprintf(t.Output, "looprail: %s attempt %d of %d failed; trying again%s\n", s.Name, n, of, wait)
 		writeProgress(file, progress{Attempt: n + 1})
+		delay = nil
 		if pause > 0 {
+			now := time.Now()
+			at := now.Add(pause).UTC().Round(0)
+			wt := waitOf(t, cond, n+1, of, now)
+			// In its retry_delay the step waits on nothing, and takes no signal.
+			wt.RetryAt, wt.Signal = &at, false
+			delay = show(t, wt)
 			timer := time.NewTimer(pause)
 			select {
 			case <-ctx.Done():
 				timer.Stop()
+				delay.end()
 				return engine.Result{Err: ctx.Err()}
 			case <-timer.C:
 			}
@@ -159,15 +170,80 @@ func settle(t *engine.Task, cond condition, state engine.SignalState) {
 	}
 }
 
+// addsToWait is a condition that adds what it alone knows to the wait the run
+// shows of an attempt, as it begins.
+type addsToWait interface {
+	show(t *engine.Task, w *engine.Wait)
+}
+
+// shown is a wait the run shows while an attempt waits: what it shows now,
+// which change updates, and the front end's WaitShown. It is safe for
+// concurrent use.
+type shown struct {
+	mu    sync.Mutex
+	w     engine.Wait
+	front engine.WaitShown
+	ended bool
+}
+
+func show(t *engine.Task, w engine.Wait) *shown {
+	return &shown{w: w, front: engine.ShowWait(t.Attention, w.Clone())}
+}
+
+// change has edit change what the wait shows, and shows it anew. A nil s,
+// or one that ended, changes nothing.
+func (s *shown) change(edit func(w *engine.Wait)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ended {
+		return
+	}
+	edit(&s.w)
+	s.front.Update(s.w.Clone())
+}
+
+func (s *shown) end() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.ended {
+		s.ended = true
+		s.front.End()
+	}
+}
+
+// waitOf is the wait the run shows of attempt n of the step's of, which
+// began at since, with what cond adds.
+func waitOf(t *engine.Task, cond condition, n, of int, since time.Time) engine.Wait {
+	s := t.Step
+	var item *int
+	if t.HasItem {
+		i := t.Index
+		item = &i
+	}
+	w := engine.Wait{Step: s.Name, Item: item, Description: s.Description, Until: cond.until(), Since: since.UTC().Round(0),
+		Attempt: n, Attempts: of, Timeout: s.Timeout}
+	if sh, ok := cond.(addsToWait); ok {
+		sh.show(t, &w)
+	}
+	return w
+}
+
 // attemptOf is one attempt of a wait step: its number from 1 of how many
 // the step may make, the step's timeout, zero for none, how long it waited
-// before a resume, and whether a resume carries it on.
+// before a resume, and whether a resume carries it on. shown is its wait,
+// shown from the retry_delay before it, nil when none was, and hide hides
+// the step's secret values in what the wait shows.
 type attemptOf struct {
 	n, of   int
 	limit   time.Duration
 	before  time.Duration
 	resumed bool
 	file    string
+	shown   *shown
+	hide    func(string) string
 }
 
 func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a attemptOf, within timeLimit) engine.Result {
@@ -175,16 +251,22 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 	writeProgress(a.file, progress{Attempt: a.n, Waited: a.before})
 	later := t.Loop > 1 || t.Retry != nil || a.n > 1
 	if err := cond.begin(t, later, a.resumed); err != nil {
+		a.shown.end()
 		return engine.Result{Err: err}
 	}
 	started := time.Now()
 	waited := func() time.Duration { return a.before + time.Since(started) }
-	var item *int
-	if t.HasItem {
-		i := t.Index
-		item = &i
+	wt := waitOf(t, cond, a.n, a.of, started.Add(-a.before))
+	if a.limit > 0 {
+		at := started.Add(a.limit - a.before).UTC().Round(0)
+		wt.TimeoutAt = &at
 	}
-	end := engine.ShowWait(t.Attention, engine.Wait{Step: s.Name, Item: item, Description: s.Description, Until: cond.until(), Since: started.Add(-a.before).UTC().Round(0)})
+	sh := a.shown
+	if sh == nil {
+		sh = show(t, wt)
+	} else {
+		sh.change(func(w *engine.Wait) { *w = wt })
+	}
 	text := "waiting for: " + s.Description
 	if a.of > 1 {
 		text += fmt.Sprintf(" (attempt %d of %d)", a.n, a.of)
@@ -197,7 +279,17 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 		actx, cancel = within(ctx, max(a.limit-a.before, 0))
 	}
 	stop := keepProgress(a.file, a.n, waited)
-	err := cond.hold(actx, t, attempt{n: a.n, of: a.of, timeout: s.Timeout, stopped: ctx.Done()})
+	hide := a.hide
+	if hide == nil {
+		hide = func(s string) string { return s }
+	}
+	update := func(edit func(w *engine.Wait)) {
+		sh.change(func(w *engine.Wait) {
+			edit(w)
+			w.Command = hide(w.Command)
+		})
+	}
+	err := cond.hold(actx, t, attempt{n: a.n, of: a.of, timeout: s.Timeout, stopped: ctx.Done(), show: update})
 	// Only the attempt's own context ending is a timeout: a failure the
 	// condition reports as the time ran out, such as a failure signal it
 	// took then, stays its failure. A command the timeout stopped reports
@@ -205,7 +297,7 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 	timedOutNow := err != nil && ctx.Err() == nil && timedOut(actx) && errors.Is(err, actx.Err())
 	cancel()
 	stop()
-	end()
+	sh.end()
 	writeProgress(a.file, progress{Attempt: a.n, Waited: waited()})
 	var outputs map[string]any
 	switch {
@@ -219,7 +311,7 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 	}
 	if err != nil {
 		t.Log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindResult, Block: block, Text: err.Error()})
-		return engine.Result{Err: err}
+		return engine.Result{Err: err, TimedOut: timedOutNow}
 	}
 	t.Log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindResult, Block: block, Text: "done"})
 	fmt.Fprintf(t.Output, "looprail: %s: the wait ended after %s\n", s.Name, engine.Elapsed(&started, nil, time.Now().Add(a.before)))

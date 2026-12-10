@@ -94,6 +94,35 @@ func (p *progress) send(ctx context.Context, all []supervisor.Status) {
 	p.ss.NotifyProgress(ctx, &mcp.ProgressNotificationParams{ProgressToken: p.token, Progress: p.next(done), Total: float64(total), Message: msg})
 }
 
+// waitFacts says in short what the wait w met so far at now: its attempt
+// past the first, the time left of its timeout or its retry_delay, the
+// last status and unanswered requests of an api wait, and whether a
+// signal wait takes a signal. It is "" for a wait that met nothing yet.
+func waitFacts(w supervisor.Wait, now time.Time) string {
+	var f []string
+	if w.Attempts > 1 {
+		f = append(f, fmt.Sprintf("attempt %d of %d", w.Attempt, w.Attempts))
+	}
+	switch {
+	case w.RetryAt != nil:
+		f = append(f, "next attempt in "+engine.Elapsed(&now, w.RetryAt, now))
+	case w.TimeoutAt != nil:
+		f = append(f, engine.Elapsed(&now, w.TimeoutAt, now)+" of its timeout left")
+	}
+	if a := w.API; a != nil {
+		if a.Status != 0 {
+			f = append(f, fmt.Sprintf("last status %d", a.Status))
+		}
+		if a.Unanswered > 0 {
+			f = append(f, fmt.Sprintf("%d of %d unanswered in a row", a.Unanswered, a.MaxUnanswered))
+		}
+	}
+	if w.TakesSignal {
+		f = append(f, "takes a signal")
+	}
+	return strings.Join(f, ", ")
+}
+
 // progressOf counts the finished steps and the steps of the runs, and says
 // which steps run, with their model and elapsed time, or each run's state
 // when none does. A wait step that waits on its condition says what for,
@@ -112,6 +141,9 @@ func progressOf(all []supervisor.Status, now time.Time) (done, total int, msg st
 				r := s.Name + " waiting for: " + st.Waiting[w].Description
 				if since := st.Waiting[w].Since; since != nil {
 					r += " " + engine.Elapsed(since, nil, now)
+				}
+				if f := waitFacts(st.Waiting[w], now); f != "" {
+					r += " (" + f + ")"
 				}
 				running = append(running, r)
 			case s.Status == "running":

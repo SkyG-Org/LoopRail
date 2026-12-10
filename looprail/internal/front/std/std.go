@@ -12,6 +12,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -39,7 +40,10 @@ var errClosed = errors.New("stdin is closed")
 // struct, declared beside the code that uses it.
 type Std struct {
 	out io.Writer
-	wmu sync.Mutex
+	// waitMs is how long the waits shown waited, summed, for the done
+	// event.
+	waitMs atomic.Int64
+	wmu    sync.Mutex
 	// done is set, under wmu, once the done event went: s writes nothing
 	// after it.
 	done bool

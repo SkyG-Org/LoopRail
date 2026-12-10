@@ -149,7 +149,7 @@ type posted struct {
 
 // post posts the reply kind, with the fields of body, to reply as the page
 // does, and returns at once: the channel carries the answer once the Web
-// gives it. kind is answer, control, or what an operator reply asks: ask,
+// gives it. kind is answer, control, signal, title, or what an operator reply asks: ask,
 // reflect or stop.
 func (a *attached) post(kind, body string, edit func(*http.Request)) <-chan posted {
 	out := make(chan posted, 1)
@@ -166,7 +166,7 @@ func (a *attached) post(kind, body string, edit func(*http.Request)) <-chan post
 // kind.
 func replyBody(kind, body string) string {
 	named := `"reply":"` + kind + `"`
-	if kind != replyAnswer && kind != replyControl && kind != replyTitle {
+	if kind != replyAnswer && kind != replyControl && kind != replyTitle && kind != replySignal {
 		named = `"reply":"operator","operator":"` + kind + `"`
 	}
 	if rest := strings.TrimPrefix(strings.TrimSpace(body), "{"); strings.TrimSpace(rest) != "}" {

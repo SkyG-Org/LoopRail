@@ -578,6 +578,91 @@
                   "looprail",
                   "path"
                 ]
+              },
+              "wait": {
+                "type": "object",
+                "properties": {
+                  "until": {
+                    "type": "string",
+                    "description": "The condition: file, command, signal or api."
+                  },
+                  "timeout": {
+                    "type": "string",
+                    "description": "The step's timeout, which caps each attempt, such as 90m. Absent with none."
+                  },
+                  "retries": {
+                    "type": "integer",
+                    "description": "How many more attempts the step makes when one fails. Absent when 0."
+                  },
+                  "retry_delay": {
+                    "type": "string",
+                    "description": "The pause between two attempts. Absent with none."
+                  },
+                  "path": {
+                    "type": "string",
+                    "description": "until.file's path, as written, relative to the step's cwd when not absolute. Else absent."
+                  },
+                  "delete_file": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "until.file's delete_file: on_wait_start, on_retry and on_success. Absent when it removes nothing."
+                  },
+                  "command": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "until.command's commands, as written, run in order. Else absent."
+                  },
+                  "api": {
+                    "type": "object",
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "description": "The address asked, as written."
+                      },
+                      "method": {
+                        "type": "string",
+                        "description": "The request's method, GET by default."
+                      },
+                      "poll": {
+                        "type": "string",
+                        "description": "The pause between an answer and the next request, 30s by default."
+                      },
+                      "wait_status": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        },
+                        "description": "The status codes that mean not yet. Absent when empty."
+                      },
+                      "fail_status": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        },
+                        "description": "The status codes that fail the attempt at once. Absent when empty."
+                      },
+                      "max_unanswered": {
+                        "type": "integer",
+                        "description": "How many requests in a row may get no answer before the attempt fails, 5 by default."
+                      }
+                    },
+                    "description": "until.api's request and how it is polled, without its headers and body. Else absent.",
+                    "required": [
+                      "url",
+                      "method",
+                      "poll",
+                      "max_unanswered"
+                    ]
+                  }
+                },
+                "description": "A wait step's condition and settings, as the file writes them: a template shows as its text, such as {{ env.TOKEN }}, never as its value. Absent for any other kind.",
+                "required": [
+                  "until"
+                ]
               }
             },
             "required": [
@@ -710,6 +795,10 @@
           "type": "object",
           "description": "By name, the top-level [outputs] whose step passed, a failed run's included, each with its step's JSON type. A valueless output is absent, as is the field if none has one or on a looprail step's run.",
           "additionalProperties": true
+        },
+        "wait_ms": {
+          "type": "integer",
+          "description": "How long the session's wait steps waited on their condition, in milliseconds, summed over the steps: apart from time waiting for a person and time at work. Absent when none waited."
         }
       },
       "description": "Always the last line of a session, but for a run event that carries a title a person set once the run ended.",
@@ -2209,8 +2298,70 @@
         },
         "since": {
           "type": "string",
-          "description": "On a waiting_on wait entry, when the step began to wait, as RFC 3339. Else absent.",
+          "description": "On a waiting_on wait entry, when the attempt under way began to wait, its retry_delay included, as RFC 3339. Else absent.",
           "format": "date-time"
+        },
+        "attempt": {
+          "type": "integer",
+          "description": "On a waiting_on wait entry, the attempt under way, from 1. The entry is sent again under its id as it changes: a change of counts and times alone at most every 10s. Else absent."
+        },
+        "attempts": {
+          "type": "integer",
+          "description": "On a waiting_on wait entry, how many attempts the step may make: its retries and its first. Else absent."
+        },
+        "timeout": {
+          "type": "string",
+          "description": "On a waiting_on wait entry, the step's timeout as written, such as 90m, which caps each attempt. Absent with none."
+        },
+        "timeout_at": {
+          "type": "string",
+          "description": "On a waiting_on wait entry, when the attempt's timeout runs out, as RFC 3339; a resume carries the time it waited on. Absent with no timeout, and with retry_at.",
+          "format": "date-time"
+        },
+        "retry_at": {
+          "type": "string",
+          "description": "On a waiting_on wait entry, set while the step is in its retry_delay: when its next attempt starts to wait, as RFC 3339. It waits on nothing, and takes no signal, until then.",
+          "format": "date-time"
+        },
+        "takes_signal": {
+          "type": "boolean",
+          "description": "On a waiting_on wait entry on until.signal, true while the step takes a signal: a front end may offer release and fail, which send the signal reply. Absent when it takes none."
+        },
+        "runs": {
+          "type": "string",
+          "description": "On a waiting_on wait entry on until.command, the command that runs now, rendered, its {{ env.NAME }} values hidden. Its output is in the step event's output_log. Else absent."
+        },
+        "api": {
+          "type": "object",
+          "properties": {
+            "requests": {
+              "type": "integer",
+              "description": "How many requests the attempt sent, the one under way included."
+            },
+            "status": {
+              "type": "integer",
+              "description": "The status code of the last answer, such as 503. Absent before the first answer."
+            },
+            "unanswered": {
+              "type": "integer",
+              "description": "How many requests in a row got no answer. Any answer sets it back to 0."
+            },
+            "max_unanswered": {
+              "type": "integer",
+              "description": "The step's max_unanswered: how many requests in a row may get no answer before the attempt fails."
+            },
+            "next_at": {
+              "type": "string",
+              "description": "When the next request is sent, as RFC 3339. Absent while a request is under way.",
+              "format": "date-time"
+            }
+          },
+          "description": "On a waiting_on wait entry on until.api, what its requests met in the attempt under way. Else absent.",
+          "required": [
+            "requests",
+            "unanswered",
+            "max_unanswered"
+          ]
         }
       },
       "description": "A human step, a failover or a step's agent asks a person, or a wait step begins to wait on its condition.",
@@ -2308,6 +2459,40 @@
         "resume": {
           "type": "string",
           "description": "On the last run event, the command that continues the run, when it stopped with its checkpoint kept. Absent otherwise."
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "step": {
+                "type": "string",
+                "description": "The step, as a signal names it."
+              },
+              "item": {
+                "type": "integer",
+                "description": "The for_each item, from 0. Absent for a step with no for_each."
+              },
+              "kept": {
+                "type": "object",
+                "properties": {
+                  "fail": {
+                    "type": "boolean",
+                    "description": "Set for a failure signal. Absent for a release."
+                  },
+                  "message": {
+                    "type": "string",
+                    "description": "The signal's one line of text. Absent when it has none."
+                  }
+                },
+                "description": "The signal kept, the last one sent winning. Absent while none is."
+              }
+            },
+            "required": [
+              "step"
+            ]
+          },
+          "description": "On the last run event of a stopped run, the steps on until.signal that keep a signal sent now. A signal kept later appends the event again, with it under kept. Else absent."
         }
       },
       "description": "The run's own state, whole, each time a part of it changes.",
@@ -2488,11 +2673,11 @@
         },
         "error": {
           "type": "string",
-          "description": "Why a failed step failed."
+          "description": "Why a failed step failed. A wait step passed when its condition held; failed with no outcome, its condition reported this failure, such as a status or a failure signal's text."
         },
         "outcome": {
           "type": "string",
-          "description": "limited for a usage limit or a 4xx or 5xx API error, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise."
+          "description": "limited for a usage limit or a 4xx or 5xx API error, rejected for a gate whose verdict or exit was not accepted, timed_out for a wait step whose timeout ran out. Absent otherwise."
         },
         "started_at": {
           "type": "string",
@@ -2661,7 +2846,7 @@
         },
         "output_log": {
           "type": "string",
-          "description": "The output.log, relative to the run folder, of a shell or shell-gate step's latest run, or the item's: its commands' whole output, appended as they write. Absent for other steps and wherever log is."
+          "description": "The output.log, relative to the run folder, of a shell or shell-gate step's latest run, or an until.command wait's, or the item's: its commands' output. Absent for other steps and wherever log is."
         },
         "start_state": {
           "type": "string",

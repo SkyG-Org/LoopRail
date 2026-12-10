@@ -447,8 +447,9 @@ func (t *tailer) run(stop <-chan struct{}, every time.Duration) {
 }
 
 // poll hands the page what the logs and the operator's running turns
-// gained since the last poll. The reader moves to the run folder once the
-// runner goes on there, and its logs are read from their start.
+// gained since the last poll, and the open waits' times as they move.
+// The reader moves to the run folder once the runner goes on there, and
+// its logs are read from their start.
 //
 // An output.log keeps no times, so its lines are ordered by the commands
 // it names: each comes after the command whose "$ " line is before it and
@@ -479,6 +480,9 @@ func (t *tailer) poll(final bool) {
 	}
 	t.passOutputs()
 	t.turnLines()
+	if !w.over {
+		w.retimeWaits(time.Now())
+	}
 }
 
 // turnLines sends each line of each running turn of the operator that is

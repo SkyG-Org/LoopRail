@@ -1,0 +1,26 @@
+{"event":"design","looprail":"deploy","description":"Stages the release, then waits for a person to open the window.","path":"/w/003/deploy.toml","steps":[{"step":"stage","kind":"shell","description":"Stages the release."},{"step":"window","kind":"wait","description":"The release window to open","needs":["stage"],"wait":{"until":"signal","timeout":"4h"}},{"step":"ship","kind":"shell","description":"Ships the release.","needs":["window"]}]}
+{"event":"run","state":"starting"}
+{"event":"run","state":"starting","dir":"/w/001/deploy","logs":"logs","checkpoint":"checkpoint.json"}
+{"event":"run","state":"starting","dir":"/w/001/deploy","logs":"logs","checkpoint":"checkpoint.json","controls":true}
+{"event":"run","state":"running","dir":"/w/001/deploy","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}},"controls":true}
+{"event":"limits","limits":{"shell":{"in_use":1}}}
+{"event":"step","step":"stage","status":"running","loops":1,"started_at":"2026-12-10T05:32:40.388681993Z","input":"Stages the release.","log":"logs/0001/stage~1","output_log":"steps/stage/1/output.log"}
+{"event":"step","step":"window","status":"pending","loops":0,"input":"waiting for: The release window to open [needs stage]"}
+{"event":"step","step":"ship","status":"pending","loops":0,"input":"Ships the release. [needs window]"}
+{"event":"step","step":"stage","status":"running","loops":1,"started_at":"2026-12-10T05:32:40.388681993Z","input":"Stages the release.","files":{"commands":["sleep 1"]},"log":"logs/0001/stage~1","output_log":"steps/stage/1/output.log"}
+{"event":"limits","limits":{"shell":{"in_use":0}}}
+{"event":"step","step":"stage","status":"passed","loops":1,"started_at":"2026-12-10T05:32:40.388681993Z","finished_at":"2026-12-10T05:32:41.409203917Z","input":"Stages the release.","files":{"commands":["sleep 1"]},"log":"logs/0001/stage~1","output_log":"steps/stage/1/output.log"}
+{"event":"step","step":"window","status":"running","loops":1,"started_at":"2026-12-10T05:32:41.419646377Z","input":"waiting for: The release window to open [needs stage]","log":"logs/0001/window~1"}
+{"event":"question","id":"q1","step":"window","ask":"","waiting_on":"wait","description":"The release window to open","until":"signal","since":"2026-12-10T05:32:41.423032525Z","attempt":1,"attempts":1,"timeout":"4h","timeout_at":"2026-12-10T09:32:41.423032525Z","takes_signal":true}
+{"event":"signal","signal":"window","outcome":"taken","reply":"r1"}
+{"event":"closed","id":"q1"}
+{"event":"step","step":"window","status":"passed","loops":1,"started_at":"2026-12-10T05:32:41.419646377Z","finished_at":"2026-12-10T05:32:44.356783008Z","input":"waiting for: The release window to open [needs stage]","log":"logs/0001/window~1"}
+{"event":"limits","limits":{"shell":{"in_use":1}}}
+{"event":"step","step":"ship","status":"running","loops":1,"started_at":"2026-12-10T05:32:44.363650444Z","input":"Ships the release. [needs window]","log":"logs/0001/ship~1","output_log":"steps/ship/1/output.log"}
+{"event":"step","step":"ship","status":"running","loops":1,"started_at":"2026-12-10T05:32:44.363650444Z","input":"Ships the release. [needs window]","files":{"commands":["sleep 3"]},"log":"logs/0001/ship~1","output_log":"steps/ship/1/output.log"}
+{"event":"error","error":"refused","message":"step window is not waiting: it has settled","reply":"r2"}
+{"event":"limits","limits":{"shell":{"in_use":0}}}
+{"event":"step","step":"ship","status":"passed","loops":1,"started_at":"2026-12-10T05:32:44.363650444Z","finished_at":"2026-12-10T05:32:47.383311777Z","input":"Ships the release. [needs window]","files":{"commands":["sleep 3"]},"log":"logs/0001/ship~1","output_log":"steps/ship/1/output.log"}
+{"event":"run","state":"running","dir":"/w/001/deploy","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}}}
+{"event":"run","state":"done","dir":"/w/001/deploy","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}}}
+{"event":"done","exit":0,"end":"passed","wait_ms":2923}

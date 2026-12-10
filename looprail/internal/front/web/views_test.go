@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -82,6 +83,48 @@ func TestAWaitIsShownOnItsStepNotAsARequest(t *testing.T) {
 	snap = a.snapshot(t)
 	if w := steps(snap)["ready"]["wait"]; w != nil || snap["run"].(map[string]any)["idle"] != nil {
 		t.Errorf("the wait %v and run %v after it closed", w, snap["run"])
+	}
+}
+
+// A wait's view carries what every front end says of it, as an api wait's
+// last status and unanswered requests, and the step a signal names only
+// on a wait on until.signal that takes one (LRP-0044).
+func TestAWaitsViewSaysItsFactsAndWhetherItTakesASignal(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	now := time.Now().UTC()
+	a.feed(t,
+		events.Run{Event: "run", State: events.RunRunning, Dir: dir},
+		events.Step{Event: "step", Step: "ci", Status: "running", Loops: 1, Started: &now},
+		events.Question{Event: "question", ID: "w1", Step: "ci", WaitingOn: events.WaitingOnWait, Description: "the CI build", Until: "api", Since: &now,
+			Attempt: 1, Attempts: 1, API: &events.WaitAPI{Requests: 4, Status: 503, Unanswered: 2, MaxUnanswered: 5}},
+		events.Step{Event: "step", Step: "deploy", Status: "running", Loops: 1, Started: &now},
+		events.Question{Event: "question", ID: "w2", Step: "deploy", WaitingOn: events.WaitingOnWait, Description: "a go", Until: "signal", Since: &now,
+			TakesSignal: true},
+	)
+	all := steps(a.snapshot(t))
+	ci, _ := all["ci"]["wait"].(map[string]any)
+	facts := fmt.Sprint(ci["facts"])
+	if !strings.Contains(facts, "last status 503") || !strings.Contains(facts, "2 of 5 unanswered in a row") || ci["signal"] != nil {
+		t.Errorf("the api wait %v", ci)
+	}
+	deploy, _ := all["deploy"]["wait"].(map[string]any)
+	if deploy["signal"] != "deploy" || !strings.Contains(fmt.Sprint(deploy["facts"]), "takes a signal: release or fail") {
+		t.Errorf("the signal wait %v", deploy)
+	}
+}
+
+// A wait's words move with the time, and its view says when they changed,
+// so the page gets its step again then and only then.
+func TestAWaitsWordsAreRetimed(t *testing.T) {
+	at := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	until := at.Add(90 * time.Minute)
+	v := waitOf(&model.Wait{Step: "ready", Until: "file", Since: &at, Timeout: "90m", TimeoutAt: &until}, at.Add(time.Minute))
+	if v.Waited != "1m" || v.Left != "1h29m" {
+		t.Errorf("waited %q, left %q", v.Waited, v.Left)
+	}
+	if !v.retime(at.Add(2*time.Minute)) || v.Left != "1h28m" || v.retime(at.Add(2*time.Minute)) {
+		t.Errorf("retimed to %q left, %q waited", v.Left, v.Waited)
 	}
 }
 

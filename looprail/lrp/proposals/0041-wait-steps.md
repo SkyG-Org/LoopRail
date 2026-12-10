@@ -107,6 +107,7 @@ Retries work as on a shell step ([LRP-0026](#lrp-0026-step-timeouts-and-retries)
 
 - A `wait` step that is waiting is shown as **waiting for: `<description>`**, on every front end. It is shown neither as a question nor as a step at work.
 - No front end offers an answer to it. A person cannot end the wait the way a question is answered.
+- A front end may send a signal to a step that waits on `until.signal` ([LRP-0044](#lrp-0044-wait-for-a-signal)), to release it or fail it. No other wait can be ended by hand.
 - A front end that lists what a run waits on lists each waiting step apart from the questions for a person, and says when the step began to wait.
 - The time a step spends waiting is counted apart: not as time the run waited for a person, and not as time a step was at work. No estimate treats it as either.
 - A run whose only unsettled steps are waiting is shown as waiting, not as running and not as asking.

@@ -1,0 +1,18 @@
+/* What a step's details say of a wait step that waits on its condition,
+   on both pages: its facts, Release… and Fail… for a wait on until.signal,
+   and the modal they ask in, live-signal.js's, whose Fail shares the
+   failed state's red. */
+.lv-waitfacts { margin: .2rem 0; padding-left: 1.1rem; font-size: .85rem }
+.lv-waitfacts li { overflow-wrap: anywhere }
+.lv-signal { display: flex; flex-wrap: wrap; gap: .5rem; margin: .45rem 0 0 }
+.lv-signal .btn { padding: .15rem .8rem; font-size: .8rem; font-weight: 600 }
+.lv-signal .lv-fail, .signalfoot .signalfail { color: var(--st-failed); border-color: color-mix(in srgb, var(--st-failed) 55%, transparent) }
+.signalhead { padding: .8rem 1.1rem }
+.signalhead h2 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere }
+.signalbody { display: grid; gap: .6rem; padding: .9rem 1.1rem }
+.signalbody p { margin: 0 }
+.signalbody label { display: grid; gap: .25rem; font-size: .85rem; color: var(--muted) }
+.signalbody input { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: .3rem .45rem }
+.signalbody .signalsaid { color: var(--fg); font-weight: 600 }
+.signalbody .signalsaid.refused { color: var(--st-failed) }
+.signalfoot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; padding: .7rem 1.1rem }

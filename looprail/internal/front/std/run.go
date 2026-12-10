@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"sync"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/design"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -99,9 +100,14 @@ func (s *Std) Stopped(resume string) {
 }
 
 // endRun sends the last run event, in state done: the run takes no control
-// and is not paused.
-func (s *Std) endRun() {
+// and is not paused. With stopped, the run stopped before its end, and the
+// event carries the steps its run folder records as waiting on
+// until.signal, which keep a signal sent now.
+func (s *Std) endRun(stopped bool) {
 	s.changeRun(func(r *events.Run) {
 		r.State, r.Pause, r.Controls = events.RunDone, "", false
+		if stopped && r.Dir != "" {
+			r.Signals = attach.SignalKeepers(rundir.WaitingSignals(r.Dir))
+		}
 	})
 }

@@ -81,9 +81,9 @@ namespace looprail.liveRows {
       return '<div class="rl-r-more' + (cls || '') + '"' + inside(k, rec) + '>';
     }
 
-    function chip(st: string, from?: string | null, to?: string | null, word?: string): string {
+    function chip(st: string, from?: string | null, to?: string | null, word?: string, on?: string): string {
       const t = from ? '<span class="rl-time"' + (to ? '>' + E(F.elapsed(from, to)) : ' data-started="' + E(from) + '">') + '</span>' : '';
-      return '<span class="rl-st st-' + E(st) + '"><span class="rl-stw">' + E(word || L.says(st)) + '</span>' + t + '</span>';
+      return '<span class="rl-st st-' + E(st) + '"><span class="rl-stw">' + E(word || L.says(st, on)) + '</span>' + t + '</span>';
     }
     function tog(key: string, open: boolean, cls: string, inner: string, extra?: string): string {
       return '<button type="button" class="' + cls + '" data-tog="' + E(key) + '" data-on="' + (open ? 1 : 0) + '" aria-expanded="' + open + '"' + (extra || '') + '>' + inner + '</button>';
@@ -92,7 +92,7 @@ namespace looprail.liveRows {
     function plainRow(s: LooprailDesignStep, rec: Rec, it: looprail.items.Item): string {
       const io = 'o|' + rec.v.name + '|' + it.index + at(rec);
       const fk = rec.v.name + '|item|' + it.index + at(rec);
-      const word = it.notRun ? 'not run' : it.stopped ? 'stopped' : it.retries ? L.says(it.status) + ', try ' + (it.retries + 1) : '';
+      const word = it.notRun ? 'not run' : it.stopped ? 'stopped' : it.retries ? L.says(it.status, it.until) + ', try ' + (it.retries + 1) : L.says(it.status, it.until);
       const nk = rec.v.name + '[' + it.index + ']';
       return (
         '<div class="rl-r st-' +
@@ -284,7 +284,7 @@ namespace looprail.liveRows {
             const io = 'io|' + name + at(rec);
             const note: string[] = [];
             if (cr && cr.cur && (cr.v.loops || 0) > 1 && L.again(cr.v)) note.push('run ' + cr.v.loops);
-            if (st === 'waiting' && cr && cr.v.wait) note.push(L.waitWords(cr.v.wait));
+            if (st === 'waiting' && cr && cr.v.wait) note.push(L.waitLine(cr.v.wait));
             let tip = '';
             if (c.onFail && cr) {
               const b = M.backs(cr.v, rec);
@@ -303,7 +303,7 @@ namespace looprail.liveRows {
               '</span>' +
               pill(c.kind) +
               (c.forEach ? '<span class="rl-tag">for_each</span>' : '') +
-              (cr && (cr.started || st !== 'pending') ? chip(st, cr.started, cr.finished) : '') +
+              (cr && (cr.started || st !== 'pending') ? chip(st, cr.started, cr.finished, '', L.until(cr.v)) : '') +
               (note.length ? '<span class="rl-ns-note"' + (tip ? ' title="' + E(tip) + '"' : '') + '>' + E(note.join(' · ')) + '</span>' : '') +
               '</div>' +
               IO.button(io, () => IO.step(c, name, cr)) +
@@ -465,7 +465,7 @@ namespace looprail.liveRows {
         items
           .map((it) => {
             const st = it.notRun ? 'pending' : it.status;
-            const word = it.notRun ? 'not run' : it.stopped ? 'stopped' : L.says(it.status);
+            const word = it.notRun ? 'not run' : it.stopped ? 'stopped' : L.says(it.status, it.until);
             return '<span class="rl-cell st-' + E(st) + '" title="' + E(it.label + ' · ' + word) + '"></span>';
           })
           .join('') +

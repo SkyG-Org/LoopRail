@@ -1,0 +1,40 @@
+[metadata]
+spec_version = "1.2.5"
+name = "waits"
+description = "Waits on a CI build, a go-ahead and a file, then ships."
+
+[[step.ci]]
+kind = "wait"
+description = "The CI build"
+timeout = "90m"
+until = {
+  api = {
+    url = "https://ci.example.com/api/builds/{{ env.BUILD }}",
+    poll = "30s",
+    wait_status = [404, 503],
+    fail_status = [401],
+  },
+}
+
+[[step.go]]
+kind = "wait"
+description = "A go-ahead"
+timeout = "24h"
+until = {
+  signal = true,
+}
+
+[[step.ready]]
+kind = "wait"
+description = "The build is out"
+until = {
+  file = {
+    path = "out/ready",
+  },
+}
+
+[[step.ship]]
+kind = "shell"
+description = "Ships it."
+needs = ["ci", "go", "ready"]
+run = ["true"]

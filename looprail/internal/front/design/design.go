@@ -45,6 +45,7 @@ func designSteps(out []events.DesignStep, f *spec.File, base, prefix string) []e
 		if st.Brief != "" {
 			ds.Brief = absPath(st.Brief, f.Dir)
 		}
+		ds.Wait = designWait(st)
 		if st.Child != nil {
 			ds.Runs = &events.DesignRuns{Looprail: st.Child.Name, Description: st.Child.Description, Path: absPath(st.Child.Path, base),
 				State: designState(st.Child), StateOutputs: stateOutputs(st.Child)}
@@ -225,4 +226,33 @@ func absPath(path, dir string) string {
 		return abs
 	}
 	return path
+}
+
+// designWait is a wait step's condition and settings, as st writes them,
+// nil for a step of any other kind. until.api's headers and body are left
+// out, as they may hold a secret written as is.
+func designWait(st *spec.Step) *events.DesignWait {
+	if st.Kind != spec.KindWait || st.Until == nil {
+		return nil
+	}
+	w := &events.DesignWait{Until: st.Until.Condition(), Timeout: st.Timeout, RetryDelay: st.RetryDelay, Retries: st.Attempts() - 1}
+	u := st.Until
+	switch {
+	case u.File != nil:
+		w.Path, w.DeleteFile = u.File.Path, u.File.DeleteFile
+	case u.Command != nil:
+		w.Command = u.Command
+	case u.API != nil:
+		method := u.API.Method
+		if method == "" {
+			method = "GET"
+		}
+		poll := u.API.Poll
+		if poll == "" {
+			poll = spec.DefaultPoll.String()
+		}
+		w.API = &events.DesignWaitAPI{URL: u.API.URL, Method: strings.ToUpper(method), Poll: poll, WaitStatus: u.API.WaitStatus,
+			FailStatus: u.API.FailStatus, MaxUnanswered: u.API.Unanswered()}
+	}
+	return w
 }

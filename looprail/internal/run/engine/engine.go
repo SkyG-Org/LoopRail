@@ -54,6 +54,11 @@ const Limited = "limited"
 // that step and those before it run.
 const Rejected = "rejected"
 
+// TimedOut is the outcome of a wait step whose last attempt failed as its
+// timeout ran out, which tells it apart from one whose condition reported a
+// failure (LRP-0041).
+const TimedOut = "timed_out"
+
 // StepState is the engine's record of one step. It is what the todo shows.
 type StepState struct {
 	Name     string         `json:"name"`
@@ -253,7 +258,14 @@ type Event struct {
 
 // OutputLog is the file in the folder of a shell or shell-gate step's run
 // that holds the output of all the commands it ran, appended as they write.
+// A wait step on until.command keeps one too.
 const OutputLog = "output.log"
+
+// WritesOutputLog says the runs of s keep an OutputLog: s is a shell or a
+// shell-gate step, or a wait step on until.command.
+func WritesOutputLog(s *spec.Step) bool {
+	return s.Kind == spec.KindShell || s.Kind == spec.KindShellGate || s.Kind == spec.KindWait && s.Until.Condition() == spec.UntilCommand
+}
 
 // Observer hears every change, with a copy of all step states after it.
 type Observer interface {
@@ -743,6 +755,9 @@ type Result struct {
 	// Summary is what the step's agent said about its failure, when the
 	// task asked for it with SummaryWait.
 	Summary string
+	// TimedOut marks Err as a wait step's timeout, rather than a failure
+	// its condition reported.
+	TimedOut bool
 }
 
 // Runner does the work of one kind of step.

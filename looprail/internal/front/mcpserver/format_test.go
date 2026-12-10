@@ -341,3 +341,21 @@ func TestAWaitingRunShowsItsWaitsAndAsksForNoAnswer(t *testing.T) {
 		t.Errorf("task %s %q", TaskStatus(st.State), taskMessage(st, st.State))
 	}
 }
+
+// A wait on until.api gives its attempt, the time left of its timeout and
+// what its requests met, so a poll that gets a 503 shows it.
+func TestAWaitShowsWhatItMet(t *testing.T) {
+	now := time.Now()
+	since, ends := now.Add(-40*time.Minute), now.Add(50*time.Minute)
+	w := waitOutput(supervisor.Wait{ID: "q1", Step: "ci", Description: "the CI build", Until: "api", Since: &since, Attempt: 2, Attempts: 3,
+		Timeout: "90m", TimeoutAt: &ends, API: &engine.WaitAPI{Requests: 9, Status: 503, Unanswered: 3, MaxUnanswered: 5}}, now)
+	if w.Attempt != 2 || w.Attempts != 3 || w.Timeout != "90m" || w.TimeoutLeft != "50m00s" || w.Waited != "40m00s" || w.TakesSignal {
+		t.Errorf("wait %+v", w)
+	}
+	if w.API == nil || w.API.Status != 503 || w.API.Unanswered != 3 || w.API.MaxUnanswered != 5 || w.API.Requests != 9 {
+		t.Errorf("api %+v", w.API)
+	}
+	if s := waitOutput(supervisor.Wait{ID: "q2", Step: "gate", Until: "signal", TakesSignal: true}, now); !s.TakesSignal || s.API != nil || s.TimeoutLeft != "" {
+		t.Errorf("signal wait %+v", s)
+	}
+}

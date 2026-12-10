@@ -37,7 +37,7 @@ Set it to an absolute path and every project shares the folder, and `runs` and `
 `state.json` holds:
 
 - the looprail, the folder it started in, its hash, the inputs, and `sets`: the run's [`--set @<agent>`](run-control.md) sets as given, which `runs ask` and `runs reflect` apply again once the run ended. A continue keeps them, its own `--set @<agent>` sets winning setting by setting. No step's `env.*` set is kept, but a secret put in a `command=` or `config.*` value is;
-- every step's status, and the lists [`for_each`](glossary.md#for_each) steps run over;
+- every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, and `wait_ms`: how long the session's [`wait` steps](../../docs/LRPS/kinds/wait.md) waited on their condition, in milliseconds, summed over the steps, as of the last wait that ended;
 - the [limits](glossary.md#limits) in use;
 - `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause);
 - [`operator`](#the-operator-folder), for a run with an operator;
@@ -110,7 +110,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 | ---- | -- |
 | `step` | A step event from looprail: its status, tokens and changes. |
 | `question`, `answer`, `closed` | What looprail asked, what a human answered, and a question looprail stopped waiting for with no answer. A `question` with `revised` replaces the open one of the same `id`, such as when the operator's response or the choice `fix` reaches it. |
-| `wait` | A [`wait` step](../../docs/LRPS/kinds/wait.md) began to wait on its condition. Its `text` is the step's description, with the `step` and `item`. Its `data` holds `id`, `until` (the condition, `file`, `command`, `signal` or `api`) and `since`. A `closed` record with its `id` ends it. |
+| `wait` | A [`wait` step](../../docs/LRPS/kinds/wait.md) began to wait on its condition. Its `text` is the step's description, with the `step` and `item`. Its `data` holds `id`, `until`, `since` and what the wait met, as the list under this table says. A `closed` record with its `id` ends it. |
 | `operator` | One thing the operator did, which `data.event` names, as the list under this table says. |
 | `state` | A change a step made to the run's [state](../../docs/LRPS/state.md), in the log of the step run that made it: `data.op` is `set` or `append`, `data.name` the entry and `data.value` the value set or the entries appended. |
 | `resolution` | How a failure question a person answered with `retry`, `skip`, `feedback` or `stop` was resolved: the answer, the one the operator recommended, whether they match, and the seconds from the question to the answer and from the failure to the run moving again. |
@@ -131,6 +131,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 - A failed looprail step's question adds a sentence before `Continue, or stop?`, as [Answering a failure](run-control.md#answering-a-failure) says.
 - A question a step's agent asks also has in its `data` its `source`, which is `agent`, its `prompt`, which is the agent's own question without the answer instructions and options the record's `text` adds, and the shape of the answer it wants. That is its `kind` (`text`, `confirm`, `choice`, `multi_choice` or `form`), its `options`, a form's `schema`, its `default`, and its `attachments`, each with its `path`, `label`, `size` and `type`. The operator's `proposal`, with its `value`, `text` and `evidence`, comes in a `revised` record of the same `id`.
 - An `answer` record's `text` is what the person said, or the choice they took when they said nothing, and is empty for an agent's question answered with `values` or `files` alone. Its `data` holds the question's `id` and the `choice`, the `values` and `files` given, and `declined` when the person left the answer to an agent. Only an agent's question takes `values` and `files`: the front ends refuse them for any other. The answer's secrets are hidden in its text, `values` and `files`. The `choice` is one of the question's choices, or `decline` for a declined answer, and is not hidden.
+- A `wait` record's `data` holds `until`, the condition, `file`, `command`, `signal` or `api`, and what the wait met so far, as the `--std` [`question` event](../../docs/reference/protocol/events/question.md) of a wait says it: `attempt`, `attempts`, `timeout`, `timeout_at`, `retry_at`, `takes_signal`, `runs` and `api`. A later `wait` record with the same `id` shows it anew: at once when its attempt, retry_delay, signal, command, status or unanswered count changes, and otherwise at most every 10 seconds.
 - A `closed` record, from `looprail`, closes the question its `data.id` names when nobody answered it. Its `text` says why: `timed out`, `cancelled`, `nobody to ask` when the run is unattended, or the error, such as the front end closing. A question answered or closed is no longer open. A `closed` record with the `id` of a `wait` record also ends that wait step's wait.
 - `runs status` lists the open waits of `wait` steps under "Waiting for:", apart from "Waiting on you", with no answer command: no answer ends a wait.
 - A failed step's error, in its `step` record, in `state.json`, in the checkpoint and in the question, names no log folder. The failure gives it as a field of its own: a question record's `data.log` holds the step run's log folder relative to the run folder, such as `logs/0001/code~1`, so a moved or copied run folder still finds it.
@@ -241,7 +242,7 @@ A brief is hashed by its absolute path with its symlinks resolved, so a project 
 | Call | Does |
 | ---- | ---- |
 | `runs status` | At a terminal, attaches the terminal UI. Away from one, prints the step list from `state.json` once, then its operator's latest status update when it posted one, then the question an unattended run stopped at with the command that continues it, then the run's outputs. A set title heads it. |
-| `runs status --json` | Prints the record, `state.json`, and the checkpoint. The record's `pause` counts only while a process owns the folder: a run whose process died paused keeps it, and never resumes. |
+| `runs status --json` | Prints the record, `state.json`, and the checkpoint. The record's `pause` counts only while a process owns the folder: a run whose process died paused keeps it, and never resumes. `waiting` lists the open questions and waits, `signals` the [signals kept](run-control.md#signalling-a-wait-step). |
 | `runs status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too. |
 | `runs status --web` | Serves [the Simple and Expert pages](running.md#the-simple-and-expert-pages) in the browser, for a run started by any front end, such as `looprail mcp`. `--web2` is its old name. |
 

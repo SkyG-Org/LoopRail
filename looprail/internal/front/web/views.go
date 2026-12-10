@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/confirm"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
@@ -67,6 +68,9 @@ type runView struct {
 	End     string `json:"end,omitempty"`
 	Verdict string `json:"verdict,omitempty"`
 	Resume  string `json:"resume,omitempty"`
+	// Kept says which steps of a stopped run keep a signal sent now, as
+	// model.Run.KeptSignalsText says it.
+	Kept string `json:"kept,omitempty"`
 	// Changes is what the run's agents changed and read.
 	Changes *events.Changes `json:"changes,omitempty"`
 	// Outputs are the looprail's outputs, by name, once the run is over.
@@ -246,19 +250,72 @@ type itemView struct {
 }
 
 // waitView is what a wait step, or its item, waits on: the step's
-// description, the condition, as file or signal, and when it began to wait. No
-// person answers it (LRP-0041).
+// description, the condition, as file or signal, and when it began to
+// wait. No person answers it (LRP-0041). Waited, Left and Facts are the
+// model's words for it at the time the view was last timed: how long it
+// waited, the time left of its timeout, and what else every front end says
+// of it. Signal is the step a release or a failure names, set only while
+// the wait takes one (model.Wait.Signalled).
 type waitView struct {
 	Description string     `json:"description"`
 	Until       string     `json:"until,omitempty"`
 	Since       *time.Time `json:"since,omitempty"`
+	Attempt     int        `json:"attempt,omitempty"`
+	Attempts    int        `json:"attempts,omitempty"`
+	Waited      string     `json:"waited,omitempty"`
+	Left        string     `json:"left,omitempty"`
+	Facts       []string   `json:"facts,omitempty"`
+	Signal      string     `json:"signal,omitempty"`
+
+	wait model.Wait
 }
 
-func waitOf(w *model.Wait) *waitView {
+func waitOf(w *model.Wait, now time.Time) *waitView {
 	if w == nil {
 		return nil
 	}
-	return &waitView{Description: w.Description, Until: w.Until, Since: w.Since}
+	v := &waitView{Description: w.Description, Until: w.Until, Since: w.Since, Attempt: w.Attempt, Attempts: w.Attempts, wait: *w}
+	if w.Signalled() {
+		v.Signal = attach.SignalPlace(w.Step, w.Item)
+	}
+	v.retime(now)
+	return v
+}
+
+// retime words the wait's times as of now, and says whether they changed.
+func (v *waitView) retime(now time.Time) bool {
+	waited, left, facts := "", "", v.wait.Facts(now)
+	if v.wait.Since != nil {
+		waited = model.WaitTime(v.wait.Waited(now))
+	}
+	if d, ok := v.wait.Left(now); ok {
+		left = model.WaitTime(d)
+	}
+	if waited == v.Waited && left == v.Left && slices.Equal(facts, v.Facts) {
+		return false
+	}
+	v.Waited, v.Left, v.Facts = waited, left, facts
+	return true
+}
+
+// retimeWaits sends again each step whose wait's words changed with the
+// time, as its time left of its timeout. w.mu must be held.
+func (w *Web) retimeWaits(now time.Time) {
+	for _, name := range w.order {
+		v := w.steps[name]
+		if v == nil {
+			continue
+		}
+		changed := v.Wait != nil && v.Wait.retime(now)
+		for _, it := range v.Items {
+			if it.Wait != nil && it.Wait.retime(now) {
+				changed = true
+			}
+		}
+		if changed {
+			w.sendOnce("step "+name, message{Type: "step", Step: w.stepNow(name)})
+		}
+	}
 }
 
 type liveLine struct {
@@ -421,6 +478,7 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 	}
 	st.run.Title, st.run.Dir, st.run.Resume, st.run.Changes, st.run.Inputs, st.run.Pause, st.run.Outputs =
 		run.Title, run.Dir, run.Resume, run.Changes, run.Inputs, run.Pause, run.Outputs
+	st.run.Kept = run.KeptSignalsText()
 	st.run.Checkpoint = ""
 	if run.Dir != "" && run.Checkpoint != "" {
 		st.run.Checkpoint = filepath.Join(run.Dir, filepath.FromSlash(run.Checkpoint))
@@ -597,9 +655,10 @@ func stepOf(s *model.Step, run *model.Run) *stepView {
 	}
 	v.Items = itemsOf(s.Items)
 	v.Labels = labelsOf(s.Items)
-	v.Wait = waitOf(run.WaitOf(s.Name, nil))
+	now := time.Now()
+	v.Wait = waitOf(run.WaitOf(s.Name, nil), now)
 	for _, it := range v.Items {
-		it.Wait = waitOf(run.WaitOf(s.Name, &it.Index))
+		it.Wait = waitOf(run.WaitOf(s.Name, &it.Index), now)
 	}
 	for _, a := range s.Attempts {
 		v.Attempts = append(v.Attempts, attemptView{Kind: a.Kind, Loop: a.Loop, Retry: a.Retry, Feedback: a.Feedback, Status: a.Status,

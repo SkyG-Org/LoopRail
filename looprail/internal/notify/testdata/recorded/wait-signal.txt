@@ -1,0 +1,9 @@
+# default
+done.passed  Looprail: deploy passed
+# all
+run.started  Looprail: deploy started
+step.passed  Looprail: deploy has a step that passed
+step.passed  Looprail: deploy has a step that passed
+error.reply  Looprail: deploy refused a reply
+step.passed  Looprail: deploy has a step that passed
+done.passed  Looprail: deploy passed

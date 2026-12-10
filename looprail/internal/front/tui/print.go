@@ -99,12 +99,17 @@ func (p *printer) Changed(run *runmodel.Run, change runmodel.Change) {
 			}
 		}
 	}
-	if change.Run && run.Exit != nil && p.differs("\x00exit", fmt.Sprint(*run.Exit)) {
+	if change.Run && run.Exit != nil {
 		text := fmt.Sprintf("run over: exit %d, %s", *run.Exit, verdict(run))
 		if run.Resume != "" {
 			text += "; to continue it, run " + run.Resume
 		}
-		line("%s", text)
+		if kept := run.KeptSignalsText(); kept != "" {
+			text += ". " + kept
+		}
+		if p.differs("\x00exit", text) {
+			line("%s", text)
+		}
 	}
 }
 

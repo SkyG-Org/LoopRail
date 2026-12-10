@@ -338,7 +338,7 @@ func (r *run) unitDir(n *node, loop int, sub ...string) string {
 // the run folder as Event says. dir is the run's folder.
 func (r *run) unitLogs(s *spec.Step, loop int, item *int, dir string) (log, output string) {
 	log = InRunDir(r.e.RunDir, r.log.StepDir(s.Name, loop, item))
-	if s.Kind == spec.KindShell || s.Kind == spec.KindShellGate {
+	if WritesOutputLog(s) {
 		output = InRunDir(r.e.RunDir, filepath.Join(dir, OutputLog))
 	}
 	return log, output
@@ -594,8 +594,8 @@ func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string
 			if res.Err != nil {
 				failed(i, res.Err, res.Summary)
 				st.Status, st.Error = Failed, res.Err.Error()
-				if res.Limited {
-					st.Outcome = Limited
+				if res.Limited || res.TimedOut {
+					st.Outcome = outcomeOf(res)
 				}
 			} else {
 				r.ck.itemDone(n.step.Name, loop, st)
@@ -796,6 +796,8 @@ func outcomeOf(res Result) string {
 		return Limited
 	case res.Rejected:
 		return Rejected
+	case res.TimedOut:
+		return TimedOut
 	}
 	return ""
 }
@@ -857,7 +859,7 @@ func (r *run) failover(n *node) {
 	go func() {
 		res, note, retry, fix := r.takeOver(ctx, n, fc, sc, loop, failed.Err, canRetry, summarise, h, talk)
 		if n.step.Failover != "agent" && res.Err != nil {
-			res.Limited, res.Rejected = failed.Limited, failed.Rejected
+			res.Limited, res.Rejected, res.TimedOut = failed.Limited, failed.Rejected, failed.TimedOut
 		}
 		if retry != nil {
 			retry.Summary = cmp.Or(retry.Summary, summary)

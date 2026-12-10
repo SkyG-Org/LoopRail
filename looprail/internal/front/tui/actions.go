@@ -32,9 +32,10 @@ const (
 	whereStep     = "In a step opened from the steps"
 	whereTrail    = "In the Trail"
 	whereOperator = "In the Operator"
+	whereWait     = "On a wait step that takes a signal, selected or opened"
 )
 
-var whereOrder = []string{whereAnywhere, whereView, whereStep, whereTrail, whereOperator}
+var whereOrder = []string{whereAnywhere, whereView, whereStep, whereWait, whereTrail, whereOperator}
 
 // boxKeys are the keys of the box, which takes them while it is open: the
 // key sheet lists them first.
@@ -64,6 +65,12 @@ var actionTable = []action{
 	{name: "Answer what the run asks", keys: []string{"a", "enter"}, where: whereAnywhere, hint: "a answer",
 		when: func(a *app) bool { return len(a.st.Run.Requests) > 0 && !a.boxed },
 		do:   func(a *app) tea.Cmd { a.boxed, a.pending = true, false; return nil }},
+	{name: "Release the wait step", keys: []string{"R"}, where: whereWait, hint: "R release",
+		when: func(a *app) bool { return a.signalWait() != nil },
+		do:   func(a *app) tea.Cmd { a.dialog = signalDialog(a.signalWait(), false); return nil }},
+	{name: "Fail the wait step", keys: []string{"F"}, where: whereWait, hint: "F fail",
+		when: func(a *app) bool { return a.signalWait() != nil },
+		do:   func(a *app) tea.Cmd { a.dialog = signalDialog(a.signalWait(), true); return nil }},
 	{name: "Move down", keys: []string{"down", "j"}, where: whereView, hint: "↑/↓ move",
 		when: func(a *app) bool { return a.nav() != nil },
 		do:   func(a *app) tea.Cmd { a.nav().move(&a.st, 1); return nil }},
@@ -209,6 +216,9 @@ func (a *app) footer(width int) string {
 	case a.overlay == overlayActions:
 		return fit([]string{"type to filter", "↑/↓ choose", "enter does it", "esc closes"}, "", width)
 	case a.dialog != nil:
+		if a.dialog.list.typing {
+			return fit(listHints(a.dialog.list), typingSuffix, width)
+		}
 		return fit(append(listHints(a.dialog.list)[:3], "esc cancels"), suffix, width)
 	case a.boxed && current(&a.st) != nil:
 		if a.guarded() {

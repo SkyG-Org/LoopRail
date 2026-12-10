@@ -19,25 +19,34 @@ import (
 type shower struct {
 	mu    sync.Mutex
 	waits []engine.Wait
-	ended int
-	shown func(engine.Wait)
+	// updates are the waits shown anew, in order.
+	updates []engine.Wait
+	ended   int
+	shown   func(engine.Wait)
 }
 
 func (s *shower) Ask(context.Context, engine.Question) (engine.Answer, error) {
 	return engine.Answer{}, &engine.NobodyError{}
 }
 
-func (s *shower) ShowWait(w engine.Wait) func() {
+func (s *shower) ShowWait(w engine.Wait) engine.WaitShown {
 	s.mu.Lock()
 	s.waits = append(s.waits, w)
 	s.mu.Unlock()
 	if s.shown != nil {
 		s.shown(w)
 	}
-	return func() {
-		s.mu.Lock()
-		s.ended++
-		s.mu.Unlock()
+	return engine.WaitShown{
+		Update: func(w engine.Wait) {
+			s.mu.Lock()
+			s.updates = append(s.updates, w)
+			s.mu.Unlock()
+		},
+		End: func() {
+			s.mu.Lock()
+			s.ended++
+			s.mu.Unlock()
+		},
 	}
 }
 
@@ -133,6 +142,14 @@ until = { file = "ci-done" }
 	}
 	if !strings.Contains(r.output, "w attempt 2 of 3 failed; trying again") {
 		t.Errorf("output %q", r.output)
+	}
+	if w.Outcome != engine.TimedOut {
+		t.Errorf("outcome %q, want timed_out", w.Outcome)
+	}
+	for i, s := range att.waits {
+		if s.Attempt != i+1 || s.Attempts != 3 || s.Timeout != "90m" || s.TimeoutAt == nil || s.RetryAt != nil {
+			t.Errorf("wait %d shown %+v", i, s)
+		}
 	}
 }
 
