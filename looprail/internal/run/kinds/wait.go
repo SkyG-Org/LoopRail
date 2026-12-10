@@ -52,6 +52,13 @@ type condition interface {
 	close()
 }
 
+// settler is a condition that hears how each attempt ended: SignalRetrying
+// when another attempt follows it, SignalStopped when the run stopped, and
+// SignalSettled when the step passed or failed.
+type settler interface {
+	settle(t *engine.Task, state engine.SignalState)
+}
+
 // finalError is an attempt's failure that a later attempt would meet too,
 // such as outputs that do not check out, so the step fails with no retry.
 type finalError struct{ err error }
@@ -99,6 +106,7 @@ func (w Wait) Run(ctx context.Context, t *engine.Task) engine.Result {
 		}
 		res := w.attempt(ctx, t, cond, attemptOf{n: n, of: of, limit: limit, before: before, resumed: resumed, file: file}, within)
 		if ctx.Err() != nil {
+			settle(t, cond, engine.SignalStopped)
 			return res
 		}
 		var final *finalError
@@ -106,9 +114,11 @@ func (w Wait) Run(ctx context.Context, t *engine.Task) engine.Result {
 			res.Err = final.err
 		}
 		if res.Err == nil || final != nil || n >= of {
+			settle(t, cond, engine.SignalSettled)
 			os.Remove(file)
 			return res
 		}
+		settle(t, cond, engine.SignalRetrying)
 		wait := ""
 		if pause > 0 {
 			wait = " in " + s.RetryDelay
@@ -124,6 +134,12 @@ func (w Wait) Run(ctx context.Context, t *engine.Task) engine.Result {
 			case <-timer.C:
 			}
 		}
+	}
+}
+
+func settle(t *engine.Task, cond condition, state engine.SignalState) {
+	if s, ok := cond.(settler); ok {
+		s.settle(t, state)
 	}
 }
 
@@ -166,7 +182,11 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 	}
 	stop := keepProgress(a.file, a.n, waited)
 	err := cond.hold(actx, t, attempt{n: a.n, of: a.of, timeout: s.Timeout, stopped: ctx.Done()})
-	timedOutNow := err != nil && timedOut(actx) && ctx.Err() == nil
+	// Only the attempt's own context ending is a timeout: a failure the
+	// condition reports as the time ran out, such as a failure signal it
+	// took then, stays its failure. A command the timeout stopped reports
+	// the failure its timedOut would, so it ends the same either way.
+	timedOutNow := err != nil && ctx.Err() == nil && timedOut(actx) && errors.Is(err, actx.Err())
 	cancel()
 	stop()
 	end()
@@ -261,6 +281,8 @@ func conditionOf(t *engine.Task, grace time.Duration) (condition, error) {
 			path = filepath.Join(t.Cwd, path)
 		}
 		return &fileWait{file: u.File, path: path}, nil
+	case u != nil && u.Signal != nil:
+		return &signalWait{}, nil
 	}
 	return nil, errors.New("until holds no condition this looprail knows")
 }

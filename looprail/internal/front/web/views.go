@@ -246,7 +246,7 @@ type itemView struct {
 }
 
 // waitView is what a wait step, or its item, waits on: the step's
-// description, the condition, as file, and when it began to wait. No
+// description, the condition, as file or signal, and when it began to wait. No
 // person answers it (LRP-0041).
 type waitView struct {
 	Description string     `json:"description"`

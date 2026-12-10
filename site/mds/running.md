@@ -284,7 +284,7 @@ The runner is in a session of its own, so leaving a front end does not signal it
 - `looprail runs status <run-id>` attaches to it, and [`looprail runs answer`](run-control.md#answering-from-another-terminal) answers its questions. They include the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued), which closes after 30 seconds with no answer.
 - Nothing can answer the run, so `--detach` ends it before any step, with exit 2, where it would ask. Inputs it was not given: pass them as the argument after the looprail. A [checkpoint](glossary.md#checkpoint) with neither `--continue` nor `--fresh`: add `--fresh` to start over, or `--continue` to pick up from it. A checkpoint `--continue` [no longer matches](run-folder.md#checkpoints): add `--fresh`, or `--force` to continue anyway.
 - A file that does not load is exit 2, with the errors on stderr.
-- No field is deprecated in spec 1.2.3, as [`validate`](../../docs/reference/cli/validate.md) says.
+- No field is deprecated in spec 1.2.4, as [`validate`](../../docs/reference/cli/validate.md) says.
 
 ## From an agent
 

@@ -177,6 +177,11 @@ type Config struct {
 	// Resume is the command that continues the run, attended, which an
 	// unattended run records with the question it stopped at.
 	Resume string
+	// Signals is the entry point by which a signal from outside the run
+	// reaches its wait steps on until.signal (LRP-0044), which the caller
+	// hands its front ends. Nil makes one. A looprail step's run takes none,
+	// so its signal waits wait until their timeout or a stop.
+	Signals *engine.Signals
 
 	// runners replace the runners of the kinds they name, in this run and
 	// the looprails it runs. Only tests set them.
@@ -468,6 +473,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		},
 		Resolved: rec.Resolution,
 	}
+	e.Signals = openSignals(cfg, resume != nil)
 	if op != nil {
 		e.Operator = op
 	}
@@ -476,6 +482,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	}
 	code := e.Run(ctx)
 	end := End(ctx, code, cfg.Gone != nil && cfg.Gone())
+	e.Signals.End(end == rundir.EndCancelled || end == rundir.EndInterrupted)
 	outputs := declaredOutputs(f, ended.get(), ended.getState())
 	if rp := cfg.Report; rp != nil {
 		rp.Ran, rp.Continued, rp.Steps, rp.End, rp.State = true, resume != nil, ended.get(), end, ended.getState()
@@ -734,4 +741,21 @@ func (r *recorded) ShowWait(w engine.Wait) func() {
 		r.track.waited.Add(time.Since(began).Milliseconds())
 		r.rec.WaitEnded(id, w)
 	}
+}
+
+// openSignals opens the run's Signals on its steps: a signal to a step that
+// was waiting when the run stopped is kept in the run folder. A run that
+// starts over forgets the waits and signals an earlier one left there.
+func openSignals(cfg Config, cont bool) *engine.Signals {
+	if !cont {
+		if err := rundir.ClearSignals(cfg.Dir); err != nil {
+			fmt.Fprintf(cfg.Output, "looprail: forgetting the signals of an earlier run: %v\n", err)
+		}
+	}
+	signals := cfg.Signals
+	if signals == nil && !cfg.child {
+		signals = engine.NewSignals()
+	}
+	signals.Open(cfg.File, func(sig engine.Signal) engine.SignalAnswer { return rundir.KeepSignal(cfg.Dir, sig) })
+	return signals
 }

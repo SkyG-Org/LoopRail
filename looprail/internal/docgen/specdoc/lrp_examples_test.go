@@ -444,7 +444,7 @@ func TestLRP0041And0042ExamplesLoad(t *testing.T) {
 		{name: "the path alone", text: path},
 		{name: "no until", text: swap(wait, until, ""), rule: "wait-until", err: "step.devqueue.until: is required"},
 		{name: "an empty until", text: swap(wait, until, "until = {}\n"), rule: "wait-until", err: "step.devqueue.until: holds no condition"},
-		{name: "two conditions", text: swap(wait, until, "until = { file = \"done\", signal = true }\n"), rule: "wait-until", err: `step.devqueue.until.signal: "signal" is not a condition`},
+		{name: "two conditions", text: swap(wait, until, "until = { file = \"done\", signal = true }\n"), rule: "wait-until", err: "step.devqueue.until: holds 2 conditions; a wait has exactly one"},
 		{name: "no condition", text: swap(wait, until, "until = { socket = \"/tmp/s\" }\n"), rule: "wait-until", err: `step.devqueue.until.socket: "socket" is not a condition`},
 		{name: "a zero timeout", text: swap(wait, `timeout = "12h"`, `timeout = "0s"`), rule: "wait-timeout", err: `step.devqueue.timeout: "0s" is not a duration above zero`},
 		{name: "a delay with no retries", text: swap(wait, `timeout = "12h"`, `retry_delay = "1m"`), rule: "wait-timeout", err: "step.devqueue.retry_delay: there is no retry to pause before"},
@@ -503,6 +503,50 @@ func TestLRP0043ExamplesLoad(t *testing.T) {
 			}
 			if err == nil || !strings.Contains(err.Error(), tt.err) || !slices.Equal(brokenRules(err), []string{"wait-until-command"}) {
 				t.Errorf("err = %v (rules %v), want %q from wait-until-command alone", err, brokenRules(err), tt.err)
+			}
+		})
+	}
+}
+
+// LRP-0044's files load as written, with the steps the CI one needs, and
+// each file its text says fails to load fails with the rule it breaks and
+// names the field.
+func TestLRP0044ExamplesLoad(t *testing.T) {
+	blocks := lrpBlocks(t, 44)
+	if len(blocks) != 2 {
+		t.Fatalf("LRP-0044 has %d TOML examples, want the device queue and CI", len(blocks))
+	}
+	const top = "\n[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"x\"\n"
+	const steps = "\n[[step.code]]\nkind = \"shell\"\ndescription = \"Changes the code.\"\nrun = [\"true\"]\n" +
+		"\n[[step.push]]\nkind = \"shell\"\ndescription = \"Pushes the change.\"\nneeds = [\"code\"]\nrun = [\"true\"]\n"
+	queue, ci := top+blocks[0], top+steps+blocks[1]
+	const until = "until = {\n  signal = true,\n}\n"
+	swap := func(text, from, to string) string {
+		t.Helper()
+		if !strings.Contains(text, from) {
+			t.Fatalf("the example has no %q", from)
+		}
+		return strings.Replace(text, from, to, 1)
+	}
+	for _, tt := range []struct {
+		name, text, rule, err string
+	}{
+		{name: "the device queue", text: queue},
+		{name: "CI", text: ci},
+		{name: "false", text: swap(queue, until, "until = { signal = false }\n"), rule: "wait-until-signal", err: "step.devqueue.until.signal: is false"},
+		{name: "a string", text: swap(queue, until, "until = { signal = \"yes\" }\n"), rule: "wait-until-signal", err: "step.devqueue.until.signal: is a string, not true"},
+		{name: "outputs", text: ci + "\n[step.ci.outputs]\nresult = { description = \"The result.\", schema = { type = \"string\" } }\n", rule: "wait-outputs", err: "step.ci.outputs: a wait on until.signal sets no outputs"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := example{Name: tt.name, TOML: tt.text}.load()
+			if tt.rule == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.err) || !slices.Equal(brokenRules(err), []string{tt.rule}) {
+				t.Errorf("err = %v (rules %v), want %q from %s alone", err, brokenRules(err), tt.err, tt.rule)
 			}
 		})
 	}

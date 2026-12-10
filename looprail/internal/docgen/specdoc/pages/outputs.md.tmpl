@@ -6,7 +6,7 @@ Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`, and 
 - A step must set exactly those. A missing or undeclared output, or a value that fails its `schema`, fails the step.
 - An api or mcp step picks them out of an answer that may hold more.
 - A looprail step declares no outputs of its own: it gets them from the looprail it runs. See [Looprail outputs](looprail-outputs.md).
-- A wait step sets no outputs of its own. It declares outputs only where its condition sets them: a wait on `until.command` declares those its commands write, and `until.file` sets none. See [`wait` steps](#wait-steps).
+- A wait step sets no outputs of its own. It declares outputs only where its condition sets them: a wait on `until.command` declares those its commands write, and neither `until.file` nor `until.signal` sets any. See [`wait` steps](#wait-steps).
 
 ## Outputs a kind sets
 

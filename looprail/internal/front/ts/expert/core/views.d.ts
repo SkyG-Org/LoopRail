@@ -157,7 +157,7 @@ interface LooprailItemView {
 }
 
 // LooprailWaitView is what a wait step, or its item, waits on while it
-// waits: the step's description, the condition, as file, and since when.
+// waits: the step's description, the condition, as file or signal, and since when.
 // No person answers it.
 interface LooprailWaitView {
   description: string;

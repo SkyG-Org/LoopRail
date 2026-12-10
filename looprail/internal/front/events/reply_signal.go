@@ -3,9 +3,9 @@ package events
 // SignalReply is the signal reply: a signal to a step of kind wait that
 // waits on until.signal, which releases it or fails it.
 //
-// It is planned, by LRP-0044, draft, and wait steps (LRP-0041, draft) are
-// not implemented, so the run refuses every signal today. The planned
-// behaviour: a signal reaches only a waiting until.signal step; a release
+// Wait steps on until.signal (LRP-0044) take signals, but the protocol does
+// not deliver them yet, so the run refuses every signal reply today. The
+// planned behaviour: a signal reaches only a waiting until.signal step; a release
 // passes it and a failure fails it; anything else is refused; a signal to
 // a stopped run is kept in the run folder and applied on resume, and the
 // last one kept wins.
@@ -24,9 +24,9 @@ type SignalReply struct {
 func init() {
 	register(entry{
 		order: 70, name: "signal", direction: DirReply, key: "signal",
-		summary: "Planned, LRP-0044, draft: sends a signal to a wait step that waits on until.signal, to release it or fail it, and is refused today.",
+		summary: "Planned: sends a signal to a wait step that waits on until.signal, to release it or fail it, and is refused today.",
 		details: []string{
-			"Wait steps are not implemented, so every signal gets not waiting today, with a message that no step takes a signal yet.",
+			"The protocol does not deliver signals yet, so every signal gets not waiting today, with a message that says so.",
 			"Planned: a signal reaches only a waiting until.signal step. A release passes the step, and a failure fails it.",
 			"Planned: anything else is refused, such as a signal to a step that does not wait on a signal.",
 			"Planned: a signal to a stopped run is kept in the run folder and applied on resume, and the last one kept wins.",

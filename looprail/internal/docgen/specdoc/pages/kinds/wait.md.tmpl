@@ -1,10 +1,10 @@
 A wait step parks the run until something outside it happens: CI on a pull request, a shared device queue, a deploy window. It is neither a question for a person nor a command at work.
 
-- **Condition.** `until` holds exactly one condition, which says what the step waits for. The conditions are `file` and `command`, and any other key of `until` fails at load.
+- **Condition.** `until` holds exactly one condition, which says what the step waits for. The conditions are `file`, `command` and `signal`, and any other key of `until` fails at load.
 - **Description.** The step is shown as waiting for its `description`, so it names the thing awaited.
 - **No poll interval.** No field sets how often a condition is checked.
 - **Not a gate.** The step sets no `accepted`: it passes or fails.
-- **Outputs.** The kind sets none of its own. A condition has outputs only where its proposal says so: a wait on `until.command` may declare them, and `until.file` has none.
+- **Outputs.** The kind sets none of its own. A condition has outputs only where its proposal says so: a wait on `until.command` may declare them, and neither `until.file` nor `until.signal` has any.
 - **Not allowed:** `idle_limit`, `env`, `run`, `accept_exit`, `ask` and `failover = "agent"`, nor `until` on a step of another kind.
 
 {% table "wait-until" %}
@@ -91,8 +91,40 @@ By default the step never removes the file. So a step that `on_fail` sends the r
 - **No slot.** The commands take no `[limits.shell]` slot, however long they run, and their time counts as waiting, not as work.
 - **Resuming.** A run stopped while a command runs stops it. Resumed, the step carries on as a shell step does: a command that exited 0 before the stop is not run again, and the one under way runs again from its start. So a command should be safe to run twice: it waits for a state of the outside world, and changes nothing itself.
 
+## Waiting for a signal
+
+`until.signal` waits for a system outside the run that knows when the wait is over, such as a scheduler that has tested a batch, or the last job of a CI workflow. The step runs nothing and looks at nothing: only a signal, its `timeout` or a stop of the run ends the wait.
+
+- **A signal** is sent to the run from outside it. It names one step, is a release or a failure, and may carry one line of text.
+- **A release** passes the step. **A failure** fails the attempt at once, with the text as the reason when one was given.
+- **Retries.** With `retries`, an attempt that a failure or its `timeout` failed is followed by one that waits for a new signal. A signal sent during `retry_delay` is refused.
+- **for_each.** An item is named as its entry is, `<step>[<index>]`. A signal that names the step alone is refused when the step has `for_each`.
+
+### Which signals are taken
+
+A signal is taken or refused, and the sender is told which, and why when it is refused. A refused signal changes nothing.
+
+| The step named is | The signal is |
+| ----------------- | ------------- |
+| A `wait` step on `until.signal` that is waiting | Taken. It settles the step. |
+| That step, already settled by a signal or by its `timeout` | Refused. |
+| That step, not yet started | Refused, and not kept: it is not applied when the step later starts to wait. |
+| That step, which was waiting when its run was stopped | Kept, as the next section says. |
+| Unknown, of another kind, or a wait on another condition | Refused. |
+| A step of a run that has ended | Refused. |
+
+- **The first signal wins.** The first signal a waiting step takes settles it, and a second one is refused.
+- **Early.** A signal sent before the run reaches the step is refused, so a sender that may be early sends again until its signal is taken.
+
+### A stopped run
+
+- **Kept.** A signal sent while the run is stopped, to an `until.signal` step that was waiting when it stopped, is kept with the run, and the sender is told it is kept and not yet applied.
+- **The last one wins.** A later signal to the same step, sent while the run is still stopped, takes the place of the kept one, and the sender is told it replaced one.
+- **On resume** the last signal kept is applied before the step waits again: a release passes the step, and a failure fails it. With none kept, the step goes back to waiting.
+- **No expiry.** A kept signal is applied however long the run stays stopped, and never if the run is not resumed.
+
 {% examples "wait" %}
 
 {% rulesOf "wait-steps" %}
 
-{% lrps 41 42 43 %}
+{% lrps 41 42 43 44 %}

@@ -96,7 +96,7 @@ type InputError struct {
 }
 
 // Wait is a wait step waiting on its condition (LRP-0041): its step and
-// for_each item, its description, the condition, as file, and when it
+// for_each item, its description, the condition, as file or signal, and when it
 // began to wait. It asks nobody and takes no answer, so it is never a
 // pending Request: its closed event, or the run's end, ends it.
 type Wait struct {
