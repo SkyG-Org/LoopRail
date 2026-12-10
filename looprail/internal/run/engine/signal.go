@@ -71,7 +71,8 @@ const (
 )
 
 // SignalAnswer is what the sender of a signal is told: its outcome, and
-// why when it is refused. Early marks a refused signal that came before
+// why when it is refused, or for a signal kept what went wrong as it was
+// kept, such as events that do not show it. Early marks a refused signal that came before
 // the step waits for it, which the same signal sent again may settle.
 type SignalAnswer struct {
 	Outcome SignalOutcome `json:"outcome"`

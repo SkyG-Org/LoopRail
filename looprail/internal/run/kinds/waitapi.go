@@ -24,9 +24,6 @@ type apiWait struct {
 	api   *spec.WaitAPI
 	req   *apiRequest
 	pause func(ctx context.Context, d time.Duration) error
-	// answerWithin is how long one request may wait for its answer before
-	// it counts as unanswered.
-	answerWithin time.Duration
 	// last is the last answer of the attempt, and ended the one that ended
 	// its wait.
 	last, ended *reply
@@ -42,11 +39,8 @@ func (w Wait) apiWait(t *engine.Task, a *spec.WaitAPI, sec *secrets) (condition,
 	if pause == nil {
 		pause = sleep
 	}
-	within := w.answerWithin
-	if within == 0 {
-		within = answerWithin
-	}
-	return &apiWait{api: a, req: req, pause: pause, answerWithin: within}, nil
+	req.transport = w.transport
+	return &apiWait{api: a, req: req, pause: pause}, nil
 }
 
 func (a *apiWait) until() string { return spec.UntilAPI }
@@ -60,7 +54,9 @@ func (a *apiWait) close() {}
 
 // hold sends the request until an answer ends the wait or fails it, or
 // max_unanswered requests in a row get no answer. Any answer sets that
-// count back to zero.
+// count back to zero. A request has no time limit of its own: only the
+// attempt's timeout, or a stop of the run, ends one that waits for its
+// answer, so a slow server or a long poll is waited on.
 func (a *apiWait) hold(ctx context.Context, t *engine.Task, at attempt) error {
 	unanswered := 0
 	for {
@@ -73,12 +69,10 @@ func (a *apiWait) hold(ctx context.Context, t *engine.Task, at attempt) error {
 				w.API.NextAt = nil
 			}
 		})
-		rctx, cancel := context.WithTimeoutCause(ctx, a.answerWithin, noAnswerWithin(a.answerWithin))
-		ans, err := a.req.send(rctx, t, 0, t.Step.Timeout, func(r *reply) bool {
+		ans, err := a.req.send(ctx, t, 0, t.Step.Timeout, func(r *reply) bool {
 			v, _ := a.judge(r)
 			return v == keepWaiting
 		})
-		cancel()
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -134,21 +128,6 @@ func (a *apiWait) timedOut(timeout string) error {
 		last = "the last answer was " + a.last.status
 	}
 	return fmt.Errorf("until.api: %s gave no answer that ends the wait, and %s; timed out after %s", a.req.line, last, timeout)
-}
-
-// answerWithin is how long one request of until.api waits for its answer.
-// A request with none by then counts as unanswered, as one whose address
-// cannot be reached does, so a server that takes the request and never
-// replies is ridden out, and fails the step after max_unanswered requests,
-// rather than holding the attempt until its timeout.
-const answerWithin = time.Minute
-
-// noAnswerWithin is why a request of until.api ended: it had no answer
-// within the time it names.
-type noAnswerWithin time.Duration
-
-func (d noAnswerWithin) Error() string {
-	return "no answer within " + time.Duration(d).String()
 }
 
 // verdict is what an answer does to the wait.

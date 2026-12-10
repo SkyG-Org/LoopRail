@@ -335,7 +335,7 @@ func TestAWaitingAPIStepShowsItsLastStatusAndUnansweredRequests(t *testing.T) {
 		"waits on api  build  1m 0s  waiting for: The CI build (since",
 		"Condition    until.api", "Waited       1m, since",
 		"· 1h29m left of its timeout of 90m", "· 5 requests sent", "· last status 503", "· 2 of 5 unanswered in a row",
-		"url             https://ci.example/builds/{{ env.CI_TOKEN }}", "wait_status     404, 503", "max_unanswered  5",
+		"api.url            https://ci.example/builds/{{ env.CI_TOKEN }}", "api.wait_status    404, 503", "api.max_unanswered 5",
 		"1 step waits on its condition · no answer ends a wait", "until.api · since")
 	if strings.Contains(screen, "R release") || strings.Contains(screen, "R releases it") {
 		t.Errorf("a wait on until.api offers a release:\n%s", screen)

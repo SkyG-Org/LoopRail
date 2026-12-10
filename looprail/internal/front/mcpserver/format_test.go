@@ -331,8 +331,14 @@ func TestAWaitingRunShowsItsWaitsAndAsksForNoAnswer(t *testing.T) {
 	if len(run.Pending) != 0 || len(run.Waiting) != 1 || run.Waiting[0].Description != "the device test" || run.Waiting[0].Until != "file" || run.Waiting[0].Waited != "2m00s" {
 		t.Errorf("pending %+v, waiting %+v", run.Pending, run.Waiting)
 	}
-	if run.Steps[0].Waiting != "the device test" {
+	if run.Steps[0].Waiting != "the device test" || run.Steps[0].Ended != "" {
 		t.Errorf("step %+v", run.Steps[0])
+	}
+	// Once it settles, the step says how its wait ended, as every front
+	// end words it.
+	failed := stepOutput(supervisor.Step{Name: "devqueue", Kind: "wait", Status: "failed", Error: "the device test failed\nmore"}, time.Now())
+	if failed.Ended != "its condition failed: the device test failed" {
+		t.Errorf("a failed wait ended %q", failed.Ended)
 	}
 	if strings.Contains(out.Next, "provide_looprail_input") || !strings.Contains(out.Next, "get_looprail_status") {
 		t.Errorf("next %s", out.Next)

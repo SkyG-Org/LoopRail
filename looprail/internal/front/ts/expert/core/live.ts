@@ -80,7 +80,10 @@
 //   waitEnd(kind, status, outcome, error)
 //                         How a wait step that settled ended: its condition
 //                         held, it timed out, or its condition failed and
-//                         why; empty for any other step.
+//                         why; empty for any other step. The words are
+//                         model.WaitEnd's, which the Go front ends say;
+//                         TestTheExpertPageSaysHowAWaitEndedAsTheModelDoes
+//                         holds the two to one wording.
 //   requests()            The open requests, in the order they arrived.
 //   limits()              The limits in use.
 //   over()                Whether the run ended or looprail left.

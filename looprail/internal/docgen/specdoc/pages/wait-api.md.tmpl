@@ -20,14 +20,14 @@ The request is rendered once, when the step starts, and sent then. A reference w
 | Its status is in `fail_status` | The attempt fails at once, naming the status. |
 | Its status is in `wait_status`, or is 2xx | Keeps waiting, and sends the request again after `poll`. |
 | Any other status | The attempt fails at once, naming the status as one the step does not expect. |
-| No answer: the address cannot be reached, or the request gives none in time | Keeps waiting, and sends the request again after `poll`, until `max_unanswered` requests in a row have had none. The attempt then fails, saying the address gave no answer. |
+| No answer: the address cannot be reached, or the connection ends before an answer comes | Keeps waiting, and sends the request again after `poll`, until `max_unanswered` requests in a row have had none. The attempt then fails, saying the address gave no answer. |
 
 - **Every status is named.** A status outside 2xx is "not yet" or a failure only when the author names it. A wrong token, which answers 401 each time, fails on the first request when `fail_status` names 401, and fails as unexpected when neither list does.
 - **Not yet.** A 2xx answer that `done` does not hold for is "not yet". An answer that is "not yet" is the normal case: it counts toward nothing and is shown as no failure.
 - **No answer.** Any answer sets the count of unanswered requests back to zero, so a short outage is ridden out and a host that does not exist fails the step.
 - **No redirect.** A redirect is not followed. It is the answer, and its status is tested like any other.
 - **One at a time.** Two requests never overlap, and `poll` is measured from the end of one to the start of the next.
-- **Timeout.** The step's `timeout` caps one attempt, its requests and pauses together. A request under way when it runs out is dropped.
+- **Timeout.** The step's `timeout` caps one attempt, its requests and pauses together. A request has no time limit of its own, so a server that answers slowly, or holds a long poll, is waited on, and a request under way when the timeout runs out is dropped.
 - **Retries and resumes.** A retry starts over and sends the request at once, and so does a resumed run, so an answer that changed while the run was stopped ends the wait.
 - **Outputs.** The step sets `status_code` and `body` of the answer that ended the wait, as an api step does, and may declare outputs, picked by name from the JSON object that answer holds. A wait that fails sets none.
 

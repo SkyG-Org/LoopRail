@@ -209,6 +209,74 @@ func (w *Wait) Facts(now time.Time) []string {
 	return out
 }
 
+// WaitEnd says how a wait step, or its item, that settled with status,
+// outcome and err ended: its condition held, it timed out, or its
+// condition failed, with the first line of why. It is "" for one that
+// has not settled, or settled otherwise, as limited. Every front end says
+// it so: the Go ones through it, and the Expert page through waitEnd in
+// ts/expert/core/live.ts, which says the same words.
+func WaitEnd(status, outcome, err string) string {
+	switch {
+	case status == Passed:
+		return "its condition held"
+	case status != Failed:
+		return ""
+	case outcome == OutcomeTimedOut:
+		return "it timed out"
+	case outcome != "":
+		return ""
+	}
+	if first, _, _ := strings.Cut(strings.TrimSpace(err), "\n"); first != "" {
+		return "its condition failed: " + first
+	}
+	return "its condition failed"
+}
+
+// WaitSettings are a wait step's condition and settings, as the design
+// writes them, a template as its text, each a name as the file gives it
+// and its value, in this order, with none that has no value: until,
+// timeout, retries, retry_delay, path, delete_file, command, one command
+// a line, and api's url, method, poll, wait_status, fail_status and
+// max_unanswered. A nil w has none. Every front end shows them so: the
+// Go ones through it, and the Expert page through waitSettings in
+// ts/expert/detail/live-detail.ts, which shows the same rows.
+func WaitSettings(w *events.DesignWait) [][2]string {
+	if w == nil {
+		return nil
+	}
+	var out [][2]string
+	add := func(name, value string) {
+		if value != "" {
+			out = append(out, [2]string{name, value})
+		}
+	}
+	ints := func(ns []int) string {
+		s := make([]string, len(ns))
+		for i, n := range ns {
+			s[i] = strconv.Itoa(n)
+		}
+		return strings.Join(s, ", ")
+	}
+	add("until", w.Until)
+	add("timeout", w.Timeout)
+	if w.Retries > 0 {
+		add("retries", strconv.Itoa(w.Retries))
+	}
+	add("retry_delay", w.RetryDelay)
+	add("path", w.Path)
+	add("delete_file", strings.Join(w.DeleteFile, ", "))
+	add("command", strings.Join(w.Command, "\n"))
+	if a := w.API; a != nil {
+		add("api.url", a.URL)
+		add("api.method", a.Method)
+		add("api.poll", a.Poll)
+		add("api.wait_status", ints(a.WaitStatus))
+		add("api.fail_status", ints(a.FailStatus))
+		add("api.max_unanswered", strconv.Itoa(a.MaxUnanswered))
+	}
+	return out
+}
+
 // WaitTime says d as a person reads a wait's times: 45s, 12m, 1h05m.
 func WaitTime(d time.Duration) string {
 	d = d.Round(time.Second)

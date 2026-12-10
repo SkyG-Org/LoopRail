@@ -239,3 +239,30 @@ func TestASignalKeptForAStoppedRunIsAppliedOnResume(t *testing.T) {
 		t.Errorf("%d waits shown on the resume, want one", shown)
 	}
 }
+
+// A signal the step took as the run stopped, whose sender was told it was
+// taken, is kept for the resume; when the run folder cannot keep it, the
+// step's output says so, rather than the resume waiting with no trace.
+func TestASignalThatCannotBeKeptAsTheRunStopsLeavesATrace(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		spoil func(signals string) error
+	}{
+		{"marking the wait", func(signals string) error { return os.WriteFile(signals, nil, 0o644) }},
+		{"writing the signal", func(signals string) error { return os.MkdirAll(filepath.Join(signals, "q.json.tmp"), 0o755) }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			runDir := t.TempDir()
+			if err := tt.spoil(filepath.Join(runDir, "signals")); err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			task := &engine.Task{Step: &spec.Step{Name: "q", Kind: spec.KindWait}, RunDir: runDir, Output: &out, Signals: engine.NewSignals()}
+			w := &signalWait{got: &engine.Signal{Step: "q", Message: "batch 12 tested"}}
+			w.settle(task, engine.SignalStopped)
+			if !strings.Contains(out.String(), "q: keeping the signal taken as the run stopped: ") {
+				t.Errorf("output %q, want the signal that could not be kept", out.String())
+			}
+		})
+	}
+}

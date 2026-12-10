@@ -77,7 +77,7 @@ type signalReport struct {
 	Fail    bool   `json:"fail" jsonschema:"true for a failure, false for a release"`
 	Message string `json:"message,omitempty" jsonschema:"the line the signal carried"`
 	Outcome string `json:"outcome" jsonschema:"taken, kept, replaced or refused"`
-	Reason  string `json:"reason,omitempty" jsonschema:"why the run refused the signal"`
+	Reason  string `json:"reason,omitempty" jsonschema:"why the run refused the signal; for one kept, what went wrong as it was kept, such as run events that do not show it"`
 	Early   bool   `json:"early,omitempty" jsonschema:"true when the signal was refused as it came before the step waits: send it again"`
 	Text    string `json:"text" jsonschema:"what became of the signal, as the command prints it without --json"`
 }

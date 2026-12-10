@@ -76,7 +76,7 @@ A test, `done` or `fail`, holds one or both of these parts, and holds when every
 | Its status is in `fail_status` | The attempt fails at once, naming the status. |
 | Its status is in `wait_status`, or is 2xx | Keeps waiting, and sends the request again after `poll`. |
 | Any other status | The attempt fails at once, naming the status as one the step does not expect. |
-| No answer: the address cannot be reached, or the request gives none in time | Keeps waiting, and sends the request again after `poll`, until `max_unanswered` requests in a row have had none. The attempt then fails, saying the address gave no answer. |
+| No answer: the address cannot be reached, or the connection ends before an answer comes | Keeps waiting, and sends the request again after `poll`, until `max_unanswered` requests in a row have had none. The attempt then fails, saying the address gave no answer. |
 
 - So every status outside 2xx is named by the author as "not yet" or as a failure, and one that is not named fails the step. A wrong token, which answers 401 each time, fails on the first request and does not poll until the timeout.
 - An answer of any status sets the count of unanswered requests back to zero. So a short outage is ridden out, and a host name that does not exist fails the step after `max_unanswered` requests.
@@ -85,7 +85,7 @@ A test, `done` or `fail`, holds one or both of these parts, and holds when every
 - Two requests never overlap. `poll` is measured from the end of one to the start of the next.
 - An answer that is "not yet" is the normal case. It counts toward nothing and is shown as no failure.
 - The step takes no slot of any limit, as [LRP-0041](#lrp-0041-wait-steps) says of every wait.
-- The step's `timeout` caps one attempt, its requests and pauses together. A request under way when it runs out is dropped.
+- The step's `timeout` caps one attempt, its requests and pauses together. A request has no time limit of its own, so a server that answers slowly, or holds a long poll, is waited on, and a request under way when the timeout runs out is dropped.
 - With `retries`, a failed attempt starts over: it sends the request at once and polls again.
 
 ### Outputs

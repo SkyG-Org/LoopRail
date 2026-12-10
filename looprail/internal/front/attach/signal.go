@@ -97,13 +97,17 @@ func SignalText(place string, fail bool, a engine.SignalAnswer) string {
 	if fail {
 		sort = "failure"
 	}
+	but := ""
+	if a.Reason != "" {
+		but = "; but " + a.Reason
+	}
 	switch a.Outcome {
 	case engine.SignalTaken:
 		return fmt.Sprintf("step %s took the %s", place, sort)
 	case engine.SignalKept:
-		return fmt.Sprintf("the run is stopped: step %s keeps the %s, not yet applied; it applies it when the run resumes", place, sort)
+		return fmt.Sprintf("the run is stopped: step %s keeps the %s, not yet applied; it applies it when the run resumes%s", place, sort, but)
 	case engine.SignalReplaced:
-		return fmt.Sprintf("the run is stopped: step %s keeps the %s in place of the signal it kept before, not yet applied; it applies it when the run resumes", place, sort)
+		return fmt.Sprintf("the run is stopped: step %s keeps the %s in place of the signal it kept before, not yet applied; it applies it when the run resumes%s", place, sort, but)
 	case engine.SignalRefused:
 		if a.Early {
 			return fmt.Sprintf("the run refused the %s to step %s, which does not wait for it yet: %s", sort, place, a.Reason)

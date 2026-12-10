@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -76,6 +75,8 @@ type apiRequest struct {
 	sec            *secrets
 	// line names the request in the log, its secrets hidden.
 	line string
+	// transport sends the request; nil is Go's default.
+	transport http.RoundTripper
 }
 
 // renderRequest renders the request fields, resolving env from sec and the
@@ -175,16 +176,12 @@ func (r *apiRequest) send(ctx context.Context, t *engine.Task, attempt int, time
 	block := t.Log.Start(call)
 	t.Hear(call)
 	timedOutAs := func(err error) error {
-		var late noAnswerWithin
-		switch {
-		case timedOut(ctx):
+		if timedOut(ctx) {
 			return fmt.Errorf("%s timed out after %s", r.line, timeout)
-		case errors.As(context.Cause(ctx), &late):
-			return fmt.Errorf("%s: %w", r.line, late)
 		}
 		return err
 	}
-	resp, err := (&http.Client{CheckRedirect: noRedirects}).Do(req)
+	resp, err := (&http.Client{Transport: r.transport, CheckRedirect: noRedirects}).Do(req)
 	if err != nil {
 		err = timedOutAs(err)
 		res := logs.Entry{Source: logs.SourceAPI, Kind: logs.KindResult, Block: block, Text: r.sec.Hide(err.Error())}

@@ -9,8 +9,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // The detail levels of a status answer.
@@ -299,6 +301,7 @@ type StepOutput struct {
 	Waiting      string             `json:"waiting,omitempty" jsonschema:"what a running step waits for, such as a slot, or a wait step's description while it waits on its condition"`
 	Outcome      string             `json:"outcome,omitempty" jsonschema:"how the step ended, such as limited"`
 	Error        string             `json:"error,omitempty" jsonschema:"the first line of the step's error"`
+	Ended        string             `json:"ended,omitempty" jsonschema:"for a wait step that settled, how its wait ended, in the words every front end uses: its condition held, it timed out, or its condition failed with why"`
 	OperatorNote string             `json:"operator_note,omitempty"`
 	Files        *engine.Files      `json:"files,omitempty" jsonschema:"what the step named by step read, edited and ran"`
 }
@@ -492,6 +495,9 @@ func stepOutput(s supervisor.Step, now time.Time) StepOutput {
 	}
 	if s.Status == "running" {
 		out.Waiting = s.Waiting
+	}
+	if s.Kind == spec.KindWait {
+		out.Ended = model.WaitEnd(s.Status, s.Outcome, s.Error)
 	}
 	return out
 }

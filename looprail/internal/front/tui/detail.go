@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -792,72 +791,23 @@ func (p *detailPane) waitLines(st *State, sh shown, f facet, width int) []string
 	return out
 }
 
-// waitEnd is how the wait of the attempt f ended: its condition held, it
-// timed out, or its condition reported a failure, with the reason; "" for
-// an attempt that did not settle so.
+// waitEnd is how the wait of the attempt f ended, as model.WaitEnd says
+// it.
 func waitEnd(f facet) string {
-	switch {
-	case f.status == runmodel.Passed:
-		return "its condition held"
-	case f.status != runmodel.Failed:
-		return ""
-	case f.outcome == runmodel.OutcomeTimedOut:
-		return "it timed out"
-	case f.outcome != "":
-		return ""
-	}
-	if first, _, _ := strings.Cut(f.err, "\n"); first != "" {
-		return "its condition reported a failure: " + first
-	}
-	return "its condition reported a failure"
+	return runmodel.WaitEnd(f.status, f.outcome, f.err)
 }
 
-// waitSettings are the settings of a wait step as its file writes them, a
-// template as its text.
+// waitSettings are the settings of a wait step, as model.WaitSettings has
+// them, a row each, a value of more than one line, as a list of commands,
+// going on under its first.
 func waitSettings(w *events.DesignWait) []string {
 	var out []string
-	add := func(key, value string) {
-		if value != "" {
-			out = append(out, fmt.Sprintf("  %-15s %s", key, value))
+	for _, row := range runmodel.WaitSettings(w) {
+		lines := strings.Split(row[1], "\n")
+		out = append(out, fmt.Sprintf("  %-18s %s", row[0], lines[0]))
+		for _, l := range lines[1:] {
+			out = append(out, strings.Repeat(" ", 21)+l)
 		}
-	}
-	add("until", w.Until)
-	add("timeout", w.Timeout)
-	if w.Retries > 0 {
-		add("retries", strconv.Itoa(w.Retries))
-	}
-	add("retry_delay", w.RetryDelay)
-	add("path", w.Path)
-	add("delete_file", strings.Join(w.DeleteFile, ", "))
-	add("command", argvText(w.Command))
-	if a := w.API; a != nil {
-		add("url", a.URL)
-		add("method", a.Method)
-		add("poll", a.Poll)
-		add("wait_status", statusText(a.WaitStatus))
-		add("fail_status", statusText(a.FailStatus))
-		add("max_unanswered", strconv.Itoa(a.MaxUnanswered))
 	}
 	return out
-}
-
-// argvText is a command's arguments joined, each that is empty or holds a
-// space or a quote quoted.
-func argvText(argv []string) string {
-	parts := make([]string, len(argv))
-	for i, a := range argv {
-		parts[i] = a
-		if a == "" || strings.ContainsAny(a, " \t\n\"'") {
-			parts[i] = strconv.Quote(a)
-		}
-	}
-	return strings.Join(parts, " ")
-}
-
-func statusText(codes []int) string {
-	parts := make([]string, len(codes))
-	for i, c := range codes {
-		parts[i] = strconv.Itoa(c)
-	}
-	return strings.Join(parts, ", ")
 }
