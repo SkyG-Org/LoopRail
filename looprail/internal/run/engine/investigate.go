@@ -60,7 +60,8 @@ func (r *run) helper(n *node, sc *scope) *helper {
 }
 
 // fix prompts the agent's live session to change what made n fail, so that
-// n can pass when it runs again with the person's feedback.
+// n can pass when it runs again with the person's feedback. The fix holds
+// the run's state as it starts, and changes it as a unit of the agent step.
 func (r *run) fix(ctx context.Context, n *node, h *helper, f *Failure, feedback string) error {
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(r.e.FixWait, DefaultFixWait))
 	defer cancel()
@@ -80,6 +81,10 @@ func (r *run) fix(ctx context.Context, n *node, h *helper, f *Failure, feedback 
 	}
 	inv := Investigation{Failed: n.step, Failure: f, Text: feedback, StepDir: h.stepDir}
 	_, err = r.inPlace(ctx, h.key, func(fs FailureSession) (string, error) {
+		var err error
+		if t.State, err = r.turnState(ctx, h.agent, h.loop, nil, t.Log, true); err != nil {
+			return "", err
+		}
 		return fs.Fix(ctx, t, inv)
 	})
 	if err != nil && ctx.Err() == context.DeadlineExceeded {
