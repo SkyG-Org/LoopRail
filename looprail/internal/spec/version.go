@@ -8,7 +8,7 @@ import (
 
 // Version is the spec version this looprail reads. It loads any file of the
 // same major whose version is no higher.
-const Version = "1.2.2"
+const Version = "1.2.3"
 
 // SpecVersion is a MAJOR.MINOR.PATCH spec version.
 type SpecVersion struct {
