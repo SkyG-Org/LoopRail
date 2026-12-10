@@ -1,11 +1,13 @@
 package specdoc
 
 // exWaitTop is a [metadata] of the spec that brought in wait steps
-// (LRP-0041 and LRP-0042), and exWait a wait step to add an until to.
+// (LRP-0041 and LRP-0042), exWaitCommandTop one of the spec that brought
+// in until.command (LRP-0043), and exWait a wait step to add an until to.
 const (
-	exWaitTop = "\n[metadata]\nspec_version = \"1.2.2\"\nname = \"x\"\n"
-	exWait    = "\n[[step.w]]\nkind = \"wait\"\ndescription = \"The result file.\"\n"
-	exUntil   = "until = { file = \"result.json\" }\n"
+	exWaitTop        = "\n[metadata]\nspec_version = \"1.2.2\"\nname = \"x\"\n"
+	exWaitCommandTop = "\n[metadata]\nspec_version = \"1.2.3\"\nname = \"x\"\n"
+	exWait           = "\n[[step.w]]\nkind = \"wait\"\ndescription = \"The result file.\"\n"
+	exUntil          = "until = { file = \"result.json\" }\n"
 )
 
 var waitExamples = []example{
@@ -64,12 +66,49 @@ needs = ["window"]
 run = ["./deploy.sh"]
 `,
 	},
-	{Name: "wait-until-empty", Rule: "wait-until", TOML: exWaitTop + exWait + "until = {}\n", Err: "step.w.until: holds no condition; set one of file", SchemaRejects: true},
-	{Name: "wait-until-unknown", Rule: "wait-until", TOML: exWaitTop + exWait + "until = { socket = \"/tmp/s\" }\n", Err: `step.w.until.socket: "socket" is not a condition; until holds one of file`, SchemaRejects: true},
+	{
+		Name: "wait-ci", Section: "wait",
+		Title: "A wait runs a script of the project's that blocks until CI on the pull request has ended. Red CI fails the step at once and sends the run back to `code`, and so does a wait of 90 minutes. The run shows \"waiting for: CI on the pull request\", and the step holds no shell slot.",
+		TOML: `
+[metadata]
+spec_version = "1.2.3"
+name = "ci"
+
+[[step.code]]
+kind = "shell"
+description = "Makes the change."
+run = ["sh code.sh"]
+
+[[step.push]]
+kind = "shell"
+description = "Pushes the branch and opens a pull request."
+needs = ["code"]
+run = ["sh push.sh"]
+
+[step.push.outputs]
+pr = { description = "The pull request's number.", schema = { type = "integer" } }
+
+[[step.ci]]
+kind = "wait"
+description = "CI on the pull request"
+needs = ["push"]
+timeout = "90m"
+on_fail = "code"
+max_loops = 3
+until = {
+  command = ["sh ci-wait.sh {{ steps.push.outputs.pr }}"],
+}
+`,
+	},
+	{Name: "wait-until-empty", Rule: "wait-until", TOML: exWaitTop + exWait + "until = {}\n", Err: "step.w.until: holds no condition; set one of file or command", SchemaRejects: true},
+	{Name: "wait-until-unknown", Rule: "wait-until", TOML: exWaitTop + exWait + "until = { socket = \"/tmp/s\" }\n", Err: `step.w.until.socket: "socket" is not a condition; until holds one of file or command`, SchemaRejects: true},
 	{Name: "wait-timeout", Rule: "wait-timeout", TOML: exWaitTop + exWait + exUntil + "timeout = \"0s\"\n", Err: `step.w.timeout: "0s" is not a duration above zero`},
 	{Name: "wait-retry-delay-alone", Rule: "wait-timeout", TOML: exWaitTop + exWait + exUntil + "retry_delay = \"1m\"\n", Err: "step.w.retry_delay: there is no retry to pause before"},
 	{Name: "wait-outputs", Rule: "wait-outputs", TOML: exWaitTop + exWait + exUntil + "\n[step.w.outputs]\nresult = { description = \"The result.\", schema = { type = \"string\" } }\n", Err: "step.w.outputs: a wait on until.file sets no outputs, so it declares none"},
 	{Name: "wait-until-file", Rule: "wait-until-file", TOML: exWaitTop + exWait + "until = { file = \"\" }\n", Err: "step.w.until.file: is blank", SchemaRejects: true},
 	{Name: "wait-file-path", Rule: "wait-until-file", TOML: exWaitTop + exWait + "until = { file = { delete_file = [\"on_success\"] } }\n", Err: "step.w.until.file.path: is required, and must not be blank", SchemaRejects: true},
 	{Name: "wait-delete-file", Rule: "wait-delete-file", TOML: exWaitTop + exWait + "until = { file = { path = \"done\", delete_file = [\"on_fail\"] } }\n", Err: `step.w.until.file.delete_file[0]: "on_fail" is not on_wait_start, on_retry or on_success`, SchemaRejects: true},
+	{Name: "wait-until-command-empty", Rule: "wait-until-command", TOML: exWaitCommandTop + exWait + "until = { command = [] }\n", Err: "step.w.until.command: is empty", SchemaRejects: true},
+	{Name: "wait-until-command-string", Rule: "wait-until-command", TOML: exWaitCommandTop + exWait + "until = { command = \"sh ci-wait.sh\" }\n", Err: "step.w.until.command: is a string, not a list", SchemaRejects: true},
+	{Name: "wait-until-command-blank", Rule: "wait-until-command", TOML: exWaitCommandTop + exWait + "until = { command = [\"sh ci-wait.sh\", \" \"] }\n", Err: "step.w.until.command[1]: is blank", SchemaRejects: true},
 }

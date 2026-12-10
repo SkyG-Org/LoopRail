@@ -11,11 +11,12 @@ import (
 // The conditions a wait step's until may hold (LRP-0041). Each has an LRP
 // of its own, and a condition that is not implemented is no key of until.
 const (
-	UntilFile = "file"
+	UntilFile    = "file"
+	UntilCommand = "command"
 )
 
 // UntilConditions are the conditions until may hold.
-var UntilConditions = []string{UntilFile}
+var UntilConditions = []string{UntilFile, UntilCommand}
 
 // When a file wait removes its file (LRP-0042): each time it starts to
 // wait, each time it starts to wait again after an earlier pass, and once
@@ -34,14 +35,25 @@ var waitFileKeys = []string{"path", "delete_file"}
 
 // WaitUntil is a wait step's until: the one condition it waits on. It
 // decodes itself, so that what is wrong with it breaks the rules of
-// LRP-0041 and LRP-0042 rather than the decoder's.
+// LRP-0041, LRP-0042 and LRP-0043 rather than the decoder's.
 type WaitUntil struct {
 	File *WaitFile `toml:"file"`
+	// Command is until.command (LRP-0043): the shell commands the step runs
+	// in order, as a shell step runs its run, each of which blocks until
+	// what the step waits for has happened. It is not nil once until holds
+	// the key, even when what it holds does not load.
+	Command []string `toml:"command"`
 
-	// notTable is the type until has when it is no table, and unknown the
-	// keys it holds that are no condition, sorted.
-	notTable string
-	unknown  []string
+	// Commands are the commands, parsed, once the step is validated.
+	Commands []tmpl.Template `toml:"-"`
+
+	// notTable is the type until has when it is no table, unknown the keys
+	// it holds that are no condition, sorted, and commandProblems what is
+	// wrong with until.command, each keyed by the entry it is about, "" for
+	// the list.
+	notTable        string
+	unknown         []string
+	commandProblems []waitProblem
 }
 
 // UnmarshalTOML decodes until, keeping what does not fit for validation.
@@ -56,6 +68,8 @@ func (u *WaitUntil) UnmarshalTOML(v any) error {
 		case UntilFile:
 			u.File = &WaitFile{}
 			u.File.decode(m[k])
+		case UntilCommand:
+			u.decodeCommand(m[k])
 		default:
 			u.unknown = append(u.unknown, k)
 		}
@@ -63,11 +77,45 @@ func (u *WaitUntil) UnmarshalTOML(v any) error {
 	return nil
 }
 
+// decodeCommand decodes until.command, a list of commands that are not
+// blank, as a shell step's run is.
+func (u *WaitUntil) decodeCommand(v any) {
+	u.Command = []string{}
+	list, ok := v.([]any)
+	if !ok {
+		u.commandProblems = append(u.commandProblems, waitProblem{msg: "is " + valueType(v) + ", not a list; until.command is a list of commands, as run is, such as [\"sh ci-wait.sh\"]"})
+		return
+	}
+	if len(list) == 0 {
+		u.commandProblems = append(u.commandProblems, waitProblem{msg: "is empty; a wait on until.command needs at least one command"})
+	}
+	for i, x := range list {
+		key := fmt.Sprintf("[%d]", i)
+		s, ok := x.(string)
+		switch {
+		case !ok:
+			u.commandProblems = append(u.commandProblems, waitProblem{key: key, msg: "is " + valueType(x) + ", not a string"})
+		case strings.TrimSpace(s) == "":
+			u.commandProblems = append(u.commandProblems, waitProblem{key: key, msg: "is blank; each entry is a command"})
+		default:
+			u.Command = append(u.Command, s)
+		}
+	}
+	if len(u.commandProblems) > 0 {
+		u.Command = []string{}
+	}
+}
+
 // Condition is the condition until holds, as a run shows it, or "" when it
 // holds none.
 func (u *WaitUntil) Condition() string {
-	if u != nil && u.File != nil {
+	switch {
+	case u == nil:
+		return ""
+	case u.File != nil:
 		return UntilFile
+	case u.Command != nil:
+		return UntilCommand
 	}
 	return ""
 }
@@ -76,6 +124,9 @@ func (u *WaitUntil) Condition() string {
 func (u *WaitUntil) conditions() int {
 	n := 0
 	if u.File != nil {
+		n++
+	}
+	if u.Command != nil {
 		n++
 	}
 	return n
@@ -201,6 +252,9 @@ func (v *validator) waitUntil(s *Step) {
 	if u.File != nil {
 		v.waitFile(s, field+".file", u.File)
 	}
+	for _, p := range u.commandProblems {
+		v.add(field+".command"+p.key, ruleWaitUntilCommand, p.msg)
+	}
 	if s.Outputs != nil && u.Condition() == UntilFile {
 		v.add(s.Field+".outputs", ruleWaitOutputs, "a wait on until.file sets no outputs, so it declares none")
 	}
@@ -229,8 +283,12 @@ func (v *validator) waitFile(s *Step, field string, f *WaitFile) {
 }
 
 // waitRefs parses the path of a file wait, a template rendered as plain
-// text.
+// text, and the commands of a command wait, under the shell quoting rules
+// as a shell step's run is.
 func (v *validator) waitRefs(sc scope, s *Step) {
+	if s.Until.Command != nil {
+		s.Until.Commands = v.commands(sc, s.Field+".until.command", s.Until.Command)
+	}
 	f := s.Until.File
 	if f == nil {
 		return

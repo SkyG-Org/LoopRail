@@ -30,21 +30,34 @@ type Wait struct {
 	// within makes an attempt's context end once its time is up; nil is
 	// withTimeLimit.
 	within timeLimit
+	// grace is how long a timed-out command of until.command has between
+	// SIGTERM and SIGKILL. Zero is termGrace.
+	grace time.Duration
 }
 
 // condition is what one attempt of a wait step waits on. hold returns nil
 // once the condition holds, its failure when it reports one, or ctx's
-// error. begin prepares an attempt before it first looks, later is set for
-// any attempt but the step's first pass, and resumed for the attempt a
-// resume carries on. passed is what the step does once it holds, before it
-// passes.
+// error; a failure wrapped in finalError is one no later attempt mends.
+// begin prepares an attempt before it first looks, later is set for any
+// attempt but the step's first pass, and resumed for the attempt a resume
+// carries on. passed is what the step does once it holds, before it
+// passes, and returns the step's outputs. close ends what the condition
+// holds once the step is through.
 type condition interface {
 	until() string
 	begin(t *engine.Task, later, resumed bool) error
-	hold(ctx context.Context, t *engine.Task) error
-	passed(t *engine.Task) error
+	hold(ctx context.Context, t *engine.Task, a attempt) error
+	passed(t *engine.Task) (map[string]any, error)
 	timedOut(timeout string) error
+	close()
 }
+
+// finalError is an attempt's failure that a later attempt would meet too,
+// such as outputs that do not check out, so the step fails with no retry.
+type finalError struct{ err error }
+
+func (e *finalError) Error() string { return e.err.Error() }
+func (e *finalError) Unwrap() error { return e.err }
 
 // progressFile is the file in a wait step's unit folder that keeps the
 // attempt under way and how long it waited, so a resume carries both on.
@@ -63,10 +76,11 @@ type progress struct {
 
 func (w Wait) Run(ctx context.Context, t *engine.Task) engine.Result {
 	s := t.Step
-	cond, err := conditionOf(t)
+	cond, err := conditionOf(t, w.grace)
 	if err != nil {
 		return engine.Result{Err: err}
 	}
+	defer cond.close()
 	within := w.within
 	if within == nil {
 		within = withTimeLimit
@@ -87,7 +101,11 @@ func (w Wait) Run(ctx context.Context, t *engine.Task) engine.Result {
 		if ctx.Err() != nil {
 			return res
 		}
-		if res.Err == nil || n >= of {
+		var final *finalError
+		if errors.As(res.Err, &final) {
+			res.Err = final.err
+		}
+		if res.Err == nil || final != nil || n >= of {
 			os.Remove(file)
 			return res
 		}
@@ -147,12 +165,13 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 		actx, cancel = within(ctx, max(a.limit-a.before, 0))
 	}
 	stop := keepProgress(a.file, a.n, waited)
-	err := cond.hold(actx, t)
+	err := cond.hold(actx, t, attempt{n: a.n, of: a.of, timeout: s.Timeout, stopped: ctx.Done()})
 	timedOutNow := err != nil && timedOut(actx) && ctx.Err() == nil
 	cancel()
 	stop()
 	end()
 	writeProgress(a.file, progress{Attempt: a.n, Waited: waited()})
+	var outputs map[string]any
 	switch {
 	case ctx.Err() != nil:
 		t.Log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindResult, Block: block, Text: "stopped"})
@@ -160,7 +179,7 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 	case timedOutNow:
 		err = cond.timedOut(s.Timeout)
 	case err == nil:
-		err = cond.passed(t)
+		outputs, err = cond.passed(t)
 	}
 	if err != nil {
 		t.Log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindResult, Block: block, Text: err.Error()})
@@ -168,7 +187,7 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 	}
 	t.Log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindResult, Block: block, Text: "done"})
 	fmt.Fprintf(t.Output, "looprail: %s: the wait ended after %s\n", s.Name, engine.Elapsed(&started, nil, time.Now().Add(a.before)))
-	return engine.Result{}
+	return engine.Result{Outputs: outputs}
 }
 
 // keepProgress writes how long attempt n waited every progressEvery, until
@@ -213,10 +232,26 @@ func writeProgress(file string, p progress) {
 }
 
 // conditionOf is the condition the step's until holds, its templates
-// rendered once, as the step starts.
-func conditionOf(t *engine.Task) (condition, error) {
+// rendered once, as the step starts. grace is what a command wait's
+// timed-out command has between SIGTERM and SIGKILL.
+func conditionOf(t *engine.Task, grace time.Duration) (condition, error) {
 	u := t.Step.Until
 	switch {
+	case u != nil && u.Command != nil:
+		lines := make([]string, len(u.Commands))
+		for i, tpl := range u.Commands {
+			line, err := tpl.Shell(t.Scope)
+			if err != nil {
+				return nil, fmt.Errorf("until.command[%d]: %w", i, err)
+			}
+			lines[i] = line
+		}
+		list := commandList{field: "until.command", texts: u.Command, render: func(i int) (string, error) { return lines[i], nil }}
+		r, err := newShellRun(t, list, grace, false, false)
+		if err != nil {
+			return nil, err
+		}
+		return &commandWait{r: r}, nil
 	case u != nil && u.File != nil:
 		path, err := u.File.PathT.Plain(t.Scope)
 		if err != nil {
@@ -251,7 +286,9 @@ func (f *fileWait) begin(_ *engine.Task, later, resumed bool) error {
 	return nil
 }
 
-func (f *fileWait) hold(ctx context.Context, _ *engine.Task) error {
+func (f *fileWait) close() {}
+
+func (f *fileWait) hold(ctx context.Context, _ *engine.Task, _ attempt) error {
 	if ctx.Err() != nil {
 		if exists(f.path) {
 			return nil
@@ -261,11 +298,11 @@ func (f *fileWait) hold(ctx context.Context, _ *engine.Task) error {
 	return awaitPath(ctx, f.path)
 }
 
-func (f *fileWait) passed(*engine.Task) error {
+func (f *fileWait) passed(*engine.Task) (map[string]any, error) {
 	if f.file.Deletes(spec.DeleteOnSuccess) {
-		return f.remove()
+		return nil, f.remove()
 	}
-	return nil
+	return nil, nil
 }
 
 func (f *fileWait) timedOut(timeout string) error {

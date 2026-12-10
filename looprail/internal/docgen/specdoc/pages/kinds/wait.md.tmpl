@@ -1,10 +1,10 @@
 A wait step parks the run until something outside it happens: CI on a pull request, a shared device queue, a deploy window. It is neither a question for a person nor a command at work.
 
-- **Condition.** `until` holds exactly one condition, which says what the step waits for. The one condition so far is `file`, and any other key of `until` fails at load.
+- **Condition.** `until` holds exactly one condition, which says what the step waits for. The conditions are `file` and `command`, and any other key of `until` fails at load.
 - **Description.** The step is shown as waiting for its `description`, so it names the thing awaited.
 - **No poll interval.** No field sets how often a condition is checked.
 - **Not a gate.** The step sets no `accepted`: it passes or fails.
-- **Outputs.** The kind sets none of its own. A condition has outputs only where its proposal says so, and `until.file` has none.
+- **Outputs.** The kind sets none of its own. A condition has outputs only where its proposal says so: a wait on `until.command` may declare them, and `until.file` has none.
 - **Not allowed:** `idle_limit`, `env`, `run`, `accept_exit`, `ask` and `failover = "agent"`, nor `until` on a step of another kind.
 
 {% table "wait-until" %}
@@ -71,8 +71,28 @@ By default the step never removes the file. So a step that `on_fail` sends the r
 - **Only a file.** A folder at the path is left, and fails the step when `delete_file` asks to remove it.
 - **A resume is not a start.** A step that goes back to waiting when its run is resumed removes nothing, whatever `delete_file` holds.
 
+## Waiting for a command
+
+`until.command` runs a list of commands that block until what the step waits for has happened, such as a script of the project's that watches CI on a pull request. The format holds no logic for the outside system: looprail sees the exit codes.
+
+- **Once per attempt.** The commands run in order, once in each attempt, from when it starts. There is no polling: the step waits for them to end.
+- **As a shell step.** Each runs through `sh -c` in the step's `cwd`, with stdin closed, as an entry of a shell step's `run` does. It is rendered under the [shell quoting rules](#shell-quoting), once, when the step starts. A reference with no value skips the step.
+- **The environment.** Each command gets `$LOOPRAIL_CURRENT_RUN_DIR`, `$LOOPRAIL_OUTPUTS` and `$LOOPRAIL_STATE`, and no `$LOOPRAIL_STATE_UPDATES`, as a shell-gate gets none. The step has no `env`.
+
+| The commands | The step |
+| ------------ | -------- |
+| All exit `0` | Passes, and its outputs are read. |
+| One exits with any other code, is killed, or cannot start | The attempt fails at once, naming the command and the code or the cause. The commands after it do not run. |
+
+- **No `accept_exit`.** Only exit `0` passes.
+- **Timeout.** `timeout` covers every command of the list together. A command still running when it runs out is stopped as a timed-out shell command is, and the attempt fails as timed out.
+- **Retries.** A failed attempt runs every command again from the first, with an empty outputs file, as a shell step's retry does.
+- **Outputs.** The step may declare [outputs](#outputs), which the commands write to the file `$LOOPRAIL_OUTPUTS` names, as a shell step's do. They are read when every command has exited 0, and together they must set exactly the outputs the step declares. `state_update` may name them.
+- **No slot.** The commands take no `[limits.shell]` slot, however long they run, and their time counts as waiting, not as work.
+- **Resuming.** A run stopped while a command runs stops it. Resumed, the step carries on as a shell step does: a command that exited 0 before the stop is not run again, and the one under way runs again from its start. So a command should be safe to run twice: it waits for a state of the outside world, and changes nothing itself.
+
 {% examples "wait" %}
 
 {% rulesOf "wait-steps" %}
 
-{% lrps 41 42 %}
+{% lrps 41 42 43 %}

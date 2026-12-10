@@ -101,6 +101,10 @@ func (c checker) object(s map[string]any, v any, path string) []string {
 			if isObj && float64(len(obj)) < kw.(float64) {
 				add("has fewer than %v properties", kw)
 			}
+		case "maxProperties":
+			if isObj && float64(len(obj)) > kw.(float64) {
+				add("has more than %v properties", kw)
+			}
 		case "items":
 			if isArr {
 				for i, e := range arr {
