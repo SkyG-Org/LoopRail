@@ -38,14 +38,15 @@ const (
 	textMIME = "text/plain"
 )
 
-// The bounds of the resources that may be larger than a tool answer: each
-// gives its newest part, and says where the rest is. Only the events have a
-// tool that gives the rest, get_looprail_events. No tool gives the rest of
-// the trail, of a step's log folder or of its output log yet, so those name
-// the file on the server's machine and say that no tool returns it.
+// The bounds of the parts that may be larger than a tool answer: each gives
+// its newest part by default, and says which call gives the rest:
+// get_looprail_events, get_looprail_trail, get_looprail_logs or
+// get_looprail_output. maxRecords is the most records a call of the trail
+// or the logs gives.
 const (
 	trailRecords = 50
 	logRecords   = 50
+	maxRecords   = 500
 	outputBytes  = 64 << 10
 )
 
@@ -94,9 +95,9 @@ func RunResources() []RunResource {
 		r("/"+partState+"/{+key}", "looprail-run-step-state", "The [state] of a looprail step's run, by its loop path, as w@3[0].", jsonMIME),
 		r("/"+partOperator, "looprail-run-operator", "The run's operator: its state, note and latest status update, and its turns queued, running and ended.", jsonMIME),
 		r("/"+partTurns+"/{turn}", "looprail-run-operator-turn", "One turn of the operator, by the number of its folder operator/turns/<n> or by its id: the turn and its transcript.", jsonMIME),
-		r("/"+partTrail, "looprail-run-trail", fmt.Sprintf("The newest %d records of the run's trail, oldest first. When the trail holds older ones, more names the log folder on the server's machine that holds them: no tool returns them yet.", trailRecords), jsonMIME),
-		r("/"+partLogs+"/{+step}", "looprail-run-step-logs", fmt.Sprintf("The newest %d records of a step's latest log folder, or a for_each item's, as rollout[1], oldest first. When it holds older ones, more names the log folder on the server's machine that holds them: no tool returns them yet.", logRecords), jsonMIME),
-		r("/"+partOutput+"/{+step}", "looprail-run-step-output", fmt.Sprintf("The output log of a shell step's latest run, or a for_each item's, as rollout[1]: its last %d KiB. When it is longer, a first line names the whole log on the server's machine: no tool returns the rest yet.", outputBytes>>10), textMIME),
+		r("/"+partTrail, "looprail-run-trail", fmt.Sprintf("The newest %d records of the run's trail, oldest first. When the trail holds older ones, more names the get_looprail_trail call that pages through them.", trailRecords), jsonMIME),
+		r("/"+partLogs+"/{+step}", "looprail-run-step-logs", fmt.Sprintf("The newest %d records of a step's latest log folder, or a for_each item's, as rollout[1], oldest first. When it holds older ones, more names the call that gives them.", logRecords), jsonMIME),
+		r("/"+partOutput+"/{+step}", "looprail-run-step-output", fmt.Sprintf("The output log of a shell step's latest run, or a for_each item's, as rollout[1]: its last %d KiB. When it is longer, a first line says so, and get_looprail_output with from gives any part of it.", outputBytes>>10), textMIME),
 		r("/"+partEvents, "looprail-run-events", fmt.Sprintf("The run with its last %d events, oldest first. The same JSON as get_looprail_events with only its run_id.", taskEvents), jsonMIME),
 		r("/"+partLimits, "looprail-run-limits", "The limit slots the run holds and waits for, by limit key, while it is live.", jsonMIME),
 	}
@@ -251,9 +252,9 @@ func runPart(rv runView, ref runRef, now time.Time) (string, string, error) {
 	case partTurns:
 		v, err = turnPartOutput(rv, ref.arg)
 	case partTrail:
-		v, err = trailOutput(rv)
+		v, err = trailOutput(rv, trailQuery{})
 	case partLogs:
-		v, err = logsOutput(rv, ref.arg)
+		v, err = logsOutput(rv, ref.arg, 0)
 	case partOutput:
 		s, err := outputText(rv, ref.arg)
 		return s, textMIME, err
@@ -268,19 +269,33 @@ func runPart(rv runView, ref runRef, now time.Time) (string, string, error) {
 
 // StepsOutput is every step of a run.
 type StepsOutput struct {
-	RunID   string       `json:"run_id"`
-	Steps   []StepOutput `json:"steps" jsonschema:"every step in the order the run named them"`
-	Earlier []StepOutput `json:"earlier,omitempty" jsonschema:"the steps of each looprail step's loops before its latest, each named by its loop path"`
+	RunID   string          `json:"run_id"`
+	Steps   []StepRowOutput `json:"steps" jsonschema:"every step in the order the run named them"`
+	Earlier []StepRowOutput `json:"earlier,omitempty" jsonschema:"the steps of each looprail step's loops before its latest, each named by its loop path"`
+	// Cursor is the run's version, which since takes, in an answer of
+	// get_looprail_steps; Since is the cursor whose changed steps it gives,
+	// and Expired one the run no longer knows, so it gives every step.
+	Cursor  *uint64 `json:"cursor,omitempty"`
+	Since   *uint64 `json:"since,omitempty"`
+	Expired *uint64 `json:"expired,omitempty"`
+}
+
+// StepRowOutput is one step of StepsOutput, with the runs it made before
+// the one it is on.
+type StepRowOutput struct {
+	StepOutput
+	Attempts []AttemptOutput `json:"attempts,omitempty"`
+	Dropped  int             `json:"dropped_attempts,omitempty"`
 }
 
 // stepsOutput is every step of the run rv, at now.
 func stepsOutput(rv runView, now time.Time) StepsOutput {
-	out := StepsOutput{RunID: rv.facts.ID, Steps: []StepOutput{}}
+	out := StepsOutput{RunID: rv.facts.ID, Steps: []StepRowOutput{}}
 	for _, s := range rv.m.Steps {
-		out.Steps = append(out.Steps, runStepOutput(rv.m, s, now, false))
+		out.Steps = append(out.Steps, StepRowOutput{StepOutput: runStepOutput(rv.m, s, now, false), Attempts: attemptOutputs(s.Attempts), Dropped: s.Dropped})
 	}
 	for _, s := range rv.m.Earlier {
-		out.Earlier = append(out.Earlier, stepOutput(s, now, false))
+		out.Earlier = append(out.Earlier, StepRowOutput{StepOutput: stepOutput(s, now, false), Attempts: attemptOutputs(s.Attempts), Dropped: s.Dropped})
 	}
 	return out
 }
@@ -411,13 +426,29 @@ type StatePartOutput struct {
 	RunID string `json:"run_id"`
 	StateOutput
 	Entries map[string]StateEntryOutput `json:"entries,omitempty"`
+	// Units are the runs of a step, or of an item, that changed the state,
+	// in the order of their first change, with how many changes each made
+	// to each entry: its history. DroppedUnits counts those no longer kept.
+	Units        []StateUnitOutput `json:"units,omitempty"`
+	DroppedUnits int               `json:"dropped_units,omitempty"`
 }
 
-// StateEntryOutput is what changed one entry of a state.
+// StateEntryOutput is one entry of a state a step changed: its value now,
+// its count of changes, the steps that made them, and its latest change.
 type StateEntryOutput struct {
+	Value   any                `json:"value,omitempty"`
 	Changes int                `json:"changes"`
 	Writers []string           `json:"writers,omitempty"`
 	Last    events.StateChange `json:"last"`
+}
+
+// StateUnitOutput is one run of a step, or of an item, that changed a
+// state.
+type StateUnitOutput struct {
+	Step    string         `json:"step"`
+	Loop    int            `json:"loop,omitempty"`
+	Item    *int           `json:"item,omitempty"`
+	Changes map[string]int `json:"changes"`
 }
 
 // statePartOutput is the state of the run rv, or of its looprail step's
@@ -435,8 +466,12 @@ func statePartOutput(rv runView, key string) (StatePartOutput, error) {
 		if out.Entries == nil {
 			out.Entries = map[string]StateEntryOutput{}
 		}
-		out.Entries[name] = StateEntryOutput{Changes: e.Changes, Writers: e.Writers, Last: e.Last}
+		out.Entries[name] = StateEntryOutput{Value: st.Values[name], Changes: e.Changes, Writers: e.Writers, Last: e.Last}
 	}
+	for _, u := range st.Units {
+		out.Units = append(out.Units, StateUnitOutput{Step: u.Step, Loop: u.Loop, Item: u.Item, Changes: u.Changes})
+	}
+	out.DroppedUnits = st.DroppedUnits
 	return out, nil
 }
 
@@ -449,6 +484,9 @@ type OperatorPartOutput struct {
 	Running []events.Turn `json:"running"`
 	Queue   []events.Turn `json:"queue"`
 	Turns   []events.Turn `json:"turns"`
+	// Statuses are its status updates before its latest, oldest first, as
+	// their operator events gave them.
+	Statuses []events.Operator `json:"statuses,omitempty"`
 }
 
 func operatorPartOutput(rv runView, now time.Time) (OperatorPartOutput, error) {
@@ -457,7 +495,7 @@ func operatorPartOutput(rv runView, now time.Time) (OperatorPartOutput, error) {
 		return OperatorPartOutput{}, missing("run %s has no operator", rv.facts.ID)
 	}
 	return OperatorPartOutput{RunID: rv.facts.ID, OperatorOutput: OperatorOutput{State: op.State, Error: op.Error, Note: op.Note, Status: statusUpdateOutput(op.Status, rv.posted, now)},
-		Running: nonNil(op.Running), Queue: nonNil(op.Queue), Turns: nonNil(op.Turns)}, nil
+		Running: nonNil(op.Running), Queue: nonNil(op.Queue), Turns: nonNil(op.Turns), Statuses: op.Statuses}, nil
 }
 
 func nonNil[T any](s []T) []T {
@@ -526,25 +564,64 @@ func turnPartOutput(rv runView, turn string) (TurnPartOutput, error) {
 	return out, nil
 }
 
-// TrailOutput is the newest records of a run's trail.
+// TrailOutput is a page of a run's trail, oldest first.
 type TrailOutput struct {
 	RunID   string           `json:"run_id"`
-	Records []content.Record `json:"records" jsonschema:"the newest records, oldest first"`
+	Records []content.Record `json:"records" jsonschema:"the page's records, oldest first"`
 	// Before is the id of the oldest record given, when the trail holds
-	// older ones, and More says where they are.
+	// older ones the page leaves out, and After the id of the newest, when
+	// it holds newer ones; More is the get_looprail_trail call that gives
+	// them.
 	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
 	More   string `json:"more,omitempty"`
 }
 
-func trailOutput(rv runView) (TrailOutput, error) {
-	page, err := content.Open(rv.facts.Dir).Trail(content.TrailQuery{Limit: trailRecords})
+// trailQuery is what a page of the trail holds: the records of step, or of
+// its item, just newer than the record after names, or with no after the
+// newest; at most limit, trailRecords when 0.
+type trailQuery struct {
+	step  string
+	item  *int
+	after string
+	limit int
+}
+
+// trailOutput is the page of the run rv's trail q names. The trail reads
+// from its start with after the id that comes before every record, which
+// more names.
+func trailOutput(rv runView, q trailQuery) (TrailOutput, error) {
+	limit := q.limit
+	if limit <= 0 {
+		limit = trailRecords
+	}
+	limit = min(limit, maxRecords)
+	tq := content.TrailQuery{Filter: content.TrailFilter{Step: q.step, Item: q.item}, After: q.after, Limit: limit}
+	if err := tq.Check(); err != nil {
+		return TrailOutput{}, fmt.Errorf("after is not the id of a record a trail page gave: %v", err)
+	}
+	page, err := content.Open(rv.facts.Dir).Trail(tq)
 	if err != nil {
 		return TrailOutput{}, contentErr(rv, "trail", err)
 	}
-	out := TrailOutput{RunID: rv.facts.ID, Records: nonNil(page.Records), Before: page.Before}
+	out := TrailOutput{RunID: rv.facts.ID, Records: nonNil(page.Records)}
 	slices.Reverse(out.Records)
-	if page.Before != "" {
-		out.More = fmt.Sprintf("The trail holds records older than %s. No MCP tool returns them yet: they are in the run's log folder %s, on the server's machine.", page.Before, filepath.Join(rv.facts.Dir, logsDir(rv.m)))
+	args := map[string]any{"run_id": rv.facts.ID, "limit": limit}
+	if q.step != "" {
+		args["step"] = q.step
+	}
+	if q.item != nil {
+		args["item"] = *q.item
+	}
+	switch {
+	case q.after != "" && page.After != "":
+		out.After = page.After
+		args["after"] = page.After
+		out.More = "The trail holds newer records: call get_looprail_trail " + call(args) + " for the next page."
+	case q.after == "" && page.Before != "":
+		out.Before = page.Before
+		args["after"] = content.RecordID(content.Record{})
+		out.More = "The trail holds records older than these: call get_looprail_trail " + call(args) + " to read it from its start, a page at a time."
 	}
 	return out, nil
 }
@@ -557,54 +634,117 @@ func logsDir(m *model.Run) string {
 	return "logs"
 }
 
-// LogsOutput is the newest records of a step's log folder.
+// LogsOutput is the newest records of a step's log folder, or of the whole
+// run.
 type LogsOutput struct {
 	RunID string `json:"run_id"`
-	Step  string `json:"step"`
-	// Log is the step's log folder, relative to the run folder.
+	Step  string `json:"step,omitempty" jsonschema:"the step, or item, whose log folder the records are from; absent for the whole run's"`
+	// Log is the step's log folder, or the run's, relative to the run
+	// folder.
 	Log     string           `json:"log"`
 	Records []content.Record `json:"records" jsonschema:"the newest records, oldest first"`
 	More    string           `json:"more,omitempty"`
 }
 
-// logsOutput is the newest records of the latest log folder of the step,
-// or the item, path names.
-func logsOutput(rv runView, path string) (LogsOutput, error) {
-	log, err := stepFile(rv, path, "log folder", func(s *model.Step) string { return s.Log }, func(it *model.Item) string { return it.Log })
-	if err != nil {
-		return LogsOutput{}, err
+// logsOutput is the newest n records, logRecords when 0, of the latest log
+// folder of the step, or the item, path names, or of the whole run when
+// path is empty.
+func logsOutput(rv runView, path string, n int) (LogsOutput, error) {
+	if n <= 0 {
+		n = logRecords
 	}
-	recs, err := content.Open(rv.facts.Dir).StepRecords(log, logRecords+1)
+	n = min(n, maxRecords)
+	r := content.Open(rv.facts.Dir)
+	log, what := logsDir(rv.m), "log folder"
+	var recs []content.Record
+	var err error
+	if path == "" {
+		recs, err = r.RunRecords(n + 1)
+	} else {
+		if log, err = stepFile(rv, path, "log folder", func(s *model.Step) string { return s.Log }, func(it *model.Item) string { return it.Log }); err != nil {
+			return LogsOutput{}, err
+		}
+		what = "step " + path + "'s log folder " + log
+		recs, err = r.StepRecords(log, n+1)
+	}
 	if err != nil {
-		return LogsOutput{}, contentErr(rv, "step "+path+"'s log folder "+log, err)
+		return LogsOutput{}, contentErr(rv, what, err)
 	}
 	out := LogsOutput{RunID: rv.facts.ID, Step: path, Log: log, Records: nonNil(recs)}
-	if len(recs) > logRecords {
-		out.Records = recs[len(recs)-logRecords:]
-		out.More = "The step's log folder holds older records. No MCP tool returns them yet: they are in " + filepath.Join(rv.facts.Dir, filepath.FromSlash(log)) + ", on the server's machine."
+	if len(recs) > n {
+		out.Records = recs[len(recs)-n:]
+		args := map[string]any{"run_id": rv.facts.ID, "after": content.RecordID(content.Record{}), "limit": maxRecords}
+		if path != "" {
+			args["step"] = path
+		}
+		out.More = "The log folder holds older records: call get_looprail_trail " + call(args) + " to read them from the start, a page at a time."
 	}
 	return out, nil
 }
 
-// outputText is the end of the latest output log of the shell step, or
-// the item, path names: its last outputBytes, from a line's start, after a
-// line that says where the whole log is.
-func outputText(rv runView, path string) (string, error) {
+// OutputOutput is a part of a shell step's output log.
+type OutputOutput struct {
+	RunID string `json:"run_id"`
+	Step  string `json:"step"`
+	// OutputLog is the log, relative to the run folder.
+	OutputLog string `json:"output_log"`
+	From      int64  `json:"from" jsonschema:"the byte offset in the log of the first byte of text"`
+	Next      int64  `json:"next" jsonschema:"the byte offset just after text, which from takes to give only what follows"`
+	Size      int64  `json:"size" jsonschema:"the log's size when it was read"`
+	Text      string `json:"text"`
+}
+
+// outputPart is a part of the latest output log of the shell step, or the
+// item, path names: with from, at most outputBytes past that byte offset;
+// else its last outputBytes, from a line's start.
+func outputPart(rv runView, path string, from *int64) (OutputOutput, error) {
 	rel, err := stepFile(rv, path, "output log", func(s *model.Step) string { return s.OutputLog }, func(it *model.Item) string { return it.OutputLog })
+	if err != nil {
+		return OutputOutput{}, err
+	}
+	r := content.Open(rv.facts.Dir)
+	what := "step " + path + "'s output log " + rel
+	out := OutputOutput{RunID: rv.facts.ID, Step: path, OutputLog: rel}
+	if from == nil {
+		tail, size, err := r.OutputTail(rel, outputBytes)
+		if err != nil {
+			return OutputOutput{}, contentErr(rv, what, err)
+		}
+		if size > int64(len(tail)) {
+			if i := bytes.IndexByte(tail, '\n'); i >= 0 && i < len(tail)-1 {
+				tail = tail[i+1:]
+			}
+		}
+		out.From, out.Next, out.Size, out.Text = size-int64(len(tail)), size, size, string(tail)
+		return out, nil
+	}
+	if *from < 0 {
+		return OutputOutput{}, errors.New("from is a byte offset in the log, 0 or more")
+	}
+	b, err := r.OutputFrom(rel, *from)
+	if err != nil {
+		return OutputOutput{}, contentErr(rv, what, err)
+	}
+	out.Size = max(*from+int64(len(b)), *from)
+	if len(b) > outputBytes {
+		b = b[:outputBytes]
+	}
+	out.From, out.Next, out.Text = *from, *from+int64(len(b)), string(b)
+	return out, nil
+}
+
+// outputText is the end of the latest output log of the shell step, or
+// the item, path names, as outputPart gives it, after a line that says
+// what it left out when the log is longer.
+func outputText(rv runView, path string) (string, error) {
+	out, err := outputPart(rv, path, nil)
 	if err != nil {
 		return "", err
 	}
-	tail, size, err := content.Open(rv.facts.Dir).OutputTail(rel, outputBytes)
-	if err != nil {
-		return "", contentErr(rv, "step "+path+"'s output log "+rel, err)
+	if out.From == 0 {
+		return out.Text, nil
 	}
-	if size <= int64(len(tail)) {
-		return string(tail), nil
-	}
-	if i := bytes.IndexByte(tail, '\n'); i >= 0 && i < len(tail)-1 {
-		tail = tail[i+1:]
-	}
-	return fmt.Sprintf("[looprail: the first %d bytes are left out, and no MCP tool returns them yet; the whole log is %s, on the server's machine]\n", size-int64(len(tail)), filepath.Join(rv.facts.Dir, filepath.FromSlash(rel))) + string(tail), nil
+	return fmt.Sprintf("[looprail: the first %d bytes are left out; get_looprail_output with from gives them, and the whole log is %s, on the server's machine]\n", out.From, filepath.Join(rv.facts.Dir, filepath.FromSlash(out.OutputLog))) + out.Text, nil
 }
 
 // stepFile is what of the step, or the item, path names of the run rv

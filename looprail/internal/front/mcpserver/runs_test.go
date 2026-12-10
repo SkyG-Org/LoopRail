@@ -306,9 +306,10 @@ func TestProvideAnswersAQuestionThroughAReply(t *testing.T) {
 	if err != nil || rv.m.Request("q2") != nil {
 		t.Errorf("a taken answer: %v, %+v", err, rv.m.Requests)
 	}
+	// A run another process runs takes the answer through its replies too.
 	runs.set(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: true, Foreign: true, PID: 42, Gen: 1})
-	if _, err := tr.provide(ctx, "r-1", "q4", answer{Action: ptr("retry")}); err == nil || !strings.Contains(err.Error(), "process 42") {
-		t.Errorf("an answer to a run another process runs: %v", err)
+	if rv, err := tr.provide(ctx, "r-1", "q4", answer{Action: ptr("retry")}); err != nil || rv.m.Request("q4") != nil {
+		t.Errorf("an answer to a run another process runs: %v, %+v", err, rv.m.Requests)
 	}
 }
 

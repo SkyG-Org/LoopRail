@@ -15,7 +15,8 @@ The server runs until stdin ends, then waits up to 5 seconds for the install upd
 
 Each run is a child process, `looprail run --std`, in its own run folder, `<LOOPRAIL_RUN_DIR>/<file name>-<8 hex digits>`. With `LOOPRAIL_RUN_DIR` unset, the folder is `.tmp/agents/looprail/runs`.
 
-- `cancel_looprail` sends SIGINT to the run's process group, so its checkpoint (its record of what finished) is kept, and SIGKILL after 10 seconds if it has not stopped.
+- `cancel_looprail` sends a run that takes controls the `control` reply `kill`, so the run settles its steps and writes its own `done` event. Any other run, or one that refuses the kill or whose process does not end after it, gets SIGINT to its process group. Either way its checkpoint (its record of what finished) is kept, and SIGKILL follows after 10 seconds if it has not stopped. The answer's line after the status says which it did.
+- `resume_looprail` sends a paused run the `control` reply `resume`, and starts a process that continues any other stopped run from its checkpoint. Its answer says which it did too.
 - A run found at startup is listed as its record says it ended: `passed`, `failed`, `cancelled` or `interrupted`. Its note says where it was found. It is never started again on its own.
 - If the server dies, its runs stop within about 10 seconds, on macOS too. On Linux the kernel also sends them SIGTERM.
 - The server marks its runs with `LOOPRAIL_KILL_AFTER` and `LOOPRAIL_VIA=mcp`, which the run unsets so its steps never inherit them.
@@ -27,15 +28,17 @@ A run another process runs, such as `looprail run --detach`, a terminal or anoth
 - Once a call has seen it, the server follows its events while its process holds its folder, with no call needed, so `tasks/result` and `notifications/tasks/status` follow it. A foreign run started after the last call is found by the next one.
 - When that run's folder is deleted, the server drops it: it stops being foreign and followed, is reported as `interrupted` with the note "started outside this server; its folder <dir> is gone", and its folder's stamp is forgotten, so a folder that reappears there is read again.
 - Until its done event, it is `running`, `waiting` or `needs_input`, never `interrupted` or `failed`. Once its done event says how it ended, it shows that end, even while its process still holds `run.lock`. A run whose process died before its done event is `interrupted` when it left a checkpoint, else `failed`.
-- The server only reports it. `cancel_looprail`, `resume_looprail` and `provide_looprail_input` refuse it, naming the process. A person cancels or answers it with `looprail runs answer` or in the terminal that runs it.
-- `ask_operator`, `reflect` and `signal_looprail` work as for any run.
+- It takes replies from any front end, through its run folder's `replies.jsonl`. So `provide_looprail_input`, `control_looprail_run`, `set_looprail_title`, `stop_operator_turn`, `ask_operator`, `reflect` and `signal_looprail` work as for any run.
+- `cancel_looprail` and `resume_looprail` refuse it while its process lives, naming the process and the terminal command, as only that process can stop or start it. A person cancels it in the terminal that runs it.
 - Once the process ends, it is a stopped run as any other, and `resume_looprail` continues it if it left a checkpoint.
 - With no `run_id`, the listing holds the foreign runs that are live, left a checkpoint, or were reported once.
 
-A run waits on a pending request of one of three kinds:
+A run waits on a pending request of one of six kinds, the proceed among the checkpoint's. `provide_looprail_input` answers each with the reply of its kind, and refuses an argument the open request does not take, naming the request's kind. When two front ends answer one request, the first wins, and the second is told the request closed.
 
 | Kind | Carries | Answer with |
 | --- | --- | --- |
+| `migrate` | the offer to update the looprail files of an older spec major, under `migrate`: each file with its counts, its diff and the places left by hand. Only a run a person starts in the terminal UI or the page asks it. | `action` `update`, which updates the files and goes on, or `cancel`. `migrate_looprail` is the tool that rewrites files with no run |
+| `confirm` | the run's inputs, agents and limits to review, under `confirm`. Only a run a person starts in the terminal UI or the page asks it | `confirm`: `start` true or false, with `inputs`, `models`, `limits` and `kinds` that change what it showed |
 | `inputs` | the form's schema | `inputs` |
 | `question` | the question id, its choices and, for a failure, what failed; a step's agent's question with its kind, its options or its form's schema, its default, its attachments and the operator's proposal; a human step's typed question (one with `input`) with its kind and no `source`, its options, each with its `group` and `selected`, its form's schema and its default | `action`, `text` or both; an agent's question also takes `values` in its kind's shape, `files`, or the action `decline`, and `action` or `text` alone answers only a `text`, `confirm` or `choice` one; a human step's typed question takes `values` alone, with no `files` and no decline, and `text` `stop` alone ends the run |
 | `checkpoint` | the request id, `checkpoint` or `proceed`; the mismatch is the request `proceed`, which takes a `continue` answer only when the call's `id` names it | `continue`, true or false |
@@ -46,11 +49,51 @@ A run waits on a pending request of one of three kinds:
 - A status names the run by its title, a person's over the one the operator set. It gives the operator's note on each step, its state, and its response in the request's `failure`, with its choices. With a proposed fix, it gives its full command or brief, and `recommended`, the call that gives the recommended answer.
 - The operator recommends and the user decides: nothing answers on its own. When the operator failed, the status says so and the question stands as it would with no operator.
 
+## Events and replies
+
+The server follows each run's [`--std` protocol](../protocol/README.md) as the terminal UI and the page do. Each of its events has a tool whose answer shows it:
+
+| Event | Shown by |
+| --- | --- |
+| `design` | `get_looprail_design` |
+| `run` | `get_looprail_status`: the state, session, title, pause, controls, inputs, resume and signals |
+| `step` | `get_looprail_steps`, and the steps of `get_looprail_status` |
+| `migrate` | `get_looprail_requests`, as the `migrate` request, and a full status's `offered` |
+| `migrated` | `get_looprail_status`, as `migrated` |
+| `confirm` | `get_looprail_requests`, as the `confirm` request |
+| `inputs` | `get_looprail_requests`, as the `inputs` request and its schema |
+| `checkpoint` | `get_looprail_requests`, as the `checkpoint` request |
+| `proceed` | `get_looprail_requests`, as the `proceed` request |
+| `question` | `get_looprail_requests`, as a `question` request; a wait step's, `get_looprail_status` under `waiting` |
+| `closed` | `get_looprail_status`, as `closed` after a cursor, and the answer of the call whose reply it closed |
+| `error` | `get_looprail_status`, under `errors` or the request it is about; one that refuses a reply, the answer of the call that sent it |
+| `limits` | `get_looprail_limits` |
+| `operator` | `get_looprail_operator`: the note and the status updates |
+| `operator_work` | `get_looprail_operator`: the turns running and queued |
+| `operator_turn` | `get_looprail_operator`: the turns ended, and with `turn` one with its transcript |
+| `state` | `get_looprail_state` |
+| `signal` | `signal_looprail`, whose answer is what became of the signal |
+| `done` | `get_looprail_status`: how the run ended, its exit, outputs and wait time |
+
+Each reply has a tool that sends it, appended to the run folder's `replies.jsonl` as its type in `internal/front/events`:
+
+| Reply | Sent by |
+| --- | --- |
+| `migrate` | `provide_looprail_input` with `action` `update` or `cancel` |
+| `confirm` | `provide_looprail_input` with `confirm` |
+| `inputs` | `provide_looprail_input` with `inputs` |
+| `continue` | `provide_looprail_input` with `continue` |
+| `answer` | `provide_looprail_input` with `text`, `action`, `values` or `files` |
+| `control` | `control_looprail_run`; `cancel_looprail` sends `kill`, and `resume_looprail` `resume` |
+| `operator` | `ask_operator` sends `ask` while the run goes, `reflect` sends `reflect`, and `stop_operator_turn` sends `stop` |
+| `title` | `set_looprail_title` |
+| `signal` | `signal_looprail` |
+
 ## Tools
 
-Each tool answers in plain text, but for a status answer. Tools that list the looprails or report capacity, a file's validation or a migration plan add the same as JSON in a second text block. A tool that cannot do what it was asked answers with an error result.
+Each tool answers in plain text, but for a status answer. Tools that list the looprails or report capacity, a file's validation or a migration plan add the same as JSON in a second text block. `get_looprail_events` and the tools that read one part of a run answer with JSON alone, in one text block. A tool that cannot do what it was asked answers with an error result.
 
-A status answer comes from `get_looprail_status`, `start_looprail`, `resume_looprail`, `cancel_looprail`, `provide_looprail_input` or a looprail's own tool. It is data only, with no text rendering, and carries that data once: as its `structuredContent`, or as JSON in its first text block, as the list below says. The agent shows it to the user in the way that suits them. `start_looprail` adds a text block with a hint, and every status answer ends with one more text block:
+A status answer comes from `get_looprail_status`, `start_looprail`, `resume_looprail`, `cancel_looprail`, `provide_looprail_input`, `control_looprail_run`, `set_looprail_title`, `stop_operator_turn` or a looprail's own tool. A tool that writes answers with the run's status after its reply. It is data only, with no text rendering, and carries that data once: as its `structuredContent`, or as JSON in its first text block, as the list below says. The agent shows it to the user in the way that suits them. `start_looprail` adds a text block with a hint, and every status answer ends with one more text block:
 
 - The line `looprail-run: <run_id> <state> <done>/<total>`, one per run for a listing, whose shape stays the same for a program to read.
 - For one run, `cursor: <n>`, which `get_looprail_status` takes as `since`.
@@ -60,7 +103,7 @@ A status answer comes from `get_looprail_status`, `start_looprail`, `resume_loop
 - `wait_for` says which change of the run ends a wait, and a wait on one run never ends for another run's change.
 - The guide, `looprail://guide`, gives each in full.
 
-The five status tools declare an `outputSchema`, for a client that gets `structuredContent`. Their data holds the runs, the cursor, the changes since a cursor, and `next`, the call to make next. Each run has its steps, with their status, times, elapsed time, model, tokens, brief, summaries, outputs, log pointers, failover and for_each items. It also has its session and those before, its pause, controls, operator, inputs, how to resume it, how it ended and the signals a stopped run keeps, its total tokens, changes, outputs, pending requests with the calls that answer them, and machine line. The cursor counts the changes of what the run's events said, and `wait_for` waits on those changes.
+The eight status tools declare an `outputSchema`, for a client that gets `structuredContent`. Their data holds the runs, the cursor, the changes since a cursor, and `next`, the call to make next. Each run has its steps, with their status, times, elapsed time, model, tokens, brief, summaries, outputs, log pointers, failover and for_each items. It also has its session and those before, its pause, controls, operator, inputs, how to resume it, how it ended and the signals a stopped run keeps, its total tokens, changes, outputs, pending requests with the calls that answer them, and machine line. The cursor counts the changes of what the run's events said, and `wait_for` waits on those changes.
 
 - `detail` says how much: `brief`, a `since` answer and a listing that is not `full` give, while the run goes, only the steps that run or failed. `full` adds the last output, the last event, the exit code and the commands that follow the run.
 - A client gets the data as `structuredContent` alone, with no JSON text block, so an empty listing has no text block at all. The exceptions follow.
@@ -130,7 +173,7 @@ Each part of a run has a resource, JSON but for the output log, which is plain t
 | `looprail://run/<id>/limits` | The limit slots the run holds and waits for, by limit key, while it is live. |
 
 - `resources/list` gives `looprail://runs` and the documentation, then `looprail://run/<id>` for each run the server reports, its own and the foreign ones alike, newest first. It pages them with the cursor MCP defines. The parts of a run are reached from the run: they are resource templates, in `resources/templates/list`.
-- The trail, a log, an output log and the events give their newest part, and say in `more` where the rest is. For the events it is the `get_looprail_events` call that gives the events before. No MCP tool gives the rest of the trail, a log or an output log yet, so for them it is the log folder on the server's machine, which only a client on that machine can read. An output log that is cut says it on its first line, `[looprail: the first <n> bytes are left out, and no MCP tool returns them yet; the whole log is <path>, on the server's machine]`.
+- The trail, a log, an output log and the events give their newest part, and say in `more` where the rest is: the `get_looprail_events` call that gives the events before, or the `get_looprail_trail` call that pages through the trail or a log from its start. An output log that is cut says it on its first line, `[looprail: the first <n> bytes are left out; get_looprail_output with from gives them, and the whole log is <path>, on the server's machine]`.
 - Reading a run the server does not know, or a step, item, request, state, operator or turn the run does not have, is a resource-not-found error whose message names what is missing.
 - The server declares the `resources` capability with `subscribe` and `listChanged`. A client subscribes to and unsubscribes from any of these URIs, with `resources/subscribe` or the `subscriptions/listen` stream of the newest protocol, and the server records what each session watches.
 

@@ -54,11 +54,11 @@ The step that stopped an unattended run fails with an error that says it needs a
 
 While the run is running and asks for nothing, the call waits for a change before it answers, as `wait_seconds` and `wait_for` say. Another run's changes never end the wait, and a run that waits for an answer, or has ended, is reported at once. Call it often with a short `wait_seconds`, as its argument table says, and `wait_for` `step` or `any`, so each change reaches the user soon: the call `next` gives does that.
 
-`detail` says how much of the status the answer gives. `start_looprail`, `resume_looprail`, `cancel_looprail` and `provide_looprail_input` take it too.
+`detail` says how much of the status the answer gives. `start_looprail`, `resume_looprail`, `cancel_looprail`, `provide_looprail_input`, `control_looprail_run`, `set_looprail_title` and `stop_operator_turn` take it too.
 
 A run another process started, such as `looprail run --detach` or another session's server, is followed from its run folder's events, as the server follows its own. `run_id` is then its id or the path of its run folder, and the answer marks it as run by that process. The wait returns when its events change.
 
-The server only reports such a run. `cancel_looprail`, `resume_looprail` and `provide_looprail_input` refuse it while its process lives, naming the process. `ask_operator` and `reflect` work as for any run.
+Such a run takes replies from any front end, so `provide_looprail_input`, `control_looprail_run`, `set_looprail_title`, `stop_operator_turn`, `signal_looprail`, `ask_operator` and `reflect` work as for any run. Only `cancel_looprail` and `resume_looprail` refuse it while its process lives, naming the process, since only that process can stop or start it.
 
 ### The cursor
 
@@ -107,7 +107,23 @@ Each part of a run is also a resource, JSON a client can list, read and subscrib
 
 `resources/list` gives `looprail://runs`, the documentation and each run, newest first, a page at a time; the parts of a run are templates, in `resources/templates/list`. A URI of a run, a step, a request, a state, or a turn the server does not know is a resource-not-found error that names it.
 
-The trail, a log, an output log and the events give their newest part. For the events, `more` holds the `get_looprail_events` call that gives the rest. No tool gives the rest of the trail, a log or an output log yet: `more`, or an output log's first line, names its file on the server's machine, which only a client on that machine can read.
+The trail, a log, an output log and the events give their newest part. `more` holds the call that gives the rest: `get_looprail_events` for the events, `get_looprail_trail` for the trail and a log. An output log that is cut says so on its first line, and `get_looprail_output` gives any part of it.
+
+### One part of a run
+
+Each part of a run also has a tool, for a client that only uses tools. Each takes `run_id`, answers with the part as JSON, and gives the same JSON as the part's resource when it is asked for what the resource holds.
+
+| Tool | Gives |
+| --- | --- |
+| `get_looprail_design` | The design: the steps with their kind, description, `needs`, `on_fail`, `for_each`, `max_loops`, brief, agents and the looprails they run, and the agents with their lifetime, files and models. |
+| `get_looprail_steps` | Every step with every field of its step events, its `attempts` with their feedback, and each `for_each` item as a row with its label, state and output. `step` gives one step or item, and `since` only the steps that changed since a cursor, with the new `cursor`. |
+| `get_looprail_requests` | Every open request of any kind, each with the call that answers it; `id` gives one. |
+| `get_looprail_state` | The run's `[state]`, or with `key` a looprail step's run's, with each entry's value, the steps that wrote it, and in `units` its history. |
+| `get_looprail_operator` | The operator's state and note, its status updates, and its turns queued, running and ended; `turn` gives one turn with its transcript. |
+| `get_looprail_trail` | A page of the trail's records, oldest first, of one `step` or `item` or of all. With no `after`, the newest; with `after`, a record's id, the records just after it, and `after` in the answer names the next page. |
+| `get_looprail_logs` | The newest `n` records of a step's latest log folder, or an item's, or of the whole run, with the log folder. |
+| `get_looprail_output` | A shell step's output log: its end, or with `from`, a byte offset, only what follows it. `next` is the `from` that gives what is written after this answer. |
+| `get_looprail_limits` | The limit slots the run holds and waits for. |
 
 ### The parts of a status
 
@@ -176,93 +192,3 @@ A step whose harness hit a usage or rate limit, or a 4xx or 5xx API error from i
 - When the run needs input, say what it asks. Answer it yourself only if the user already gave you the answer; otherwise ask them.
 - When it ends, show the steps once more with the final state, and on a failure name the failed step and its last output. For `limited`, say when to resume.
 - Report only what the data says; never guess a step's result, and leave out a summary a step does not have.
-
-## Answer a run
-
-A run that waits for its inputs or for an answer does not move on until `provide_looprail_input` answers it. Each pending request has an `id` and a `kind`, and its `answer` holds the arguments of the call that answers it. Give one kind of answer per call, and leave `id` out only when one request of that kind is open. The mismatch, the request `proceed`, is the exception: it is answered only by its id.
-
-The inputs, for a request of kind `inputs`. A value still wrong comes back in the request's `errors`, naming the field, and the run waits again:
-
-```json
-{"run_id": "release-3f9a01c2", "inputs": {"version": "1.4.0"}}
-```
-
-A question, of kind `question`, is answered by its id. When a step runs for each item of a list, several questions can be open at once; answer each by its id, in any order:
-
-```json
-{"run_id": "release-3f9a01c2", "id": "q2", "text": "continue"}
-```
-
-What the text does is the step's business. For a human step with no `input` it is the step's `answer` output; with `input`, `answer` is a value of the input's kind, and a form also sets one output per field: see the typed question below. `stop` ends the run at that step.
-
-A question may carry `choices`: answer it with one of them as `action`. The `action` argument says what each choice does, and the `text` argument what text it takes and what it costs. An action the question does not offer is refused, and the question still waits. Plain `text` still answers any question.
-
-When a step fails, its question carries `failure`, which `get_looprail_status` gives in the request under `pending`. It holds the step's error, the end of the failed command's output and the path of the step run's log folder, which holds all of that output. When there is one, it also holds the `summary` that explains the failure.
-
-A failed step's choices depend on the step. When a gate's agent, or the agent of its `on_fail` target, still has a live session, the question also offers choices that send `text` to that session, which the `action` and `text` arguments describe:
-
-```json
-{"run_id": "release-3f9a01c2", "id": "q3", "action": "feedback", "text": "The test needs the fixture from testdata; use it."}
-```
-
-A step offers its retries as many times per loop as its `max_retries` says, and then only lets you go on past it or stop. A step's `retries` holds each retry's feedback. A human step that declares `choices` offers those, and the chosen one becomes its `answer`. A human step with `input` asks a typed question instead, described below.
-
-A question a step's agent asks has `source` `agent` and a `question_kind`. `get_looprail_status` gives its `options` or its form's `schema`, its `default` and the `attachments` it shows by path, size and type. It also gives the operator's `proposal`, with `proposed`, the call that gives it, and the calls that answer the question and that leave it to the agent.
-
-Answer an agent's question with `values` in its kind's shape. `text` beside `values` is a note, and `files` lists paths of files to give the agent, which are copied into the run folder:
-
-```json
-{"run_id": "release-3f9a01c2", "id": "q4", "values": ["api", "docs"], "files": ["notes/scope.md"]}
-```
-
-An answer the run refuses, such as `values` of the wrong shape, is an error that says why, and the question still waits. `text` or `action` alone still answers an agent's question that takes a single value: its text, yes or no, or an option id. The operator's proposal is the user's to give: give it only when the user takes it, with the request's `proposed` call.
-
-A human step with `input` asks a typed question too: it has a `question_kind` but no `source`, with its `options`, each maybe under a `group` and `selected`, its form's `schema` and its `default`. Answer it with `values` alone: it takes no `text` beside them, no `files` and no decline. `text` `stop` alone ends the run at that step.
-
-A checkpoint, of kind `checkpoint`, is answered with `continue` and its own `id`:
-
-```json
-{"run_id": "release-3f9a01c2", "id": "checkpoint", "continue": true}
-```
-
-To the checkpoint question, true continues from the checkpoint and false starts from the first step. The mismatch is the request `proceed`, answered only by its id, so a late or repeated answer to the checkpoint question never approves it: true continues from a checkpoint that no longer matches, and false ends the run.
-
-## Ask the operator
-
-A looprail with an `[operator]` table has an operator beside its run. When the user asks what is going on, `ask_operator` puts their question to it, on a running run or an ended one, and answers with what it says. The answer is also written to `operator/answers/<n>.md` in the run folder:
-
-```json
-{"run_id": "release-3f9a01c2", "question": "Why is review slow?"}
-```
-
-Once the run ended, `reflect` has the operator look back at it, when the user asks for that. It answers with a table per step, what went well, what was slow or broke, and the changes it proposes to the looprail as a diff, and writes that to `operator/reflection.md`. It is refused while the run goes.
-
-A change the reflection proposes takes a new run, since a resume is refused once the file changed:
-
-```json
-{"run_id": "release-3f9a01c2"}
-```
-
-The operator only answers. Its recommended answer to a question is the user's to give.
-
-## Stop and resume a run
-
-`cancel_looprail` interrupts the run's process and everything it started, and keeps its checkpoint.
-
-```json
-{"run_id": "release-3f9a01c2"}
-```
-
-`resume_looprail` continues a cancelled, failed or interrupted run from its checkpoint, in the same run folder, with the inputs the checkpoint recorded. What the checkpoint marks finished does not run again; a step in flight runs again. A resume is refused when the looprail file, a file it runs, a brief or the inputs changed since the checkpoint was saved: start a new run then.
-
-When the server starts, it looks in the runs folder and reports every run that left a checkpoint. A run that stopped before it finished is reported as interrupted, and one that ended as failed, for example when the harness that started an earlier server exited and the server stopped its runs. They are never started again on their own, and `resume_looprail` continues them.
-
-When the client closes the server, every run it owns is cancelled the same way, and keeps its checkpoint.
-
-## Capacity
-
-Runs are not capped by count, so a start or resume is never refused for how many runs are active. Instead every step takes a slot of its kind, shared by every run in your home, whichever server or terminal started it. At most 30 agent steps (`agent` and `agent-gate`), 10 shell steps per CPU (`shell` and `shell-gate`), 50 `mcp` steps and 50 API calls (`api` and `decision-model`) run at once.
-
-A step whose kind is full waits for a free slot, and the run says so in its output. The server passes its `--kind-limit kind=N` flags on to its runs.
-
-A looprail's `[limits.<key>] max_parallel` caps how many of its own units hold that key at once, such as `shell` or `agent.claude-agent-acp`. It caps each run on its own, not the server. `get_looprail_capacity` shows both: per kind the steps running in your home against its limit, and per limit key the slots in use and waiting summed over the runs, each run's share and its own `max`.

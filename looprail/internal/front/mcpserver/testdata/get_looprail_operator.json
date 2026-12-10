@@ -1,0 +1,23 @@
+{
+  "run_id": "release-3f9a01c2",
+  "state": "running",
+  "note": "watching the tests",
+  "status": {
+    "posted": "2026-11-02T10:08:00Z",
+    "headline": "The tests fail on a fixture",
+    "detail": "The test step failed twice on the same missing file.",
+    "worries": [
+      "the fixture may be gone for good"
+    ],
+    "estimate": "unknown",
+    "eta": {
+      "from": "2026-11-02T10:12:00Z",
+      "to": "2026-11-02T10:20:00Z",
+      "basis": "2 steps left, each about 4 min"
+    },
+    "confidence": "medium"
+  },
+  "running": [],
+  "queue": [],
+  "turns": []
+}

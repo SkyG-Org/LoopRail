@@ -207,7 +207,7 @@ func (c *extConn) taskCall(ctx context.Context, method string, params json.RawMe
 		if !live(rv.state) {
 			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: fmt.Sprintf("task %s is already %s, so it cannot be cancelled", p.ID, TaskStatus(rv.state))}
 		}
-		if rv, err = c.h.cancelRun(ctx, p.ID); err != nil {
+		if rv, _, err = c.h.cancelRun(ctx, p.ID); err != nil {
 			return nil, err
 		}
 		return taskOf(rv, rv.state, rv.updated), nil
