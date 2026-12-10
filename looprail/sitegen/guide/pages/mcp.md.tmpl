@@ -244,7 +244,7 @@ A client that declares the extension `io.modelcontextprotocol/ui` (MCP Apps) get
 
 The run app answers a typed question with a form of its kind, its options under their groups, groups in the order each first appears and options with none first. A selected option starts picked. A step's agent's question also has Decline, which leaves the answer to the agent. A human step's typed question has no Decline and takes no files: its Stop ends the run at that step.
 
-On a run another process runs, the run app refuses answering and Cancel while its process lives, and the run's note in the view says so.
+On a run another process runs, the run app has no handling of its own: the server refuses its Cancel and Resume while its process lives, naming the process, and answers its requests.
 
 The tools that report runs carry `_meta.ui.resourceUri`. `list_looprails` points to the runs app, and `start_looprail`, `resume_looprail`, `cancel_looprail`, `get_looprail_status`, `provide_looprail_input` and each looprail's tool point to the run app.
 
