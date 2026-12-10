@@ -15,11 +15,12 @@ import (
 const (
 	UntilFile    = "file"
 	UntilCommand = "command"
+	UntilSignal  = "signal"
 	UntilAPI     = "api"
 )
 
 // UntilConditions are the conditions until may hold.
-var UntilConditions = []string{UntilFile, UntilCommand, UntilAPI}
+var UntilConditions = []string{UntilFile, UntilCommand, UntilSignal, UntilAPI}
 
 // When a file wait removes its file (LRP-0042): each time it starts to
 // wait, each time it starts to wait again after an earlier pass, and once
@@ -38,7 +39,7 @@ var waitFileKeys = []string{"path", "delete_file"}
 
 // WaitUntil is a wait step's until: the one condition it waits on. It
 // decodes itself, so that what is wrong with it breaks the rules of
-// LRP-0041, LRP-0042, LRP-0043 and LRP-0045 rather than the decoder's.
+// LRP-0041 to LRP-0045 rather than the decoder's.
 type WaitUntil struct {
 	File *WaitFile `toml:"file"`
 	// Command is until.command (LRP-0043): the shell commands the step runs
@@ -46,7 +47,10 @@ type WaitUntil struct {
 	// what the step waits for has happened. It is not nil once until holds
 	// the key, even when what it holds does not load.
 	Command []string `toml:"command"`
-	API     *WaitAPI `toml:"api"`
+	// Signal is until.signal (LRP-0044): a wait that only a signal from
+	// outside the run ends.
+	Signal *bool    `toml:"signal"`
+	API    *WaitAPI `toml:"api"`
 
 	// Commands are the commands, parsed, once the step is validated.
 	Commands []tmpl.Template `toml:"-"`
@@ -54,10 +58,12 @@ type WaitUntil struct {
 	// notTable is the type until has when it is no table, unknown the keys
 	// it holds that are no condition, sorted, and commandProblems what is
 	// wrong with until.command, each keyed by the entry it is about, "" for
-	// the list.
+	// the list. signalType is the type until.signal has when it is no
+	// boolean.
 	notTable        string
 	unknown         []string
 	commandProblems []waitProblem
+	signalType      string
 }
 
 // UnmarshalTOML decodes until, keeping what does not fit for validation.
@@ -74,6 +80,12 @@ func (u *WaitUntil) UnmarshalTOML(v any) error {
 			u.File.decode(m[k])
 		case UntilCommand:
 			u.decodeCommand(m[k])
+		case UntilSignal:
+			b, ok := m[k].(bool)
+			if !ok {
+				u.signalType = valueType(m[k])
+			}
+			u.Signal = &b
 		case UntilAPI:
 			u.API = &WaitAPI{}
 			u.API.decode(m[k])
@@ -123,6 +135,8 @@ func (u *WaitUntil) Condition() string {
 		return UntilFile
 	case u.Command != nil:
 		return UntilCommand
+	case u.Signal != nil:
+		return UntilSignal
 	case u.API != nil:
 		return UntilAPI
 	}
@@ -132,7 +146,7 @@ func (u *WaitUntil) Condition() string {
 // conditions counts the conditions until holds.
 func (u *WaitUntil) conditions() int {
 	n := 0
-	for _, set := range []bool{u.File != nil, u.Command != nil, u.API != nil} {
+	for _, set := range []bool{u.File != nil, u.Command != nil, u.Signal != nil, u.API != nil} {
 		if set {
 			n++
 		}
@@ -266,11 +280,23 @@ func (v *validator) waitUntil(s *Step) {
 	for _, p := range u.commandProblems {
 		v.add(field+".command"+p.key, ruleWaitUntilCommand, p.msg)
 	}
+	if u.Signal != nil {
+		v.waitSignal(field+".signal", u)
+	}
 	if u.API != nil {
 		v.waitAPI(field+".api", u.API)
 	}
-	if s.Outputs != nil && u.Condition() == UntilFile {
-		v.add(s.Field+".outputs", ruleWaitOutputs, "a wait on until.file sets no outputs, so it declares none")
+	if c := u.Condition(); s.Outputs != nil && (c == UntilFile || c == UntilSignal) {
+		v.add(s.Field+".outputs", ruleWaitOutputs, "a wait on until."+c+" sets no outputs, so it declares none")
+	}
+}
+
+func (v *validator) waitSignal(field string, u *WaitUntil) {
+	switch {
+	case u.signalType != "":
+		v.add(field, ruleWaitUntilSignal, "is "+u.signalType+", not true; until.signal is true, for a wait that only a signal from outside the run ends")
+	case !*u.Signal:
+		v.add(field, ruleWaitUntilSignal, "is false; a wait with no signal sets another condition, such as file")
 	}
 }
 

@@ -1743,7 +1743,7 @@
         },
         "until": {
           "$ref": "#/$defs/wait-until",
-          "description": "The condition a wait step waits on, as its one key: one of `file`, `command` or `api`. The step passes once it holds. In JSON, an object with the same keys. See [`wait` steps](#wait-steps).",
+          "description": "The condition a wait step waits on, as its one key: one of `file`, `command`, `signal` or `api`. The step passes once it holds. In JSON, an object with the same keys. See [`wait` steps](#wait-steps).",
           "maxProperties": 1,
           "minProperties": 1
         },
@@ -1978,6 +1978,11 @@
             }
           ],
           "description": "Waits for a file or a folder to exist at a path. A string is the path, the same as `{ path = \"<string>\" }`, and a table may also set `delete_file`. See [Waiting for a file](#waiting-for-a-file)."
+        },
+        "signal": {
+          "const": true,
+          "description": "`true`: the step runs nothing and looks at nothing, and only a signal from outside the run, a release or a failure, ends the wait. See [Waiting for a signal](#waiting-for-a-signal).",
+          "type": "boolean"
         }
       },
       "type": "object"

@@ -664,6 +664,9 @@ type Task struct {
 	// Output receives the output of commands the step runs.
 	Output    io.Writer
 	Attention Attention
+	// Signals is the run's entry point for signals, which a wait step on
+	// until.signal waits on. It may be nil.
+	Signals *Signals
 	// Done lists the shell commands a checkpoint says already exited 0, and
 	// Prefill is the outputs file they left.
 	Done    []int
@@ -793,6 +796,9 @@ type Engine struct {
 	Pool *Pool
 	// Within places a nested run under the looprail steps above it.
 	Within []Place
+	// Signals takes the signals sent to the run's wait steps on
+	// until.signal (LRP-0044). Nil takes none.
+	Signals *Signals
 	// Log is the run folder's log, which each unit's Task.Log writes to.
 	// Nil opens one in RunDir, closed when the run ends.
 	Log *logs.Log

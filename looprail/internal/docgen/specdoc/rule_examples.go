@@ -8,7 +8,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-var examples = slices.Concat(sectionExamples, ruleOnlyExamples, humanRuleExamples, waitExamples, waitAPIExamples, agentRuleExamples, decisionRuleExamples, operatorRuleExamples, attemptRuleExamples, stateExamples, stateUpdateExamples, tmpdirExamples)
+var examples = slices.Concat(sectionExamples, ruleOnlyExamples, humanRuleExamples, waitExamples, signalExamples, waitAPIExamples, agentRuleExamples, decisionRuleExamples, operatorRuleExamples, attemptRuleExamples, stateExamples, stateUpdateExamples, tmpdirExamples)
 
 // exNextMinor is the spec version just above the one this looprail reads.
 var exNextMinor = spec.SpecVersion{Major: spec.Current().Major, Minor: spec.Current().Minor + 1}.String()

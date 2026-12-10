@@ -31,6 +31,7 @@ Set it to an absolute path and every project shares the folder, and `runs` and `
 | `title.txt`            | The run's [title](operator.md#the-runs-title) a person set, one line, which wins over the operator's `operator/title.txt`. Gone once they clear it. A resume keeps it, and a new run in the folder moves it into `previous/`. |
 | `operator/`            | What the run's [operator](glossary.md#operator) writes, and nothing else does. [The operator folder](#the-operator-folder) lays it out. |
 | `questions/<id>/`      | The files a person gave with the answer to the [agent question](glossary.md#agent-question) of that id, copied there for the agent, each under the name they sent it, made safe and numbered when the name is taken. [Attachments](agent-questions.md#attachments) says which. |
+| `signals/`             | For each `wait` step on `until.signal`, as `<step>` or `<step>[<index>]`: `.waiting` while it waits, left on a stop, and `.json`, the last signal sent while stopped, for the resume. A new run clears it. In a looprail step's run, such a step takes no signal and waits until its `timeout` or a stop. |
 | `previous/<started>/`  | The record of an earlier run in the same folder, its `operator/` included.                                          |
 
 `state.json` holds:
@@ -109,7 +110,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 | ---- | -- |
 | `step` | A step event from looprail: its status, tokens and changes. |
 | `question`, `answer`, `closed` | What looprail asked, what a human answered, and a question looprail stopped waiting for with no answer. A `question` with `revised` replaces the open one of the same `id`, such as when the operator's response or the choice `fix` reaches it. |
-| `wait` | A [`wait` step](../../docs/LRPS/kinds/wait.md) began to wait on its condition. Its `text` is the step's description, with the `step` and `item`. Its `data` holds `id`, `until` (the condition, `file`, `command` or `api`) and `since`. A `closed` record with its `id` ends it. |
+| `wait` | A [`wait` step](../../docs/LRPS/kinds/wait.md) began to wait on its condition. Its `text` is the step's description, with the `step` and `item`. Its `data` holds `id`, `until` (the condition, `file`, `command`, `signal` or `api`) and `since`. A `closed` record with its `id` ends it. |
 | `operator` | One thing the operator did, which `data.event` names, as the list under this table says. |
 | `state` | A change a step made to the run's [state](../../docs/LRPS/state.md), in the log of the step run that made it: `data.op` is `set` or `append`, `data.name` the entry and `data.value` the value set or the entries appended. |
 | `resolution` | How a failure question a person answered with `retry`, `skip`, `feedback` or `stop` was resolved: the answer, the one the operator recommended, whether they match, and the seconds from the question to the answer and from the failure to the run moving again. |
@@ -281,8 +282,7 @@ Any number of these attach to one run, and a question one answers closes on the 
 ## Runs whose process died
 
 - The runner holds `run.lock`, with its PID in it, until its last event. A reply from another process is appended only while it is held, and refused while it is free, so a PID left behind never gets one. `looprail mcp` holds `mcp.lock` while the runner of a run it started lives.
-- A record with no exit code and no lock held belongs to a process that died.
-- `runs status --watch` then says so, prints the command that continues the run, and exits 1.
+- A record with no exit code and no lock held belongs to a process that died. `runs status --watch` then says so, prints the command that continues the run, and exits 1.
 - `looprail mcp` lists the run as `interrupted`, and never while a process still holds `run.lock` or `mcp.lock`: such a run belonging to another process is reported as running.
 
 ## Where the temp folders go

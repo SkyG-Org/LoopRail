@@ -442,6 +442,11 @@ var fields = map[string]field{
 		Elem:   map[string]any{"pattern": `\S`},
 		Rules:  []string{"Each entry: Must not be blank."},
 	},
+	"wait-until.signal": {
+		Desc:   "`true`: the step runs nothing and looks at nothing, and only a signal from outside the run, a release or a failure, ends the wait. See [Waiting for a signal](#waiting-for-a-signal).",
+		Schema: map[string]any{"const": true},
+		Rules:  []string{"Must be `true`."},
+	},
 	"wait-file.path": {
 		Required: true,
 		Desc:     "The path waited for: a template, rendered as plain text once, when the step starts. A relative path is from the step's `cwd`.",
@@ -750,7 +755,7 @@ var kindOutputDescs = map[string]string{
 	spec.KindAgentGate:     "`verdict`, a string, besides those it declares",
 	spec.KindHuman:         "`answer`: the reply, a string, or with `input` the answer of its kind; and with a `form`, one output per field",
 	spec.KindDecisionModel: "one per question, of the same name; `<question>_confidence` for a `choice` or a `score`; and `<question>_probabilities` for one with `probabilities = true`",
-	spec.KindWait:          "on `until.api`, `status_code` (an integer) and `body` (a string) of the answer that ended the wait, besides those it declares; on `until.command`, none, though it may declare those its commands write to `$LOOPRAIL_OUTPUTS`; on `until.file`, none, so it declares none",
+	spec.KindWait:          "on `until.api`, `status_code` (an integer) and `body` (a string) of the answer that ended the wait, besides those it declares; on `until.command`, none, though it may declare those its commands write to `$LOOPRAIL_OUTPUTS`; on `until.file` or `until.signal`, none, so it declares none",
 }
 
 // groupDescs says in one sentence what each rule group checks. Its page

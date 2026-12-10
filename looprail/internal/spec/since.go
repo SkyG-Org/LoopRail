@@ -88,6 +88,8 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 }, "1.2.3": {
 	43: {"wait-until.command"},
 }, "1.2.4": {
+	44: {"wait-until.signal"},
+}, "1.2.5": {
 	45: {
 		"wait-until.api", "wait-api.url", "wait-api.method", "wait-api.headers", "wait-api.body", "wait-api.poll",
 		"wait-api.wait_status", "wait-api.fail_status", "wait-api.max_unanswered", "wait-api.done", "wait-api.fail",

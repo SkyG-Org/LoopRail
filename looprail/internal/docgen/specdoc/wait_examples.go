@@ -100,8 +100,8 @@ until = {
 }
 `,
 	},
-	{Name: "wait-until-empty", Rule: "wait-until", TOML: exWaitTop + exWait + "until = {}\n", Err: "step.w.until: holds no condition; set one of file, command or api", SchemaRejects: true},
-	{Name: "wait-until-unknown", Rule: "wait-until", TOML: exWaitTop + exWait + "until = { socket = \"/tmp/s\" }\n", Err: `step.w.until.socket: "socket" is not a condition; until holds one of file, command or api`, SchemaRejects: true},
+	{Name: "wait-until-empty", Rule: "wait-until", TOML: exWaitTop + exWait + "until = {}\n", Err: "step.w.until: holds no condition; set one of file, command, signal or api", SchemaRejects: true},
+	{Name: "wait-until-unknown", Rule: "wait-until", TOML: exWaitTop + exWait + "until = { socket = \"/tmp/s\" }\n", Err: `step.w.until.socket: "socket" is not a condition; until holds one of file, command, signal or api`, SchemaRejects: true},
 	{Name: "wait-timeout", Rule: "wait-timeout", TOML: exWaitTop + exWait + exUntil + "timeout = \"0s\"\n", Err: `step.w.timeout: "0s" is not a duration above zero`},
 	{Name: "wait-retry-delay-alone", Rule: "wait-timeout", TOML: exWaitTop + exWait + exUntil + "retry_delay = \"1m\"\n", Err: "step.w.retry_delay: there is no retry to pause before"},
 	{Name: "wait-outputs", Rule: "wait-outputs", TOML: exWaitTop + exWait + exUntil + "\n[step.w.outputs]\nresult = { description = \"The result.\", schema = { type = \"string\" } }\n", Err: "step.w.outputs: a wait on until.file sets no outputs, so it declares none"},
@@ -113,11 +113,37 @@ until = {
 	{Name: "wait-until-command-blank", Rule: "wait-until-command", TOML: exWaitCommandTop + exWait + "until = { command = [\"sh ci-wait.sh\", \" \"] }\n", Err: "step.w.until.command[1]: is blank", SchemaRejects: true},
 }
 
+// exSignalTop is a [metadata] of the spec that brought in until.signal
+// (LRP-0044).
+const exSignalTop = "\n[metadata]\nspec_version = \"1.2.4\"\nname = \"x\"\n"
+
+var signalExamples = []example{
+	{
+		Name: "wait-signal-queue", Section: "wait",
+		Title: "A build waits for a scheduler outside the run, which releases it once its batch is tested on a shared device, or fails it with the reason.",
+		TOML: `
+[metadata]
+spec_version = "1.2.4"
+name = "devqueue"
+
+[[step.devqueue]]
+kind = "wait"
+description = "Waiting for the next batch device test"
+timeout = "24h"
+until = {
+  signal = true,
+}
+`,
+	},
+	{Name: "wait-until-signal", Rule: "wait-until-signal", TOML: exSignalTop + exWait + "until = { signal = false }\n", Err: "step.w.until.signal: is false", SchemaRejects: true},
+	{Name: "wait-signal-outputs", Rule: "wait-outputs", TOML: exSignalTop + exWait + "until = { signal = true }\n\n[step.w.outputs]\nresult = { description = \"The result.\", schema = { type = \"string\" } }\n", Err: "step.w.outputs: a wait on until.signal sets no outputs, so it declares none"},
+}
+
 // exAPITop is a [metadata] of the spec that brought in until.api
 // (LRP-0045), and exAPIWait a wait step to add one to. exAPI is an
 // until.api with the fields it needs and those given.
 const (
-	exAPITop  = "\n[metadata]\nspec_version = \"1.2.4\"\nname = \"x\"\n"
+	exAPITop  = "\n[metadata]\nspec_version = \"1.2.5\"\nname = \"x\"\n"
 	exAPIWait = "\n[[step.w]]\nkind = \"wait\"\ndescription = \"The CI build.\"\n"
 )
 
@@ -131,7 +157,7 @@ var waitAPIExamples = []example{
 		Title: "A build on a CI server, asked every 30 seconds with a token from looprail's environment. A `state` of `passed` passes the step and picks `log_url` from the answer, and `failed` or `cancelled` fails it at once and sends the run back to `code`. A 404 before the build exists and a 502 from the server are \"not yet\", and a 401, a 403 or a 500 fails the step.",
 		TOML: `
 [metadata]
-spec_version = "1.2.4"
+spec_version = "1.2.5"
 name = "ci"
 
 [[step.code]]

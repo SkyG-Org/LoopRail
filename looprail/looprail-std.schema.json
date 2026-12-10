@@ -2202,7 +2202,7 @@
         },
         "until": {
           "type": "string",
-          "description": "On a waiting_on wait entry, the condition the step waits on: file, command or api. Else absent."
+          "description": "On a waiting_on wait entry, the condition the step waits on: file, command, signal or api. Else absent."
         },
         "since": {
           "type": "string",
@@ -2351,7 +2351,7 @@
           "description": "Optional: one line the signal carries, such as why the step is released or failed."
         }
       },
-      "description": "Planned, LRP-0044, draft: sends a signal to a wait step that waits on until.signal, to release it or fail it, and is refused today.",
+      "description": "Planned: sends a signal to a wait step that waits on until.signal, to release it or fail it, and is refused today.",
       "required": [
         "signal"
       ]

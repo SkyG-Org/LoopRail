@@ -2,9 +2,9 @@
 lrp: 44
 title: Wait for a signal
 author: Ariel Sosnovsky
-status: draft
+status: implemented
 type: feature
-since:
+since: 1.2.4
 supersedes:
 migration:
 ---
