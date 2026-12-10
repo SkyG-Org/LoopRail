@@ -3,7 +3,8 @@ package engine
 import "time"
 
 // Wait is a wait step waiting on its condition (LRP-0041): its step and
-// for_each item, its description, the condition, as spec.UntilFile, and
+// for_each item, its description, the condition, as spec.UntilFile or
+// spec.UntilSignal, and
 // when it began to wait. A wait asks nobody, and nothing answers it.
 type Wait struct {
 	Step        string

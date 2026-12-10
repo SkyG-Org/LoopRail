@@ -38,7 +38,7 @@ type Question struct {
 	WaitingOn string `json:"waiting_on,omitempty"`
 	// Description, Until and Since are set on a WaitingOnWait entry, which
 	// carries the wait step and its for_each item, the step's description,
-	// the condition it waits on, as file, and when it began to wait, and no
+	// the condition it waits on, as file or signal, and when it began to wait, and no
 	// ask or choices (LRP-0041). Nobody answers it: a closed event ends it.
 	Description string     `json:"description,omitempty"`
 	Until       string     `json:"until,omitempty"`
@@ -264,7 +264,7 @@ func init() {
 
 			"waiting_on":  {Type: "string", What: "What the run waits on: human, a person's answer; or wait, a wait step waiting on its condition (LRP-0041), which no answer ends and a closed event ends. Absent from older producers: human."},
 			"description": {Type: "string", What: "On a waiting_on wait entry, the wait step's description, which a front end shows as waiting for: <description>. Such an entry carries step and item, and no ask or choices. Else absent."},
-			"until":       {Type: "string", What: "On a waiting_on wait entry, the condition the step waits on: file. Else absent."},
+			"until":       {Type: "string", What: "On a waiting_on wait entry, the condition the step waits on: file or signal. Else absent."},
 			"since":       {Type: "string", What: "On a waiting_on wait entry, when the step began to wait, as RFC 3339. Else absent."},
 		},
 	})

@@ -394,6 +394,7 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 	t := &Task{
 		Step: n.step, File: r.e.File, Scope: sc.withState(state), State: state, Dir: dir, RunDir: r.e.RunDir,
 		Cwd: cwd, Output: r.output, Attention: r.unitAttention(), Pool: r.pool, Within: r.e.Within, Log: log, Loop: loop, Tmpdirs: r.e.Tmpdirs,
+		Signals: r.e.Signals,
 	}
 	if sc.hasEach {
 		t.Item, t.Index, t.HasItem = sc.each, sc.index, true

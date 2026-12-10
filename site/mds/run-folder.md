@@ -33,6 +33,7 @@ Set it to an absolute path and every project shares the folder.
 | `title.txt`            | The run's [title](operator.md#the-runs-title) a person set, one line, which wins over the operator's `operator/title.txt`. Gone once they clear it. A resume keeps it, and a new run in the folder moves it into `previous/`. |
 | `operator/`            | What the run's [operator](glossary.md#operator) writes, and nothing else does. [The operator folder](#the-operator-folder) lays it out. |
 | `questions/<id>/`      | The files a person gave with the answer to the [agent question](glossary.md#agent-question) of that id, copied there for the agent, each under the name they sent it, made safe and numbered when the name is taken. [Attachments](agent-questions.md#attachments) says which. |
+| `signals/`             | For each `wait` step on `until.signal`, as `<step>` or `<step>[<index>]`: `.waiting` while it waits, left on a stop, and `.json`, the last signal sent while stopped, for the resume. A new run clears it. In a looprail step's run, such a step takes no signal and waits until its `timeout` or a stop. |
 | `previous/<started>/`  | The record of an earlier run in the same folder, its `operator/` included.                                          |
 
 `state.json` holds:
@@ -282,10 +283,8 @@ Any number of these attach to one run, and a question one answers closes on the 
 
 ## Runs whose process died
 
-- The runner holds `run.lock`, with its PID in it, until its last event. A reply from another process is appended only while it is held, and refused while it is free, so a PID left behind never gets one.
-- `looprail mcp` holds `mcp.lock` while the runner of a run it started lives.
-- A record with no exit code and no lock held belongs to a process that died.
-- `runs status --watch` then says so, prints the command that continues the run, and exits 1.
+- The runner holds `run.lock`, with its PID in it, until its last event. A reply from another process is appended only while it is held, and refused while it is free, so a PID left behind never gets one. `looprail mcp` holds `mcp.lock` while the runner of a run it started lives.
+- A record with no exit code and no lock held belongs to a process that died. `runs status --watch` then says so, prints the command that continues the run, and exits 1.
 - `looprail mcp` lists the run as `interrupted`, and never while a process still holds `run.lock` or `mcp.lock`: such a run belonging to another process is reported as running.
 
 ## Where the temp folders go
@@ -296,7 +295,6 @@ A looprail that sets [`config.tmpdirs`](../../docs/LRPS/tmpdirs.md) asks for tem
 - Steps see the folders through a short symlink to the run's folder, `lr-<random>`, so each variable is a path such as `/run/user/1000/lr-ab12cd/0`. The link goes in `$XDG_RUNTIME_DIR` when it is an absolute path to an existing folder the user owns, and in `/tmp` otherwise. The kernel resolves the link when a Unix socket is bound, so only the path a step passes has to be short.
 - That path must leave room, after a `/`, for 68 more bytes of a Unix socket made in it under Linux's limit of 107 bytes. Chromium needs 67 when the browser tests start it. A path that does not fails the run before its first step, naming the path. Set `XDG_RUNTIME_DIR` to a shorter folder.
 - The inherited `TMPDIR` is not used, and with `enable_nix`, the folders win over the ones the Nix shell names.
-- The run ends by removing them and their link: a passed, failed or cancelled run, and a child run for the folders it made. Removal never follows a symlink out of a folder, and makes a read-only folder, such as a Go module cache, writable first.
-- A resumed run makes new folders.
+- The run ends by removing them and their link: a passed, failed or cancelled run, and a child run for the folders it made. Removal never follows a symlink out of a folder, and makes a read-only folder, such as a Go module cache, writable first. A resumed run makes new folders.
 - Each run holds a lock on `.lock` in its folder. A run starting to make folders removes the folders of runs that hold none and are more than a minute old, which are those of a run whose process died, and never one a live run holds. It then removes the user's `lr-*` links that point at a run's folder in the looprails folder that is gone, which are those of the runs it removed and of runs that crashed. It removes a link without following it, and leaves any other file. A child run shares its parent's folders, which the parent's lock covers.
 - Evicting works when a step that sees the folder ends. It removes the files whose modification time is oldest, and the folders it emptied, and never touches anything outside the folder, even through a symlink a step made. looprail does not remove files while a step runs. A folder's size is the disk space its files take, but a file the filesystem gives no blocks counts its whole length. Steps that share a folder measure it at once, and only evicting waits for the others.

@@ -11,11 +11,12 @@ import (
 // The conditions a wait step's until may hold (LRP-0041). Each has an LRP
 // of its own, and a condition that is not implemented is no key of until.
 const (
-	UntilFile = "file"
+	UntilFile   = "file"
+	UntilSignal = "signal"
 )
 
 // UntilConditions are the conditions until may hold.
-var UntilConditions = []string{UntilFile}
+var UntilConditions = []string{UntilFile, UntilSignal}
 
 // When a file wait removes its file (LRP-0042): each time it starts to
 // wait, each time it starts to wait again after an earlier pass, and once
@@ -34,14 +35,17 @@ var waitFileKeys = []string{"path", "delete_file"}
 
 // WaitUntil is a wait step's until: the one condition it waits on. It
 // decodes itself, so that what is wrong with it breaks the rules of
-// LRP-0041 and LRP-0042 rather than the decoder's.
+// LRP-0041, LRP-0042 and LRP-0044 rather than the decoder's.
 type WaitUntil struct {
-	File *WaitFile `toml:"file"`
+	File   *WaitFile `toml:"file"`
+	Signal *bool     `toml:"signal"`
 
 	// notTable is the type until has when it is no table, and unknown the
-	// keys it holds that are no condition, sorted.
-	notTable string
-	unknown  []string
+	// keys it holds that are no condition, sorted. signalType is the type
+	// until.signal has when it is no boolean.
+	notTable   string
+	unknown    []string
+	signalType string
 }
 
 // UnmarshalTOML decodes until, keeping what does not fit for validation.
@@ -56,6 +60,12 @@ func (u *WaitUntil) UnmarshalTOML(v any) error {
 		case UntilFile:
 			u.File = &WaitFile{}
 			u.File.decode(m[k])
+		case UntilSignal:
+			b, ok := m[k].(bool)
+			if !ok {
+				u.signalType = valueType(m[k])
+			}
+			u.Signal = &b
 		default:
 			u.unknown = append(u.unknown, k)
 		}
@@ -66,8 +76,13 @@ func (u *WaitUntil) UnmarshalTOML(v any) error {
 // Condition is the condition until holds, as a run shows it, or "" when it
 // holds none.
 func (u *WaitUntil) Condition() string {
-	if u != nil && u.File != nil {
+	switch {
+	case u == nil:
+		return ""
+	case u.File != nil:
 		return UntilFile
+	case u.Signal != nil:
+		return UntilSignal
 	}
 	return ""
 }
@@ -76,6 +91,9 @@ func (u *WaitUntil) Condition() string {
 func (u *WaitUntil) conditions() int {
 	n := 0
 	if u.File != nil {
+		n++
+	}
+	if u.Signal != nil {
 		n++
 	}
 	return n
@@ -201,8 +219,20 @@ func (v *validator) waitUntil(s *Step) {
 	if u.File != nil {
 		v.waitFile(s, field+".file", u.File)
 	}
-	if s.Outputs != nil && u.Condition() == UntilFile {
-		v.add(s.Field+".outputs", ruleWaitOutputs, "a wait on until.file sets no outputs, so it declares none")
+	if u.Signal != nil {
+		v.waitSignal(field+".signal", u)
+	}
+	if c := u.Condition(); s.Outputs != nil && c != "" {
+		v.add(s.Field+".outputs", ruleWaitOutputs, "a wait on until."+c+" sets no outputs, so it declares none")
+	}
+}
+
+func (v *validator) waitSignal(field string, u *WaitUntil) {
+	switch {
+	case u.signalType != "":
+		v.add(field, ruleWaitUntilSignal, "is "+u.signalType+", not true; until.signal is true, for a wait that only a signal from outside the run ends")
+	case !*u.Signal:
+		v.add(field, ruleWaitUntilSignal, "is false; a wait with no signal sets another condition, such as file")
 	}
 }
 

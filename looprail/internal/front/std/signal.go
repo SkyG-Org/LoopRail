@@ -3,12 +3,13 @@ package std
 import "encoding/json"
 
 // noSignal is why every signal reply is refused today.
-const noSignal = "no step takes a signal yet: wait steps (LRP-0044, draft) are not implemented"
+const noSignal = "the --std protocol delivers no signal yet: send it once the protocol takes signals"
 
-// signalReply refuses a signal reply, since no step takes one yet: wait
-// steps (LRP-0041 and LRP-0044, drafts) are not implemented.
+// signalReply refuses a signal reply: the run takes signals through
+// engine.Signals (LRP-0044), and for a stopped run rundir.SignalStoppedRun,
+// but the protocol does not hand them a signal yet.
 //
-// The planned behaviour: a signal reaches only a waiting until.signal
+// The behaviour they give it: a signal reaches only a waiting until.signal
 // step; a release passes it and a failure fails it; anything else is
 // refused; a signal to a stopped run is kept in the run folder and applied
 // on resume, and the last one kept wins.

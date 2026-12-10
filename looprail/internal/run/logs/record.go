@@ -282,7 +282,7 @@ type ClosedData struct {
 }
 
 // WaitData is the data of a wait: its id, which the closed record that ends
-// it names, the condition the step waits on, as file, and when it began to
+// it names, the condition the step waits on, as file or signal, and when it began to
 // wait.
 type WaitData struct {
 	ID    string    `json:"id"`

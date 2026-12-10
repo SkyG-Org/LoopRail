@@ -428,6 +428,11 @@ var fields = map[string]field{
 		Def: "wait-file", OrString: true,
 		Desc: "Waits for a file or a folder to exist at a path. A string is the path, the same as `{ path = \"<string>\" }`, and a table may also set `delete_file`. See [Waiting for a file](#waiting-for-a-file).",
 	},
+	"wait-until.signal": {
+		Desc:   "`true`: the step runs nothing and looks at nothing, and only a signal from outside the run, a release or a failure, ends the wait. See [Waiting for a signal](#waiting-for-a-signal).",
+		Schema: map[string]any{"const": true},
+		Rules:  []string{"Must be `true`."},
+	},
 	"wait-file.path": {
 		Required: true,
 		Desc:     "The path waited for: a template, rendered as plain text once, when the step starts. A relative path is from the step's `cwd`.",
@@ -667,7 +672,7 @@ var kindOutputDescs = map[string]string{
 	spec.KindAgentGate:     "`verdict`, a string, besides those it declares",
 	spec.KindHuman:         "`answer`: the reply, a string, or with `input` the answer of its kind; and with a `form`, one output per field",
 	spec.KindDecisionModel: "one per question, of the same name; `<question>_confidence` for a `choice` or a `score`; and `<question>_probabilities` for one with `probabilities = true`",
-	spec.KindWait:          "none of its own; a condition sets outputs only where its LRP says so, and `until.file` sets none, so a step on it declares none",
+	spec.KindWait:          "none of its own; a condition sets outputs only where its LRP says so, and neither `until.file` nor `until.signal` sets any, so a step on either declares none",
 }
 
 // groupDescs says in one sentence what each rule group checks. Its page
