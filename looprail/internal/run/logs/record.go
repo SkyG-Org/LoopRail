@@ -328,11 +328,35 @@ type AgentCallData struct {
 }
 
 // AgentResultData is the data of an agent's tool call ending, with the
-// lines it added and removed.
+// lines it added and removed, and for a failed call the text it returned,
+// when it returned any.
 type AgentResultData struct {
 	ID      string `json:"id"`
 	Added   int    `json:"added"`
 	Removed int    `json:"removed"`
+	Error   string `json:"error,omitempty"`
+}
+
+// ResultError is the error text of an agent's failed tool call that the
+// result record r holds, and "" for any other record.
+func ResultError(r Record) string {
+	if r.Source != SourceAgent || r.Kind != KindResult || len(r.Data) == 0 {
+		return ""
+	}
+	var d AgentResultData
+	if json.Unmarshal(r.Data, &d) != nil {
+		return ""
+	}
+	return d.Error
+}
+
+// ResultText is a record's text, with the error of an agent's failed tool
+// call on the lines under it. Every live view of a record shows it so.
+func ResultText(r Record) string {
+	if e := ResultError(r); e != "" {
+		return r.Text + "\n" + e
+	}
+	return r.Text
 }
 
 // ShellCallData is the data of a shell command starting: its index in the

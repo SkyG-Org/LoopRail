@@ -131,6 +131,9 @@ func TestAgentStepKeepsWhatItsAgentDoesAsRecords(t *testing.T) {
 	if err := json.Unmarshal(result.Data, &rd); err != nil || rd.ID != "e-1" || rd.Added != 2 || rd.Removed != 1 {
 		t.Errorf("result %+v: %v", result, err)
 	}
+	if strings.Contains(string(result.Data), `"error"`) {
+		t.Errorf("a call that did not fail has an error: %s", result.Data)
+	}
 	if call.Block == "" || call.Block != result.Block {
 		t.Errorf("the call's block %q and its result's %q", call.Block, result.Block)
 	}
@@ -173,6 +176,41 @@ func TestAgentRecordsHideTheSecretsOfItsMCPServers(t *testing.T) {
 	}
 	if !hidden {
 		t.Errorf("no record names the hidden value: %+v", recs)
+	}
+}
+
+func TestAFailedToolCallsResultHoldsItsErrorWithTheSecretsHidden(t *testing.T) {
+	const secret = "s3cr3t-token-value"
+	t.Setenv("LOOPRAIL_TEST_TOKEN", secret)
+	t.Setenv(MCPServersEnv, `[{"name":"srv","command":"srv-mcp","env":["LOOPRAIL_TEST_TOKEN"]}]`)
+	failed := acptest.Script(
+		`raw:{"sessionUpdate":"tool_call","toolCallId":"s-1","title":"looprail-state: state_set","kind":"other","status":"in_progress"}`,
+		`raw:{"sessionUpdate":"tool_call_update","toolCallId":"s-1","status":"failed",`+
+			`"content":[{"type":"content","content":{"type":"text","text":"no step of this session is running\n"}},`+
+			`{"type":"content","content":{"type":"text","text":"token `+secret+`"}}]}`,
+		`raw:{"sessionUpdate":"tool_call","toolCallId":"s-2","title":"looprail-state: state_get","kind":"other","status":"in_progress"}`,
+		`raw:{"sessionUpdate":"tool_call_update","toolCallId":"s-2","status":"failed"}`,
+	)
+	r := runAgents(t, secretStep, map[string][]string{"CODE": {"-before", failed, "-reply", `{"message":"done"}`}})
+	if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed {
+		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+	}
+	results := stepRecords(t, r.runDir, "code", logs.KindResult)
+	if len(results) != 2 {
+		t.Fatalf("results %+v", results)
+	}
+	var rd logs.AgentResultData
+	if err := json.Unmarshal(results[0].Data, &rd); err != nil || rd.ID != "s-1" {
+		t.Fatalf("result %+v: %v", results[0], err)
+	}
+	if want := "no step of this session is running\n\ntoken [env.LOOPRAIL_TEST_TOKEN]"; rd.Error != want {
+		t.Errorf("the error is %q, want %q", rd.Error, want)
+	}
+	if results[0].Text != "failed: looprail-state: state_set" {
+		t.Errorf("the result's text is %q", results[0].Text)
+	}
+	if results[1].Text != "failed: looprail-state: state_get" || strings.Contains(string(results[1].Data), `"error"`) {
+		t.Errorf("a failed call with no text has an error: %+v, %s", results[1], results[1].Data)
 	}
 }
 

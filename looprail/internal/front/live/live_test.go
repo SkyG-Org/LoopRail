@@ -33,6 +33,24 @@ func TestOfSortsEachRecordKind(t *testing.T) {
 	}
 }
 
+func TestAFailedToolCallShowsItsErrorUnderItsLine(t *testing.T) {
+	r := logs.Record{Source: logs.SourceAgent, Kind: logs.KindResult, Text: "failed: state_set",
+		Data: []byte(`{"id":"s","added":0,"removed":0,"error":"refused\nread-only"}`)}
+	if _, text, _ := Of(r); text != "failed: state_set\nrefused\nread-only" {
+		t.Errorf("the live line is %q", text)
+	}
+	if got := Lines(r); !slices.Equal(got, []string{"failed: state_set", "refused", "read-only"}) {
+		t.Errorf("the lines are %q", got)
+	}
+	if got := Summary(r); got != "failed: state_set: refused" {
+		t.Errorf("the summary is %q", got)
+	}
+	r.Data = []byte(`{"id":"s","added":0,"removed":0}`)
+	if got := Lines(r); !slices.Equal(got, []string{"failed: state_set"}) {
+		t.Errorf("the lines of a result with no error are %q", got)
+	}
+}
+
 func TestTheBoundsCutTextAndLines(t *testing.T) {
 	long := strings.Repeat("a", TextBound) + "end"
 	if got := Tail(long); len(got) != TextBound || !strings.HasSuffix(got, "end") {

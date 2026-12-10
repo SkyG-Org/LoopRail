@@ -305,7 +305,7 @@ func LiveOf(r logs.Record) (LiveKind, string, bool) {
 		return LiveCommand, r.Text, true
 	case logs.KindResult:
 		if r.Source == logs.SourceAgent {
-			return LiveTool, r.Text, true
+			return LiveTool, logs.ResultText(r), true
 		}
 	case logs.KindOutput, logs.KindStderr:
 		return LiveLog, r.Text, true
@@ -316,10 +316,13 @@ func LiveOf(r logs.Record) (LiveKind, string, bool) {
 }
 
 // Hear shows the live line the log entry e stands for, as LiveOf maps it,
-// through the task's hook for its kind. A unit's log lines go to Output and
-// a file's text, with its excerpt, to FileText, so neither is heard here.
+// through the task's hook for its kind. The record is the one the task's
+// log writes, its text and data hidden as there, so a failed tool call's
+// error reaches the hook as the log holds it. A unit's log lines go to
+// Output and a file's text, with its excerpt, to FileText, so neither is
+// heard here.
 func (t *Task) Hear(e logs.Entry) {
-	kind, text, ok := LiveOf(logs.Record{Source: e.Source, Kind: e.Kind, Text: e.Text})
+	kind, text, ok := LiveOf(t.Log.Record(e))
 	if !ok {
 		return
 	}

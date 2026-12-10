@@ -144,6 +144,37 @@ func TestSessionUpdateReportsToolAndFileEvents(t *testing.T) {
 	}
 }
 
+func TestAFailedCallsEventHoldsItsErrorText(t *testing.T) {
+	c := &client{}
+	pending, completed, failed := acp.ToolCallStatusPending, acp.ToolCallStatusCompleted, acp.ToolCallStatusFailed
+	text := func(s string) acp.ToolCallContent { return acp.ToolContent(acp.TextBlock(s)) }
+	long := strings.Repeat("é", errorLimit+10)
+	for _, tc := range []struct {
+		name    string
+		status  acp.ToolCallStatus
+		content []acp.ToolCallContent
+		want    string
+	}{
+		{"text", failed, []acp.ToolCallContent{text("  refused\n"), acp.ToolDiffContent("/w/f", "x"), text("read-only\n")}, "refused\n\nread-only"},
+		{"long", failed, []acp.ToolCallContent{text(long)}, strings.Repeat("é", errorLimit-3) + "..."},
+		{"no content", failed, nil, ""},
+		{"completed", completed, []acp.ToolCallContent{text("fine")}, ""},
+	} {
+		c.toolEvent(acp.SessionUpdate{ToolCall: &acp.SessionUpdateToolCall{ToolCallId: acp.ToolCallId(tc.name), Title: "state_set", Status: pending}})
+		status := tc.status
+		e := c.toolEvent(acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: acp.ToolCallId(tc.name), Status: &status, Content: tc.content}})
+		if e.tool.Error != tc.want {
+			t.Errorf("%s: the error is %q, want %q", tc.name, e.tool.Error, tc.want)
+		}
+		if n := len([]rune(e.tool.Error)); n > errorLimit {
+			t.Errorf("%s: the error has %d characters", tc.name, n)
+		}
+		if tc.status == failed && e.tool.Line() != "failed: state_set" {
+			t.Errorf("%s: the line is %q", tc.name, e.tool.Line())
+		}
+	}
+}
+
 func TestExecuteCallsReportTheirCommand(t *testing.T) {
 	c := &client{}
 	execute := acp.ToolKindExecute

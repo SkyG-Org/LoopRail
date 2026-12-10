@@ -41,7 +41,8 @@ const (
 // ToolEvent is what one session update says about a tool call: that it
 // started, or that it ended or failed. A call the agent announces already
 // finished gives only its end. Added and Removed are the lines the call's
-// diffs changed, set once it ended.
+// diffs changed, set once it ended. Error is the text a failed call
+// returned, cut to errorLimit characters, and empty when it returned none.
 type ToolEvent struct {
 	ID    string
 	Title string
@@ -50,6 +51,7 @@ type ToolEvent struct {
 	Name           string
 	State          ToolState
 	Added, Removed int
+	Error          string
 }
 
 // Line is how a live view shows the event: the call as it starts, and as
@@ -101,6 +103,10 @@ type toolEvent struct {
 // fileExcerpt caps how much of a file a tool call wrote or read a live
 // line carries.
 const fileExcerpt = 3000
+
+// errorLimit caps how many characters of a failed call's text its event
+// carries, the trailing "..." of a cut text included.
+const errorLimit = 2000
 
 // toolEvent records a tool call's announcement or update. A call ends once,
 // when its status turns completed or failed; a failed call changed and read
@@ -176,6 +182,7 @@ func (c *client) toolEvent(u acp.SessionUpdate) toolEvent {
 	delete(c.calls, id)
 	if *status == acp.ToolCallStatusFailed {
 		e.tool.State = ToolFailed
+		e.tool.Error = tc.errorText()
 		e.change.Commands = tc.commands()
 	} else {
 		e.tool.State = ToolEnded
@@ -256,6 +263,22 @@ func (tc *toolCall) files() []FileEvent {
 		}
 	}
 	return out
+}
+
+// errorText is the text a failed call returned: its text parts, joined by
+// newlines and trimmed, cut to errorLimit characters with a trailing "...".
+func (tc *toolCall) errorText() string {
+	var parts []string
+	for _, ct := range tc.content {
+		if ct.Content != nil && ct.Content.Content.Text != nil {
+			parts = append(parts, ct.Content.Content.Text.Text)
+		}
+	}
+	text := strings.TrimSpace(strings.Join(parts, "\n"))
+	if utf8.RuneCountInString(text) <= errorLimit {
+		return text
+	}
+	return string([]rune(text)[:errorLimit-len("...")]) + "..."
 }
 
 func excerpt(s string) string {

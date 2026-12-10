@@ -34,7 +34,9 @@ func (l *agentLog) thought(text string) { l.w.Thought(text) }
 func (l *agentLog) message(text string) { l.w.Message(text) }
 
 // tool writes a call as it starts and its result as it ends, in one block,
-// and returns the entry it wrote. A call the agent announced already
+// and returns the entry it wrote. A failed call's result carries its error
+// text, which the writer hides secrets in as it does in all of a record's
+// data. A call the agent announced already
 // finished gets a block of its own.
 func (l *agentLog) tool(e harness.ToolEvent) logs.Entry {
 	l.mu.Lock()
@@ -48,7 +50,7 @@ func (l *agentLog) tool(e harness.ToolEvent) logs.Entry {
 		}
 		return call
 	case harness.ToolEnded, harness.ToolFailed:
-		r := logs.Entry{Source: logs.SourceAgent, Kind: logs.KindResult, Text: e.Line(), Data: logs.AgentResultData{ID: e.ID, Added: e.Added, Removed: e.Removed}}
+		r := logs.Entry{Source: logs.SourceAgent, Kind: logs.KindResult, Text: e.Line(), Data: logs.AgentResultData{ID: e.ID, Added: e.Added, Removed: e.Removed, Error: e.Error}}
 		block, ok := l.calls[e.ID]
 		if !ok {
 			l.w.Start(r)

@@ -423,6 +423,24 @@ func (w *Writer) Start(e Entry) string {
 	return r.Block
 }
 
+// Record is the record the writer writes for e, its text and data hidden,
+// with no seq or time: what a live view shows of e. A nil writer
+// hides nothing.
+func (w *Writer) Record(e Entry) Record {
+	if w == nil {
+		r := Record{Source: e.Source, Kind: e.Kind, Step: e.Step, Loop: e.Loop, Item: e.Item, Text: e.Text}
+		if e.Data != nil {
+			if raw, err := json.Marshal(e.Data); err == nil && string(raw) != "null" {
+				r.Data = raw
+			}
+		}
+		return r
+	}
+	r := w.base(e)
+	r.Text = w.hideText(e.Text)
+	return r
+}
+
 // Hide sets the function that runs over every text and every string of
 // data the writer writes from now on, in place of the one it was made
 // with. Nil hides nothing.
