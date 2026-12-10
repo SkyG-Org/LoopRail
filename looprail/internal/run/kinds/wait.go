@@ -30,6 +30,12 @@ type Wait struct {
 	// within makes an attempt's context end once its time is up; nil is
 	// withTimeLimit.
 	within timeLimit
+	// pause waits d between two requests of until.api, or until ctx ends;
+	// nil waits on a timer.
+	pause func(ctx context.Context, d time.Duration) error
+	// answerWithin is how long one request of until.api waits for its
+	// answer before it counts as unanswered. Zero is answerWithin.
+	answerWithin time.Duration
 	// grace is how long a timed-out command of until.command has between
 	// SIGTERM and SIGKILL. Zero is termGrace.
 	grace time.Duration
@@ -83,7 +89,17 @@ type progress struct {
 
 func (w Wait) Run(ctx context.Context, t *engine.Task) engine.Result {
 	s := t.Step
-	cond, err := conditionOf(t, w.grace)
+	sec, err := lookupSecrets(s.EnvRefs)
+	if err != nil {
+		return engine.Result{Err: err}
+	}
+	t.Log.Hide(sec.Hide)
+	return sec.result(w.run(ctx, t, sec))
+}
+
+func (w Wait) run(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
+	s := t.Step
+	cond, err := w.conditionOf(t, sec)
 	if err != nil {
 		return engine.Result{Err: err}
 	}
@@ -252,9 +268,9 @@ func writeProgress(file string, p progress) {
 }
 
 // conditionOf is the condition the step's until holds, its templates
-// rendered once, as the step starts. grace is what a command wait's
-// timed-out command has between SIGTERM and SIGKILL.
-func conditionOf(t *engine.Task, grace time.Duration) (condition, error) {
+// rendered once, as the step starts, env resolved from sec. A command
+// wait's timed-out command has w.grace between SIGTERM and SIGKILL.
+func (w Wait) conditionOf(t *engine.Task, sec *secrets) (condition, error) {
 	u := t.Step.Until
 	switch {
 	case u != nil && u.Command != nil:
@@ -267,7 +283,7 @@ func conditionOf(t *engine.Task, grace time.Duration) (condition, error) {
 			lines[i] = line
 		}
 		list := commandList{field: "until.command", texts: u.Command, render: func(i int) (string, error) { return lines[i], nil }}
-		r, err := newShellRun(t, list, grace, false, false)
+		r, err := newShellRun(t, list, w.grace, false, false)
 		if err != nil {
 			return nil, err
 		}
@@ -283,6 +299,8 @@ func conditionOf(t *engine.Task, grace time.Duration) (condition, error) {
 		return &fileWait{file: u.File, path: path}, nil
 	case u != nil && u.Signal != nil:
 		return &signalWait{}, nil
+	case u != nil && u.API != nil:
+		return w.apiWait(t, u.API, sec)
 	}
 	return nil, errors.New("until holds no condition this looprail knows")
 }

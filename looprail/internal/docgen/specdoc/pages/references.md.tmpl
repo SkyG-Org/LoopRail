@@ -17,7 +17,7 @@ A template is text with references in `{{ }}`. Each `{{ }}` holds one reference,
 | `{{ state.<name> }}` | A value of the run's state, as the step saw it when it started. It always has a value. See [State](#state). |
 | `{{ each }}` and `{{ each.<field> }}` | The item of a for_each step, and one of its fields. |
 | `{{ outputs.<output> }}` | An output of the step it is written on, only in a value of its `state_update`. See [State from outputs](#state-from-outputs). |
-| `{{ env.<NAME> }}` | A variable of the environment looprail runs in, only in the request fields of an api or mcp step, and hidden from all the step writes. See [Secrets](#secrets). |
+| `{{ env.<NAME> }}` | A variable of the environment looprail runs in, only in the request fields of an api or mcp step or of `until.api`, and hidden from all the step writes. See [Secrets](#secrets). |
 
 - **Names.** Letters, digits, `_` and `-`, starting with a letter or `_`. Any other name goes in double quotes: `{{ steps."needs work".status }}`. Errors quote it the same way: `step."needs work".kind`.
 - **Through `needs`.** A referenced step must be in `needs`, directly or through other steps. So a step cannot reference itself.

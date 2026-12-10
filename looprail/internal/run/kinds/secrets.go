@@ -216,13 +216,26 @@ func responseOutputs(t *engine.Task, own map[string]any, object func() (map[stri
 }
 
 func jsonObject(text string) (map[string]any, error) {
-	dec := json.NewDecoder(strings.NewReader(text))
-	dec.UseNumber()
 	var m map[string]any
-	if err := dec.Decode(&m); err != nil || m == nil {
+	if err := decodeJSONValue(text, &m); err != nil || m == nil {
 		return nil, errors.New("the declared outputs are read from a JSON object, and the response is not one")
 	}
 	return m, nil
+}
+
+// decodeJSONValue reads text as one JSON value into v, numbers as json.Number.
+// Text after the value, other than white space, is an error: the body is
+// then not JSON.
+func decodeJSONValue(text string, v any) error {
+	dec := json.NewDecoder(strings.NewReader(text))
+	dec.UseNumber()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return errors.New("text follows the JSON value")
+	}
+	return nil
 }
 
 // failed is err as the step's error once its call started: a CommandError

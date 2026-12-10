@@ -100,8 +100,8 @@ until = {
 }
 `,
 	},
-	{Name: "wait-until-empty", Rule: "wait-until", TOML: exWaitTop + exWait + "until = {}\n", Err: "step.w.until: holds no condition; set one of file, command or signal", SchemaRejects: true},
-	{Name: "wait-until-unknown", Rule: "wait-until", TOML: exWaitTop + exWait + "until = { socket = \"/tmp/s\" }\n", Err: `step.w.until.socket: "socket" is not a condition; until holds one of file, command or signal`, SchemaRejects: true},
+	{Name: "wait-until-empty", Rule: "wait-until", TOML: exWaitTop + exWait + "until = {}\n", Err: "step.w.until: holds no condition; set one of file, command, signal or api", SchemaRejects: true},
+	{Name: "wait-until-unknown", Rule: "wait-until", TOML: exWaitTop + exWait + "until = { socket = \"/tmp/s\" }\n", Err: `step.w.until.socket: "socket" is not a condition; until holds one of file, command, signal or api`, SchemaRejects: true},
 	{Name: "wait-timeout", Rule: "wait-timeout", TOML: exWaitTop + exWait + exUntil + "timeout = \"0s\"\n", Err: `step.w.timeout: "0s" is not a duration above zero`},
 	{Name: "wait-retry-delay-alone", Rule: "wait-timeout", TOML: exWaitTop + exWait + exUntil + "retry_delay = \"1m\"\n", Err: "step.w.retry_delay: there is no retry to pause before"},
 	{Name: "wait-outputs", Rule: "wait-outputs", TOML: exWaitTop + exWait + exUntil + "\n[step.w.outputs]\nresult = { description = \"The result.\", schema = { type = \"string\" } }\n", Err: "step.w.outputs: a wait on until.file sets no outputs, so it declares none"},
@@ -137,4 +137,81 @@ until = {
 	},
 	{Name: "wait-until-signal", Rule: "wait-until-signal", TOML: exSignalTop + exWait + "until = { signal = false }\n", Err: "step.w.until.signal: is false", SchemaRejects: true},
 	{Name: "wait-signal-outputs", Rule: "wait-outputs", TOML: exSignalTop + exWait + "until = { signal = true }\n\n[step.w.outputs]\nresult = { description = \"The result.\", schema = { type = \"string\" } }\n", Err: "step.w.outputs: a wait on until.signal sets no outputs, so it declares none"},
+}
+
+// exAPITop is a [metadata] of the spec that brought in until.api
+// (LRP-0045), and exAPIWait a wait step to add one to. exAPI is an
+// until.api with the fields it needs and those given.
+const (
+	exAPITop  = "\n[metadata]\nspec_version = \"1.2.5\"\nname = \"x\"\n"
+	exAPIWait = "\n[[step.w]]\nkind = \"wait\"\ndescription = \"The CI build.\"\n"
+)
+
+func exAPI(fields string) string {
+	return exAPITop + exAPIWait + "until = { api = { url = \"https://ci.example.com/builds/1\", wait_status = [404], fail_status = [401]" + fields + " } }\n"
+}
+
+var waitAPIExamples = []example{
+	{
+		Name: "wait-api-ci", Section: "wait-api",
+		Title: "A build on a CI server, asked every 30 seconds with a token from looprail's environment. A `state` of `passed` passes the step and picks `log_url` from the answer, and `failed` or `cancelled` fails it at once and sends the run back to `code`. A 404 before the build exists and a 502 from the server are \"not yet\", and a 401, a 403 or a 500 fails the step.",
+		TOML: `
+[metadata]
+spec_version = "1.2.5"
+name = "ci"
+
+[[step.code]]
+kind = "shell"
+description = "Pushes the change and starts a build."
+run = ["./push.sh"]
+
+[step.code.outputs]
+build = { description = "The build's id.", schema = { type = "string" } }
+
+[[step.ci]]
+kind = "wait"
+description = "The CI build of the change"
+needs = ["code"]
+timeout = "90m"
+on_fail = "code"
+max_loops = 3
+until = {
+  api = {
+    url = "https://ci.example.com/api/builds/{{ steps.code.outputs.build }}",
+    headers = { Authorization = "Bearer {{ env.CI_TOKEN }}" },
+    poll = "30s",
+    wait_status = [404, 429, 502, 503],
+    fail_status = [401, 403],
+    done = { status = [200], json = "state", in = ["passed"] },
+    fail = { json = "state", in = ["failed", "cancelled"] },
+  },
+}
+
+[step.ci.outputs]
+log_url = { description = "Where the build's log is.", schema = { type = "string" } }
+`,
+	},
+	{
+		Name: "wait-api-health", Section: "wait-api",
+		Title: "With no `done`, a health check that answers 200 once a deploy is up: any 2xx status ends the wait.",
+		TOML: exAPITop + exAPIWait + `timeout = "10m"
+until = {
+  api = {
+    url = "https://app.example.com/healthz",
+    poll = "10s",
+    wait_status = [502, 503],
+    fail_status = [],
+  },
+}
+`,
+	},
+	{Name: "wait-until-api", Rule: "wait-until-api", TOML: exAPITop + exAPIWait + "until = { api = \"https://example.com\" }\n", Err: "step.w.until.api: is a string, not a table", SchemaRejects: true},
+	{Name: "wait-api-fail-status", Rule: "wait-until-api", TOML: exAPITop + exAPIWait + "until = { api = { url = \"https://example.com\", wait_status = [503] } }\n", Err: "step.w.until.api.fail_status: is required", SchemaRejects: true},
+	{Name: "wait-api-request", Rule: "wait-api-request", TOML: exAPI(", method = \"FETCH\""), Err: `step.w.until.api.method: "FETCH" is not a method`, SchemaRejects: true},
+	{Name: "wait-api-poll", Rule: "wait-api-poll", TOML: exAPI(", poll = \"500ms\""), Err: `step.w.until.api.poll: "500ms" is under 1s`},
+	{Name: "wait-api-status", Rule: "wait-api-status", TOML: exAPITop + exAPIWait + "until = { api = { url = \"https://example.com\", wait_status = [503], fail_status = [503] } }\n", Err: "step.w.until.api.fail_status: names 503, which wait_status names too"},
+	{Name: "wait-api-unanswered", Rule: "wait-api-unanswered", TOML: exAPI(", max_unanswered = 0"), Err: "step.w.until.api.max_unanswered: is 0; it is at least 1", SchemaRejects: true},
+	{Name: "wait-api-test", Rule: "wait-api-test", TOML: exAPI(", done = {}"), Err: "step.w.until.api.done: sets neither status nor json"},
+	{Name: "wait-api-test-status", Rule: "wait-api-test-status", TOML: exAPI(", done = { status = [99] }"), Err: "step.w.until.api.done.status[0]: is 99; a status code is a whole number from 100 to 599", SchemaRejects: true},
+	{Name: "wait-api-test-json", Rule: "wait-api-test-json", TOML: exAPI(", done = { json = \"state\" }"), Err: "step.w.until.api.done.in: is required with json"},
 }

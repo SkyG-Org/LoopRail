@@ -282,8 +282,8 @@ type ClosedData struct {
 }
 
 // WaitData is the data of a wait: its id, which the closed record that ends
-// it names, the condition the step waits on, as file or signal, and when it began to
-// wait.
+// it names, the condition the step waits on, as file, command, signal or
+// api, and when it began to wait.
 type WaitData struct {
 	ID    string    `json:"id"`
 	Until string    `json:"until"`
@@ -345,10 +345,12 @@ type APICallData struct {
 }
 
 // APIResultData is the data of an API call ending: its HTTP status, 0 when
-// no answer came.
+// no answer came. NotYet marks an answer a wait on until.api keeps waiting
+// on (LRP-0045), which is no failure.
 type APIResultData struct {
-	Status  int `json:"status"`
-	Attempt int `json:"attempt,omitempty"`
+	Status  int  `json:"status"`
+	Attempt int  `json:"attempt,omitempty"`
+	NotYet  bool `json:"not_yet,omitempty"`
 }
 
 // MCPResultData is the data of an MCP tool call ending.

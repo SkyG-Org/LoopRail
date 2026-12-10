@@ -1743,7 +1743,7 @@
         },
         "until": {
           "$ref": "#/$defs/wait-until",
-          "description": "The condition a wait step waits on, as its one key: one of `file`, `command` or `signal`. The step passes once it holds. In JSON, an object with the same keys. See [`wait` steps](#wait-steps).",
+          "description": "The condition a wait step waits on, as its one key: one of `file`, `command`, `signal` or `api`. The step passes once it holds. In JSON, an object with the same keys. See [`wait` steps](#wait-steps).",
           "maxProperties": 1,
           "minProperties": 1
         },
@@ -1801,6 +1801,127 @@
       },
       "type": "object"
     },
+    "wait-api": {
+      "additionalProperties": false,
+      "description": "The request a wait step sends again and again, and the tests each answer is put to.",
+      "properties": {
+        "body": {
+          "additionalProperties": true,
+          "description": "What each request sends, as on an api step: a string is sent as written, and any other value as JSON. Either may reference `env`."
+        },
+        "done": {
+          "$ref": "#/$defs/wait-api-test",
+          "description": "The test that ends the wait: the step passes. Unset, the first answer whose status is from 200 to 299 ends it."
+        },
+        "fail": {
+          "$ref": "#/$defs/wait-api-test",
+          "description": "A test that fails the step at once. Unset, no answer fails it by its body."
+        },
+        "fail_status": {
+          "description": "The status codes that fail the step at once. May be empty, as `[]`.",
+          "items": {
+            "maximum": 599,
+            "minimum": 100,
+            "type": "integer"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "HTTP headers for each request, as on an api step. Each value is a template, rendered as plain text, that may reference `env`, as in `Authorization = \"Bearer {{ env.CI_TOKEN }}\"`.",
+          "type": "object"
+        },
+        "max_unanswered": {
+          "description": "How many requests in a row may get no answer before the step fails. Unset, it is 5. Any answer sets the count back to zero.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "enum": [
+                "GET",
+                "HEAD",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE",
+                "OPTIONS"
+              ]
+            }
+          ],
+          "description": "The HTTP method, as on an api step. Unset, it is `GET`.",
+          "type": "string"
+        },
+        "poll": {
+          "description": "The pause from the end of one request to the start of the next. Unset, it is `30s`.",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+          "type": "string"
+        },
+        "url": {
+          "description": "The address asked: a template, rendered as plain text once, when the step starts, that may reference `env`. A redirect from it is not followed.",
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "wait_status": {
+          "description": "The status codes that mean \"not yet\": the step asks again after `poll`. May be empty, as `[]`.",
+          "items": {
+            "maximum": 599,
+            "minimum": 100,
+            "type": "integer"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "url",
+        "wait_status",
+        "fail_status"
+      ],
+      "type": "object"
+    },
+    "wait-api-test": {
+      "additionalProperties": false,
+      "description": "A test on an answer. It holds when every part it sets holds.",
+      "properties": {
+        "in": {
+          "description": "The values `json` may lead to. A value equals an entry when both have the same type and the same value, so `\"1\"` does not equal `1`.",
+          "items": {
+            "additionalProperties": true,
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "json": {
+          "description": "With `in`, holds when the answer's body is JSON, this path leads to a value in it, and that value equals one of `in`. The path is keys joined by dots, as in `build.state`, and a whole number picks an entry of a list, from 0, as in `checks.0.status`.",
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "status": {
+          "description": "Holds when the answer's status code is one of these.",
+          "items": {
+            "maximum": 599,
+            "minimum": 100,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "wait-file": {
       "additionalProperties": false,
       "description": "The file a wait step waits for, and when the step removes it.",
@@ -1833,6 +1954,10 @@
       "additionalProperties": false,
       "description": "The condition a wait step waits on: exactly one of its keys.",
       "properties": {
+        "api": {
+          "$ref": "#/$defs/wait-api",
+          "description": "Sends the request of an api step again and again, and tests each answer by its status, its JSON body or both. See [Waiting for an API](#waiting-for-an-api)."
+        },
         "command": {
           "description": "Shell commands that block until what the step waits for has happened, run in order each attempt as a shell step's `run` is, under the [shell quoting rules](#shell-quoting). See [Waiting for a command](#waiting-for-a-command).",
           "items": {

@@ -1,10 +1,10 @@
 A wait step parks the run until something outside it happens: CI on a pull request, a shared device queue, a deploy window. It is neither a question for a person nor a command at work.
 
-- **Condition.** `until` holds exactly one condition, which says what the step waits for. The conditions are `file`, `command` and `signal`, and any other key of `until` fails at load.
+- **Condition.** `until` holds exactly one condition, which says what the step waits for. The conditions are `file`, `command`, `signal` and `api`, and any other key of `until` fails at load. `api` has a page of its own: [Waiting for an API](#waiting-for-an-api).
 - **Description.** The step is shown as waiting for its `description`, so it names the thing awaited.
-- **No poll interval.** No field sets how often a condition is checked.
+- **Poll interval.** Only `until.api` polls, so only it has `poll`. No other condition, and not the step, sets how often it is checked.
 - **Not a gate.** The step sets no `accepted`: it passes or fails.
-- **Outputs.** The kind sets none of its own. A condition has outputs only where its proposal says so: a wait on `until.command` may declare them, and neither `until.file` nor `until.signal` has any.
+- **Outputs.** The kind sets none of its own. A condition has outputs only where its proposal says so: a wait on `until.command` may declare them, `until.api` sets those of an api step, and neither `until.file` nor `until.signal` has any.
 - **Not allowed:** `idle_limit`, `env`, `run`, `accept_exit`, `ask` and `failover = "agent"`, nor `until` on a step of another kind.
 
 {% table "wait-until" %}
@@ -127,4 +127,4 @@ A signal is taken or refused, and the sender is told which, and why when it is r
 
 {% rulesOf "wait-steps" %}
 
-{% lrps 41 42 43 44 %}
+{% lrps 41 42 43 44 45 %}

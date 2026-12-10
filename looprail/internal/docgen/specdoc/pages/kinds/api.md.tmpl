@@ -13,7 +13,7 @@ An api step sends one HTTP request. It needs no agent, so a scheduled looprail c
 
 A secret, such as a token, is never written in the file. Reference an environment variable instead: `{{ env.<NAME> }}`.
 
-- **Where.** Only in the request fields of an api or [`mcp`](#mcp-steps) step: `url`, `headers`, `body`, `command` and `arguments`.
+- **Where.** Only in the request fields of an api or [`mcp`](#mcp-steps) step, `url`, `headers`, `body`, `command` and `arguments`, and in those of a wait step's [`until.api`](#waiting-for-an-api), `url`, `headers` and `body`.
 - **Elsewhere** it fails at load, because other fields end up in a prompt, a question or a shell command.
 - **Unset.** The step fails before it sends anything, naming the variable.
 - **Shell steps** read the variable as `$NAME`.
