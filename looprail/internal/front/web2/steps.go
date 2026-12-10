@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
@@ -58,6 +60,9 @@ type StepDetail struct {
 	Error string
 	// Asking is the step's open request, as a row that opens its modal.
 	Asking *Asking
+	// Wait is what a wait step, or its item, waiting on its condition
+	// says of it, nil while it waits on nothing.
+	Wait *WaitPart
 	// Lines are the last lines a running step wrote.
 	Lines []Line
 	// Output is what the step gave back, cut, Prose when it is Markdown,
@@ -81,6 +86,15 @@ type StepDetail struct {
 	// Attempts are the runs before the one it is on, and that run.
 	Attempts []AttemptRow
 	Rounds   []Fact
+}
+
+// WaitPart is what the Steps panel says of a wait that waits: its facts,
+// as waitFacts words them, and Signal, the step a release or a failure
+// names, while it takes one (LRP-0044); empty for a wait no person can
+// end.
+type WaitPart struct {
+	Facts  []string
+	Signal string
 }
 
 // Line is one line a step wrote: its item, its kind and its text.
@@ -200,8 +214,16 @@ func (b *builder) steps() *StepDetail {
 		shell := n.D.Kind == spec.KindShell || n.D.Kind == spec.KindShellGate
 		b.ran(d, at, *r, shell && (at.Item != nil || n.D.ForEach == ""))
 	}
-	if w := waitOf(at); w != nil && w.Since != nil {
-		d.Facts = append(d.Facts, stamp("Waiting since", *w.Since))
+	if w := waitOf(at); w != nil {
+		if w.Since != nil {
+			d.Facts = append(d.Facts, stamp("Waiting since", *w.Since))
+		}
+		d.Wait = &WaitPart{Facts: waitFacts(w, b.now)}
+		// A for_each step's own panel shows its first waiting item's wait,
+		// which a signal to the step would not name.
+		if w.Signalled() && !b.Over && (at.Item != nil || n.D.ForEach == "") {
+			d.Wait.Signal = attach.SignalPlace(w.Step, w.Item)
+		}
 	}
 	if q != nil && !b.Over {
 		d.Asking = asking(q)
@@ -246,6 +268,37 @@ func config(n *progress.Node) []Fact {
 	add("takes", strings.Join(takes, ", "))
 	add("for_each", n.D.ForEach)
 	add("on_fail", n.D.OnFail)
+	for _, row := range waitSettings(n.D.Wait) {
+		add(row[0], row[1])
+	}
+	return out
+}
+
+// waitSettings are a wait step's condition and settings, as the design
+// writes them, a template as its text, each a name and its value: none for
+// any other step.
+func waitSettings(w *events.DesignWait) [][2]string {
+	if w == nil {
+		return nil
+	}
+	ints := func(ns []int) string {
+		s := make([]string, len(ns))
+		for i, n := range ns {
+			s[i] = strconv.Itoa(n)
+		}
+		return strings.Join(s, ", ")
+	}
+	out := [][2]string{{"until", w.Until}, {"timeout", w.Timeout}}
+	if w.Retries > 0 {
+		out = append(out, [2]string{"retries", strconv.Itoa(w.Retries)})
+	}
+	out = append(out, [2]string{"retry_delay", w.RetryDelay}, [2]string{"path", w.Path}, [2]string{"delete_file", strings.Join(w.DeleteFile, ", ")},
+		[2]string{"command", strings.Join(w.Command, "\n")})
+	if a := w.API; a != nil {
+		out = append(out, [2]string{"api.url", a.URL}, [2]string{"api.method", a.Method}, [2]string{"api.poll", a.Poll},
+			[2]string{"api.wait_status", ints(a.WaitStatus)}, [2]string{"api.fail_status", ints(a.FailStatus)},
+			[2]string{"api.max_unanswered", strconv.Itoa(a.MaxUnanswered)})
+	}
 	return out
 }
 
@@ -280,6 +333,9 @@ func (b *builder) ran(d *StepDetail, at *progress.Spot, r record, log bool) {
 	}
 	if r.outcome != "" {
 		d.Facts = append(d.Facts, Fact{Name: "Outcome", Value: r.outcome})
+	}
+	if e := waitEnd(n.D.Kind, r.status, r.outcome, r.err); e != "" {
+		d.Facts = append(d.Facts, Fact{Name: "How it ended", Value: e})
 	}
 	if r.model != "" {
 		d.Facts = append(d.Facts, Fact{Name: "Model", Value: r.model})
@@ -604,6 +660,36 @@ func itemWords(it *progress.Item) string {
 		return waitWords(it.W)
 	}
 	return stateWords[it.St]
+}
+
+// waitFacts are what the pages say of the wait w at now, each a short
+// phrase: its condition, how long it waited, and the model's Facts.
+func waitFacts(w *model.Wait, now time.Time) []string {
+	out := []string{"until." + w.Until}
+	if w.Since != nil {
+		out = append(out, "waited "+model.WaitTime(w.Waited(now)))
+	}
+	return append(out, w.Facts(now)...)
+}
+
+// waitEnd says how a wait step of kind, or its item, that settled with
+// status, outcome and err ended: its condition held, it timed out, or its
+// condition failed, and why. It is empty for any other step or status.
+func waitEnd(kind, status, outcome, err string) string {
+	if kind != spec.KindWait {
+		return ""
+	}
+	switch {
+	case status == model.Passed:
+		return "its condition held"
+	case status == model.Failed && outcome == model.OutcomeTimedOut:
+		return "it timed out"
+	case status == model.Failed && outcome == "" && err != "":
+		return "its condition failed: " + firstLine(err)
+	case status == model.Failed && outcome == "":
+		return "its condition failed"
+	}
+	return ""
 }
 
 // waitOf is the open wait of the stop at, nil when it waits on nothing.

@@ -72,6 +72,8 @@ interface LooprailRunView {
   end?: string;
   verdict?: string;
   resume?: string;
+  // kept says which steps of a stopped run keep a signal sent now.
+  kept?: string;
   changes?: LooprailChanges;
   outputs?: Record<string, unknown>;
   // inputs are the inputs of each run, by the prefix its steps show under.
@@ -158,11 +160,41 @@ interface LooprailItemView {
 
 // LooprailWaitView is what a wait step, or its item, waits on while it
 // waits: the step's description, the condition, as file or signal, and since when.
-// No person answers it.
+// No person answers it. waited, left and facts are the server's words for
+// it, as every front end says them: how long it waited, the time left of
+// its timeout, and the rest, such as attempt 2 of 3 or last status 503.
+// signal is the step a release or a failure names, set only while it
+// takes one (LRP-0044).
 interface LooprailWaitView {
   description: string;
   until?: string;
   since?: string;
+  attempt?: number;
+  attempts?: number;
+  waited?: string;
+  left?: string;
+  facts?: string[];
+  signal?: string;
+}
+
+// LooprailDesignWait is a wait step's condition and settings, as the
+// design event writes them: a template as its text, never its value.
+interface LooprailDesignWait {
+  until: string;
+  timeout?: string;
+  retries?: number;
+  retry_delay?: string;
+  path?: string;
+  delete_file?: string[];
+  command?: string[];
+  api?: {
+    url: string;
+    method: string;
+    poll: string;
+    wait_status?: number[];
+    fail_status?: number[];
+    max_unanswered: number;
+  };
 }
 
 // LooprailStepView is a step view, step(name), named as checks[1]/probe or
@@ -539,6 +571,7 @@ interface LooprailDesignEventStep {
     state?: LooprailDesignState[];
     state_outputs?: Record<string, string>;
   };
+  wait?: LooprailDesignWait;
 }
 
 interface LooprailDesignAgent {
@@ -588,6 +621,8 @@ interface LooprailReplyBody {
   after?: string;
   count?: number;
   capped?: boolean;
+  outcome?: string;
+  said?: string;
 }
 
 interface LooprailReply {

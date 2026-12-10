@@ -299,12 +299,15 @@ func (a *app) leave() tea.Cmd {
 	return tea.Quit
 }
 
-// dialogKey takes a key of the dialog: Esc leaves it as it was.
+// dialogKey takes a key of the dialog: Esc leaves it as it was. A line
+// being typed takes ? as text.
 func (a *app) dialogKey(k tea.KeyMsg) tea.Cmd {
 	switch k.String() {
 	case "?":
-		a.openOverlay(overlayKeys)
-		return nil
+		if !a.dialog.list.typing {
+			a.openOverlay(overlayKeys)
+			return nil
+		}
 	case "ctrl+p":
 		a.openOverlay(overlayActions)
 		return nil
@@ -319,7 +322,7 @@ func (a *app) dialogKey(k tea.KeyMsg) tea.Cmd {
 	}
 	d := a.dialog
 	a.dialog = nil
-	return d.pick(a, move.pick)
+	return d.pick(a, move.pick, move.text)
 }
 
 func (a *app) openOverlay(name string) {
@@ -569,6 +572,18 @@ func (a *app) controls() *controlsPane { return paneOf[*controlsPane](a, "contro
 func (a *app) requests() *requestsPane { return paneOf[*requestsPane](a, "requests") }
 func (a *app) failure() *failurePane   { return paneOf[*failurePane](a, "failure") }
 
+// signalWait is the wait the Steps view shows beside the steps that a
+// person may release or fail from here, nil when it shows none.
+func (a *app) signalWait() *runmodel.Wait {
+	if a.view != stepsView {
+		return nil
+	}
+	if p := paneOf[*detailPane](a, "detail"); p != nil {
+		return p.signalWait(&a.st)
+	}
+	return nil
+}
+
 // draw is a pane's view cut to its box.
 func (a *app) draw(s slot, width, height int) string {
 	if width <= 0 || height <= 0 {
@@ -701,7 +716,9 @@ const bodyRows = 4
 // bodyRows of them to the view: a dialog of the screen, or what the run
 // asks, bright while it has the keys and one dim line while it does not.
 // The offer to update the files, before a design, takes the view's rows too.
-// With nothing asked it is the line that says a failure closed, if one did.
+// With nothing asked it lists, dim, the wait steps waiting on their
+// condition, which no answer ends; with none, it is the line that says a
+// failure closed, if one did.
 func (a *app) dock(width, room int) []string {
 	if room <= 0 {
 		return nil
@@ -737,6 +754,9 @@ func (a *app) dock(width, room int) []string {
 			line += faint.Render(" · " + countWord(n)[len("● "):])
 		}
 		lines = []string{line}
+	case len(a.st.Run.Waits) > 0:
+		style = boxOff
+		lines = waitList(a.st.Run, stateNow(&a.st), inner)
 	default:
 		if f := a.failure(); f != nil && f.notice != "" {
 			return []string{noticeStyle.Render(lipgloss.NewStyle().MaxWidth(width).Render(f.notice))}

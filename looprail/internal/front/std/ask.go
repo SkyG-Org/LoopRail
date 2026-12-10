@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
@@ -265,29 +266,53 @@ func (s *Std) take(key string, ans engine.Answer) (w *waiter, wasID bool, bad *e
 
 // ShowWait sends a wait step's wait as a question event that waits on its
 // condition, under an id of its own: waiting_on wait, with the step's
-// description, its condition and when it began to wait, and no ask or
-// choices. An answer to it is refused. The function it returns sends it as
-// closed. It makes Std an engine.WaitShower.
-func (s *Std) ShowWait(wt engine.Wait) func() {
+// description, its condition, when it began to wait and what it met so
+// far, and no ask or choices; each Update of what it returns sends it again
+// under its id. An answer to it is refused. Its End sends it as closed, and
+// counts the time it waited in the done event's wait_ms. It makes Std an
+// engine.WaitShower.
+func (s *Std) ShowWait(wt engine.Wait) engine.WaitShown {
 	w := &waiter{step: wt.Step, item: wt.Item, wait: true}
+	began := time.Now()
 	s.ask.mu.Lock()
 	s.ask.asked++
 	w.id = questionID(s.ask.asked)
 	s.ask.waiting = append(s.ask.waiting, w)
-	since := wt.Since
-	s.emit(events.Question{Event: "question", ID: w.id, Step: wt.Step, Item: wt.Item, WaitingOn: events.WaitingOnWait,
-		Description: wt.Description, Until: wt.Until, Since: &since})
+	s.emit(waitQuestion(w.id, wt))
 	s.ask.mu.Unlock()
 	var once sync.Once
-	return func() {
-		once.Do(func() {
+	return engine.WaitShown{
+		Update: func(wt engine.Wait) {
 			s.ask.mu.Lock()
 			defer s.ask.mu.Unlock()
-			n := len(s.ask.waiting)
-			s.ask.waiting = slices.DeleteFunc(s.ask.waiting, func(o *waiter) bool { return o == w })
-			if len(s.ask.waiting) < n {
-				s.emit(events.Closed{Event: "closed", ID: w.id})
+			if slices.Contains(s.ask.waiting, w) {
+				s.emit(waitQuestion(w.id, wt))
 			}
-		})
+		},
+		End: func() {
+			once.Do(func() {
+				s.ask.mu.Lock()
+				defer s.ask.mu.Unlock()
+				n := len(s.ask.waiting)
+				s.ask.waiting = slices.DeleteFunc(s.ask.waiting, func(o *waiter) bool { return o == w })
+				if len(s.ask.waiting) < n {
+					s.waitMs.Add(time.Since(began).Milliseconds())
+					s.emit(events.Closed{Event: "closed", ID: w.id})
+				}
+			})
+		},
 	}
+}
+
+// waitQuestion is the question event of the wait wt, under id.
+func waitQuestion(id string, wt engine.Wait) events.Question {
+	since := wt.Since
+	q := events.Question{Event: "question", ID: id, Step: wt.Step, Item: wt.Item, WaitingOn: events.WaitingOnWait,
+		Description: wt.Description, Until: wt.Until, Since: &since, Attempt: wt.Attempt, Attempts: wt.Attempts, Timeout: wt.Timeout,
+		TimeoutAt: wt.TimeoutAt, RetryAt: wt.RetryAt, TakesSignal: wt.Signal, Runs: wt.Command}
+	if wt.API != nil {
+		api := events.WaitAPI(*wt.API)
+		q.API = &api
+	}
+	return q
 }

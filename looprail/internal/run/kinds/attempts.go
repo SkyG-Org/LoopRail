@@ -32,6 +32,17 @@ type attempt struct {
 	// stopped closes once the run's context ends. The attempt's context ends
 	// with it, and also on its own when it times out.
 	stopped <-chan struct{}
+	// show changes what the run shows of a wait step's attempt, and shows
+	// it anew; nil for an attempt of any other step.
+	show func(edit func(w *engine.Wait))
+}
+
+// shows changes what the run shows of a wait step's attempt, as edit says,
+// and does nothing on an attempt of any other step.
+func (a attempt) shows(edit func(w *engine.Wait)) {
+	if a.show != nil {
+		a.show(edit)
+	}
 }
 
 // logged is the attempt's number for the log: 0 on a step with no retries,

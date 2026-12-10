@@ -37,3 +37,13 @@ func TestLiveScenariosUseNoFixedSleep(t *testing.T) {
 		}
 	}
 }
+
+// A wait step that waits shows the condition it waits on and its facts on
+// the Line view and in its details, with its settings; only a wait on
+// until.signal offers Release… and Fail…, which ask first and say what
+// became of the signal, as testdata/live-wait.js checks on
+// testdata/looprails/waits.toml.
+func TestLiveWaits(t *testing.T) {
+	browserTest(t)
+	liveScenario(t, "waits.toml", "live-wait.js")
+}

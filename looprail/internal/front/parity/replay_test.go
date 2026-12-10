@@ -439,9 +439,10 @@ type screenRow struct {
 }
 
 // The steps pane draws each row as its mark, the words of its state in 11
-// columns, then its name or label indented two columns a level, then its
-// notes two spaces apart.
-var rowShape = regexp.MustCompile(`^(\S\S|  ) (.{11}) ( *)(\S.*)$`)
+// columns, or a wait's waits on <condition>, which runs past them, then its
+// name or label indented two columns a level, then its notes two spaces
+// apart.
+var rowShape = regexp.MustCompile(`^(\S\S|  ) (waits on \S+|.{11}) ( *)(\S.*)$`)
 
 func stepRows(rows []string) []screenRow {
 	var out []screenRow

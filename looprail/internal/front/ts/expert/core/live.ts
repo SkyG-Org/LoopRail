@@ -70,6 +70,17 @@
 //                         which is neither at work nor asking (LRP-0041).
 //   waitWords(w)          A wait in words: waiting for: its description,
 //                         and since when.
+//   until(v)              The condition the step view v, or an item of it,
+//                         waits on while it waits, as file, else empty.
+//   waitFacts(w)          What the details say of the wait w, each a short
+//                         phrase: its condition, how long it waited and the
+//                         facts the server words as every front end does.
+//   waitLine(w)           The wait w on one line: its words, how long it
+//                         waited and its facts.
+//   waitEnd(kind, status, outcome, error)
+//                         How a wait step that settled ended: its condition
+//                         held, it timed out, or its condition failed and
+//                         why; empty for any other step.
 //   requests()            The open requests, in the order they arrived.
 //   limits()              The limits in use.
 //   over()                Whether the run ended or looprail left.
@@ -126,9 +137,10 @@
 //   answerAt(path, item)  Dispatches the cancellable looprail-answer on
 //                         document with { path, item }, for the script that
 //                         shows requests. Returns whether one took it.
-//   says(status)          The words the page shows for a status: once the
+//   says(status, on)      The words the page shows for a status: once the
 //                         run ended, not run for pending and stopped for
-//                         running.
+//                         running; waits on <on> for a wait step waiting on
+//                         the condition on.
 //   again(v)              Whether the step view v ran before the run it is
 //                         on, as the server heard: a run it keeps, one it
 //                         no longer keeps, or one a send-back cut short. A
@@ -166,6 +178,11 @@
 //   stop(id)              Posts { id } to reply as the operator's stop, to
 //                         end or drop the operator's turn id, and resolves
 //                         to { status, body }.
+//   signal(place, fail, message)
+//                         Posts a release of the wait step place, or with
+//                         fail its failure with message, to reply as a
+//                         signal, and resolves to { status, body }, with
+//                         body.outcome and body.said, or body.error.
 //   transcript(n)         Gets the transcript of the operator's turn n,
 //                         and resolves to { status, body }, with
 //                         body.transcript. Neither throws.
@@ -334,6 +351,31 @@ namespace looprail.live {
     return 'waiting for: ' + w.description + (since ? ', since ' + since : '');
   }
 
+  export function until(v: LooprailStepView | null | undefined): string {
+    if (!v || !waiting(v)) return '';
+    if (v.wait) return v.wait.until || '';
+    const it = (v.items || []).filter((x) => x.status === 'running' && x.wait)[0];
+    return (it && it.wait && it.wait.until) || '';
+  }
+
+  export function waitFacts(w: LooprailWaitView): string[] {
+    return (w.until ? ['until.' + w.until] : []).concat(w.waited ? ['waited ' + w.waited] : [], w.facts || []);
+  }
+
+  export function waitLine(w: LooprailWaitView): string {
+    return [waitWords(w)].concat(w.waited ? ['waited ' + w.waited] : [], w.facts || []).join(' · ');
+  }
+
+  export function waitEnd(kind: string | undefined, status: string | undefined, outcome: string | undefined, error: string | undefined): string {
+    if (kind !== 'wait') return '';
+    if (status === 'passed') return 'its condition held';
+    if (status !== 'failed') return '';
+    if (outcome === 'timed_out') return 'it timed out';
+    if (outcome) return '';
+    const first = (error || '').trim().split('\n')[0];
+    return 'its condition failed' + (first ? ': ' + first : '');
+  }
+
   // elapsed is looprail.format's, for the scripts that call it here.
   export function elapsed(from?: string | number | Date | null, to?: string | number | Date | null): string {
     return looprail.format.elapsed(from, to);
@@ -466,11 +508,12 @@ namespace looprail.live {
       return this.run.exit === 0 ? 'passed' : 'failed';
     }
 
-    says(status: string): string {
+    says(status: string, on?: string): string {
       if (this.end()) {
         if (status === 'pending') return 'not run';
         if (status === 'running') return 'stopped';
       }
+      if (status === 'waiting' && on) return 'waits on ' + on;
       return label[status] || status;
     }
 
@@ -1218,14 +1261,15 @@ namespace looprail.live {
   }
 
   // waits are the wait steps, and items, of the latest loops that wait on
-  // their condition, each in words, apart from the answers the run waits
-  // for: no person answers them.
+  // their condition, each in words with the time left of its timeout,
+  // apart from the answers the run waits for: no person answers them.
   function waits(): string[] {
     const out: string[] = [];
+    const said = (w: LooprailWaitView) => waitWords(w) + (w.left ? ', ' + w.left + ' left' : '');
     store.steps.forEach((v) => {
       if (v.earlier) return;
-      if (v.wait) out.push(v.name + ' ' + waitWords(v.wait));
-      for (const it of v.items || []) if (it.wait) out.push(v.name + ' item ' + (it.index + 1) + ' ' + waitWords(it.wait));
+      if (v.wait) out.push(v.name + ' ' + said(v.wait));
+      for (const it of v.items || []) if (it.wait) out.push(v.name + ' item ' + (it.index + 1) + ' ' + said(it.wait));
     });
     return out;
   }
@@ -1295,7 +1339,7 @@ namespace looprail.live {
     }
     const failed = named('failed'),
       stopped = named('running');
-    const key = JSON.stringify([end, run.exit, run.verdict || '', failed, stopped, run.resume || '', isGone]);
+    const key = JSON.stringify([end, run.exit, run.verdict || '', failed, stopped, run.resume || '', run.kept || '', isGone]);
     if (key === shownEnd) return;
     shownEnd = key;
     let why = run.verdict || '';
@@ -1303,6 +1347,7 @@ namespace looprail.live {
     else if (end !== 'passed' && stopped) why += (why ? ' ' : '') + 'while ' + stopped + ' ran';
     b.text.replaceChildren(ENDS[end].head + ', exit ' + run.exit + (why ? ': ' + why : '') + '.');
     if (run.resume) b.text.append(' To continue it, run ', el('code', '', run.resume), ' ', copyButton(run.resume));
+    if (run.kept) b.text.append(' ' + run.kept);
     if (isGone) b.text.append(' ' + GONE);
   }
 
@@ -1490,6 +1535,10 @@ namespace looprail.live {
     return post('reply', { reply: 'operator', operator: 'stop', id }, 'stop');
   }
 
+  export function signal(place: string, fail: boolean, message: string): Promise<LooprailReply> {
+    return post('reply', { reply: 'signal', signal: place, fail, message }, fail ? 'failure' : 'release');
+  }
+
   // title sets the run's title a person gives, or with an empty one hands
   // it back to the operator.
   export function title(text: string): Promise<LooprailReply> {
@@ -1579,8 +1628,8 @@ namespace looprail.live {
     early.push(fn);
     if (seen) queue();
   }
-  export function says(status: string): string {
-    return store.says(status);
+  export function says(status: string, on?: string): string {
+    return store.says(status, on);
   }
   export function records(): LooprailRecord[] {
     return store.tail.slice();

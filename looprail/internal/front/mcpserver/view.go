@@ -261,7 +261,7 @@ type RunOutput struct {
 	Changes    *engine.Changes             `json:"changes,omitempty" jsonschema:"the lines the run's agents added and removed, and the files they edited and read"`
 	Outputs    map[string]any              `json:"outputs,omitempty" jsonschema:"the looprail's outputs by name, each value whole, once the run ended"`
 	Pending    []RequestOutput             `json:"pending" jsonschema:"what the run waits for a person to answer, each with the call that answers it"`
-	Waiting    []WaitOutput                `json:"waiting,omitempty" jsonschema:"the wait steps waiting on their condition, apart from pending: no answer ends one, so show each as waiting for its description, never as a question"`
+	Waiting    []WaitOutput                `json:"waiting,omitempty" jsonschema:"the wait steps waiting on their condition, apart from pending: show each as waiting for its description, never as a question; no answer ends one, and only signal_looprail ends one that takes_signal"`
 	Operator   *OperatorOutput             `json:"operator,omitempty"`
 	Limited    []string                    `json:"limited,omitempty" jsonschema:"the steps whose harness hit a usage or rate limit, or a 4xx or 5xx API error from its provider: resume the run once the limit resets or the provider recovers"`
 	Errors     []string                    `json:"errors,omitempty"`
@@ -337,6 +337,25 @@ type WaitOutput struct {
 	Until       string     `json:"until" jsonschema:"the condition the step waits on: file, command, signal or api"`
 	Since       *time.Time `json:"since,omitempty" jsonschema:"when the step began to wait"`
 	Waited      string     `json:"waited,omitempty" jsonschema:"how long the step has waited, as 3m07s, until the answer"`
+	Attempt     int        `json:"attempt,omitempty" jsonschema:"the attempt under way, from 1"`
+	Attempts    int        `json:"attempts,omitempty" jsonschema:"how many attempts the step may make, its retries and its first"`
+	Timeout     string     `json:"timeout,omitempty" jsonschema:"the step's timeout, as written; absent with none"`
+	TimeoutAt   *time.Time `json:"timeout_at,omitempty" jsonschema:"when the attempt's timeout runs out; absent with none, and in a retry_delay"`
+	TimeoutLeft string     `json:"timeout_left,omitempty" jsonschema:"how much of the attempt's timeout is left, as 3m07s, at the answer"`
+	RetryAt     *time.Time `json:"retry_at,omitempty" jsonschema:"set while the step is in its retry_delay: when its next attempt starts to wait"`
+	TakesSignal bool       `json:"takes_signal,omitempty" jsonschema:"for until.signal: the step takes a signal now, which signal_looprail sends to release or fail it; no other wait can be ended by hand"`
+	Runs        string     `json:"runs,omitempty" jsonschema:"for until.command: the command that runs, its hidden values masked"`
+	API         *WaitAPI   `json:"api,omitempty" jsonschema:"for until.api: what its requests met in the attempt under way"`
+}
+
+// WaitAPI is what the requests of a wait on until.api met in the attempt
+// under way.
+type WaitAPI struct {
+	Requests      int        `json:"requests" jsonschema:"how many requests the attempt under way sent"`
+	Status        int        `json:"status,omitempty" jsonschema:"the status code of the last answer; absent before the first"`
+	Unanswered    int        `json:"unanswered" jsonschema:"how many requests in a row got no answer"`
+	MaxUnanswered int        `json:"max_unanswered" jsonschema:"how many requests in a row may get no answer before the step fails"`
+	NextAt        *time.Time `json:"next_at,omitempty" jsonschema:"when the next request is sent; absent while one is under way"`
 }
 
 // OperatorOutput is the run's operator.
@@ -437,13 +456,27 @@ func runOutput(st supervisor.Status, v view, now time.Time) RunOutput {
 		out.Pending = append(out.Pending, requestOutput(st, q))
 	}
 	for _, w := range st.Waiting {
-		wo := WaitOutput{ID: w.ID, Step: w.Step, Item: w.Item, Description: w.Description, Until: w.Until, Since: w.Since}
-		if w.Since != nil {
-			wo.Waited = engine.Elapsed(w.Since, nil, now)
-		}
-		out.Waiting = append(out.Waiting, wo)
+		out.Waiting = append(out.Waiting, waitOutput(w, now))
 	}
 	return out
+}
+
+// waitOutput is the wait w, with its times at now.
+func waitOutput(w supervisor.Wait, now time.Time) WaitOutput {
+	wo := WaitOutput{ID: w.ID, Step: w.Step, Item: w.Item, Description: w.Description, Until: w.Until, Since: w.Since,
+		Attempt: w.Attempt, Attempts: w.Attempts, Timeout: w.Timeout, TimeoutAt: w.TimeoutAt, RetryAt: w.RetryAt,
+		TakesSignal: w.TakesSignal, Runs: w.Runs}
+	if w.Since != nil {
+		wo.Waited = engine.Elapsed(w.Since, nil, now)
+	}
+	if w.TimeoutAt != nil {
+		wo.TimeoutLeft = engine.Elapsed(&now, w.TimeoutAt, now)
+	}
+	if w.API != nil {
+		api := WaitAPI(*w.API)
+		wo.API = &api
+	}
+	return wo
 }
 
 func stepOutput(s supervisor.Step, now time.Time) StepOutput {

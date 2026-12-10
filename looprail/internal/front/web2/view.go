@@ -128,6 +128,15 @@ type Now struct {
 	// cancelled or interrupted, or empty while the run goes.
 	Class string
 	Pause string
+	// Waits are the wait steps that wait on their condition, listed apart
+	// from what the run asks a person, which no answer ends.
+	Waits []WaitRow
+}
+
+// WaitRow is a wait step that waits on its condition: Href pins it, Words
+// says what it waits for and Facts the rest, as waitFacts words them.
+type WaitRow struct {
+	Name, Href, Words, Facts string
 }
 
 // Bar is the progress bar: a segment per step of the run, in rail order,
@@ -257,6 +266,7 @@ func Build(in Input) View {
 		v.Needs = 0
 	}
 	v.Now = b.now1(&v)
+	v.Now.Waits = b.waitRows(v.End)
 	v.RunBar = b.runBar(&v)
 	v.Operator = b.presence(&v)
 	v.Bar = b.bar()
@@ -349,6 +359,27 @@ func (b *builder) now1(v *View) Now {
 	}
 	n.Icon = inlineIcon(v.Icon)
 	return n
+}
+
+// waitRows are the steps of the run that wait on their condition, in rail
+// order, while the run goes and the page follows it.
+func (b *builder) waitRows(end string) []WaitRow {
+	if b.Over || end != "" {
+		return nil
+	}
+	var out []WaitRow
+	for _, l := range b.tree.Leaves {
+		n := l.Node
+		if n.St != progress.Waiting || n.W == nil {
+			continue
+		}
+		name := n.Name
+		if len(l.Chain) > 0 {
+			name = crumb(append(slices.Clone(l.Chain), progress.Link{Node: n}))
+		}
+		out = append(out, WaitRow{Name: name, Href: b.href(n.Loop), Words: waitWords(n.W), Facts: strings.Join(waitFacts(n.W, b.now), " · ")})
+	}
+	return out
 }
 
 // blocker is the open request that keeps the run from starting: the offer

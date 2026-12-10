@@ -96,16 +96,25 @@ type InputError struct {
 }
 
 // Wait is a wait step waiting on its condition (LRP-0041): its step and
-// for_each item, its description, the condition, as file or signal, and when it
-// began to wait. It asks nobody and takes no answer, so it is never a
-// pending Request: its closed event, or the run's end, ends it.
+// for_each item, its description, the condition, as file or signal, when it
+// began to wait, and what it met so far, as engine.Wait has it. It asks
+// nobody and takes no answer, so it is never a pending Request: its closed
+// event, or the run's end, ends it.
 type Wait struct {
-	ID          string     `json:"id"`
-	Step        string     `json:"step"`
-	Item        *int       `json:"item,omitempty"`
-	Description string     `json:"description"`
-	Until       string     `json:"until"`
-	Since       *time.Time `json:"since,omitempty"`
+	ID          string          `json:"id"`
+	Step        string          `json:"step"`
+	Item        *int            `json:"item,omitempty"`
+	Description string          `json:"description"`
+	Until       string          `json:"until"`
+	Since       *time.Time      `json:"since,omitempty"`
+	Attempt     int             `json:"attempt,omitempty"`
+	Attempts    int             `json:"attempts,omitempty"`
+	Timeout     string          `json:"timeout,omitempty"`
+	TimeoutAt   *time.Time      `json:"timeout_at,omitempty"`
+	RetryAt     *time.Time      `json:"retry_at,omitempty"`
+	TakesSignal bool            `json:"takes_signal,omitempty"`
+	Runs        string          `json:"runs,omitempty"`
+	API         *engine.WaitAPI `json:"api,omitempty"`
 }
 
 type Step struct {
@@ -665,7 +674,13 @@ func (r *run) handleRun(ev *events.Run) {
 // from the questions, as nothing answers it.
 func (r *run) handleQuestion(ev *events.Question) {
 	if ev.WaitingOn == events.WaitingOnWait {
-		w := Wait{ID: ev.ID, Step: ev.Step, Item: ev.Item, Description: ev.Description, Until: ev.Until, Since: ev.Since}
+		w := Wait{ID: ev.ID, Step: ev.Step, Item: ev.Item, Description: ev.Description, Until: ev.Until, Since: ev.Since,
+			Attempt: ev.Attempt, Attempts: ev.Attempts, Timeout: ev.Timeout, TimeoutAt: ev.TimeoutAt, RetryAt: ev.RetryAt,
+			TakesSignal: ev.TakesSignal, Runs: ev.Runs}
+		if ev.API != nil {
+			api := engine.WaitAPI(*ev.API)
+			w.API = &api
+		}
 		if i := slices.IndexFunc(r.waits, func(o Wait) bool { return o.ID == ev.ID }); i >= 0 {
 			r.waits[i] = w
 		} else {

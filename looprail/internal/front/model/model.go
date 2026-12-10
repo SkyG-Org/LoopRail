@@ -70,6 +70,9 @@ type Run struct {
 	// Resume is how to continue the run, when it stopped with its
 	// checkpoint kept.
 	Resume string
+	// Signals are, on a run that stopped, the steps on until.signal that
+	// keep a signal sent now, as its last run event has them.
+	Signals []events.SignalKeeper
 	// Exit and End are the done event's, nil and empty until it came.
 	Exit *int
 	End  string
@@ -77,6 +80,10 @@ type Run struct {
 	// those of its [outputs] with a value. Nil until it came, and when there
 	// are none.
 	Outputs map[string]any
+	// WaitMs is how long the session's wait steps waited on their
+	// condition, in milliseconds, as the done event has it: zero until it
+	// came. A live front end counts it as it goes with progress.Waits.Held.
+	WaitMs int64
 	// Changes is what the run's agents changed and read so far: the
 	// largest count any event carried.
 	Changes *events.Changes
@@ -315,7 +322,7 @@ func (m *Run) run(ev *events.Run, c *Change) {
 		}
 	}
 	m.State, m.Title, m.TitleBy, m.Dir, m.Logs, m.Checkpoint = ev.State, ev.Title, ev.TitleBy, ev.Dir, ev.Logs, ev.Checkpoint
-	m.Inputs, m.Pause, m.Controls, m.Resume = ev.Inputs, ev.Pause, ev.Controls, ev.Resume
+	m.Inputs, m.Pause, m.Controls, m.Resume, m.Signals = ev.Inputs, ev.Pause, ev.Controls, ev.Resume, ev.Signals
 	if m.Ask != ev.Operator {
 		m.Ask = ev.Operator
 		c.Operator = true
@@ -336,6 +343,7 @@ func (m *Run) done(ev *events.Done, c *Change) {
 	exit := ev.Exit
 	m.State, m.Exit, m.End = events.RunDone, &exit, ev.End
 	m.Outputs = ev.Outputs
+	m.WaitMs = ev.WaitMs
 	m.changes(ev.Changes, c)
 	m.Pause, m.Controls = "", false
 	if len(m.Requests) > 0 {

@@ -9,6 +9,9 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 )
 
 // choice is one answer of a choice list. A text choice opens a line to
@@ -193,7 +196,7 @@ func (l *choiceList) view(width int, focused bool) []string {
 type dialog struct {
 	title, body string
 	list        *choiceList
-	pick        func(a *app, i int) tea.Cmd
+	pick        func(a *app, i int, text string) tea.Cmd
 }
 
 func killDialog() *dialog {
@@ -201,7 +204,7 @@ func killDialog() *dialog {
 		title: "Kill the run?",
 		body:  "Its running steps end at once, with no grace. The run keeps its checkpoint, so you can continue it later.",
 		list:  newChoiceList([]choice{{label: "Cancel"}, {label: "Kill the run now"}}),
-		pick: func(a *app, i int) tea.Cmd {
+		pick: func(a *app, i int, _ string) tea.Cmd {
 			if c := a.controls(); i == 1 && c != nil {
 				c.send(&a.st, controlKill)
 			}
@@ -219,7 +222,7 @@ func leaveDialog() *dialog {
 			{label: "Leave; the run keeps going in the background"},
 			{label: "Leave and kill the run, keeping its checkpoint"},
 		}),
-		pick: func(a *app, i int) tea.Cmd {
+		pick: func(a *app, i int, _ string) tea.Cmd {
 			if i == 0 {
 				return nil
 			}
@@ -227,6 +230,30 @@ func leaveDialog() *dialog {
 			return tea.Quit
 		},
 	}
+}
+
+// signalDialog confirms a release of the step, or item, w waits on, or
+// with fail a failure, sent with a line typed or with none.
+func signalDialog(w *runmodel.Wait, fail bool) *dialog {
+	place := attach.SignalPlace(w.Step, w.Item)
+	d := &dialog{
+		title: "Release step " + place + "?",
+		body:  "It passes, as if what it waits for had come: " + w.Description,
+		list:  newChoiceList([]choice{{label: "Cancel"}, {label: "Release it now"}}),
+	}
+	if fail {
+		d.title, d.body = "Fail step "+place+"?", "It fails, with your message as its reason."
+		d.list = newChoiceList([]choice{{label: "Cancel"}, {label: "Fail it with no message"},
+			{label: "Fail it with a message", text: true, prompt: "One line: why the step fails."}})
+	}
+	d.pick = func(a *app, i int, text string) tea.Cmd {
+		p := paneOf[*detailPane](a, "detail")
+		if i == 0 || p == nil || a.st.Reader == nil {
+			return nil
+		}
+		return p.signal(&a.st, w, fail, text)
+	}
+	return d
 }
 
 func (d *dialog) view(width int) []string {

@@ -113,6 +113,36 @@ func TestTheExpertModalsAnswerTheRunOnThePage(t *testing.T) {
 	}
 }
 
+// Release… on the Steps panel of a wait on until.signal, which the server
+// draws, asks in the Expert page's modal, which the page carries, and
+// posts the signal, as testdata/simple-signal.js checks.
+func TestReleaseOnThePageAsksAndPostsTheSignal(t *testing.T) {
+	browsertest.Chromium(t)
+	at := time.Now()
+	run := model.New()
+	run.Apply(&events.Run{Event: "run", State: events.RunRunning})
+	run.Apply(&events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "go", Kind: "wait", Wait: &events.DesignWait{Until: "signal"}}}})
+	run.Apply(&events.Step{Event: "step", Step: "go", Status: "running", Loops: 1, Started: &at})
+	run.Apply(&events.Question{Event: "question", ID: "w1", Step: "go", WaitingOn: events.WaitingOnWait, Description: "a go", Until: "signal", Since: &at, TakesSignal: true})
+	page, err := Page(Build(Input{Run: run, Now: at, Pin: "go"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := `<script>window.testDesign = {"looprail":"demo","steps":[{"step":"go","kind":"wait"}]};</script>`
+	for _, name := range []string{filepath.Join("..", "render", "testdata", "live-prelude.js"), filepath.Join("testdata", "simple-signal.js")} {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		head += "<script>" + string(b) + "</script>"
+	}
+	file := filepath.Join(t.TempDir(), "page.html")
+	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+head, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	browsertest.Browse(t, 6*time.Second, "1200,900", "file://"+file)
+}
+
 // The header fits a phone's width as a desktop's: no row of it runs past
 // the window, the description keeps to one line, the folded status bar
 // holds its progress bar on a row of its own across its width, the button

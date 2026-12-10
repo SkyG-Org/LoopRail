@@ -132,6 +132,11 @@ button.inchip.more { cursor: pointer; min-height: 0 }
 .blend .skind { line-height: 0 }
 .blend .ssub { margin-top: .1rem; font-size: .88rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .blend .ssub.note { color: var(--st-asking); font-weight: 600; white-space: normal }
+.blend .nowwaits { list-style: none; margin: .25rem 0 0; padding: 0; font-size: .85rem; color: var(--fg) }
+.blend .nowwaits li { overflow-wrap: anywhere; padding-left: .55rem; border-left: 3px solid var(--st-waiting) }
+.blend .nowwaits li + li { margin-top: .15rem }
+.blend .nowwaits a { color: inherit }
+.blend .nowwaits .mut { color: var(--muted) }
 .blend .seta { flex: 0 1 26rem; min-width: 0; text-align: right; font-size: .88rem }
 .blend .eta1 { font-size: 1rem; font-weight: 650 }
 .blend .eta2 { margin: .15rem 0 0; color: var(--muted); font-size: .84rem; line-height: 1.4 }

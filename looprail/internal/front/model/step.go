@@ -22,10 +22,11 @@ const (
 )
 
 // The outcomes of a failed step the step list names: it hit a usage limit,
-// or its gate rejected it.
+// its gate rejected it, or a wait step timed out.
 const (
 	OutcomeLimited  = "limited"
 	OutcomeRejected = "rejected"
+	OutcomeTimedOut = "timed_out"
 )
 
 // The kinds of attempt.

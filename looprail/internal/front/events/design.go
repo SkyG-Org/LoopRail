@@ -42,6 +42,35 @@ type DesignStep struct {
 	Takes     []DesignTake `json:"takes,omitempty"`
 	// Runs is set on a looprail step: the looprail it runs.
 	Runs *DesignRuns `json:"runs,omitempty"`
+	// Wait is set on a wait step: its condition and its settings.
+	Wait *DesignWait `json:"wait,omitempty"`
+}
+
+// DesignWait is a wait step's condition and its settings, as the file
+// writes them, so a template shows as its text and never as a value.
+type DesignWait struct {
+	Until      string `json:"until"`
+	Timeout    string `json:"timeout,omitempty"`
+	Retries    int    `json:"retries,omitempty"`
+	RetryDelay string `json:"retry_delay,omitempty"`
+	// Path and DeleteFile are until.file's, Command until.command's, and
+	// API until.api's request and how it is polled.
+	Path       string         `json:"path,omitempty"`
+	DeleteFile []string       `json:"delete_file,omitempty"`
+	Command    []string       `json:"command,omitempty"`
+	API        *DesignWaitAPI `json:"api,omitempty"`
+}
+
+// DesignWaitAPI is the request of a wait on until.api and how it is
+// polled. It holds no headers or body, which may hold a secret written
+// as is.
+type DesignWaitAPI struct {
+	URL           string `json:"url"`
+	Method        string `json:"method"`
+	Poll          string `json:"poll"`
+	WaitStatus    []int  `json:"wait_status,omitempty"`
+	FailStatus    []int  `json:"fail_status,omitempty"`
+	MaxUnanswered int    `json:"max_unanswered"`
 }
 
 // DesignTake is one step output a step's text references.
@@ -101,6 +130,9 @@ func init() {
 					State: []string{"errors"}},
 				{Step: "review/fix", Kind: "agent", Description: "Fixes what the check found.", Needs: []string{"review/check"}, Brief: "/w/.agents/briefs/fix.md"},
 				{Step: "review/clean", Kind: "shell-gate", Description: "Passes once no problem is left.", Needs: []string{"review/fix"}, OnFail: "review/check", StateFile: true},
+				{Step: "ci", Kind: "wait", Description: "The CI build of the pull request", Needs: []string{"review"},
+					Wait: &DesignWait{Until: "api", Timeout: "90m", Retries: 2, RetryDelay: "5m", API: &DesignWaitAPI{URL: "https://ci.example/builds/{{ env.BUILD }}",
+						Method: "GET", Poll: "30s", WaitStatus: []int{404}, FailStatus: []int{401}, MaxUnanswered: 5}}},
 			},
 			Agents: []DesignAgent{{Name: "coder", Lifetime: "run", LLM: []DesignLLM{{Provider: "claude-agent-acp", Model: "opus"}},
 				Files: []string{"/w/.agents/looprails/change.toml", "/w/.agents/looprails/review.toml"}}},
@@ -119,38 +151,53 @@ func init() {
 			"state.default":     {Type: "any", What: "The value the run starts the entry with. Absent when the file sets none, and the entry starts as the empty value of its schema's type."},
 			"state.schema":      {Type: "object", What: "The entry's JSON Schema: its type and bounds."},
 
-			"steps.step":                   {Type: "string", What: "The step's name as a step event names it, without the item: <looprail step>/<step> for a step of a looprail step."},
-			"steps.kind":                   {Type: "string", What: "The step's kind."},
-			"steps.description":            {Type: "string", What: "The step's description."},
-			"steps.needs":                  {Type: "array of string", What: "The steps it needs, named as steps.step names them. Absent when it needs none."},
-			"steps.on_fail":                {Type: "string", What: "The step a gate's rejection goes to, named as steps.step names it. Absent when none."},
-			"steps.for_each":               {Type: "string", What: "What the step runs once per item of, as the file writes it. Absent for a step that runs once."},
-			"steps.brief":                  {Type: "string", What: "The absolute path of the step's brief file. Absent when it has none."},
-			"steps.agents":                 {Type: "array of string", What: "The named agents the step and its overrides use. Absent when it names none."},
-			"steps.state":                  {Type: "array of string", What: "The state entries the step's text references as {{ state.<name> }}, in its run, when, for_each, brief and request fields, each once, in the order [state] declares them. Absent when it references none."},
-			"steps.state_file":             {Type: "boolean", What: "True on a shell or shell-gate step whose run names $LOOPRAIL_STATE or ${LOOPRAIL_STATE}, the file that holds the state. Writing $LOOPRAIL_STATE_UPDATES alone does not set it. Absent otherwise."},
-			"steps.takes":                  {Type: "array", What: "The step outputs the step's text references as {{ steps.<step>.outputs.<name> }}, each once, in the order of the steps they come from. Absent when it references none."},
-			"steps.takes.step":             {Type: "string", What: "The step the output comes from, named as steps.step names it."},
-			"steps.takes.output":           {Type: "string", What: "The output's name."},
-			"steps.runs":                   {Type: "object", What: "The looprail a looprail step runs. Absent for any other kind."},
-			"steps.runs.looprail":          {Type: "string", What: "Its name."},
-			"steps.runs.description":       {Type: "string", What: "Its description. Absent when it has none."},
-			"steps.runs.path":              {Type: "string", What: "Its file's absolute path."},
-			"steps.runs.state":             {Type: "array", What: "The entries of its [state], as state holds the looprail's own. Absent when it declares none."},
-			"steps.runs.state.name":        {Type: "string", What: "As state.name."},
-			"steps.runs.state.description": {Type: "string", What: "As state.description."},
-			"steps.runs.state.default":     {Type: "any", What: "As state.default."},
-			"steps.runs.state.schema":      {Type: "object", What: "As state.schema."},
-			"steps.runs.state_outputs":     {Type: "object", What: "Each of its [outputs] whose from is {{ state.<name> }}, by output name, to the name of the state entry it hands back. Absent when none is."},
-			"agents":                       {Type: "array", What: "The named agents the looprail and those it runs define, each once. Absent when none does."},
-			"agents.name":                  {Type: "string", What: "The agent's name."},
-			"agents.lifetime":              {Type: "string", What: "How long its session lives: step, item or run."},
-			"agents.llm":                   {Type: "array", What: "Its llm rows, in the order a session tries them."},
-			"agents.llm.provider":          {Type: "string", What: "The row's provider. Absent when it names a command."},
-			"agents.llm.model":             {Type: "string", What: "The row's model. Absent when it leaves the model to the harness."},
-			"agents.llm.command":           {Type: "array of string", What: "The row's command. Absent when it names a provider."},
-			"agents.files":                 {Type: "array of string", What: "The absolute paths of the looprail files that define it."},
-			"limits":                       {Type: "object", What: "The max_parallel of each limit key the files set: the looprail's own, else the largest a looprail it runs sets. Absent when none does. No --limit: the limits event has the caps the run counts against."},
+			"steps.step":                    {Type: "string", What: "The step's name as a step event names it, without the item: <looprail step>/<step> for a step of a looprail step."},
+			"steps.kind":                    {Type: "string", What: "The step's kind."},
+			"steps.description":             {Type: "string", What: "The step's description."},
+			"steps.needs":                   {Type: "array of string", What: "The steps it needs, named as steps.step names them. Absent when it needs none."},
+			"steps.on_fail":                 {Type: "string", What: "The step a gate's rejection goes to, named as steps.step names it. Absent when none."},
+			"steps.for_each":                {Type: "string", What: "What the step runs once per item of, as the file writes it. Absent for a step that runs once."},
+			"steps.brief":                   {Type: "string", What: "The absolute path of the step's brief file. Absent when it has none."},
+			"steps.agents":                  {Type: "array of string", What: "The named agents the step and its overrides use. Absent when it names none."},
+			"steps.state":                   {Type: "array of string", What: "The state entries the step's text references as {{ state.<name> }}, in its run, when, for_each, brief and request fields, each once, in the order [state] declares them. Absent when it references none."},
+			"steps.state_file":              {Type: "boolean", What: "True on a shell or shell-gate step whose run names $LOOPRAIL_STATE or ${LOOPRAIL_STATE}, the file that holds the state. Writing $LOOPRAIL_STATE_UPDATES alone does not set it. Absent otherwise."},
+			"steps.takes":                   {Type: "array", What: "The step outputs the step's text references as {{ steps.<step>.outputs.<name> }}, each once, in the order of the steps they come from. Absent when it references none."},
+			"steps.takes.step":              {Type: "string", What: "The step the output comes from, named as steps.step names it."},
+			"steps.takes.output":            {Type: "string", What: "The output's name."},
+			"steps.runs":                    {Type: "object", What: "The looprail a looprail step runs. Absent for any other kind."},
+			"steps.runs.looprail":           {Type: "string", What: "Its name."},
+			"steps.runs.description":        {Type: "string", What: "Its description. Absent when it has none."},
+			"steps.runs.path":               {Type: "string", What: "Its file's absolute path."},
+			"steps.runs.state":              {Type: "array", What: "The entries of its [state], as state holds the looprail's own. Absent when it declares none."},
+			"steps.runs.state.name":         {Type: "string", What: "As state.name."},
+			"steps.runs.state.description":  {Type: "string", What: "As state.description."},
+			"steps.runs.state.default":      {Type: "any", What: "As state.default."},
+			"steps.runs.state.schema":       {Type: "object", What: "As state.schema."},
+			"steps.runs.state_outputs":      {Type: "object", What: "Each of its [outputs] whose from is {{ state.<name> }}, by output name, to the name of the state entry it hands back. Absent when none is."},
+			"steps.wait":                    {Type: "object", What: "A wait step's condition and settings, as the file writes them: a template shows as its text, such as {{ env.TOKEN }}, never as its value. Absent for any other kind."},
+			"steps.wait.until":              {Type: "string", What: "The condition: file, command, signal or api."},
+			"steps.wait.timeout":            {Type: "string", What: "The step's timeout, which caps each attempt, such as 90m. Absent with none."},
+			"steps.wait.retries":            {Type: "integer", What: "How many more attempts the step makes when one fails. Absent when 0."},
+			"steps.wait.retry_delay":        {Type: "string", What: "The pause between two attempts. Absent with none."},
+			"steps.wait.path":               {Type: "string", What: "until.file's path, as written, relative to the step's cwd when not absolute. Else absent."},
+			"steps.wait.delete_file":        {Type: "array of string", What: "until.file's delete_file: on_wait_start, on_retry and on_success. Absent when it removes nothing."},
+			"steps.wait.command":            {Type: "array of string", What: "until.command's commands, as written, run in order. Else absent."},
+			"steps.wait.api":                {Type: "object", What: "until.api's request and how it is polled, without its headers and body. Else absent."},
+			"steps.wait.api.url":            {Type: "string", What: "The address asked, as written."},
+			"steps.wait.api.method":         {Type: "string", What: "The request's method, GET by default."},
+			"steps.wait.api.poll":           {Type: "string", What: "The pause between an answer and the next request, 30s by default."},
+			"steps.wait.api.wait_status":    {Type: "array of integer", What: "The status codes that mean not yet. Absent when empty."},
+			"steps.wait.api.fail_status":    {Type: "array of integer", What: "The status codes that fail the attempt at once. Absent when empty."},
+			"steps.wait.api.max_unanswered": {Type: "integer", What: "How many requests in a row may get no answer before the attempt fails, 5 by default."},
+			"agents":                        {Type: "array", What: "The named agents the looprail and those it runs define, each once. Absent when none does."},
+			"agents.name":                   {Type: "string", What: "The agent's name."},
+			"agents.lifetime":               {Type: "string", What: "How long its session lives: step, item or run."},
+			"agents.llm":                    {Type: "array", What: "Its llm rows, in the order a session tries them."},
+			"agents.llm.provider":           {Type: "string", What: "The row's provider. Absent when it names a command."},
+			"agents.llm.model":              {Type: "string", What: "The row's model. Absent when it leaves the model to the harness."},
+			"agents.llm.command":            {Type: "array of string", What: "The row's command. Absent when it names a provider."},
+			"agents.files":                  {Type: "array of string", What: "The absolute paths of the looprail files that define it."},
+			"limits":                        {Type: "object", What: "The max_parallel of each limit key the files set: the looprail's own, else the largest a looprail it runs sets. Absent when none does. No --limit: the limits event has the caps the run counts against."},
 		},
 	})
 }

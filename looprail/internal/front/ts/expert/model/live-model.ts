@@ -131,6 +131,8 @@ namespace looprail.items {
     outputs: Record<string, unknown> | null | undefined;
     lines: LooprailLiveLine[];
     retries: number;
+    // until is the condition an item that waits on one waits on, else empty.
+    until: string;
   }
 
   // Foldable is what the folding rules read of an item: the trail folds
@@ -493,7 +495,7 @@ namespace looprail.items {
       last: stopped
         ? 'stopped when another item failed'
         : wait
-          ? live().waitWords(wait)
+          ? live().waitLine(wait)
           : it && it.error
             ? firstLine(it.error).replace(/^run\[\d+\] \(.*?\):? /, '')
             : said
@@ -504,6 +506,7 @@ namespace looprail.items {
       outputs: it && it.outputs,
       lines,
       retries: it && it.attempts ? it.attempts.length + (it.dropped || 0) : 0,
+      until: (wait && wait.until) || '',
     };
   }
 

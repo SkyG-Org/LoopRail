@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Store, waitWords } = require('../../load.js').load('common/format', 'expert/core/live').live;
+const { Store, waitWords, waitLine, waitFacts, waitEnd, until } = require('../../load.js').load('common/format', 'expert/core/live').live;
 
 // store is a Store whose hooks note what they hear.
 function store() {
@@ -82,6 +82,23 @@ test('a wait step that waits puts its path waiting, neither running nor asking, 
   assert.equal(s.status('each'), 'waiting');
   s.receive({ type: 'step', step: step('each', 'each', 'running', { kind: 'wait', items: [...items, { index: 2, status: 'running' }] }) });
   assert.equal(s.status('each'), 'running', 'an item at work puts the step running');
+});
+
+test('a waiting wait step says the condition it waits on, its facts, and how it ended', () => {
+  const { s } = store();
+  s.receive({ type: 'run', run: { state: 'running' } });
+  const wait = { description: 'the CI build', until: 'api', since: '2026-12-09T10:00:00Z', waited: '3m', facts: ['attempt 2 of 3', 'last status 503', '2 of 5 unanswered in a row'] };
+  const v = step('ci', 'ci', 'running', { kind: 'wait', wait });
+  assert.equal(until(v), 'api');
+  assert.equal(s.says('waiting', until(v)), 'waits on api');
+  assert.equal(s.says('pending', until(v)), 'waiting', 'only a waiting step names its condition');
+  assert.match(waitLine(wait), /^waiting for: the CI build, since .+ · waited 3m · attempt 2 of 3 · last status 503 · 2 of 5 unanswered in a row$/);
+  assert.deepEqual(waitFacts(wait), ['until.api', 'waited 3m', 'attempt 2 of 3', 'last status 503', '2 of 5 unanswered in a row']);
+  assert.equal(until(step('ci', 'ci', 'passed', { kind: 'wait' })), '');
+  assert.deepEqual(
+    [waitEnd('wait', 'passed'), waitEnd('wait', 'failed', 'timed_out', 'x'), waitEnd('wait', 'failed', undefined, 'status 401\nmore'), waitEnd('shell', 'passed'), waitEnd('wait', 'running')],
+    ['its condition held', 'it timed out', 'its condition failed: status 401', '', ''],
+  );
 });
 
 test('a view moved under its loop path leaves its page path', () => {

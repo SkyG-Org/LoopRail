@@ -32,7 +32,11 @@
 //	         and for the Steps panel of a pinned step or item, error,
 //	         output, outputs, model and output_log (whether it names one)
 //	question id, step, path, item, ask, failure.{summary, error} (counted,
-//	         and the Steps panel's row of a pinned step's request)
+//	         and the Steps panel's row of a pinned step's request); and of
+//	         a waiting_on wait entry, description, until, since, attempt,
+//	         attempts, timeout, timeout_at, retry_at, takes_signal, runs
+//	         and api, as model.Wait.Facts words them
+//	design   steps[].wait, a wait step's settings in its Configuration
 //	closed   id
 //	limits   <key>.{max, in_use, waiting}
 //	run      state, pause, title, dir, checkpoint, changes, inputs

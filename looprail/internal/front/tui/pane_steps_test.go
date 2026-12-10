@@ -315,3 +315,37 @@ func TestAWaitStepShowsWhatItWaitsFor(t *testing.T) {
 		t.Errorf("the bar is [%s] %s: %q", state, pill, text)
 	}
 }
+
+// A wait on until.api shows, beside the steps, how long it waited and the
+// time left in its row, its last status and unanswered requests in the
+// detail, with its settings as the file writes them, apart from the
+// requests in the box, and once it times out says so.
+func TestAWaitingAPIStepShowsItsLastStatusAndUnansweredRequests(t *testing.T) {
+	d := drive(t, 160,
+		`{"event":"design","looprail":"pr","steps":[{"step":"build","kind":"wait","description":"The CI build","wait":{"until":"api","timeout":"90m","api":{"url":"https://ci.example/builds/{{ env.CI_TOKEN }}","method":"GET","poll":"30s","wait_status":[404,503],"max_unanswered":5}}}]}`,
+		`{"event":"run","state":"running"}`,
+		`{"event":"step","step":"build","status":"running","loops":1,"started_at":"2026-11-24T09:59:00Z"}`,
+		`{"event":"question","id":"q1","step":"build","waiting_on":"wait","description":"The CI build","until":"api","since":"2026-11-24T09:59:00Z","attempt":1,"attempts":1,"timeout":"90m","timeout_at":"2026-11-24T11:29:00Z","api":{"requests":5,"status":503,"unanswered":2,"max_unanswered":5}}`)
+	d.a.Update(clockMsg(d.clock))
+	if line := stepLine(&d.a.st, stepRow{kind: stepKind, path: "build"}); !strings.Contains(line, "~~ waits on api build  waiting for: The CI build  waited 1m  1h29m left") {
+		t.Errorf("the step's row is %q", line)
+	}
+	screen := d.screen()
+	wantAll(t, "the screen", screen,
+		"waits on api  build  1m 0s  waiting for: The CI build (since",
+		"Condition    until.api", "Waited       1m, since",
+		"· 1h29m left of its timeout of 90m", "· 5 requests sent", "· last status 503", "· 2 of 5 unanswered in a row",
+		"url             https://ci.example/builds/{{ env.CI_TOKEN }}", "wait_status     404, 503", "max_unanswered  5",
+		"1 step waits on its condition · no answer ends a wait", "until.api · since")
+	if strings.Contains(screen, "R release") || strings.Contains(screen, "R releases it") {
+		t.Errorf("a wait on until.api offers a release:\n%s", screen)
+	}
+
+	d.feed(`{"event":"closed","id":"q1"}`,
+		`{"event":"step","step":"build","status":"failed","outcome":"timed_out","error":"timed out after 90m","loops":1,"started_at":"2026-11-24T09:59:00Z","finished_at":"2026-11-24T11:29:00Z"}`)
+	screen = d.screen()
+	wantAll(t, "the screen once it timed out", screen, "Waited for   The CI build", "Ended        it timed out")
+	if strings.Contains(screen, "on its condition") {
+		t.Errorf("the box still lists the wait:\n%s", screen)
+	}
+}

@@ -753,11 +753,17 @@ func stepLine(st *State, r stepRow) string {
 	run := st.Run
 	status := run.Status(r.path)
 	name := r.path[strings.LastIndex(r.path, "/")+1:]
-	line := fmt.Sprintf("%s %-11s %s%s", mark(status), stepWords[status], strings.Repeat("  ", r.depth), name)
+	word := stepWords[status]
 	notes := stepNotes(run.Executions(r.path), st)
-	if status == runmodel.Waiting {
-		notes = strings.TrimSpace(waitText(pathWait(run, r.path)) + "  " + notes)
+	if w := pathWait(run, r.path); status == runmodel.Waiting && w != nil {
+		word = waitWord(w)
+		say := "waiting for: " + w.Description
+		if w.Item == nil {
+			say = waitRow(w, st.Now)
+		}
+		notes = strings.TrimSpace(say + "  " + notes)
 	}
+	line := fmt.Sprintf("%s %-11s %s%s", mark(status), word, strings.Repeat("  ", r.depth), name)
 	if fail := failNote(run, r.path); fail != "" {
 		notes = strings.TrimSpace(notes + "  " + fail)
 	}
@@ -777,11 +783,13 @@ func itemLine(st *State, r stepRow) string {
 		word, m = "not run", stepMarks[runmodel.Pending]
 	case it.Stopped:
 		word, m = "stopped", faint.Render(stepMarks[runmodel.Skipped])
+	case it.Wait != nil:
+		word = waitWord(it.Wait)
 	}
 	line := fmt.Sprintf("%s %-11s %s%s%s", m, word, strings.Repeat("  ", r.depth), r.of, it.Label)
 	var notes []string
 	if it.Wait != nil {
-		notes = append(notes, waitText(it.Wait))
+		notes = append(notes, waitRow(it.Wait, st.Now))
 	}
 	if it.Tries > 0 {
 		notes = append(notes, fmt.Sprintf("try %d", it.Tries+1))
@@ -990,6 +998,39 @@ func pathWait(run *runmodel.Run, path string) *runmodel.Wait {
 		}
 	}
 	return nil
+}
+
+// waitWord is the words of the state of a step, or an item, waiting on
+// its condition w, which name the condition: waits on file, command,
+// signal or api. They run past the column the other states' words fill.
+func waitWord(w *runmodel.Wait) string {
+	if w == nil || w.Until == "" {
+		return stepWords[runmodel.Waiting]
+	}
+	return stepWords[runmodel.Waiting] + " on " + w.Until
+}
+
+// waitRow is what the row of a step, or an item, waiting on its condition
+// w notes at now: what it waits for, how long it has waited, the time left
+// of its timeout or of its retry_delay, and its attempt of how many. The
+// facts of its condition are the detail's. A zero now, before the clock's
+// first tick, leaves the times out.
+func waitRow(w *runmodel.Wait, now time.Time) string {
+	parts := []string{"waiting for: " + w.Description}
+	if !now.IsZero() {
+		if w.Since != nil {
+			parts = append(parts, "waited "+runmodel.WaitTime(w.Waited(now)))
+		}
+		if w.RetryAt != nil {
+			parts = append(parts, "next attempt in "+runmodel.WaitTime(max(w.RetryAt.Sub(now), 0)))
+		} else if left, ok := w.Left(now); ok {
+			parts = append(parts, runmodel.WaitTime(left)+" left")
+		}
+	}
+	if w.Attempts > 1 {
+		parts = append(parts, fmt.Sprintf("attempt %d of %d", w.Attempt, w.Attempts))
+	}
+	return strings.Join(parts, "  ")
 }
 
 // waitText is what a wait step waiting on its condition w shows: waiting

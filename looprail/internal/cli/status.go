@@ -189,13 +189,15 @@ func moreThanOne(flags ...bool) bool {
 }
 
 // statusReport is what status --json prints: the record as state.json holds
-// it, the checkpoint, null when the folder has none, and the questions and
-// the wait steps' waits the run waits on while a looprail process runs it.
+// it, the checkpoint, null when the folder has none, the questions and the
+// wait steps' waits the run waits on while a looprail process runs it,
+// and, once it stopped, the steps on until.signal that keep a signal.
 type statusReport struct {
-	Version    string            `json:"version"`
-	State      rundir.State      `json:"state"`
-	Checkpoint *checkpointReport `json:"checkpoint"`
-	Waiting    []rundir.Question `json:"waiting"`
+	Version    string                `json:"version"`
+	State      rundir.State          `json:"state"`
+	Checkpoint *checkpointReport     `json:"checkpoint"`
+	Waiting    []rundir.Question     `json:"waiting"`
+	Signals    []rundir.SignalKeeper `json:"signals,omitempty" jsonschema:"the steps and items on until.signal that were waiting when the run stopped, which keep a signal sent now and apply it once the run resumes; absent while the run goes, once it ended, or when none was waiting"`
 }
 
 type checkpointReport struct {
@@ -204,7 +206,7 @@ type checkpointReport struct {
 }
 
 func statusJSON(dir string, st rundir.State, waiting []rundir.Question, stdout io.Writer, errs *ui.Out) int {
-	report := statusReport{Version: version, State: st, Waiting: waiting}
+	report := statusReport{Version: version, State: st, Waiting: waiting, Signals: rundir.SignalKeepers(dir)}
 	if report.Waiting == nil {
 		report.Waiting = []rundir.Question{}
 	}

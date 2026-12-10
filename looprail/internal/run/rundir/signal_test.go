@@ -39,6 +39,10 @@ func TestASignalToAStoppedRunIsKeptOnlyForAStepThatWasWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 	SignalWaiting(dir, "items[0]")
+	events := `{"event":"run","state":"done","resume":"looprail runs resume t"}` + "\n" + `{"event":"done","exit":130,"end":"cancelled"}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, EventsFile), []byte(events), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	check := func(target string, fail bool, message string, want engine.SignalOutcome, reason string) {
 		t.Helper()
 		if a := SignalStoppedRun(dir, target, fail, message); a.Outcome != want || !strings.Contains(a.Reason, reason) {
@@ -48,6 +52,13 @@ func TestASignalToAStoppedRunIsKeptOnlyForAStepThatWasWaiting(t *testing.T) {
 	check("q", true, "the device test failed", engine.SignalKept, "")
 	check("q", false, "batch 12 tested", engine.SignalReplaced, "")
 	check("items[0]", false, "", engine.SignalKept, "")
+	// The events show each signal kept on the last run event, appended
+	// again, so a front that reads --std sees it.
+	last, err := lastRunEvent(dir)
+	if err != nil || string(last["resume"]) != `"looprail runs resume t"` ||
+		string(last["signals"]) != `[{"step":"items","item":0,"kept":{}},{"step":"q","kept":{"message":"batch 12 tested"}}]` {
+		t.Errorf("last run event %s, %v; want it with the signals kept", last["signals"], err)
+	}
 	check("later", false, "", engine.SignalRefused, "step later was not waiting on until.signal when the run stopped")
 	check("items", false, "", engine.SignalRefused, "step items has for_each")
 	check("build", false, "", engine.SignalRefused, "step build is a shell step")

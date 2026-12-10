@@ -41,7 +41,15 @@ func TestAWaitIsOpenUntilItEnds(t *testing.T) {
 	if waiting < 0 || onYou < waiting || !strings.Contains(out[:onYou], "step devqueue, waiting for: Waiting for the device test") || strings.Contains(out[:onYou], "answer") {
 		t.Errorf("status:\n%s", out)
 	}
-	rec.WaitEnded(id, w)
+	w.Attempt, w.Attempts, w.API = 2, 3, &engine.WaitAPI{Requests: 7, Status: 503, Unanswered: 3, MaxUnanswered: 5}
+	rec.WaitUpdated(id, w)
+	if act, err := ReadActivity(dir); err != nil || len(act.Open) != 2 || act.Open[0].Attempt != 2 || act.Open[0].Attempts != 3 || act.Open[0].API == nil || *act.Open[0].API != *w.API {
+		t.Errorf("activity once the wait was updated %+v %v", act, err)
+	}
+	rec.WaitEnded(id, w, 90*time.Second)
+	if st, err := Read(dir); err != nil || st.WaitMs != 90000 {
+		t.Errorf("wait_ms %d %v, want 90000", st.WaitMs, err)
+	}
 	if act, err := ReadActivity(dir); err != nil || len(act.Open) != 1 || act.Open[0].ID != qid {
 		t.Errorf("activity once the wait ended %+v %v", act, err)
 	}

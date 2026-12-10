@@ -139,10 +139,23 @@ func SetPersonTitle(dir, title string) (State, error) {
 
 // appendTitleEvent appends the last run event of the run's events again,
 // with title and by in place of its own, so a front that reads the events
-// later shows the title and nothing else changes. A run folder with no
-// events.jsonl, which a front replays from state.json, or whose events hold
-// no run event, gets none.
+// later shows the title and nothing else changes.
 func appendTitleEvent(dir, title, by string) error {
+	return appendRunEvent(dir, func(last map[string]json.RawMessage) {
+		delete(last, "title")
+		delete(last, "title_by")
+		if title != "" {
+			last["title"], _ = json.Marshal(title)
+			last["title_by"], _ = json.Marshal(by)
+		}
+	})
+}
+
+// appendRunEvent appends the last run event of the run's events again, as
+// edit changes it, for a run no runner holds. A run folder with no
+// events.jsonl, which a front replays from state.json, or whose events
+// hold no run event, gets none.
+func appendRunEvent(dir string, edit func(last map[string]json.RawMessage)) error {
 	if !exists(filepath.Join(dir, EventsFile)) {
 		return nil
 	}
@@ -150,12 +163,7 @@ func appendTitleEvent(dir, title, by string) error {
 	if err != nil || last == nil {
 		return err
 	}
-	delete(last, "title")
-	delete(last, "title_by")
-	if title != "" {
-		last["title"], _ = json.Marshal(title)
-		last["title_by"], _ = json.Marshal(by)
-	}
+	edit(last)
 	line, err := json.Marshal(last)
 	if err != nil {
 		return err

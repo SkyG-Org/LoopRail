@@ -88,15 +88,16 @@ type assets struct {
 // Simple page carries, in the live page's order: live.js first, then the
 // rest by name. They draw the requests, failures and the offer to update
 // the files, with their modals, a form's list as a grid and the JSON
-// editor among them; the run's controls and the Stop modal; the
+// editor among them; the run's controls and the Stop modal; Release… and
+// Fail… of a wait on until.signal, with the modal they ask in; the
 // Outputs modal; and the Ask Operator view, which shows the operator's
 // trails as live-detail.js draws a feed. The Simple page carries the
 // shared modules of ../ts/common/ itself, live-modal.js among them, and
 // HeaderStyle holds live.css and live-control.css.
 var (
 	simpleScripts = []string{"live.js", "live-answer.js", "live-ask.js", "live-confirm.js", "live-control.js", "live-detail.js", "live-failure.js", "live-grid.js", "live-jsonedit.js",
-		"live-migrate.js", "live-opfeed.js", "live-opstatus.js", "live-opview.js", "live-outputs.js", "live-requests.js"}
-	simpleStyles = []string{"live-modal.css", "live-requests.css", "live-confirm.css", "live-ask.css", "live-grid.css", "live-migrate.css", "live-outputs.css", "live-operator.css"}
+		"live-migrate.js", "live-opfeed.js", "live-opstatus.js", "live-opview.js", "live-outputs.js", "live-requests.js", "live-signal.js"}
+	simpleStyles = []string{"live-modal.css", "live-requests.css", "live-confirm.css", "live-ask.css", "live-grid.css", "live-migrate.css", "live-outputs.css", "live-operator.css", "live-signal.css"}
 )
 
 var pageAssets = loadAssets()

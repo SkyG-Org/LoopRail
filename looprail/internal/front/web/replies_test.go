@@ -345,6 +345,33 @@ func TestControlsAreReplies(t *testing.T) {
 	}
 }
 
+// A release or a failure a page posts goes to the run as a signal reply,
+// and the post answers with what became of it: taken, or refused with the
+// run's reason, which changes nothing (LRP-0044).
+func TestASignalIsAReplyAnsweredWithItsOutcome(t *testing.T) {
+	a := attachTo(t, t.TempDir())
+	a.feed(t, events.Run{Event: "run", State: events.RunRunning})
+	if p := answer(t, a.post(replySignal, `{"fail":true}`, nil)); p.code != http.StatusBadRequest {
+		t.Errorf("a signal that names no step: %d %v", p.code, p.body)
+	}
+	got := a.post(replySignal, `{"signal":"deploy","fail":true,"message":"not today"}`, nil)
+	r := a.reply(t, 1)
+	if r["signal"] != "deploy" || r["fail"] != true || r["message"] != "not today" || r["id"] == nil {
+		t.Errorf("the signal reply %v", r)
+	}
+	a.feed(t, events.Signal{Event: "signal", Signal: "deploy", Outcome: events.SignalTaken, Reply: r["id"].(string)})
+	if p := answer(t, got); p.code != http.StatusOK || p.body["outcome"] != "taken" || p.body["said"] != "step deploy took the failure" {
+		t.Errorf("a signal the run took: %d %v", p.code, p.body)
+	}
+	got = a.post(replySignal, `{"signal":"deploy"}`, nil)
+	r = a.reply(t, 2)
+	a.feed(t, events.Error{Event: "error", Error: events.Refused, Message: "step deploy waits no more: it passed", Reply: r["id"].(string)})
+	if p := answer(t, got); p.code != http.StatusConflict || p.body["outcome"] != "refused" || p.body["error"] != "step deploy waits no more: it passed" ||
+		!strings.Contains(fmt.Sprint(p.body["said"]), "refused the release to step deploy") {
+		t.Errorf("a signal the run refused: %d %v", p.code, p.body)
+	}
+}
+
 // writeTurn writes the operator's turn n, as the runner's operator does.
 func writeTurn(t *testing.T, dir string, r operator.TurnRecord) {
 	t.Helper()

@@ -86,7 +86,7 @@
 {{ with .Now.Sub }}<p class="ssub">{{ . }}</p>{{ end }}
 {{ with .Now.Where }}<p class="ssub mut">in {{ . }}</p>{{ end }}
 {{ with .Now.Others }}<p class="ssub mut">{{ . }}</p>{{ end }}
-{{ with .Now.Note }}<p class="ssub note">{{ . }}</p>{{ end }}
+{{ with .Now.Note }}<p class="ssub note">{{ . }}</p>{{ end }}{{ with .Now.Waits }}<ul class="nowwaits" aria-label="Steps waiting on their condition">{{ range . }}<li><a href="{{ .Href }}" data-pin><b>{{ .Name }}</b></a> <span>{{ .Words }}</span>{{ with .Facts }} <span class="mut">{{ . }}</span>{{ end }}</li>{{ end }}</ul>{{ end }}
 </div>
 <div class="seta">
 <p class="eta1">{{ template "etahead" .Time }}</p>
@@ -167,6 +167,7 @@
 <h3 class="lv-title">In this run <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ with .Time }} <span class="lv-time">{{ . }}</span>{{ end }}</h3>
 <div class="lv-x st-{{ .State }}">
 {{ with .Asking }}<p class="lv-feedback{{ if .Fail }} fail{{ end }}"><span>{{ if .Fail }}It failed, and the run asks what to do{{ else }}It asks you{{ end }}{{ with .Words }}: {{ . }}{{ end }}</span> <button type="button" class="btn primary lv-answer" data-path="{{ .Path }}"{{ with .Item }} data-item="{{ . }}"{{ end }}>{{ if .Fail }}Open the failure{{ else }}Answer{{ end }}</button></p>{{ end }}
+{{ with .Wait }}<div class="lv-part lv-wait"><h4>Waiting</h4><ul class="lv-waitfacts">{{ range .Facts }}<li>{{ . }}</li>{{ end }}</ul>{{ with .Signal }}<p class="lv-signal"><button type="button" class="btn lv-release" data-signal="{{ . }}">Release…</button> <button type="button" class="btn lv-fail" data-signal="{{ . }}" data-fail>Fail…</button></p>{{ end }}</div>{{ end }}
 {{ with .Error }}<pre class="lv-err">{{ . }}</pre>{{ end }}
 {{ if .Lines }}<div class="lv-part lv-output"><h4>Output</h4><div class="lv-feed" role="log" tabindex="0" aria-label="Output">{{ range .Lines }}<div class="lv-l lv-{{ .Kind }}">{{ with tag .Kind }}<span class="lv-tag">{{ . }}</span>{{ end }}<span>{{ .Text }}</span></div>{{ end }}</div></div>{{ end }}
 {{ with .Log }}<div class="lv-part lv-whole"><button type="button" class="lv-readall" data-log data-step="{{ .Step }}" data-item="{{ .Item }}">Show log</button><pre class="lv-block" data-log-text hidden></pre></div>{{ end }}

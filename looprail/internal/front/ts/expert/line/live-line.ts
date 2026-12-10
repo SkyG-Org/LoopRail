@@ -59,7 +59,7 @@ namespace looprail.liveLine {
       const v = x[x.length - 1];
       const out: string[] = [];
       if (!v) return out;
-      if (v.wait) out.push(L.waitWords(v.wait));
+      if (v.wait) out.push(L.waitLine(v.wait));
       if (v.retry) out.push('retry ' + v.retry);
       else if ((v.loops || 0) > 1 && L.again(v) && !(x.length === 1 && v.attempts && v.attempts.length)) out.push('run ' + v.loops);
       const items = v.items || [];
@@ -114,7 +114,8 @@ namespace looprail.liveLine {
       const note = (back ? ['sent the run back'] : []).concat(notes(path, rows), rows ? [] : inside(path) || []).join(' · ');
       const can = answerable(path);
       const label = can ? answerLabel(path) : '';
-      const sig = cls + '|' + (st ? L.says(st) : '') + '|' + time + '|' + note + '|' + label;
+      const said = st ? L.says(st, L.executions(path).map(L.until).filter(Boolean)[0]) : '';
+      const sig = cls + '|' + said + '|' + time + '|' + note + '|' + label;
       if (it.dataset.live === sig) return false;
       it.dataset.live = sig;
       it.className = cls;
@@ -129,7 +130,7 @@ namespace looprail.liveLine {
         const t = el('span', 'rl-time', time);
         if (v && v.started && !v.finished) t.dataset.started = v.started;
         t.hidden = !time;
-        chip.append(el('span', 'rl-stw', L.says(st)), t);
+        chip.append(el('span', 'rl-stw', said), t);
         (l1.querySelector('.rl-name') as HTMLElement).after(chip);
       }
       let p = tx.querySelector<HTMLElement>(':scope > .rl-live');

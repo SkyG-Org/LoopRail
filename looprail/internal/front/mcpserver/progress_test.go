@@ -15,6 +15,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
@@ -272,6 +273,12 @@ func TestProgressNamesTheRunningSteps(t *testing.T) {
 		Waiting: []supervisor.Wait{{ID: "q1", Step: "devqueue", Description: "the device test", Since: &began}}}}
 	if _, _, msg := progressOf(waiting, now); msg != "devqueue waiting for: the device test 2m10s" {
 		t.Errorf("a waiting step %q", msg)
+	}
+	ends := now.Add(50 * time.Minute)
+	waiting[0].Waiting[0] = supervisor.Wait{ID: "q1", Step: "devqueue", Description: "the CI build", Since: &began, Attempt: 2, Attempts: 3, TimeoutAt: &ends,
+		API: &engine.WaitAPI{Requests: 9, Status: 503, Unanswered: 3, MaxUnanswered: 5}}
+	if _, _, msg := progressOf(waiting, now); msg != "devqueue waiting for: the CI build 2m10s (attempt 2 of 3, 50m00s of its timeout left, last status 503, 3 of 5 unanswered in a row)" {
+		t.Errorf("an api wait %q", msg)
 	}
 }
 

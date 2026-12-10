@@ -44,6 +44,7 @@ var modelConsumer = Consumer{
 	Consumes: []string{
 		"run", "run.event", "run.state", "run.title", "run.title_by", "run.dir", "run.logs", "run.checkpoint", "run.inputs",
 		"run.pause", "run.controls", "run.operator", "run.resume",
+		"run.signals", "run.signals.step", "run.signals.item", "run.signals.kept", "run.signals.kept.fail", "run.signals.kept.message",
 
 		"design", "design.event", "design.looprail", "design.description", "design.path", "design.limits",
 		"design.steps", "design.steps.step", "design.steps.kind", "design.steps.description", "design.steps.needs",
@@ -56,6 +57,10 @@ var modelConsumer = Consumer{
 		"design.steps.runs.state", "design.steps.runs.state.name",
 		"design.steps.runs.state.description", "design.steps.runs.state.default", "design.steps.runs.state.schema",
 		"design.steps.runs.state_outputs",
+		"design.steps.wait", "design.steps.wait.until", "design.steps.wait.timeout", "design.steps.wait.retries",
+		"design.steps.wait.retry_delay", "design.steps.wait.path", "design.steps.wait.delete_file", "design.steps.wait.command",
+		"design.steps.wait.api", "design.steps.wait.api.url", "design.steps.wait.api.method", "design.steps.wait.api.poll",
+		"design.steps.wait.api.wait_status", "design.steps.wait.api.fail_status", "design.steps.wait.api.max_unanswered",
 
 		"migrate", "migrate.event", "migrate.file", "migrate.from_version", "migrate.to_version",
 		"migrate.files", "migrate.files.path", "migrate.files.version", "migrate.files.step",
@@ -124,6 +129,9 @@ var modelConsumer = Consumer{
 		"question.proposal", "question.proposal.value", "question.proposal.text", "question.proposal.evidence",
 		"question.command", "question.command.run", "question.command.cwd", "question.command.why",
 		"question.waiting_on", "question.description", "question.until", "question.since",
+		"question.attempt", "question.attempts", "question.timeout", "question.timeout_at", "question.retry_at",
+		"question.takes_signal", "question.runs", "question.api", "question.api.requests", "question.api.status",
+		"question.api.unanswered", "question.api.max_unanswered", "question.api.next_at",
 
 		"closed", "closed.event", "closed.id",
 
@@ -148,7 +156,7 @@ var modelConsumer = Consumer{
 		"limits", "limits.event", "limits.limits", "limits.limits.max", "limits.limits.in_use", "limits.limits.waiting",
 
 		"done", "done.event", "done.exit", "done.end", "done.changes", "done.changes.added", "done.changes.removed",
-		"done.changes.files_edited", "done.changes.files_read", "done.outputs",
+		"done.changes.files_edited", "done.changes.files_read", "done.outputs", "done.wait_ms",
 	},
 	Ignores: map[string]string{
 		"closed.reply": "which reply closed a question matters only to the process that sent it, which knows its own ids; the model only closes the question",

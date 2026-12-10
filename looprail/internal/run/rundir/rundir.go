@@ -76,6 +76,11 @@ type State struct {
 	// NeedsPerson is the question an unattended run stopped at, nil for a
 	// run that stopped at none.
 	NeedsPerson *NeedsPerson `json:"needs_person,omitempty"`
+	// WaitMs is how long the session's wait steps waited on their
+	// condition, in milliseconds, summed over the steps, as of the last wait
+	// that ended: neither time a person was waited on nor time a step
+	// worked (LRP-0041).
+	WaitMs int64 `json:"wait_ms,omitempty"`
 }
 
 // NeedsPerson is the first question an unattended run stopped at, as nobody
@@ -113,7 +118,9 @@ type Record struct {
 	// the id of its latest question, open or not, by questionKey.
 	open map[string]string
 	ids  map[string]string
-	err  error
+	// waits holds when each open wait was last recorded, by its id.
+	waits map[string]waitMark
+	err   error
 	// lmu guards limits, the slots' latest usage, apart from mu.
 	lmu    sync.Mutex
 	limits map[string]engine.Usage
@@ -640,20 +647,78 @@ func (r *Record) SetOutputs(outputs map[string]any) {
 }
 
 // Wait records w, a wait step that began to wait, and returns its id, from
-// the count questions take theirs from, as 2-3. WaitEnded closes it.
+// the count questions take theirs from, as 2-3. WaitUpdated records it
+// anew, and WaitEnded closes it.
 func (r *Record) Wait(w engine.Wait) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.asked++
 	id := fmt.Sprintf("%d-%d", r.log.Session(), r.asked)
-	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindWait, Step: w.Step, Item: w.Item, Text: w.Description,
-		Data: logs.WaitData{ID: id, Until: w.Until, Since: w.Since}})
+	r.writeWait(id, w)
 	return id
 }
 
-// WaitEnded records that the wait id of w ended: its condition held, it
-// failed or timed out, or the run stopped.
-func (r *Record) WaitEnded(id string, w engine.Wait) {
+// waitRecordEvery is how often at most WaitUpdated records a wait anew
+// when only its counts and times changed, such as the requests of
+// until.api, which a poll of 1s would otherwise record every second.
+const waitRecordEvery = 10 * time.Second
+
+// waitMark is when a wait was last recorded, and what of it, by waitKey.
+type waitMark struct {
+	at  time.Time
+	key string
+}
+
+// waitKey is what of w WaitUpdated records at once when it changes: the
+// attempt, a retry_delay, whether it takes a signal, the command that runs
+// and the status and the unanswered count of until.api.
+func waitKey(w engine.Wait) string {
+	key := fmt.Sprintf("%d|%t|%t|%s", w.Attempt, w.RetryAt != nil, w.Signal, w.Command)
+	if w.API != nil {
+		key += fmt.Sprintf("|%d|%d", w.API.Status, w.API.Unanswered)
+	}
+	return key
+}
+
+// WaitUpdated records the wait id anew as w: at once when what waitKey
+// says changed, and otherwise once waitRecordEvery passed since its last
+// record. It says whether it recorded w, so a front end shows the wait as
+// often as the record does, and no more.
+func (r *Record) WaitUpdated(id string, w engine.Wait) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if m, ok := r.waits[id]; ok && m.key == waitKey(w) && time.Since(m.at) < waitRecordEvery {
+		return false
+	}
+	r.writeWait(id, w)
+	return true
+}
+
+func (r *Record) writeWait(id string, w engine.Wait) {
+	d := logs.WaitData{ID: id, Until: w.Until, Since: w.Since, Attempt: w.Attempt, Attempts: w.Attempts, Timeout: w.Timeout,
+		TimeoutAt: w.TimeoutAt, RetryAt: w.RetryAt, Signal: w.Signal, Command: w.Command}
+	if w.API != nil {
+		api := logs.WaitAPIData(*w.API)
+		d.API = &api
+	}
+	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindWait, Step: w.Step, Item: w.Item, Text: w.Description, Data: d})
+	if r.waits == nil {
+		r.waits = map[string]waitMark{}
+	}
+	r.waits[id] = waitMark{at: time.Now(), key: waitKey(w)}
+}
+
+// WaitEnded records that the wait id of w ended, after it waited for
+// waited: its condition held, it failed or timed out, or the run stopped.
+// The record's WaitMs counts waited.
+func (r *Record) WaitEnded(id string, w engine.Wait, waited time.Duration) {
 	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindClosed, Step: w.Step, Item: w.Item, Text: "the wait ended",
 		Data: logs.ClosedData{ID: id}})
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.waits, id)
+	r.st.WaitMs += waited.Milliseconds()
+	if r.st.Finished == nil {
+		r.keep(r.write())
+	}
 }

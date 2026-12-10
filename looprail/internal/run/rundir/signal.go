@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -105,8 +106,9 @@ func KeepSignal(dir string, sig engine.Signal) engine.SignalAnswer {
 // to target, a step's name or <step>[<index>], a release or, with fail, a
 // failure, with message, one line or none. A step that was waiting on
 // until.signal when the run stopped keeps it, the last one kept winning,
-// and anything else refuses it. A live run takes its signals through its
-// own engine.Signals.
+// and the run's last run event is appended to its events again with the
+// signal kept; anything else refuses it. A live run takes its signals
+// through its own engine.Signals.
 func SignalStoppedRun(dir, target string, fail bool, message string) engine.SignalAnswer {
 	sig, err := engine.ParseSignal(target, fail, message)
 	if err != nil {
@@ -123,7 +125,12 @@ func SignalStoppedRun(dir, target string, fail bool, message string) engine.Sign
 		return engine.RefuseSignal("the run has ended")
 	}
 	if exists(signalFile(dir, sig.Place(), waitingExt)) {
-		return KeepSignal(dir, sig)
+		answer := KeepSignal(dir, sig)
+		if answer.Outcome != engine.SignalRefused {
+			// The signal is kept whether or not the events show it.
+			appendSignalsEvent(dir, WaitingSignals(dir))
+		}
+		return answer
 	}
 	i := slices.IndexFunc(st.Steps, func(s engine.StepState) bool { return s.Name == sig.Step })
 	switch {
@@ -135,4 +142,78 @@ func SignalStoppedRun(dir, target string, fail bool, message string) engine.Sign
 		return engine.RefuseSignal("step %s has for_each: name one item, as %s[<index>]", sig.Step, sig.Step)
 	}
 	return engine.RefuseSignal("step %s was not waiting on until.signal when the run stopped", sig.Place())
+}
+
+// SignalKeeper is a step, or an item of it, that was waiting on
+// until.signal when its run stopped, and so keeps a signal sent to it
+// until the run resumes: its step and item, and the signal kept, nil for
+// none yet.
+type SignalKeeper struct {
+	Step string     `json:"step" jsonschema:"the step, as a signal names it"`
+	Item *int       `json:"item,omitempty" jsonschema:"the for_each item, from 0; absent for a step with no for_each"`
+	Kept *KeptValue `json:"kept,omitempty" jsonschema:"the signal kept, which the step applies once the run resumes; absent while none is"`
+}
+
+// KeptValue is a signal kept with a stopped run: a release, or a failure
+// with its text.
+type KeptValue struct {
+	Fail    bool   `json:"fail,omitempty" jsonschema:"set for a failure signal, absent for a release"`
+	Message string `json:"message,omitempty" jsonschema:"the signal's one line of text; absent when it has none"`
+}
+
+// SignalKeepers is the steps and items of the stopped run in dir that keep
+// a signal, as WaitingSignals finds them. A run whose process lives, or
+// that ended other than stopped, keeps none.
+func SignalKeepers(dir string) []SignalKeeper {
+	if Running(dir) {
+		return nil
+	}
+	if st, err := Read(dir); err != nil || st.Finished != nil && st.End != EndCancelled && st.End != EndInterrupted {
+		return nil
+	}
+	return WaitingSignals(dir)
+}
+
+// WaitingSignals is the steps and items the run folder dir records as
+// waiting on until.signal, by their place, with the signal kept for each.
+// Once the run stopped, they are what keeps a signal sent to it: its
+// runner reads them as it stops, before it lets the folder go.
+func WaitingSignals(dir string) []SignalKeeper {
+	entries, err := os.ReadDir(filepath.Join(dir, signalsDir))
+	if err != nil {
+		return nil
+	}
+	var out []SignalKeeper
+	for _, e := range entries {
+		place, ok := strings.CutSuffix(e.Name(), waitingExt)
+		if !ok {
+			continue
+		}
+		sig, err := engine.ParseSignal(place, false, "")
+		if err != nil {
+			continue
+		}
+		k := SignalKeeper{Step: sig.Step, Item: sig.Item}
+		if data, err := os.ReadFile(signalFile(dir, place, keptExt)); err == nil {
+			var kept engine.Signal
+			if json.Unmarshal(data, &kept) == nil {
+				k.Kept = &KeptValue{Fail: kept.Fail, Message: kept.Message}
+			}
+		}
+		out = append(out, k)
+	}
+	return out
+}
+
+// appendSignalsEvent appends the last run event of the stopped run's
+// events again, with signals, the steps that keep a signal, in place of
+// its own, so a front that reads the events, as --std, sees the signal
+// kept, and nothing else changes.
+func appendSignalsEvent(dir string, signals []SignalKeeper) error {
+	return appendRunEvent(dir, func(last map[string]json.RawMessage) {
+		delete(last, "signals")
+		if len(signals) > 0 {
+			last["signals"], _ = json.Marshal(signals)
+		}
+	})
 }

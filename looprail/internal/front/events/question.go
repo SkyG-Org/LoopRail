@@ -43,6 +43,28 @@ type Question struct {
 	Description string     `json:"description,omitempty"`
 	Until       string     `json:"until,omitempty"`
 	Since       *time.Time `json:"since,omitempty"`
+	// Attempt, Attempts, Timeout, TimeoutAt, RetryAt, TakesSignal, Runs
+	// and API are what a WaitingOnWait entry met so far, as engine.Wait
+	// has it. The entry is sent again under its id as they change: a change
+	// of counts and times alone at most as often as the run record takes it.
+	Attempt     int        `json:"attempt,omitempty"`
+	Attempts    int        `json:"attempts,omitempty"`
+	Timeout     string     `json:"timeout,omitempty"`
+	TimeoutAt   *time.Time `json:"timeout_at,omitempty"`
+	RetryAt     *time.Time `json:"retry_at,omitempty"`
+	TakesSignal bool       `json:"takes_signal,omitempty"`
+	Runs        string     `json:"runs,omitempty"`
+	API         *WaitAPI   `json:"api,omitempty"`
+}
+
+// WaitAPI is what the requests of a wait on until.api met in the attempt
+// under way.
+type WaitAPI struct {
+	Requests      int        `json:"requests"`
+	Status        int        `json:"status,omitempty"`
+	Unanswered    int        `json:"unanswered"`
+	MaxUnanswered int        `json:"max_unanswered"`
+	NextAt        *time.Time `json:"next_at,omitempty"`
 }
 
 // What a run waits on, as a question's WaitingOn says it. WaitingOnHuman
@@ -265,7 +287,21 @@ func init() {
 			"waiting_on":  {Type: "string", What: "What the run waits on: human, a person's answer; or wait, a wait step waiting on its condition (LRP-0041), which no answer ends and a closed event ends. Absent from older producers: human."},
 			"description": {Type: "string", What: "On a waiting_on wait entry, the wait step's description, which a front end shows as waiting for: <description>. Such an entry carries step and item, and no ask or choices. Else absent."},
 			"until":       {Type: "string", What: "On a waiting_on wait entry, the condition the step waits on: file, command, signal or api. Else absent."},
-			"since":       {Type: "string", What: "On a waiting_on wait entry, when the step began to wait, as RFC 3339. Else absent."},
+			"since":       {Type: "string", What: "On a waiting_on wait entry, when the attempt under way began to wait, its retry_delay included, as RFC 3339. Else absent."},
+
+			"attempt":            {Type: "integer", What: "On a waiting_on wait entry, the attempt under way, from 1. The entry is sent again under its id as it changes: a change of counts and times alone at most every 10s. Else absent."},
+			"attempts":           {Type: "integer", What: "On a waiting_on wait entry, how many attempts the step may make: its retries and its first. Else absent."},
+			"timeout":            {Type: "string", What: "On a waiting_on wait entry, the step's timeout as written, such as 90m, which caps each attempt. Absent with none."},
+			"timeout_at":         {Type: "string", What: "On a waiting_on wait entry, when the attempt's timeout runs out, as RFC 3339; a resume carries the time it waited on. Absent with no timeout, and with retry_at."},
+			"retry_at":           {Type: "string", What: "On a waiting_on wait entry, set while the step is in its retry_delay: when its next attempt starts to wait, as RFC 3339. It waits on nothing, and takes no signal, until then."},
+			"takes_signal":       {Type: "boolean", What: "On a waiting_on wait entry on until.signal, true while the step takes a signal: a front end may offer release and fail, which send the signal reply. Absent when it takes none."},
+			"runs":               {Type: "string", What: "On a waiting_on wait entry on until.command, the command that runs now, rendered, its {{ env.NAME }} values hidden. Its output is in the step event's output_log. Else absent."},
+			"api":                {Type: "object", What: "On a waiting_on wait entry on until.api, what its requests met in the attempt under way. Else absent."},
+			"api.requests":       {Type: "integer", What: "How many requests the attempt sent, the one under way included."},
+			"api.status":         {Type: "integer", What: "The status code of the last answer, such as 503. Absent before the first answer."},
+			"api.unanswered":     {Type: "integer", What: "How many requests in a row got no answer. Any answer sets it back to 0."},
+			"api.max_unanswered": {Type: "integer", What: "The step's max_unanswered: how many requests in a row may get no answer before the attempt fails."},
+			"api.next_at":        {Type: "string", What: "When the next request is sent, as RFC 3339. Absent while a request is under way."},
 		},
 	})
 }

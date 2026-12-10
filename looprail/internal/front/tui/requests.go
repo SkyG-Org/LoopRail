@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/key"
@@ -801,4 +802,30 @@ func listHints(l *choiceList) []string {
 		return []string{"enter sends it", "esc back to the choices"}
 	}
 	return []string{"↑/↓ choose", "enter confirms", "esc answer later", "1-9 picks"}
+}
+
+// waitList lists the wait steps, and items, waiting on their condition at
+// now, apart from what the run asks a person, as no answer ends a wait:
+// each with what it waits for, its condition, since when and how long it
+// has waited, and its facts.
+func waitList(run *runmodel.Run, now time.Time, width int) []string {
+	if len(run.Waits) == 0 {
+		return nil
+	}
+	head := "1 step waits on its condition"
+	if n := len(run.Waits); n > 1 {
+		head = fmt.Sprintf("%d steps wait on their condition", n)
+	}
+	out := []string{pillStyles[runmodel.Waiting].Render(head) + faint.Render(" · no answer ends a wait")}
+	for _, w := range run.Waits {
+		out = append(out, "  "+titleStyle.Render(attach.SignalPlace(w.Step, w.Item))+"  waiting for: "+w.Description)
+		parts := []string{"until." + w.Until}
+		if w.Since != nil {
+			parts = append(parts, "since "+w.Since.Local().Format("15:04"), "waited "+runmodel.WaitTime(w.Waited(now)))
+		}
+		for _, l := range wrapIndented(strings.Join(append(parts, w.Facts(now)...), " · "), "    ", width) {
+			out = append(out, faint.Render(l))
+		}
+	}
+	return out
 }

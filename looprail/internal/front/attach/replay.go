@@ -176,8 +176,11 @@ func (r *replayer) poll(st rundir.State, owned bool) bool {
 		return false
 	}
 	run.State, run.Pause = events.RunDone, ""
+	if st.End == rundir.EndCancelled || st.End == rundir.EndInterrupted {
+		run.Signals = SignalKeepers(rundir.WaitingSignals(r.dir))
+	}
 	r.once("run", run)
-	r.emit(events.Done{Event: "done", Exit: *st.Exit, End: st.End, Changes: changes(st.Changes), Outputs: st.Outputs})
+	r.emit(events.Done{Event: "done", Exit: *st.Exit, End: st.End, Changes: changes(st.Changes), Outputs: st.Outputs, WaitMs: st.WaitMs})
 	r.done = true
 	return true
 }
@@ -282,7 +285,7 @@ func (r *replayer) steps(c rundir.ChildRun, s engine.StepState, top rundir.State
 	}
 }
 
-// unitLogs are the log folder and, for a shell step, the output.log of the
+// unitLogs are the log folder and, for a step that runs commands, the output.log of the
 // latest run of step s of the run c, or of its item, relative to the run
 // folder, each empty when the run folder holds none.
 func (r *replayer) unitLogs(c rundir.ChildRun, s engine.StepState, item *int) (log, output string) {
@@ -297,7 +300,8 @@ func (r *replayer) unitLogs(c rundir.ChildRun, s engine.StepState, item *int) (l
 		session := filepath.Base(filepath.Dir(matches[len(matches)-1]))
 		log = path.Join(c.Rel, "logs", session, producer)
 	}
-	if s.Kind != spec.KindShell && s.Kind != spec.KindShellGate {
+	// A wait step keeps an output.log only on until.command, as isFile finds.
+	if s.Kind != spec.KindShell && s.Kind != spec.KindShellGate && s.Kind != spec.KindWait {
 		return log, ""
 	}
 	unit := path.Join(c.Rel, "steps", url.PathEscape(s.Name), strconv.Itoa(s.Loops))
@@ -329,7 +333,12 @@ func (r *replayer) questions(children []rundir.ChildRun) {
 		ev := events.Question{Event: "question", ID: q.ID, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices,
 			Source: q.Source, Kind: q.Kind, Options: OptionsOf(q.Options), Schema: q.Schema, Default: q.Default,
 			Attachments: AttachmentsOf(q.Attachments), Proposal: ProposalOf(q.Proposal),
-			WaitingOn: q.WaitingOn, Description: q.Description, Until: q.Until, Since: q.Since}
+			WaitingOn: q.WaitingOn, Description: q.Description, Until: q.Until, Since: q.Since,
+			Attempt: q.Attempt, Attempts: q.Attempts, Timeout: q.Timeout, TimeoutAt: q.TimeoutAt, RetryAt: q.RetryAt, TakesSignal: q.Signal, Runs: q.Command}
+		if q.API != nil {
+			api := events.WaitAPI(*q.API)
+			ev.API = &api
+		}
 		if q.Failure != nil {
 			ev.Failure = &events.Failure{}
 			if b, err := json.Marshal(q.Failure); err == nil {

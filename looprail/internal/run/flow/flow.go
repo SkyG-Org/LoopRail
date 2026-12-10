@@ -729,17 +729,30 @@ func (n *nobody) under(prefix string) *nobody {
 }
 
 // ShowWait records w in the run record, where looprail runs status finds
-// it, and has the front end show it, until the function it returns ends
-// it. A wait asks nobody, so it counts as no question, and its time counts
+// it, and has the front end show it, anew on each Update of what it
+// returns that the record takes, until its End: an Update of counts and
+// times alone, which until.api makes on each poll, reaches the front end
+// no more often than WaitUpdated records it, so a long wait floods
+// neither, and a replay of the run folder shows what the live stream did.
+// A wait asks nobody, so it counts as no question, and its time counts
 // apart. It makes recorded an engine.WaitShower.
-func (r *recorded) ShowWait(w engine.Wait) func() {
+func (r *recorded) ShowWait(w engine.Wait) engine.WaitShown {
 	id := r.rec.Wait(w)
-	end := engine.ShowWait(r.a, w)
+	shown := engine.ShowWait(r.a, w)
 	began := time.Now()
-	return func() {
-		end()
-		r.track.waited.Add(time.Since(began).Milliseconds())
-		r.rec.WaitEnded(id, w)
+	return engine.WaitShown{
+		Update: func(nw engine.Wait) {
+			w = nw
+			if r.rec.WaitUpdated(id, nw) {
+				shown.Update(nw)
+			}
+		},
+		End: func() {
+			shown.End()
+			waited := time.Since(began)
+			r.track.waited.Add(waited.Milliseconds())
+			r.rec.WaitEnded(id, w, waited)
+		},
 	}
 }
 

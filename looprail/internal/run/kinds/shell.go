@@ -323,6 +323,7 @@ func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) r
 		t.Changed(engine.Change{Commands: []string{line}})
 	}
 	r.note("$ %s", line)
+	a.shows(func(w *engine.Wait) { w.Command = line })
 	start, err := r.log.Seek(0, io.SeekEnd)
 	if err != nil {
 		group.Release()

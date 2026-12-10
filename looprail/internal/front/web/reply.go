@@ -2,11 +2,14 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
@@ -17,6 +20,7 @@ const (
 	replyAnswer   = "answer"
 	replyControl  = "control"
 	replyOperator = "operator"
+	replySignal   = "signal"
 	replyTitle    = "title"
 )
 
@@ -49,7 +53,8 @@ type replyPost struct {
 // to decline the inputs form, which ends the run before any step),
 // control ({"action": "pause"}) or operator ({"operator": "ask",
 // "question": "..."}, {"operator": "reflect"} or {"operator": "stop",
-// "id": "<turn>"}) or title ({"title": "..."}, empty to clear it). It is
+// "id": "<turn>"}), signal ({"signal": "<step>", "fail": true,
+// "message": "..."}) or title ({"title": "..."}, empty to clear it). It is
 // refused from anywhere but the page.
 func (w *Web) serveReply(rw http.ResponseWriter, r *http.Request) {
 	if err := w.sameSite(r); err != nil {
@@ -78,10 +83,61 @@ func (w *Web) serveReply(rw http.ResponseWriter, r *http.Request) {
 		w.stopReply(rw, r, p.ID)
 	case p.Reply == replyOperator:
 		respond(rw, http.StatusBadRequest, reply{Error: `an operator reply names "operator": "ask", "reflect" or "stop"`})
+	case p.Reply == replySignal:
+		w.signalReply(rw, r, body)
 	case p.Reply == replyTitle:
 		w.titleReply(rw, r, p.Title)
 	default:
-		respond(rw, http.StatusBadRequest, reply{Error: `a reply names "reply": "answer", "control", "operator" or "title"`})
+		respond(rw, http.StatusBadRequest, reply{Error: `a reply names "reply": "answer", "control", "operator", "signal" or "title"`})
+	}
+}
+
+// signalAnswer is what a signal post answers with: the outcome, taken,
+// kept, replaced or refused, Said as the command line says it, and Error
+// the reason the run refused it.
+type signalAnswer struct {
+	Outcome string `json:"outcome,omitempty"`
+	Said    string `json:"said,omitempty"`
+	Error   string `json:"error,omitempty"`
+}
+
+// signalReply hands the release, or with fail the failure, a page posts
+// for a wait step on until.signal (LRP-0044) to the run as a signal
+// reply, and answers with what became of it: a conflict when the run
+// refused it, which changes nothing.
+func (w *Web) signalReply(rw http.ResponseWriter, r *http.Request, body []byte) {
+	var p struct {
+		Signal  string `json:"signal"`
+		Fail    bool   `json:"fail"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(body, &p); err != nil || strings.TrimSpace(p.Signal) == "" {
+		respond(rw, http.StatusBadRequest, signalAnswer{Error: `a signal is posted as {"reply": "signal", "signal": "<step>", "fail": true or false, "message": "..."}`})
+		return
+	}
+	id := attach.NewID()
+	place := attach.SignalName(p.Signal)
+	var got signalAnswer
+	err := w.await(r.Context(), events.SignalReply{ReplyMeta: events.ReplyMeta{ID: id}, Signal: p.Signal, Fail: p.Fail, Message: p.Message}, outcomeWait,
+		func(line *events.Line) bool {
+			if line == nil {
+				return false
+			}
+			a, ok := attach.SignalAnswered(*line, id)
+			if ok {
+				got = signalAnswer{Outcome: string(a.Outcome), Said: attach.SignalText(place, p.Fail, a), Error: a.Reason}
+			}
+			return ok
+		})
+	switch {
+	case errors.Is(err, errNoOutcome):
+		respond(rw, http.StatusGatewayTimeout, signalAnswer{Error: "the run has not answered the signal; it may still take it"})
+	case err != nil:
+		respond(rw, http.StatusConflict, signalAnswer{Error: err.Error()})
+	case got.Error != "":
+		respond(rw, http.StatusConflict, got)
+	default:
+		respond(rw, http.StatusOK, got)
 	}
 }
 

@@ -67,6 +67,8 @@ func (b *builder) runBar(v *View) RunBar {
 		r.State, r.Words = "st-pending", "not followed"
 	case b.run.Pause != "":
 		r.State, r.Words = "st-asking", b.run.Pause
+	case b.run.Idle():
+		r.State, r.Words = "st-waiting", "waiting"
 	case b.run.State == events.RunRunning:
 		r.State, r.Words = "st-running", b.run.State
 	default:

@@ -76,7 +76,8 @@ func HeaderStyle() template.CSS {
 // SimpleScript is what the Simple page carries of the live page's
 // scripts, after the shared modules of ../ts/common/ it carries itself:
 // markdown-it, and the scripts that draw the Expert page's requests,
-// failures and the offer to update the files, its controls and Stop, its
+// failures and the offer to update the files, its controls and Stop, the
+// Release… and Fail… of a wait on until.signal, its
 // Outputs and its Ask Operator view, from the run's events. One copy of
 // each serves both pages.
 func SimpleScript() string { return pageAssets.SimpleJS }

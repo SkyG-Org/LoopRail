@@ -1,0 +1,8 @@
+# default
+done.passed  Looprail: ci passed
+# all
+run.started  Looprail: ci started
+step.passed  Looprail: ci has a step that passed
+step.passed  Looprail: ci has a step that passed
+step.passed  Looprail: ci has a step that passed
+done.passed  Looprail: ci passed

@@ -1,0 +1,8 @@
+# default
+done.passed  Looprail: devqueue passed
+# all
+run.started  Looprail: devqueue started
+step.passed  Looprail: devqueue has a step that passed
+step.passed  Looprail: devqueue has a step that passed
+step.passed  Looprail: devqueue has a step that passed
+done.passed  Looprail: devqueue passed

@@ -301,3 +301,43 @@ accept_exit = [0]
 		t.Errorf("got  %s\nwant %s", b, want)
 	}
 }
+
+// A wait step's design carries its condition and settings as the file
+// writes them: a reference to env shows as its text, and until.api's
+// headers, which may hold a secret written as is, are left out.
+func TestAWaitStepCarriesItsConditionAndSettings(t *testing.T) {
+	const main = `[metadata]
+spec_version = "1.2.5"
+name = "main"
+
+[[step.ci]]
+kind = "wait"
+description = "The CI build"
+timeout = "90m"
+retries = 2
+retry_delay = "5m"
+until = { api = { url = "https://ci.example/{{ env.CI_TOKEN }}", headers = { Authorization = "Bearer abc123" }, wait_status = [404], fail_status = [401] } }
+
+[[step.device]]
+kind = "wait"
+description = "The device test"
+until = { file = { path = "out/result.json", delete_file = ["on_success"] } }
+
+[[step.release]]
+kind = "wait"
+description = "The release window"
+until = { signal = true }
+`
+	f := loadFiles(t, [2]string{"main.toml", main})
+	b, err := json.Marshal(Of(f, f.Dir).Steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"step":"ci","kind":"wait","description":"The CI build","wait":{"until":"api","timeout":"90m","retries":2,"retry_delay":"5m",` +
+		`"api":{"url":"https://ci.example/{{ env.CI_TOKEN }}","method":"GET","poll":"30s","wait_status":[404],"fail_status":[401],"max_unanswered":5}}},` +
+		`{"step":"device","kind":"wait","description":"The device test","wait":{"until":"file","path":"out/result.json","delete_file":["on_success"]}},` +
+		`{"step":"release","kind":"wait","description":"The release window","wait":{"until":"signal"}}]`
+	if string(b) != want {
+		t.Errorf("got  %s\nwant %s", b, want)
+	}
+}

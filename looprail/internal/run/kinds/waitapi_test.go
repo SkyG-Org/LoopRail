@@ -140,6 +140,17 @@ func TestAnAPIWaitPollsUntilDoneHolds(t *testing.T) {
 	if w := att.waits; len(w) != 1 || w[0].Until != spec.UntilAPI {
 		t.Errorf("waits shown %+v", w)
 	}
+	// Each request and each answer shows the wait anew: the last before the
+	// answer that ended it had sent 3 requests, and met a 200 not yet.
+	var last engine.Wait
+	for _, u := range att.updates {
+		if u.API != nil && u.API.NextAt != nil {
+			last = u
+		}
+	}
+	if a := last.API; a == nil || a.Requests != 3 || a.Status != 200 || a.Unanswered != 0 || a.MaxUnanswered != 5 {
+		t.Errorf("the wait shown last before it ended %+v", a)
+	}
 	var notYet []bool
 	for _, rec := range stepLog(t, r, "ci")[logs.KindResult] {
 		if rec.Source == logs.SourceAPI {

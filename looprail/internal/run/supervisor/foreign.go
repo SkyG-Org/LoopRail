@@ -372,7 +372,9 @@ func (r *run) fromRecord(lk look) {
 	r.pending, r.waits = nil, nil
 	for _, q := range lk.open {
 		if q.Waits() {
-			r.waits = append(r.waits, Wait{ID: q.ID, Step: q.Step, Item: q.Item, Description: q.Description, Until: q.Until, Since: q.Since})
+			r.waits = append(r.waits, Wait{ID: q.ID, Step: q.Step, Item: q.Item, Description: q.Description, Until: q.Until, Since: q.Since,
+				Attempt: q.Attempt, Attempts: q.Attempts, Timeout: q.Timeout, TimeoutAt: q.TimeoutAt, RetryAt: q.RetryAt,
+				TakesSignal: q.Signal, Runs: q.Command, API: q.API})
 			continue
 		}
 		r.pending = append(r.pending, Request{ID: q.ID, Kind: KindQuestion, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: q.Failure})

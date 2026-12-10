@@ -1,0 +1,24 @@
+{"event":"design","looprail":"devqueue","description":"Builds the firmware, then waits for the device lab's result.","path":"/w/003/devqueue.toml","steps":[{"step":"build","kind":"shell","description":"Builds the firmware."},{"step":"device","kind":"wait","description":"The next batch device test","needs":["build"],"wait":{"until":"file","timeout":"12h","path":"device_result.json","delete_file":["on_success"]}},{"step":"report","kind":"shell","description":"Reports the result.","needs":["device"]}]}
+{"event":"run","state":"starting"}
+{"event":"run","state":"starting","dir":"/w/001/devqueue","logs":"logs","checkpoint":"checkpoint.json"}
+{"event":"run","state":"starting","dir":"/w/001/devqueue","logs":"logs","checkpoint":"checkpoint.json","controls":true}
+{"event":"run","state":"running","dir":"/w/001/devqueue","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}},"controls":true}
+{"event":"limits","limits":{"shell":{"in_use":1}}}
+{"event":"step","step":"build","status":"running","loops":1,"started_at":"2026-12-10T05:32:03.292930002Z","input":"Builds the firmware.","log":"logs/0001/build~1","output_log":"steps/build/1/output.log"}
+{"event":"step","step":"device","status":"pending","loops":0,"input":"waiting for: The next batch device test [needs build]"}
+{"event":"step","step":"report","status":"pending","loops":0,"input":"Reports the result. [needs device]"}
+{"event":"step","step":"build","status":"running","loops":1,"started_at":"2026-12-10T05:32:03.292930002Z","input":"Builds the firmware.","files":{"commands":["sleep 1"]},"log":"logs/0001/build~1","output_log":"steps/build/1/output.log"}
+{"event":"limits","limits":{"shell":{"in_use":0}}}
+{"event":"step","step":"build","status":"passed","loops":1,"started_at":"2026-12-10T05:32:03.292930002Z","finished_at":"2026-12-10T05:32:04.313153499Z","input":"Builds the firmware.","files":{"commands":["sleep 1"]},"log":"logs/0001/build~1","output_log":"steps/build/1/output.log"}
+{"event":"step","step":"device","status":"running","loops":1,"started_at":"2026-12-10T05:32:04.323406661Z","input":"waiting for: The next batch device test [needs build]","log":"logs/0001/device~1"}
+{"event":"question","id":"q1","step":"device","ask":"","waiting_on":"wait","description":"The next batch device test","until":"file","since":"2026-12-10T05:32:04.326663096Z","attempt":1,"attempts":1,"timeout":"12h","timeout_at":"2026-12-10T17:32:04.326663096Z"}
+{"event":"closed","id":"q1"}
+{"event":"step","step":"device","status":"passed","loops":1,"started_at":"2026-12-10T05:32:04.323406661Z","finished_at":"2026-12-10T05:32:09.269540586Z","input":"waiting for: The next batch device test [needs build]","log":"logs/0001/device~1"}
+{"event":"limits","limits":{"shell":{"in_use":1}}}
+{"event":"step","step":"report","status":"running","loops":1,"started_at":"2026-12-10T05:32:09.280007159Z","input":"Reports the result. [needs device]","log":"logs/0001/report~1","output_log":"steps/report/1/output.log"}
+{"event":"step","step":"report","status":"running","loops":1,"started_at":"2026-12-10T05:32:09.280007159Z","input":"Reports the result. [needs device]","files":{"commands":["true"]},"log":"logs/0001/report~1","output_log":"steps/report/1/output.log"}
+{"event":"step","step":"report","status":"passed","loops":1,"started_at":"2026-12-10T05:32:09.280007159Z","finished_at":"2026-12-10T05:32:09.29361978Z","input":"Reports the result. [needs device]","files":{"commands":["true"]},"log":"logs/0001/report~1","output_log":"steps/report/1/output.log"}
+{"event":"run","state":"running","dir":"/w/001/devqueue","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}}}
+{"event":"limits","limits":{"shell":{"in_use":0}}}
+{"event":"run","state":"done","dir":"/w/001/devqueue","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}}}
+{"event":"done","exit":0,"end":"passed","wait_ms":4932}

@@ -228,7 +228,11 @@ func (p prefixed) Resume(context.Context, CheckpointInfo) (bool, error) {
 
 // ShowWait passes a wait of the child's on with the looprail step's prefix,
 // as Ask does.
-func (p prefixed) ShowWait(w engine.Wait) func() {
+func (p prefixed) ShowWait(w engine.Wait) engine.WaitShown {
 	w.Step = p.prefix + w.Step
-	return engine.ShowWait(p.f, w)
+	shown := engine.ShowWait(p.f, w)
+	return engine.WaitShown{Update: func(w engine.Wait) {
+		w.Step = p.prefix + w.Step
+		shown.Update(w)
+	}, End: shown.End}
 }

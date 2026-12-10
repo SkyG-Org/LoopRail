@@ -81,7 +81,7 @@ namespace looprail.track {
     stops.forEach((s) => {
       let count = '';
       let inside = '';
-      let said = s.c.name + ', ' + L.says(s.st);
+      let said = s.c.name + ', ' + L.says(s.st, s.cr ? L.until(s.cr.v) : '');
       if (s.c.forEach && s.cr) {
         const cr = s.cr;
         const rail = s.c.kind === 'looprail';
