@@ -111,7 +111,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 | ---- | -- |
 | `step` | A step event from looprail: its status, tokens and changes. |
 | `question`, `answer`, `closed` | What looprail asked, what a human answered, and a question looprail stopped waiting for with no answer. A `question` with `revised` replaces the open one of the same `id`, such as when the operator's response or the choice `fix` reaches it. |
-| `wait` | A [`wait` step](../../docs/LRPS/kinds/wait.md) began to wait on its condition. Its `text` is the step's description, with the `step` and `item`. Its `data` holds `id`, `until` (the condition, `file`) and `since`. A `closed` record with its `id` ends it. |
+| `wait` | A [`wait` step](../../docs/LRPS/kinds/wait.md) began to wait on its condition. Its `text` is the step's description, with the `step` and `item`. Its `data` holds `id`, `until` (the condition, `file` or `command`) and `since`. A `closed` record with its `id` ends it. |
 | `operator` | One thing the operator did, which `data.event` names, as the list under this table says. |
 | `state` | A change a step made to the run's [state](../../docs/LRPS/state.md), in the log of the step run that made it: `data.op` is `set` or `append`, `data.name` the entry and `data.value` the value set or the entries appended. |
 | `resolution` | How a failure question a person answered with `retry`, `skip`, `feedback` or `stop` was resolved: the answer, the one the operator recommended, whether they match, and the seconds from the question to the answer and from the failure to the run moving again. |
