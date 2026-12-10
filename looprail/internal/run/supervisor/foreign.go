@@ -328,7 +328,7 @@ func ownerText(pid int) string {
 // foreignError says why a call that changes the run r cannot go to it.
 // It must be called with s.mu held.
 func (r *run) foreignError(action string) error {
-	return fmt.Errorf("run %s is run by %s, which this server did not start, so it cannot %s it; the server only reports such a run. Use the looprail command line in a terminal: looprail runs answer '%s' to answer it, or stop the process", r.id, ownerText(r.pid), action, r.dir)
+	return fmt.Errorf("run %s is run by %s, which this server did not start, so it cannot %s it. Use the looprail command line in a terminal: looprail runs answer '%s' to answer it, or stop the process", r.id, ownerText(r.pid), action, r.dir)
 }
 
 // watching says some run is foreign, so a long poll of every run reads the

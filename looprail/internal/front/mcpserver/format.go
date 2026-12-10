@@ -82,9 +82,6 @@ func nextStep(rv runView) string {
 	case runWaiting:
 		return fmt.Sprintf("The run waits on its wait steps' conditions, under waiting: tell the user what each waits for, since when, its attempt, the time left of its timeout and what its condition met. No answer ends a wait, so there is nothing to ask the user; only a wait that takes_signal can be released or failed, with signal_looprail, and only when the user asks. Call get_looprail_status %s now, then tell the user what changed.", pollCall(rv))
 	case runAwaitingInputs, runNeedsInput:
-		if rv.facts.Foreign {
-			return fmt.Sprintf("The run waits for an answer in pending, and a process this server did not start runs it, so this server cannot answer it. Tell the user, and give them the request's terminal command. Then call get_looprail_status %s to follow the run.", pollCall(rv))
-		}
 		if len(rv.m.Requests) == 0 {
 			return fmt.Sprintf("Call get_looprail_status %s to see what the run asks.", pollCall(rv))
 		}
@@ -98,6 +95,9 @@ func nextStep(rv runView) string {
 		}
 		if prop := proposalCall(id, req); prop != "" {
 			next += fmt.Sprintf(" The operator proposes an answer; it never answers on its own, and only the user decides to give it. If the user takes its proposal, call provide_looprail_input %s.", prop)
+		}
+		if rv.facts.Foreign {
+			next += " Another process runs the run, which takes the answer from this server too; the user can also answer it in that process, or with the request's terminal command."
 		}
 		return next
 	case runPassed:
@@ -120,10 +120,11 @@ func answerCall(runID string, req *model.Request) string {
 		// The proceed request is answered only by its id, so the call
 		// names the request it answers.
 		return call(map[string]any{"run_id": runID, "id": req.ID, "continue": true})
-	case model.KindMigrate, model.KindConfirm:
-		// Only the front end that started the run asks these, and answers
-		// them.
-		return ""
+	case model.KindMigrate:
+		return fmt.Sprintf(`{"run_id":%q,"id":%q,"action":"<%s|%s>"}`, runID, req.ID, migrateUpdate, migrateCancel)
+	case model.KindConfirm:
+		// An input, model or limit left out keeps what the request shows.
+		return fmt.Sprintf(`{"run_id":%q,"id":%q,"confirm":{"start":<true|false>,"inputs":{...}}}`, runID, req.ID)
 	}
 	if typed(req) {
 		// A text question takes text, as any question with no choices.

@@ -18,5 +18,5 @@ Before you call a `looprail` command you have not used, read its schema first. C
 - Follow the run with `get_looprail_status` often, with a short `wait_seconds` and `since` the last cursor, so each change reaches the user soon.
 - After each wait, say in a line or two what changed. Show the steps once more when the run ends; on a failure name the failed step and its last output, and after a limited step say when to resume.
 - When the run asks for something, say what it asks. Answer with `provide_looprail_input` only if the user has already given you the answer; otherwise ask them.
-- On a run another process runs, that tool refuses the answer, naming the process. The status's next then says to tell the user and hand them the `looprail runs answer` command it shows.
+- That tool answers a run another process runs too. The user can also answer it in that process, or with the `looprail runs answer` command the request's `terminal` shows.
 - Report only what the status says; never guess at a step's result.

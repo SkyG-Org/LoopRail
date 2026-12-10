@@ -38,6 +38,35 @@ func (r *Reader) OutputFrom(rel string, from int64) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
+// OutputRange is n bytes at most of the output.log rel names, from the
+// byte offset from, and the size of the whole log. It reads only those
+// bytes, however long the log is.
+func (r *Reader) OutputRange(rel string, from, n int64) ([]byte, int64, error) {
+	p, err := r.path(rel)
+	if err != nil {
+		return nil, 0, err
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, 0, gone(rel, err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, 0, err
+	}
+	size := info.Size()
+	if from >= size {
+		return nil, size, nil
+	}
+	b := make([]byte, min(n, size-from))
+	got, err := f.ReadAt(b, from)
+	if err != nil && err != io.EOF {
+		return nil, 0, err
+	}
+	return b[:got], size, nil
+}
+
 // OutputTail is the last n bytes at most of the output.log rel names, and
 // the size of the whole log. It reads only those bytes, however long the
 // log is.

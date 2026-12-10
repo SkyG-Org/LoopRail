@@ -19,6 +19,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
@@ -34,13 +35,17 @@ const (
 	CLIURI = "looprail://cli"
 )
 
-// guide is the guide resource and tool's text: guide.md on running a
-// looprail, then guide-writing.md on writing and updating one.
-var guide = guideRunning + "\n" + guideWriting
+// guide is the guide resource and tool's text: guide.md on finding,
+// starting and following a run, guide-answering.md on answering,
+// controlling, stopping and resuming one, then guide-writing.md on writing
+// and updating one.
+var guide = guideRunning + "\n" + guideAnswering + "\n" + guideWriting
 
 var (
 	//go:embed guide.md
 	guideRunning string
+	//go:embed guide-answering.md
+	guideAnswering string
 	//go:embed guide-writing.md
 	guideWriting string
 )
@@ -52,10 +57,12 @@ Tools:
 - start_looprail starts a run and answers with its run_id and status once it first changes. It never waits for the run to finish.
 - get_looprail_status reports a run, or lists the runs. While a run goes, call it often with a short wait_seconds, 5 to 15, and since the last cursor or wait_for step, so each change reaches the user soon. get_looprail_events gives a run's events after a cursor.
 - A status answer is data: the run's state, its steps with their times, models, tokens and summaries, what it waits for a person to answer under pending, the wait steps waiting on their condition under waiting, which no answer ends, and next, the one call to make next; follow it. Show the user that data in the way that suits them and their question. After each call say what changed; show the steps once more when the run ends; on a failure name the failed step and its last output; after a limited step say when to resume. Report only what the data says, and never guess a step's result.
-- A run in the state awaiting_inputs or needs_input does not move on until provide_looprail_input answers its pending request. Only a person decides to give the operator's proposal.
+- A run in the state awaiting_inputs or needs_input does not move on until provide_looprail_input answers its pending request, of any kind: the offer to update its files, the confirmation, the inputs, a question, a checkpoint or a proceed. It answers any run, one another process runs too. Only a person decides to give the operator's proposal.
+- get_looprail_design, get_looprail_steps, get_looprail_requests, get_looprail_state, get_looprail_operator, get_looprail_trail, get_looprail_logs, get_looprail_output and get_looprail_limits each read one part of a run as JSON.
+- control_looprail_run pauses, resumes or kills a live run, set_looprail_title gives it a person's title, and stop_operator_turn stops one of its operator's turns; each answers with the run's status.
 - signal_looprail sends a signal to a wait step on until.signal of a running or stopped run, to release it or fail it. One sent before the step waits is refused as early: send it again until it is taken.
 - ask_operator puts a person's question to the operator of a running or ended run whose looprail has one, and reflect has it look back at an ended run; each answers with what the operator wrote, and the operator never answers the run's questions on its own.
-- cancel_looprail stops a run and keeps its checkpoint; resume_looprail continues a cancelled or interrupted run from that checkpoint. Interrupted runs are never restarted on their own. Only the process that runs a run can cancel, resume or answer it.
+- cancel_looprail stops a run and keeps its checkpoint; resume_looprail continues a paused run, or a cancelled or interrupted run from that checkpoint. Interrupted runs are never restarted on their own. Only the process that runs a run can cancel or resume it.
 - get_looprail_capacity shows the active runs, the steps of each kind running in your home against their kind limits, and the limit slots the runs hold. A looprail's limits.*.max_parallel caps each run on its own.
 - Every looprail of the project and of the home directory also has its own tool, looprail_<name>, whose arguments are the looprail's inputs: it starts a run of that file, or with run_id resumes a stopped run of it. The list changes as the looprail files do.
 - get_looprail_file_spec returns the looprail file format one page at a time. The index is the resource ` + SpecURI + `, and each page the resource ` + SpecURI + `/<page>.
@@ -341,52 +348,6 @@ type resumeIn struct {
 	Detail     string `json:"detail,omitempty" jsonschema:"how much data: brief (state, counts, steps that run or failed, pending, next; all steps once ended), normal (all steps, tokens, changes, outputs, operator) or full, the default, adding the last output"`
 }
 
-func (h *handlers) resume(ctx context.Context, _ *mcp.CallToolRequest, in resumeIn) (*mcp.CallToolResult, *StatusOutput, error) {
-	detail, err := parseDetail(in.Detail)
-	if err != nil {
-		return nil, nil, err
-	}
-	f, err := h.o.Runs.Resume(ctx, in.RunID, in.Unattended)
-	if err != nil {
-		return nil, nil, err
-	}
-	h.t.watch()
-	h.t.sync([]supervisor.Run{f})
-	rv := h.t.settle(ctx, f, h.t.movedOf(f.ID), settleWait)
-	res, out := runResult(rv, view{detail: detail})
-	return res, out, nil
-}
-
-func (h *handlers) cancel(ctx context.Context, _ *mcp.CallToolRequest, in cancelIn) (*mcp.CallToolResult, *StatusOutput, error) {
-	detail, err := parseDetail(in.Detail)
-	if err != nil {
-		return nil, nil, err
-	}
-	rv, err := h.cancelRun(ctx, in.RunID)
-	if err != nil {
-		return nil, nil, err
-	}
-	res, out := runResult(rv, view{detail: detail})
-	return res, out, nil
-}
-
-// cancelRun stops the run id, and reports it once its last events were
-// read.
-func (h *handlers) cancelRun(ctx context.Context, id string) (runView, error) {
-	f, err := h.o.Runs.Cancel(ctx, id)
-	if errors.Is(err, supervisor.ErrNotRunning) {
-		rv, verr := h.t.one(f.ID)
-		if verr != nil {
-			return runView{}, verr
-		}
-		return runView{}, fmt.Errorf("run %s is not running; it is %s", f.ID, rv.state)
-	}
-	if err != nil {
-		return runView{}, err
-	}
-	return h.t.drained(ctx, f, stopWait), nil
-}
-
 type statusIn struct {
 	RunID       string `json:"run_id,omitempty" jsonschema:"the run to report, by its id or the path of its run folder in the project's runs folder, even one another process started; left out, every run the server owns or found there live or interrupted"`
 	Step        string `json:"step,omitempty" jsonschema:"with run_id, a step of the run, such as code or single[0]/review, whose files read and edited and commands run the status lists; no step lists them when left out"`
@@ -460,15 +421,16 @@ func (h *handlers) since(ctx context.Context, in statusIn, cursor uint64, until 
 }
 
 type provideIn struct {
-	RunID    string         `json:"run_id" jsonschema:"the run that waits"`
-	ID       string         `json:"id,omitempty" jsonschema:"the pending request's id, such as q2; may be left out when only one request of that kind is open, but never for the proceed request"`
-	Inputs   map[string]any `json:"inputs,omitempty" jsonschema:"answers an inputs request: values for the input form's fields"`
-	Text     *string        `json:"text,omitempty" jsonschema:"answers a question, or a note; with retry, feedback; with feedback, what the agent is told, costing a retry; with ask, the question, free, its reply asked back; with fix, the new command or brief"`
-	Action   *string        `json:"action,omitempty" jsonschema:"retry reruns a failed step, skip passes it, stop ends the run, feedback reruns its gate, ask asks its agent; fix, finish or close an operator's fix step or turns; decline leaves the agent its question"`
-	Values   any            `json:"values,omitempty" jsonschema:"answers a question with a question_kind in its kind's shape: a string for text, true or false, an option id, a list of ids, or an object of the form's fields; a human step's takes it alone"`
-	Files    []string       `json:"files,omitempty" jsonschema:"the paths of files the answer gives an agent's question, absolute or relative to the project folder; each is copied into the run folder for the agent"`
-	Continue *bool          `json:"continue,omitempty" jsonschema:"answers a checkpoint request: to checkpoint, true continues from it and false starts over; to proceed, named by id, true continues from a checkpoint that no longer matches and false ends the run"`
-	Detail   string         `json:"detail,omitempty" jsonschema:"how much data: brief (state, counts, steps that run or failed, pending, next; all steps once ended), normal (all steps, tokens, changes, outputs, operator) or full, the default, adding the last output"`
+	RunID    string                `json:"run_id" jsonschema:"the run that waits"`
+	ID       string                `json:"id,omitempty" jsonschema:"the pending request's id, such as q2, confirm or migrate; may be left out when only one open request takes the answer, but never for the proceed request"`
+	Inputs   map[string]any        `json:"inputs,omitempty" jsonschema:"answers an inputs request: values for the input form's fields"`
+	Text     *string               `json:"text,omitempty" jsonschema:"answers a question, or a note; with retry, feedback; with feedback, what the agent is told, costing a retry; with ask, the question, free, its reply asked back; with fix, the new command or brief"`
+	Action   *string               `json:"action,omitempty" jsonschema:"retry reruns a failed step, skip passes it, stop ends the run, feedback reruns its gate, ask asks its agent; fix, finish or close an operator's fix step or turns; decline leaves the agent its question"`
+	Values   any                   `json:"values,omitempty" jsonschema:"answers a question with a question_kind in its kind's shape: a string for text, true or false, an option id, a list of ids, or an object of the form's fields; a human step's takes it alone"`
+	Files    []string              `json:"files,omitempty" jsonschema:"the paths of files the answer gives an agent's question, absolute or relative to the project folder; each is copied into the run folder for the agent"`
+	Continue *bool                 `json:"continue,omitempty" jsonschema:"answers a checkpoint request: to checkpoint, true continues from it and false starts over; to proceed, named by id, true continues from a checkpoint that no longer matches and false ends the run"`
+	Confirm  *events.ConfirmChoice `json:"confirm,omitempty" jsonschema:"answers the confirm request: start true starts the run and false cancels it; inputs, models, limits and kinds change what it showed, and one left out keeps it"`
+	Detail   string                `json:"detail,omitempty" jsonschema:"how much data: brief (state, counts, steps that run or failed, pending, next; all steps once ended), normal (all steps, tokens, changes, outputs, operator) or full, the default, adding the last output"`
 }
 
 func (h *handlers) provide(ctx context.Context, _ *mcp.CallToolRequest, in provideIn) (*mcp.CallToolResult, *StatusOutput, error) {
@@ -480,7 +442,7 @@ func (h *handlers) provide(ctx context.Context, _ *mcp.CallToolRequest, in provi
 	for i, f := range in.Files {
 		files[i] = h.abs(f)
 	}
-	a := answer{Inputs: in.Inputs, Text: in.Text, Action: in.Action, Values: in.Values, Files: files, Continue: in.Continue}
+	a := answer{Inputs: in.Inputs, Text: in.Text, Action: in.Action, Values: in.Values, Files: files, Continue: in.Continue, Confirm: in.Confirm}
 	rv, err := h.t.provide(ctx, in.RunID, in.ID, a)
 	if err != nil {
 		return nil, nil, err
@@ -517,18 +479,6 @@ func (h *handlers) capacity(context.Context, *mcp.CallToolRequest, struct{}) (*m
 type askIn struct {
 	RunID    string `json:"run_id" jsonschema:"the run whose operator to ask, running or ended, as start_looprail or get_looprail_status gave it"`
 	Question string `json:"question" jsonschema:"the question to put to the run's operator, such as what is going on or why a step failed"`
-}
-
-func (h *handlers) askOperator(ctx context.Context, _ *mcp.CallToolRequest, in askIn) (*mcp.CallToolResult, any, error) {
-	dir, err := h.runDir(in.RunID)
-	if err != nil {
-		return nil, nil, err
-	}
-	answer, path, err := oprun.AskRun(ctx, dir, in.Question, h.o.Runs.Command())
-	if err != nil {
-		return nil, nil, err
-	}
-	return text(answer, "The answer is in "+path+". Show the user the answer above."), nil, nil
 }
 
 func (h *handlers) reflect(ctx context.Context, _ *mcp.CallToolRequest, in runIn) (*mcp.CallToolResult, any, error) {

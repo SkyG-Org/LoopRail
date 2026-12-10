@@ -275,7 +275,7 @@ func TestStatusCarriesTheRequestsBeforeTheSteps(t *testing.T) {
 	}
 }
 
-func TestStatusOfARunAnotherProcessRunsSaysTheServerCannotAnswerIt(t *testing.T) {
+func TestStatusOfARunAnotherProcessRunsGivesTheCallAndTheTerminalCommand(t *testing.T) {
 	q := question("q1", "gate")
 	q.Ask, q.Choices = "Go on?", []string{"retry", "stop"}
 	rv := fixture(runNeedsInput, supervisor.Run{ID: "code-1", Dir: "/runs/code-1", Foreign: true, PID: 42, Note: "run by process 42, which this server did not start"},
@@ -285,7 +285,7 @@ func TestStatusOfARunAnotherProcessRunsSaysTheServerCannotAnswerIt(t *testing.T)
 	if !strings.HasPrefix(run.Note, "run by process 42") || !run.Foreign || run.PID != 42 || run.Pending[0].Terminal != "looprail runs answer /runs/code-1 --id q1 <retry | stop> [text]" {
 		t.Errorf("run %+v", run)
 	}
-	if !strings.Contains(out.Next, "this server cannot answer it") || strings.Contains(out.Next, "provide_looprail_input") {
+	if !strings.Contains(out.Next, `provide_looprail_input {"run_id":"code-1","id":"q1"`) || !strings.Contains(out.Next, "terminal command") {
 		t.Errorf("next %s", out.Next)
 	}
 }

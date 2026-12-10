@@ -82,14 +82,24 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.start)
 			}},
-		{"Continue a cancelled, failed or interrupted run from its checkpoint, in its own run folder.",
-			nil,
+		{"Continue a paused run, or a cancelled, failed or interrupted run from its checkpoint, in its own run folder.",
+			[]string{
+				"A paused run, which its process still runs, gets the control resume, as control_looprail_run sends it.",
+				"A run whose process is gone continues from its checkpoint, in a process the server starts.",
+				"The answer is the run's status, then a line that says which of the two it did.",
+				"A run another process runs is refused, naming the process and the terminal command.",
+			},
 			`{"run_id":"release-3f9a01c2"}`, resumeIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.resume)
 			}},
-		{"Stop a run: interrupt its process and everything it started, and keep its checkpoint so resume_looprail can continue it.",
-			nil,
+		{"Stop a run, and keep its checkpoint so resume_looprail can continue it.",
+			[]string{
+				"A run that takes controls gets the control kill: it settles its steps and writes its own done event.",
+				"Any other run, or one that refuses the kill, has its process and everything it started interrupted.",
+				"The answer is the run's status, then a line that says which of the two it did.",
+				"A run another process runs is refused, naming the process and the terminal command.",
+			},
 			`{"run_id":"release-3f9a01c2"}`, cancelIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.cancel)
@@ -97,7 +107,7 @@ func toolSpecs() []toolSpec {
 		{"Report one run, or every run the server knows, and the call to make next.",
 			[]string{
 				"With no run_id it lists the runs, each in short. With step, it also lists the files that step read and edited and the commands it ran.",
-				"A foreign run, which another process runs, such as looprail run --detach, is only reported: only that process can answer, cancel or resume it.",
+				"A foreign run, which another process runs, such as looprail run --detach, takes answers and controls from the server too, but only that process can cancel or resume it.",
 				"The answer is data: the state, the steps with their times, models, tokens and summaries, pending and next, the call to make next. Show it to the user in the way that suits them.",
 				"operator.status holds the operator's latest status update, with its estimate in words and its confidence.",
 				"Its last block holds the line looprail-run: <id> <state> <done>/<total> and the run's cursor, which since takes.",
@@ -116,16 +126,129 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.events)
 			}},
-		{"Answer a run's pending request: its input form, a question, or a checkpoint.",
+		{"Report a run's design as its design event gave it: the looprail's steps and how they connect, and its named agents.",
 			[]string{
-				"An answer the run refuses, such as values of the wrong shape, is an error that says why, and the question still waits.",
+				"Each step has its kind, description, needs, on_fail, for_each, max_loops, brief, agents, and for a looprail step the looprail it runs.",
+				"Each agent has its lifetime, files and models. It is the same JSON as the resource looprail://run/<id>/design.",
+			},
+			`{"run_id":"release-3f9a01c2"}`, designIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.design)
+			}},
+		{"Report the steps of a run with every field their events gave, their attempts with feedback, and each for_each item as a row.",
+			[]string{
+				"Steps come in the design's order, then in earlier the steps of each looprail step's earlier loops, by their loop paths.",
+				"An item has its index, label, state, output, times and tries. With since, only the steps that changed come, with the new cursor.",
+				"It is the same JSON as the resource looprail://run/<id>/steps, or with step as looprail://run/<id>/steps/<step>.",
+			},
+			`{"run_id":"release-3f9a01c2","step":"rollout[1]"}`, stepsIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.steps)
+			}},
+		{"Report every request a run waits for a person to answer, of any kind, each with the provide_looprail_input call that answers it.",
+			[]string{
+				"The kinds are migrate, confirm, inputs, question, checkpoint and proceed; a question carries the command it asks to run.",
+				"It is the same JSON as the resource looprail://run/<id>/requests.",
+			},
+			`{"run_id":"release-3f9a01c2","id":"confirm"}`, requestsIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.requests)
+			}},
+		{"Report a run's [state], or that of a looprail step's run, with each entry's value, the steps that wrote it and its history.",
+			[]string{
+				"The history is each run of a step, or of an item, that changed the state, with its changes to each entry.",
+				"It is the same JSON as the resource looprail://run/<id>/state.",
+			},
+			`{"run_id":"release-3f9a01c2","key":"w@3[0]"}`, stateIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.state)
+			}},
+		{"Report a run's operator: its state and note, its status updates, and its turns queued, running and ended, or one of them with its transcript.",
+			[]string{
+				"stop_operator_turn stops a queued or running turn by its id.",
+				"It is the same JSON as the resource looprail://run/<id>/operator, or with turn looprail://run/<id>/operator/turns/<turn>.",
+			},
+			`{"run_id":"release-3f9a01c2","turn":"t4"}`, operatorIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.operator)
+			}},
+		{"Report a page of a run's trail, the records of its logs, oldest first, paged by record id.",
+			[]string{
+				"With no after it gives the newest records; more then names the call that reads the trail from its start.",
+				"With after it gives the records just after that one, and after and more name the next page while there is one.",
+			},
+			`{"run_id":"release-3f9a01c2","step":"review","limit":100}`, trailIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.trail)
+			}},
+		{"Report the newest records of a run's log folder, or of the latest log folder of one of its steps, with the folder.",
+			[]string{
+				"The records are its agent's thinking, messages and tool calls, its commands, and the output of those that failed.",
+				"get_looprail_trail pages through older records.",
+			},
+			`{"run_id":"release-3f9a01c2","step":"rollout","item":1,"n":100}`, logsIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.logs)
+			}},
+		{"Report the output log of one of a run's shell steps past a byte offset, so a client follows it without reading it again.",
+			[]string{
+				"The answer gives from, next and the log's size: call again with next as from for only what was written since.",
+				"Each answer holds at most 64 KiB.",
+			},
+			`{"run_id":"release-3f9a01c2","step":"build","from":4096}`, outputIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.output)
+			}},
+		{"Report the limit slots a run holds and waits for, by limit key.",
+			[]string{
+				"get_looprail_capacity gives the slots across every run.",
+				"It is the same JSON as the resource looprail://run/<id>/limits.",
+			},
+			`{"run_id":"release-3f9a01c2"}`, limitsIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.limits)
+			}},
+		{"Answer a run's pending request of any kind: the migrate offer, the confirmation, the input form, a question, a checkpoint or a proceed.",
+			[]string{
+				"Each kind takes its own arguments, and an argument another kind takes is refused, naming the request's kind. The migrate request takes action update, or cancel.",
+				"It answers a waiting run and changes no file itself; migrate_looprail is what rewrites files on disk.",
+				"An answer the run refuses, such as values of the wrong shape, is an error that says why. One another front end gave first is refused as closed.",
 				"A client that sends only text or action still answers a text, confirm or choice question.",
-				"A question the operator responded to carries its recommended answer, and an agent's question its proposal.",
-				"The status gives the call that answers with that answer or proposal, and only a person decides to make it.",
+				"A question the operator responded to carries its recommended answer, and an agent's question its proposal, each with its call: only a person decides to make it.",
+				"It answers any run the server reports, one another process runs too.",
 			},
 			`{"run_id":"release-3f9a01c2","id":"q2","action":"skip"}`, provideIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.provide)
+			}},
+		{"Pause, resume or kill a live run, and answer with its status after it.",
+			[]string{
+				"A pause lets the steps at work finish and starts no other, a resume lets the run go on, and a kill ends it at once, settling its steps.",
+				"The run takes controls once its steps start, as its status's controls says, and until it ends.",
+				"A control the run refuses, such as a pause of a paused run, is an error that says why.",
+				"It works on any live run the server reports, one another process runs too.",
+			},
+			`{"run_id":"release-3f9a01c2","control":"pause"}`, controlIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.controlRun)
+			}},
+		{"Rename a live run as a person, with a name every front end shows, and answer with its status after it.",
+			[]string{
+				"The operator sets no title while a person's stands, and an empty title gives the operator's back.",
+				"A run takes a title once its folder is known, and until it ends.",
+			},
+			`{"run_id":"release-3f9a01c2","title":"Ship 1.4"}`, titleIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.setTitle)
+			}},
+		{"Stop one of a live run's operator turns, queued or running, and answer with the run's status after it.",
+			[]string{
+				"get_looprail_operator gives the turns with their ids.",
+				"A queued turn leaves the queue without starting, and a running turn ends as stopped.",
+			},
+			`{"run_id":"release-3f9a01c2","turn":"t4"}`, stopTurnIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.stopTurn)
 			}},
 		{"Send a signal that releases or fails a wait on until.signal, from outside the run, and answer with what became of it.",
 			[]string{
@@ -142,7 +265,7 @@ func toolSpecs() []toolSpec {
 		{"Ask the operator of a running or ended run something, such as what is going on, and answer with what it says.",
 			[]string{
 				"The run's looprail must enable an operator.",
-				"While the run goes, its own operator answers in its live session, after the turn it is taking.",
+				"While the run goes, the question joins its operator's queue, and the operator answers in its live session.",
 				"Once the run ended, the operator is opened on the run folder for the answer.",
 				"The answer is also written to operator/answers/<n>.md in the run folder.",
 				"The operator only answers: it never answers the run's questions, cancels or resumes on its own.",
@@ -202,6 +325,7 @@ func toolSpecs() []toolSpec {
 			}},
 		{"Move a looprail of an older spec major, and every looprail it runs, onto the spec this looprail reads, by the automatic steps of the migration guides.",
 			[]string{
+				"It rewrites files on disk; a run waiting on its offer to update its files is answered with provide_looprail_input instead.",
 				"The answer gives each file's diff, or what changed once written, and each place left by hand with its line and guide step.",
 				"Writing keeps a copy of a file git does not track, as <file>.<version>.bak.",
 				"After a write, the call to make next is validate_looprail.",
@@ -225,7 +349,11 @@ func toolSpecs() []toolSpec {
 
 var toolNames = []string{
 	"validate_looprail", "list_looprails", "start_looprail", "resume_looprail", "cancel_looprail",
-	"get_looprail_status", EventsTool, "provide_looprail_input", "signal_looprail", "ask_operator", "reflect", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide",
+	"get_looprail_status", EventsTool,
+	"get_looprail_design", "get_looprail_steps", "get_looprail_requests", "get_looprail_state", "get_looprail_operator",
+	"get_looprail_trail", "get_looprail_logs", "get_looprail_output", "get_looprail_limits",
+	"provide_looprail_input", "control_looprail_run", "set_looprail_title", "stop_operator_turn",
+	"signal_looprail", "ask_operator", "reflect", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide",
 	"get_looprail_migration", "migrate_looprail", "get_looprail_cli",
 }
 

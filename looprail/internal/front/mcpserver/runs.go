@@ -122,8 +122,8 @@ type followed struct {
 	// is never taken for the current one's.
 	attempt int
 	reply   func([]byte) error
-	// answers are the answers to questions provide sent, by the id of their
-	// reply, until the run closes the question or refuses the answer.
+	// answers are the replies the server sent, by their id, until the run
+	// takes or refuses them.
 	answers map[string]*answerOutcome
 	// reading says the first read of a run no process ran is under way,
 	// and ready closes once it ended.
@@ -138,11 +138,20 @@ type followed struct {
 	notified factsMark
 }
 
-// answerOutcome is an answer provide sent, until the run takes it or refuses
-// it: done closes then, and refused holds why the run refused it.
+// answerOutcome is a reply the server sent, until the run takes it or
+// refuses it: done closes then, and refused holds why the run refused it.
+// took says an event is the outcome of the reply that took it, and keeps
+// what it needs of it; closed is what a refusal of not waiting says, as
+// when another front end answered the request first, and gone says the
+// run refused it so.
 type answerOutcome struct {
 	done    chan struct{}
 	refused string
+	gone    bool
+	took    func(ev any) bool
+	closed  string
+	// refusal is the error event that refused it.
+	refusal *events.Error
 }
 
 func newTracker(runs Runs) *tracker {
@@ -358,16 +367,21 @@ func (f *followFront) Event(raw []byte, line events.Line, err error) {
 	if fr.m.Operator != nil && fr.m.Operator.Status != status {
 		fr.posted = now
 	}
-	switch v := line.Value.(type) {
-	case *events.Closed:
-		fr.answered(v.Reply, "")
-	case *events.Error:
-		if v.Reply != "" && fr.answers[v.Reply] != nil {
+	if v, ok := line.Value.(*events.Error); ok && v.Reply != "" {
+		if w := fr.answers[v.Reply]; w != nil && !w.ended() {
 			msg := cmp.Or(v.Message, v.Error)
+			w.refusal = v
 			if v.Error == events.NotWaiting {
-				msg = "the question is not open"
+				w.gone = true
+				msg = cmp.Or(w.closed, msg)
 			}
 			fr.answered(v.Reply, msg)
+		}
+	} else {
+		for id, w := range fr.answers {
+			if !w.ended() && w.took != nil && w.took(line.Value) {
+				fr.answered(id, "")
+			}
 		}
 	}
 	if waitedFor(line.Value) {
@@ -392,16 +406,26 @@ func waitedFor(ev any) bool {
 	return true
 }
 
-// answered ends the wait for the answer the reply named reply carried:
-// taken when refused is empty, else refused for that reason.
+// answered ends the wait for the outcome of the reply named reply: taken
+// when refused is empty, else refused for that reason. The first outcome
+// stands. The reply stays in answers until its sender read its outcome.
 func (fr *followed) answered(reply, refused string) {
 	w := fr.answers[reply]
-	if reply == "" || w == nil {
+	if reply == "" || w == nil || w.ended() {
 		return
 	}
-	delete(fr.answers, reply)
 	w.refused = refused
 	close(w.done)
+}
+
+// ended says the reply's outcome came.
+func (w *answerOutcome) ended() bool {
+	select {
+	case <-w.done:
+		return true
+	default:
+		return false
+	}
 }
 
 // stateOf is fr's state now. It must be called with t.mu held.
@@ -641,9 +665,9 @@ func (t *tracker) current(id string) runView {
 // wait, when nothing needs an answer, it waits up to wait for the change
 // until names: of the run id alone, which no other run's change wakes, or
 // of any run when id is empty. A run needs no wait when it asks for
-// something or has ended, except a run another process runs, which this
-// server cannot answer; with no id, the wait ends early when any live run
-// of this server asks for something, or none is live.
+// something, whoever runs it, or has ended, except an ended run another
+// process runs; with no id, the wait ends early when any live run asks for
+// something, or none is live.
 func (t *tracker) statusUntil(ctx context.Context, id string, wait time.Duration, until WaitFor) ([]runView, error) {
 	all, err := t.get(id)
 	if err != nil {
@@ -711,9 +735,7 @@ func (t *tracker) settled(id string) bool {
 		if fr == nil {
 			return true
 		}
-		// A run another process runs waits even when it asks for something:
-		// this server cannot answer it, so only a change of its folder ends the wait.
-		return !going(t.stateOf(fr)) && !fr.facts.Foreign
+		return settledState(t.stateOf(fr), fr.facts.Foreign)
 	}
 	anyLive := false
 	for _, fr := range t.byID {
@@ -721,11 +743,19 @@ func (t *tracker) settled(id string) bool {
 			continue
 		}
 		anyLive = true
-		if !going(t.stateOf(fr)) && !fr.facts.Foreign {
+		if settledState(t.stateOf(fr), fr.facts.Foreign) {
 			return true
 		}
 	}
 	return !anyLive
+}
+
+// settledState says a wait on a run in state ends at once: it asks for
+// something, which the server answers whoever runs it, or it ended. A
+// foreign run, which another process runs, that ended still waits, as that
+// process may change its folder.
+func settledState(state string, foreign bool) bool {
+	return live(state) && !going(state) || !live(state) && !foreign
 }
 
 // marks are the runs in the scope of a wait on id as they are now.

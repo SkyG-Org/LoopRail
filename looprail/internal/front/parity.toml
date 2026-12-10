@@ -313,34 +313,46 @@ reason = "When the run entered its state, as this server saw it."
 field = "ask_operator, reflect"
 reason = "Asking the operator of a run that ended, or having it look back, starts a process of the server's: no run's events carry it."
 
+[[server_fact]]
+field = "get_looprail_steps.cursor, get_looprail_steps.since, get_looprail_steps.expired"
+reason = "The run's version and the changes since a cursor are this server's log of the model's changes, as for get_looprail_status."
+
+[[server_fact]]
+field = "get_looprail_operator.transcript, get_looprail_operator.lines, get_looprail_operator.missing"
+reason = "A turn's transcript and lines are files of its folder in the run folder, which the turn's event points to and front/content reads: no event carries them."
+
+[[server_fact]]
+field = "get_looprail_trail.records, get_looprail_trail.before, get_looprail_trail.after, get_looprail_trail.more"
+reason = "The trail is the run folder's log records, which front/content reads and pages by record id: no event carries them."
+
+[[server_fact]]
+field = "get_looprail_logs.records, get_looprail_logs.log, get_looprail_logs.more"
+reason = "A log folder's records are files of the run folder, which a step event points to and front/content reads: no event carries them."
+
+[[server_fact]]
+field = "get_looprail_output.from, get_looprail_output.next, get_looprail_output.size, get_looprail_output.text"
+reason = "An output log is a file of the run folder, which a step event points to and front/content reads from a byte offset: no event carries it."
+
 # What front/model holds that no MCP tool's answer gives, by its Go path
-# in model.Run, with why the status leaves it out. Every other field of
-# the model is in get_looprail_status, by the JSON name of the event it
-# came from.
+# in model.Run, with why the answers leave it out. Every other field of
+# the model is in an MCP tool's answer, get_looprail_status or a tool that
+# reads one part of a run, by the JSON name of the event it came from.
 
 [[left_out]]
 field = "Run.Dir"
 reason = "runs.dir gives the run folder from the moment the server knows it, before the run event names it; the run event's dir is the same folder."
 
 [[left_out]]
-field = "Run.Design"
-reason = "The design is the whole looprail, its steps and gates with their max_loops, which the file at runs.file holds: the status gives its name as looprail, and its steps as they run, rather than the file again on every poll. The resource looprail://run/<id>/design gives it whole."
-
-[[left_out]]
 field = "Run.Limits"
-reason = "Given as limits only by a full answer while the run is live: a run that ended holds no slot, and get_looprail_capacity gives the slots of every run."
+reason = "Given as limits only by a full answer while the run is live, and by get_looprail_limits: a run that ended holds no slot, and get_looprail_capacity gives the slots of every run."
 
 [[left_out]]
 field = "Run.Errors"
 reason = "Given as errors, one line each, without those that refuse a reply: the call that sent the reply answers with that error."
 
 [[left_out]]
-field = "Run.Operator.Events, Run.Operator.Running, Run.Operator.Queue, Run.Operator.Turns, Run.Operator.Statuses"
-reason = "The operator's history, which the TUI's operator pane scrolls: the status gives its state, error, latest note and latest status update, and ask_operator answers with what the operator wrote. The resource looprail://run/<id>/operator gives its turns running, queued and ended."
-
-[[left_out]]
-field = "Run.States.Entries, Run.States.Units, Run.States.DroppedUnits"
-reason = "Which steps wrote each entry of a state, which the TUI's state pane shows: the status gives each state's values and how many changes it had. The resource looprail://run/<id>/state gives each entry's changes, writers and latest change."
+field = "Run.Operator.Events"
+reason = "The operator's notes and status updates as their events came, which the TUI's operator pane scrolls: get_looprail_operator gives its latest note, its status updates and its turns, and ask_operator answers with what the operator wrote."
 
 [[left_out]]
 field = "Run.Steps.Path, Run.Steps.Earlier, Run.Steps.Session"
@@ -351,16 +363,12 @@ field = "Run.Steps.Retry, Run.Steps.Feedback"
 reason = "Given as retries, the feedback of each retry of the step's current loop."
 
 [[left_out]]
-field = "Run.Steps.Attempts, Run.Steps.Dropped, Run.Steps.Cut, Run.Steps.Rounds, Run.Steps.Items.Attempts, Run.Steps.Items.Dropped"
-reason = "The runs of a step before the one it is on, which the trail draws: the status gives the run it is on, its loops and retries, and each item's tries counts those it made before. The resource looprail://run/<id>/steps/<path> gives a step's attempts, or an item's."
+field = "Run.Steps.Cut, Run.Steps.Rounds"
+reason = "The runs a send-back cut short, and a looprail step's loops, which the trail draws: get_looprail_steps gives the runs each step and item made before, and the steps of earlier loops by their loop paths."
 
 [[left_out]]
 field = "Run.Requests.Path, Run.Requests.Revision"
 reason = "A request names its step, and the status gives its latest revision: answering the latest is what provide_looprail_input does."
-
-[[left_out]]
-field = "Run.Requests.Migrate"
-reason = "The offer is the run's offered, which a full answer gives and keeps once it closed."
 
 [[left_out]]
 field = "Run.Requests.Fields"

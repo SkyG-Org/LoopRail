@@ -39,10 +39,7 @@ func AskRun(ctx context.Context, dir, question string, self []string) (answer, p
 	}
 	switch {
 	case rundir.RunnerRuns(dir):
-		r := events.OperatorReply{Operator: events.OperatorAsk, Question: question}
-		answer, path, ended, err := askRunner(ctx, dir, replyMode(self), r, func(msg string) error {
-			return fmt.Errorf("the operator gave no answer: %s", msg)
-		})
+		answer, path, ended, err := AskLive(ctx, dir, question, awaitSender(dir, replyMode(self)))
 		if err != nil || !ended {
 			return answer, path, err
 		}
@@ -57,6 +54,32 @@ func AskRun(ctx context.Context, dir, question string, self []string) (answer, p
 		return "", "", err
 	}
 	return written(path)
+}
+
+// Sender appends line, a reply that carries an id, to the replies of the
+// run a runner runs, and hands outcome each event of the run until outcome
+// says one is the reply's outcome, as attach.Await does: it gives what
+// outcome gave, and attach.ErrGone when the runner went first.
+type Sender func(ctx context.Context, line []byte, outcome func(events.Line) (bool, error)) error
+
+// awaitSender sends a reply to the run in dir with attach.Await, naming
+// mode.
+func awaitSender(dir, mode string) Sender {
+	return func(ctx context.Context, line []byte, outcome func(events.Line) (bool, error)) error {
+		return attach.Await(ctx, dir, mode, line, outcome)
+	}
+}
+
+// AskLive puts question to the operator of the run in dir, which a runner
+// runs, as the operator reply send appends, and waits for the turn it made
+// to end. It returns the answer and the file the runner wrote it to. ended
+// says the runner, or its run, ended before the turn did, so the operator
+// is to be opened on the folder instead.
+func AskLive(ctx context.Context, dir, question string, send Sender) (answer, path string, ended bool, err error) {
+	r := events.OperatorReply{Operator: events.OperatorAsk, Question: question}
+	return askRunner(ctx, dir, send, r, func(msg string) error {
+		return fmt.Errorf("the operator gave no answer: %s", msg)
+	})
 }
 
 func owned(dir string) bool {
@@ -74,13 +97,13 @@ func replyMode(self []string) string {
 }
 
 // askRunner appends r, an ask or a reflect, to the replies of the run a
-// runner runs in dir, and waits for the turn it made to end: for the
+// runner runs in dir with send, and waits for the turn it made to end: for the
 // operator_turn that names r, or for the turn's turn.json in the operator
 // folder, which a runner that sends no operator_turn writes too. It returns
 // the answer or the reflection and the file the runner wrote it to. ended
 // says the runner, or its run, ended before the turn did. refused is the
 // error of a reply the run refused, or of a turn that gave nothing.
-func askRunner(ctx context.Context, dir, mode string, r events.OperatorReply, refused func(msg string) error) (text, path string, ended bool, err error) {
+func askRunner(ctx context.Context, dir string, send Sender, r events.OperatorReply, refused func(msg string) error) (text, path string, ended bool, err error) {
 	folder, err := operator.Open(dir)
 	if err != nil {
 		return "", "", false, err
@@ -101,7 +124,7 @@ func askRunner(ctx context.Context, dir, mode string, r events.OperatorReply, re
 		}
 	}()
 	var turnDir string
-	err = attach.Await(waitCtx, dir, mode, line, func(l events.Line) (bool, error) {
+	err = send(waitCtx, line, func(l events.Line) (bool, error) {
 		switch e := l.Value.(type) {
 		case *events.OperatorTurn:
 			if e.Turn.Reply != r.ID {
@@ -270,7 +293,7 @@ func ReflectRun(ctx context.Context, dir string, self []string) (reflection, pat
 	}
 	if rundir.RunnerRuns(dir) {
 		r := events.OperatorReply{Operator: events.OperatorReflect}
-		text, path, ended, err := askRunner(ctx, dir, replyMode(self), r, errors.New)
+		text, path, ended, err := askRunner(ctx, dir, awaitSender(dir, replyMode(self)), r, errors.New)
 		if err != nil || !ended {
 			return text, path, err
 		}

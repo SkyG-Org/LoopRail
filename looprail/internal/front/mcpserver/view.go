@@ -218,7 +218,7 @@ func listNext(all []runView) string {
 		}
 	}
 	for _, rv := range all {
-		if len(rv.m.Requests) > 0 && !rv.facts.Foreign && live(rv.state) {
+		if len(rv.m.Requests) > 0 && live(rv.state) {
 			pick, why = rv, "to see what run "+rv.facts.ID+" asks"
 			break
 		}
@@ -307,7 +307,7 @@ type RunOutput struct {
 	Follow     *FollowOutput             `json:"follow,omitempty"`
 	Missing    string                    `json:"missing_step,omitempty" jsonschema:"the step named by step, which the run does not have"`
 	Resumable  bool                      `json:"resumable"`
-	Foreign    bool                      `json:"foreign,omitempty" jsonschema:"another process runs it, which only it can answer, cancel or resume"`
+	Foreign    bool                      `json:"foreign,omitempty" jsonschema:"another process runs it: the server answers it and sends it controls, and only that process cancels or resumes it"`
 	PID        int                       `json:"pid,omitempty"`
 	Dir        string                    `json:"dir"`
 	Logs       string                    `json:"logs,omitempty" jsonschema:"the run's log folder, relative to dir"`
@@ -397,6 +397,7 @@ type RequestOutput struct {
 	About        string              `json:"about,omitempty"`
 	Command      *events.CommandAsk  `json:"command,omitempty" jsonschema:"for a question about the operator's command, the command it asks to run and where"`
 	Confirm      *events.Confirm     `json:"confirm,omitempty" jsonschema:"for the confirm request, the run's inputs, agents and limits to review"`
+	Migrate      *events.Migrate     `json:"migrate,omitempty" jsonschema:"for the migrate request, the files it would update, each with its diff and the places it leaves by hand"`
 	Schema       any                 `json:"schema,omitempty" jsonschema:"the input form's fields, or an agent's form question's schema"`
 	Errors       []events.Error      `json:"errors,omitempty" jsonschema:"what is still wrong with the inputs or the last answer, one per field"`
 	Choices      []string            `json:"choices,omitempty"`
@@ -733,7 +734,7 @@ func retries(s *model.Step) []string {
 // that answer it.
 func requestOutput(rv runView, r *model.Request) RequestOutput {
 	id := rv.facts.ID
-	out := RequestOutput{ID: r.ID, Kind: requestKind(r), Step: r.Step, Item: r.Item, Ask: requestAsk(r), About: r.About, Command: r.Command, Confirm: r.Confirm,
+	out := RequestOutput{ID: r.ID, Kind: requestKind(r), Step: r.Step, Item: r.Item, Ask: requestAsk(r), About: r.About, Command: r.Command, Confirm: r.Confirm, Migrate: r.Migrate,
 		Errors: r.Errors, Choices: r.Choices,
 		Failure: r.Failure, Source: r.Source, Options: r.Options, Default: r.Default, Attachments: r.Attachments, Proposal: r.Proposal,
 		Answer: answerCall(id, r), Recommended: recommendedCall(id, r), Proposed: proposalCall(id, r)}
