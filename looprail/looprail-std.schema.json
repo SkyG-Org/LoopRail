@@ -2191,6 +2191,23 @@
             }
           },
           "description": "The answer the run's operator proposes to an agent's question, sent again under the same id once it has one. It proposes; a person decides. Absent with no operator and before its proposal."
+        },
+        "waiting_on": {
+          "type": "string",
+          "description": "What the run waits on: human, a person's answer, as every question today. Planned, LRP-0041 (wait steps), draft: wait, a wait step waiting on its condition. Absent from older producers: human."
+        },
+        "description": {
+          "type": "string",
+          "description": "Planned, LRP-0041 (wait steps), draft: on a waiting_on wait entry, the wait step's description. Such an entry carries step and item, and no ask or choices. Never sent today."
+        },
+        "until": {
+          "type": "string",
+          "description": "Planned, LRP-0041 (wait steps), draft: on a waiting_on wait entry, the condition the step waits on: file, command, signal or api. Never sent today."
+        },
+        "since": {
+          "type": "string",
+          "description": "Planned, LRP-0041 (wait steps), draft: on a waiting_on wait entry, when the step began to wait, as RFC 3339. Never sent today.",
+          "format": "date-time"
         }
       },
       "description": "A human step, a failover or a step's agent asks a person.",
@@ -2227,6 +2244,9 @@
         },
         {
           "$ref": "#/$defs/title_reply"
+        },
+        {
+          "$ref": "#/$defs/signal_reply"
         }
       ]
     },
@@ -2291,6 +2311,49 @@
       "required": [
         "event",
         "state"
+      ]
+    },
+    "signal_reply": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Optional, on any reply: the sender's name for it, such as r1. The run repeats it as reply on the error event the reply causes and on the outcome that names it, so its writer knows its own."
+        },
+        "from": {
+          "type": "object",
+          "properties": {
+            "pid": {
+              "type": "integer",
+              "description": "The pid of the process that appended the reply."
+            },
+            "mode": {
+              "type": "string",
+              "description": "The mode that process runs in, such as web or tui."
+            }
+          },
+          "description": "Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it.",
+          "required": [
+            "pid",
+            "mode"
+          ]
+        },
+        "signal": {
+          "type": "string",
+          "description": "The wait step the signal is for, named as in a step event, or <step>[<index>] for an item of a for_each step."
+        },
+        "fail": {
+          "type": "boolean",
+          "description": "false, or absent, releases the step, which passes; true fails it."
+        },
+        "message": {
+          "type": "string",
+          "description": "Optional: one line the signal carries, such as why the step is released or failed."
+        }
+      },
+      "description": "Planned, LRP-0044, draft: sends a signal to a wait step that waits on until.signal, to release it or fail it, and is refused today.",
+      "required": [
+        "signal"
       ]
     },
     "state_event": {

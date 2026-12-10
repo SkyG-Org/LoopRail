@@ -328,7 +328,8 @@ func (r *replayer) questions(children []rundir.ChildRun) {
 		open[q.ID] = true
 		ev := events.Question{Event: "question", ID: q.ID, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices,
 			Source: q.Source, Kind: q.Kind, Options: OptionsOf(q.Options), Schema: q.Schema, Default: q.Default,
-			Attachments: AttachmentsOf(q.Attachments), Proposal: ProposalOf(q.Proposal)}
+			Attachments: AttachmentsOf(q.Attachments), Proposal: ProposalOf(q.Proposal),
+			WaitingOn: q.WaitingOn}
 		if q.Failure != nil {
 			ev.Failure = &events.Failure{}
 			if b, err := json.Marshal(q.Failure); err == nil {

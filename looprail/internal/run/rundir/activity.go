@@ -20,6 +20,12 @@ import (
 // question about no step, the operator's, is about. An agent's question
 // also holds its source, the shape of the answer it wants, the
 // files it shows and the operator's proposal.
+//
+// WaitingOn says what the run waits on, and is WaitingOnHuman on every
+// question today. Description, Until and Since are planned, by LRP-0041
+// (wait steps), draft, and never set today: a WaitingOnWait entry will
+// carry the wait step and its for_each item, the step's description, the
+// condition it waits on and when it began to wait, and no ask or choices.
 type Question struct {
 	ID          string              `json:"id"`
 	Step        string              `json:"step"`
@@ -35,7 +41,19 @@ type Question struct {
 	Default     any                 `json:"default,omitempty"`
 	Attachments []engine.Attachment `json:"attachments,omitempty"`
 	Proposal    *engine.Proposal    `json:"proposal,omitempty"`
+	WaitingOn   string              `json:"waiting_on,omitempty" jsonschema:"what the run waits on: human for a person's answer, as every entry today; planned by LRP-0041 (wait steps), draft: wait for a wait step waiting on its condition"`
+	Description string              `json:"description,omitempty" jsonschema:"planned by LRP-0041 (wait steps), draft, for a waiting_on wait entry, which has no ask or choices: the wait step's description; never set today"`
+	Until       string              `json:"until,omitempty" jsonschema:"planned by LRP-0041 (wait steps), draft, for a waiting_on wait entry: the condition the step waits on, file, command, signal or api; never set today"`
+	Since       *time.Time          `json:"since,omitempty" jsonschema:"planned by LRP-0041 (wait steps), draft, for a waiting_on wait entry: when the step began to wait; never set today"`
 }
+
+// What a run waits on, as a Question's WaitingOn and the --std question
+// event's waiting_on say it. WaitingOnWait is planned, by LRP-0041 (wait
+// steps), draft, and nothing sets it yet.
+const (
+	WaitingOnHuman = "human"
+	WaitingOnWait  = "wait"
+)
 
 // Activity is what the run's own log says about a run: when it last
 // changed, and the questions its latest session asked that are still open,
@@ -143,11 +161,11 @@ func questionOf(dir string, r logs.Record, d logs.QuestionData) Question {
 	return q
 }
 
-// QuestionOf is the question q, with no id.
+// QuestionOf is the question q, with no id, which waits on a person.
 func QuestionOf(q engine.Question) Question {
 	return Question{Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: q.Failure, About: q.About,
 		Source: q.Source, Kind: q.Kind, Options: q.Options, Schema: q.Schema, Default: q.Default,
-		Attachments: q.Attachments, Proposal: q.Proposal}
+		Attachments: q.Attachments, Proposal: q.Proposal, WaitingOn: WaitingOnHuman}
 }
 
 // failureOf is the failure a question's data holds, nil for a question

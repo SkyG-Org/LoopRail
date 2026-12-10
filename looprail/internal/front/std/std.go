@@ -158,6 +158,7 @@ var replies = []struct {
 	{"control", (*Std).controlReply},
 	{"operator", (*Std).operatorReply},
 	{"title", (*Std).titleReply},
+	{"signal", (*Std).signalReply},
 }
 
 func (s *Std) read(in io.Reader) {

@@ -1,6 +1,9 @@
 package events
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Question is the question event: a human step, a failover or a step's agent asks a
 // person.
@@ -27,7 +30,30 @@ type Question struct {
 	Default     any             `json:"default,omitempty"`
 	Attachments []Attachment    `json:"attachments,omitempty"`
 	Proposal    *Proposal       `json:"proposal,omitempty"`
+
+	// WaitingOn says what the run waits on: WaitingOnHuman on every
+	// question today. Kind is already the kind of an agent's question, so
+	// this field has its own name.
+	WaitingOn string `json:"waiting_on,omitempty"`
+	// Description, Until and Since are planned, by LRP-0041 (wait steps),
+	// draft, and never set today: a WaitingOnWait entry will carry the
+	// wait step and its for_each item, the step's description, the
+	// condition it waits on (file, command, signal or api) and when it
+	// began to wait, and no ask or choices.
+	Description string     `json:"description,omitempty"`
+	Until       string     `json:"until,omitempty"`
+	Since       *time.Time `json:"since,omitempty"`
 }
+
+// What a run waits on, as a question's WaitingOn says it. WaitingOnHuman
+// is a person's answer, which every question today waits on. WaitingOnWait
+// is planned, by LRP-0041 (wait steps), draft, and nothing sends it yet: a
+// step of kind wait waiting on its condition, shown as waiting and not as
+// a question for a person.
+const (
+	WaitingOnHuman = "human"
+	WaitingOnWait  = "wait"
+)
 
 // SourceAgent is the Source of a question a step's agent asks.
 const SourceAgent = "agent"
@@ -168,8 +194,9 @@ func init() {
 			"about operator_queue is asked once the run ended and its result was recorded, before the done event; answered close, or not in 30 seconds, the operator closes as a run with no question does.",
 		},
 		example: Question{Event: "question", ID: "q3", Step: "ci", Ask: "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin. Continue, or stop?",
-			Choices: []string{"retry", "skip", "stop", "feedback", "ask"},
-			Failure: &Failure{Error: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin", Log: "/w/.tmp/agents/looprail/runs/x/logs/0001/ci~1", Summary: "TestLogin fails", Reply: "The login fixture is missing from testdata."}},
+			Choices:   []string{"retry", "skip", "stop", "feedback", "ask"},
+			Failure:   &Failure{Error: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin", Log: "/w/.tmp/agents/looprail/runs/x/logs/0001/ci~1", Summary: "TestLogin fails", Reply: "The login fixture is missing from testdata."},
+			WaitingOn: WaitingOnHuman},
 		fields: map[string]Doc{
 			"event":       {Type: "string", What: "Always question."},
 			"id":          {Type: "string", What: "The question's id, q1, q2, ... in the order the run asks, unique within the run."},
@@ -235,6 +262,11 @@ func init() {
 			"proposal.value":      {Type: "any", What: "The proposed answer, in the shape of values. Absent when the operator proposes only a text."},
 			"proposal.text":       {Type: "string", What: "A note to answer with. Absent when none."},
 			"proposal.evidence":   {Type: "string", What: "What the proposal rests on."},
+
+			"waiting_on":  {Type: "string", What: "What the run waits on: human, a person's answer, as every question today. Planned, LRP-0041 (wait steps), draft: wait, a wait step waiting on its condition. Absent from older producers: human."},
+			"description": {Type: "string", What: "Planned, LRP-0041 (wait steps), draft: on a waiting_on wait entry, the wait step's description. Such an entry carries step and item, and no ask or choices. Never sent today."},
+			"until":       {Type: "string", What: "Planned, LRP-0041 (wait steps), draft: on a waiting_on wait entry, the condition the step waits on: file, command, signal or api. Never sent today."},
+			"since":       {Type: "string", What: "Planned, LRP-0041 (wait steps), draft: on a waiting_on wait entry, when the step began to wait, as RFC 3339. Never sent today."},
 		},
 	})
 }
