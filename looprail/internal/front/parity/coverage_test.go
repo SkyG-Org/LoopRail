@@ -28,6 +28,7 @@ var pageConsumer = Consumer{
 		"design.looprail", "design.description", "design.path", "design.limits",
 		"design.steps", "design.steps.step", "design.steps.kind", "design.steps.description", "design.steps.needs",
 		"design.steps.on_fail", "design.steps.for_each", "design.steps.brief", "design.steps.agents",
+		"design.steps.max_loops",
 		"design.steps.runs", "design.steps.runs.looprail", "design.steps.runs.path",
 		"design.agents", "design.agents.name", "design.agents.lifetime", "design.agents.files",
 		"design.agents.llm", "design.agents.llm.provider", "design.agents.llm.model", "design.agents.llm.command",
@@ -61,6 +62,7 @@ var modelConsumer = Consumer{
 		"design.steps.wait.retry_delay", "design.steps.wait.path", "design.steps.wait.delete_file", "design.steps.wait.command",
 		"design.steps.wait.api", "design.steps.wait.api.url", "design.steps.wait.api.method", "design.steps.wait.api.poll",
 		"design.steps.wait.api.wait_status", "design.steps.wait.api.fail_status", "design.steps.wait.api.max_unanswered",
+		"design.steps.max_loops",
 
 		"migrate", "migrate.event", "migrate.file", "migrate.from_version", "migrate.to_version",
 		"migrate.files", "migrate.files.path", "migrate.files.version", "migrate.files.step",
@@ -104,7 +106,7 @@ var modelConsumer = Consumer{
 		"step.files", "step.files.read", "step.files.read_dropped", "step.files.edited", "step.files.edited_dropped",
 		"step.files.commands", "step.files.commands_dropped",
 		"step.waiting", "step.retry", "step.feedback", "step.session", "step.log", "step.output_log", "step.start_state",
-		"step.outputs", "step.outputs.<name>", "step.label", "step.tools", "step.note",
+		"step.outputs", "step.outputs.<name>", "step.label", "step.tools", "step.note", "step.failover",
 
 		"state", "state.event", "state.run", "state.loop_path", "state.values", "state.change", "state.change.step",
 		"state.change.loop", "state.change.item", "state.change.op", "state.change.name", "state.change.at",

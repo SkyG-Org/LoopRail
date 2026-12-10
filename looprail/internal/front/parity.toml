@@ -185,3 +185,187 @@ reason = "The TUI's screen closes with the run, and its end summary prints the o
 [[exempt]]
 what = "JSON values as a line or a chip that opens the value viewer"
 reason = "The page draws every value as one component (ts/common/json.ts): a line of at most 80 characters, and a chip for a value the line does not hold, which opens the whole value in a dialog of its own, as a tree of folds with Expand all and Copy. The TUI shows such a value as compact JSON on one line, which a terminal pane scrolls, as it has no pointer to fold a tree with and no clipboard to copy one to."
+
+# The server facts: every field of an MCP tool's answer that front/model
+# does not hold, by its JSON path, with why only the server knows it. The
+# MCP server builds the rest of each answer from the model.Run it follows
+# each run's events into, through front/follow, as the TUI and the pages
+# do; it reads these from the supervisor, through the Runs interface of
+# front/mcpserver that cli/mcp.go wires in, or makes them itself.
+
+[[server_fact]]
+field = "start_looprail, resume_looprail, cancel_looprail"
+reason = "Starting, resuming and interrupting a run's process is the owner's: the supervisor spawns the runner and stops it, which no event does."
+
+[[server_fact]]
+field = "get_looprail_capacity.active_runs"
+reason = "How many runners the server runs is the supervisor's own count of its children."
+
+[[server_fact]]
+field = "get_looprail_capacity.kind_limits"
+reason = "The kind slots are shared by every run of the home, read from its slots folder: no run's events hold them."
+
+[[server_fact]]
+field = "runs.run_id"
+reason = "The run's id is the name of its run folder, which the server gives a run it starts and finds for one it did not."
+
+[[server_fact]]
+field = "runs.file"
+reason = "The looprail file a run resumes from is the one the server started it with, or its record names; the design's path may be a copy."
+
+[[server_fact]]
+field = "runs.dir"
+reason = "The run folder is known before the run event names it, from the moment the server starts the runner."
+
+[[server_fact]]
+field = "runs.note"
+reason = "What the server says of the run, such as where it found it or which process runs it, is the server's own."
+
+[[server_fact]]
+field = "runs.started"
+reason = "When the server started the runner, or the run's record says it started: no event carries the run's start."
+
+[[server_fact]]
+field = "runs.finished"
+reason = "When the runner exited, or the run's record says it ended: the done event carries no time."
+
+[[server_fact]]
+field = "runs.state"
+reason = "Made from the model and the process: a run whose process died wrote no done event, and only the server knows it is gone, so interrupted or failed."
+
+[[server_fact]]
+field = "runs.pid"
+reason = "The process that runs the run, the server's runner or a foreign one, read from its lock: no event names it."
+
+[[server_fact]]
+field = "runs.foreign"
+reason = "Whether another process runs the run is known from who holds its folder, not from its events."
+
+[[server_fact]]
+field = "runs.resumable"
+reason = "resume_looprail needs a stopped run with its checkpoint and its file, which the server checks in the run folder."
+
+[[server_fact]]
+field = "runs.exit"
+reason = "Without a done event, the runner's exit code, which only its parent reaps."
+
+[[server_fact]]
+field = "runs.errors"
+reason = "Besides the model's error events, what went wrong in the server itself: a runner that did not start, or ended with no done event."
+
+[[server_fact]]
+field = "runs.last_output"
+reason = "What the runner wrote to stderr, which only its parent reads: no event carries it."
+
+[[server_fact]]
+field = "runs.last_event"
+reason = "When the server read the run's latest event: the events carry no time of their own."
+
+[[server_fact]]
+field = "runs.operator.status.posted"
+reason = "When the server read the operator's status update, which its event does not time."
+
+[[server_fact]]
+field = "runs.follow"
+reason = "The commands that follow the run in a terminal and a browser, made from its folder."
+
+[[server_fact]]
+field = "runs.missing_step"
+reason = "The step a call named, which the run does not have: the call's, not the run's."
+
+[[server_fact]]
+field = "runs.pending.answer, runs.pending.decline, runs.pending.recommended, runs.pending.proposed, runs.pending.terminal"
+reason = "The calls and the command that answer a request are how this server, or a terminal for a foreign run, takes an answer."
+
+[[server_fact]]
+field = "cursor, since, expired, changes, runs.closed"
+reason = "The run's version counts the changes of its model as this server saw them, and the changes since a cursor, with the requests they closed, are this server's log of them: the model drops a request once it closes."
+
+[[server_fact]]
+field = "next"
+reason = "The one call to make next is the server's advice to its client."
+
+[[server_fact]]
+field = "update"
+reason = "The update notice is the install's, from the update check, not the run's."
+
+[[server_fact]]
+field = "more"
+reason = "How many runs a listing left out is the listing's."
+
+[[server_fact]]
+field = "get_looprail_events.events, get_looprail_events.cursor, get_looprail_events.dropped"
+reason = "The raw lines the server read, numbered as it saw them across the run's processes, and those it no longer keeps."
+
+[[server_fact]]
+field = "get_looprail_events.inputs"
+reason = "The run's own inputs, from its run event, or before that event the inputs the server started the runner with, which only the server knows; it takes the place of the status's inputs by prefix, which get_looprail_status gives."
+
+[[server_fact]]
+field = "get_looprail_events.updated"
+reason = "When the run entered its state, as this server saw it."
+
+[[server_fact]]
+field = "ask_operator, reflect"
+reason = "Asking the operator of a run that ended, or having it look back, starts a process of the server's: no run's events carry it."
+
+# What front/model holds that no MCP tool's answer gives, by its Go path
+# in model.Run, with why the status leaves it out. Every other field of
+# the model is in get_looprail_status, by the JSON name of the event it
+# came from.
+
+[[left_out]]
+field = "Run.Dir"
+reason = "runs.dir gives the run folder from the moment the server knows it, before the run event names it; the run event's dir is the same folder."
+
+[[left_out]]
+field = "Run.Design"
+reason = "The design is the whole looprail, its steps and gates with their max_loops, which the file at runs.file holds: the status gives its name as looprail, and its steps as they run, rather than the file again on every poll."
+
+[[left_out]]
+field = "Run.Limits"
+reason = "Given as limits only by a full answer while the run is live: a run that ended holds no slot, and get_looprail_capacity gives the slots of every run."
+
+[[left_out]]
+field = "Run.Errors"
+reason = "Given as errors, one line each, without those that refuse a reply: the call that sent the reply answers with that error."
+
+[[left_out]]
+field = "Run.Operator.Events, Run.Operator.Running, Run.Operator.Queue, Run.Operator.Turns, Run.Operator.Statuses"
+reason = "The operator's history, which the TUI's operator pane scrolls: the status gives its state, error, latest note and latest status update, and ask_operator answers with what the operator wrote."
+
+[[left_out]]
+field = "Run.States.Entries, Run.States.Units, Run.States.DroppedUnits"
+reason = "Which steps wrote each entry of a state, which the TUI's state pane shows: the status gives each state's values and how many changes it had."
+
+[[left_out]]
+field = "Run.Steps.Path, Run.Steps.Earlier, Run.Steps.Session"
+reason = "The step's name and loop_path already say where it is, earlier says it is of a loop before, and session is the run's."
+
+[[left_out]]
+field = "Run.Steps.Retry, Run.Steps.Feedback"
+reason = "Given as retries, the feedback of each retry of the step's current loop."
+
+[[left_out]]
+field = "Run.Steps.Attempts, Run.Steps.Dropped, Run.Steps.Cut, Run.Steps.Rounds, Run.Steps.Items.Attempts, Run.Steps.Items.Dropped"
+reason = "The runs of a step before the one it is on, which the trail draws: the status gives the run it is on, its loops and retries, and each item's tries counts those it made before."
+
+[[left_out]]
+field = "Run.Requests.Path, Run.Requests.Revision"
+reason = "A request names its step, and the status gives its latest revision: answering the latest is what provide_looprail_input does."
+
+[[left_out]]
+field = "Run.Requests.Migrate"
+reason = "The offer is the run's offered, which a full answer gives and keeps once it closed."
+
+[[left_out]]
+field = "Run.Requests.Fields"
+reason = "Given as the schema of the inputs request."
+
+[[left_out]]
+field = "Run.Requests.Dir, Run.Requests.Saved, Run.Requests.Finished, Run.Requests.Why"
+reason = "Given in the ask of a checkpoint or proceed request, in words; the run folder is runs.dir."
+
+[[left_out]]
+field = "Run.Waits.Path"
+reason = "A wait names its step and item, and the step's loop_path says where it is."

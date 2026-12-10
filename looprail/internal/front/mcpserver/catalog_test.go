@@ -2,8 +2,6 @@ package mcpserver
 
 import (
 	"testing"
-
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 func TestCatalogMatchesTheStatesAndTheTools(t *testing.T) {
@@ -18,7 +16,7 @@ func TestCatalogMatchesTheStatesAndTheTools(t *testing.T) {
 	for _, s := range States() {
 		known[s.Name] = s.Meaning != ""
 	}
-	for _, s := range []supervisor.State{supervisor.AwaitingInputs, supervisor.Running, supervisor.NeedsInput, supervisor.Passed, supervisor.Failed, supervisor.Cancelled, supervisor.Interrupted} {
+	for _, s := range runStates {
 		if !known[string(s)] {
 			t.Errorf("state %s has no description", s)
 		}

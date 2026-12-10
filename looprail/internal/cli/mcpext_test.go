@@ -19,7 +19,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
@@ -240,14 +239,14 @@ func TestMCPTasksFollowARunThatAsks(t *testing.T) {
 	if capsOf(init)["tasks"] == nil || extensionOf(init, mcpserver.TasksExtension) == nil {
 		t.Fatalf("capabilities %v", capsOf(init))
 	}
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	c.tool("start_looprail", map[string]any{"file": ".agents/looprails/ask.toml", "inputs": map[string]any{"who": "ari"}}, &st)
 	c.waitStatus(st.ID, "input_required")
 
 	var task mcpserver.Task
 	c.ok("tasks/get", `{"taskId":"`+st.ID+`"}`, &task)
 	b, _ := json.Marshal(task.Meta[mcpserver.MetaRun])
-	var d supervisor.Detail
+	var d mcpserver.EventsOutput
 	json.Unmarshal(b, &d)
 	if task.Status != "input_required" || task.Meta[mcpserver.MetaState] != "needs_input" || d.Inputs["who"] != "ari" || len(d.Events) == 0 || len(d.Pending) != 1 {
 		t.Fatalf("tasks/get %+v\nrun %s", task, b)
@@ -290,7 +289,7 @@ func TestMCPTasksResultStopsWhenCancelled(t *testing.T) {
 	project := t.TempDir()
 	writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
 	c, _ := startRawMCP(t, project, `{"tasks":{}}`)
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	c.tool("start_looprail", map[string]any{"file": ".agents/looprails/ask.toml"}, &st)
 	c.waitStatus(st.ID, "input_required")
 
@@ -323,7 +322,7 @@ func TestMCPTasksCancelKeepsTheCheckpoint(t *testing.T) {
 	if capsOf(init)["tasks"] == nil {
 		t.Fatalf("capabilities %v", capsOf(init))
 	}
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	c.tool("start_looprail", map[string]any{"file": ".agents/looprails/ck.toml", "inputs": map[string]any{"work": work}}, &st)
 	waitFile(t, filepath.Join(work, "waiting"))
 	shell := readPID(t, filepath.Join(work, "shellpid"))
@@ -355,7 +354,7 @@ func TestMCPRunStoppedFromOutsideIsCancelled(t *testing.T) {
 	project, work := t.TempDir(), t.TempDir()
 	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
 	c, _ := startRawMCP(t, project, `{"tasks":{}}`)
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	c.tool("start_looprail", map[string]any{"file": ".agents/looprails/ck.toml", "inputs": map[string]any{"work": work}}, &st)
 	waitFile(t, filepath.Join(work, "waiting"))
 	if err := syscall.Kill(st.PID, syscall.SIGINT); err != nil {
@@ -363,7 +362,7 @@ func TestMCPRunStoppedFromOutsideIsCancelled(t *testing.T) {
 	}
 	c.waitStatus(st.ID, "cancelled")
 	c.tool("get_looprail_status", map[string]any{"run_id": st.ID}, &st)
-	if st.State != supervisor.Cancelled || !st.Resumable {
+	if st.State != "cancelled" || !st.Resumable {
 		t.Errorf("after SIGINT from outside: %s, resumable %v", st.State, st.Resumable)
 	}
 	var task mcpserver.Task
@@ -468,12 +467,12 @@ func TestMCPAppsBesideTheTextResources(t *testing.T) {
 		t.Errorf("no %s for the apps", mcpserver.EventsTool)
 	}
 
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	c.tool("start_looprail", map[string]any{"file": ".agents/looprails/ask.toml", "inputs": map[string]any{}}, &st)
-	var d supervisor.Detail
+	var d mcpserver.EventsOutput
 	waitfor.WaitFor(t, "the run to ask", func() bool {
 		c.tool(mcpserver.EventsTool, map[string]any{"run_id": st.ID}, &d)
-		return d.State == supervisor.NeedsInput
+		return d.State == "needs_input"
 	})
 	if len(d.Events) == 0 || d.Pending[0].Kind != "question" {
 		t.Errorf("events %+v", d)
@@ -481,7 +480,7 @@ func TestMCPAppsBesideTheTextResources(t *testing.T) {
 	c.tool("provide_looprail_input", map[string]any{"run_id": st.ID, "text": "yes"}, nil)
 	waitfor.WaitFor(t, "the run to pass", func() bool {
 		c.tool(mcpserver.EventsTool, map[string]any{"run_id": st.ID}, &d)
-		return d.State == supervisor.Passed
+		return d.State == "passed"
 	})
 }
 
@@ -671,10 +670,10 @@ type rawLog struct {
 }
 
 // waitState waits until get_looprail_status reports run id in state.
-func (c *rawMCP) waitState(id string, state supervisor.State) {
+func (c *rawMCP) waitState(id string, state string) {
 	c.t.Helper()
 	waitfor.WaitFor(c.t, fmt.Sprintf("run %s to be %s", id, state), func() bool {
-		var st supervisor.Status
+		var st mcpserver.RunOutput
 		c.tool("get_looprail_status", map[string]any{"run_id": id, "wait_seconds": 0}, &st)
 		return st.State == state
 	})
@@ -702,13 +701,13 @@ func TestMCPRunLogsForAClientWithoutTasks(t *testing.T) {
 			if tc.level != "" {
 				c.ok("logging/setLevel", `{"level":"`+tc.level+`"}`, nil)
 			}
-			var ask, boom supervisor.Status
+			var ask, boom mcpserver.RunOutput
 			c.tool("start_looprail", map[string]any{"file": ".agents/looprails/ask.toml"}, &ask)
-			c.waitState(ask.ID, supervisor.NeedsInput)
+			c.waitState(ask.ID, "needs_input")
 			c.tool("provide_looprail_input", map[string]any{"run_id": ask.ID, "text": "yes"}, nil)
-			c.waitState(ask.ID, supervisor.Passed)
+			c.waitState(ask.ID, "passed")
 			c.tool("start_looprail", map[string]any{"file": ".agents/looprails/boom.toml", "unattended": true}, &boom)
-			c.waitState(boom.ID, supervisor.Failed)
+			c.waitState(boom.ID, "failed")
 			// The server notifies the changes in order, so once it notified
 			// the failed run, it has dealt with every change before it.
 			if tc.want == nil {

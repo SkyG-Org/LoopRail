@@ -4,9 +4,17 @@
       "run_id": "release-3f9a01c2",
       "looprail": "release",
       "title": "Ship 1.4",
+      "title_by": "person",
       "state": "needs_input",
       "note": "found when the server started",
       "started": "2026-11-02T10:00:00Z",
+      "session": 1,
+      "controls": true,
+      "inputs": {
+        "": {
+          "version": "1.4.0"
+        }
+      },
       "line": "looprail-run: release-3f9a01c2 needs_input 2/4",
       "done": 2,
       "total": 4,
@@ -39,6 +47,8 @@
             "files_edited": 1,
             "files_read": 3
           },
+          "outcome": "limited",
+          "log": "logs/0002/code~1",
           "files": {
             "read": [
               "a.go"
@@ -63,6 +73,17 @@
         {
           "name": "ship",
           "status": "pending"
+        }
+      ],
+      "earlier": [
+        {
+          "name": "fix@1/check",
+          "loop_path": "fix@1/check",
+          "status": "failed",
+          "started": "2026-11-02T10:03:00Z",
+          "finished": "2026-11-02T10:04:00Z",
+          "elapsed": "1m00s",
+          "error": "exit 2"
         }
       ],
       "tokens": {
@@ -129,6 +150,17 @@
           "answer": "{\"run_id\":\"release-3f9a01c2\",\"id\":\"q2\",\"values\":[\"\u003cnone|1412|1398|1300\u003e\", ...]}"
         }
       ],
+      "states": [
+        {
+          "session": 1,
+          "values": {
+            "tickets": [
+              "1412"
+            ]
+          },
+          "changes": 2
+        }
+      ],
       "operator": {
         "state": "running",
         "note": "watching the tests",
@@ -165,7 +197,9 @@
         "browser": "looprail runs status --web '/p/.looprail/runs/release-3f9a01c2'"
       },
       "resumable": false,
-      "dir": "/p/.looprail/runs/release-3f9a01c2"
+      "dir": "/p/.looprail/runs/release-3f9a01c2",
+      "logs": "logs",
+      "checkpoint": "checkpoint.json"
     }
   ],
   "cursor": 7,

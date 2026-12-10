@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/BurntSushi/toml"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
 )
 
@@ -26,8 +28,17 @@ const assets = "../render/assets"
 
 // elements is parity.toml.
 type elements struct {
-	Element []element   `toml:"element"`
-	Exempt  []exemption `toml:"exempt"`
+	Element    []element    `toml:"element"`
+	Exempt     []exemption  `toml:"exempt"`
+	ServerFact []serverFact `toml:"server_fact"`
+	LeftOut    []serverFact `toml:"left_out"`
+}
+
+// serverFact is a field of an MCP tool's answer that front/model does not
+// hold, as its JSON path names it, with why only the server knows it.
+type serverFact struct {
+	Field  string `toml:"field"`
+	Reason string `toml:"reason"`
 }
 
 // element is one element of the page, by its data-el, the TUI's pane that
@@ -253,4 +264,70 @@ func TestCoverageNamesWhatIsWrongWithAnEntry(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("coverage %q, want %q", got, want)
 	}
+}
+
+// Each server fact of parity.toml names its field once, with its reason.
+func TestEachServerFactHasItsReason(t *testing.T) {
+	facts := readElements(t).ServerFact
+	if len(facts) == 0 {
+		t.Fatalf("%s lists no server fact", manifestFile)
+	}
+	seen := map[string]bool{}
+	for _, f := range facts {
+		switch {
+		case f.Field == "" || f.Reason == "":
+			t.Errorf("the server fact %q in %s gives no field or no reason", f.Field, manifestFile)
+		case seen[f.Field]:
+			t.Errorf("the server fact %q is in %s twice", f.Field, manifestFile)
+		}
+		seen[f.Field] = true
+	}
+}
+
+// Each field of front/model that parity.toml says no MCP answer gives
+// names its field once, with its reason.
+func TestEachLeftOutFieldHasItsReason(t *testing.T) {
+	left := readElements(t).LeftOut
+	if len(left) == 0 {
+		t.Fatalf("%s lists no field left out", manifestFile)
+	}
+	seen := map[string]bool{}
+	for _, f := range left {
+		switch {
+		case f.Field == "" || f.Reason == "":
+			t.Errorf("the field left out %q in %s gives no field or no reason", f.Field, manifestFile)
+		case seen[f.Field]:
+			t.Errorf("the field left out %q is in %s twice", f.Field, manifestFile)
+		}
+		seen[f.Field] = true
+		for _, path := range strings.Split(f.Field, ", ") {
+			if !modelField(path) {
+				t.Errorf("the field left out %q in %s is no field of model.Run", path, manifestFile)
+			}
+		}
+	}
+}
+
+// modelField says path, as Run.Steps.Items.Attempts, names a field of
+// model.Run, through its pointers, slices and maps.
+func modelField(path string) bool {
+	parts := strings.Split(path, ".")
+	if parts[0] != "Run" {
+		return false
+	}
+	t := reflect.TypeFor[model.Run]()
+	for _, name := range parts[1:] {
+		for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Map {
+			t = t.Elem()
+		}
+		if t.Kind() != reflect.Struct {
+			return false
+		}
+		f, ok := t.FieldByName(name)
+		if !ok || !f.IsExported() {
+			return false
+		}
+		t = f.Type
+	}
+	return true
 }

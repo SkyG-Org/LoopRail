@@ -147,9 +147,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(kids('check', 2).join() === 'check[10]~2', 'check run 2 shows ' + kids('check', 2));
  // A send-back: a divider after run 1, which stays greyed.
  const back = sec('check', 1).nextElementSibling;
- check(back && back.classList.contains('tr-back') && back.textContent.startsWith('↩ sent back to plan (1)') && ep('check', 1).classList.contains('is-old'), 'the send-back is ' + (back && back.outerHTML));
+ check(back && back.classList.contains('tr-back') && back.textContent.startsWith('↩ sent back to plan (1 of 1)') && ep('check', 1).classList.contains('is-old'), 'the send-back is ' + (back && back.outerHTML));
  const back2 = sec('region[0]/zone[1]/probe', 1).nextElementSibling;
- check(back2 && back2.textContent.startsWith('↩ sent back to canary (1)'), 'the probe\'s send-back is ' + (back2 && back2.textContent));
+ check(back2 && back2.textContent.startsWith('↩ sent back to canary (1 of 2)'), 'the probe\'s send-back is ' + (back2 && back2.textContent));
 
  // The rows of an episode not on the page come from search, without step records.
  await until(() => $$('.tr-r', sec('check[1]', 1)).length === 2, 'the rows of tls in run 1');

@@ -20,7 +20,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/update"
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
@@ -190,24 +189,7 @@ func webPage(opts runOptions) (web.Page, error) {
 	if err := f.ApplySets(opts.sets); err != nil {
 		return web.Page{}, err
 	}
-	page := flagPage(opts)
-	page.Caps = caps(f, "", map[string]int{})
-	return page, nil
-}
-
-// caps are the max_loops of the gates of f and of the looprails it runs, by
-// their name in the design event, as review/check, which the simple page
-// shows beside a gate's send-backs: the design event does not carry them.
-func caps(f *spec.File, prefix string, out map[string]int) map[string]int {
-	for _, s := range f.Steps {
-		if s.MaxLoops != nil {
-			out[prefix+s.Name] = int(*s.MaxLoops)
-		}
-		if s.Child != nil {
-			caps(s.Child, prefix+s.Name+"/", out)
-		}
-	}
-	return out
+	return flagPage(opts), nil
 }
 
 // flagPage is what webPage shows, made from the flags alone.

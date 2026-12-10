@@ -1,0 +1,880 @@
+package mcpserver
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/follow"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
+)
+
+// Runs is what the server reads of the owner of the runs' processes, the
+// supervisor, which cli/mcp.go wires in: it starts, resumes and
+// interrupts a run's process, knows the runs of the runs folder, and says
+// what only the owner of a process knows, the server facts. Everything
+// else a tool answers comes from the run's events, which the server
+// follows through front/follow into one model.Run per run.
+type Runs interface {
+	Discover()
+	RunsDir() string
+	Command() []string
+	Start(ctx context.Context, file string, inputs map[string]any, mode supervisor.Mode, unattended bool) (supervisor.Run, error)
+	Resume(ctx context.Context, id string, unattended bool) (supervisor.Run, error)
+	Cancel(ctx context.Context, id string) (supervisor.Run, error)
+	// Runs reads the runs folder again and reports the run id, or every
+	// run when id is empty; Known reports every run it knows, and reads
+	// nothing.
+	Runs(id string) ([]supervisor.Run, error)
+	Known() []supervisor.Run
+	// Refresh reads the runs folder again, which a long poll of every run
+	// does every PollEvery while Watching says a foreign run is known.
+	Refresh()
+	Watching() bool
+	PollEvery() time.Duration
+	// Changed closes at the next change of a run's server facts.
+	Changed() <-chan struct{}
+	Capacity() supervisor.Capacity
+}
+
+// followMode names the server to front/follow, and in the replies it
+// appends.
+const followMode = "mcp"
+
+const (
+	keepEvents  = 500
+	keepDeltas  = 500
+	keepChanges = 1000
+	keepErrors  = 10
+)
+
+// tracker holds one model.Run per run the server reports, each fed by
+// front/follow from the run's events, with what the server says of the
+// run beside them: its version, which counts the model's changes, the
+// changes a since cursor gives, and the run's last raw events.
+type tracker struct {
+	runs Runs
+
+	mu      sync.Mutex
+	byID    map[string]*followed
+	changed chan struct{}
+	// changes logs each state a run enters, oldest first, for the
+	// notifications; seq numbers them.
+	changes []stateChange
+	seq     uint64
+
+	start sync.Once
+	ctx   context.Context
+	stop  context.CancelFunc
+	wg    sync.WaitGroup
+}
+
+// stateChange is one run entering a state.
+type stateChange struct {
+	Seq   uint64
+	Run   string
+	State string
+	At    time.Time
+}
+
+// followed is one run the tracker follows. Its fields are guarded by the
+// tracker's mutex.
+type followed struct {
+	id    string
+	m     *model.Run
+	facts supervisor.Run
+	// version counts the model's changes and the changes of the run's
+	// state, and log holds what each changed, back to the version logFrom;
+	// seen is the run as of the last change logged.
+	version uint64
+	// moved counts the events a call that starts or answers the run waits
+	// for: all but the design, the limits and the first run event.
+	moved   uint64
+	log     []Delta
+	logFrom uint64
+	seen    runMark
+	// events are the run's last events, the last numbered seq, across the
+	// run's processes; lastEvent is when the latest came.
+	events    []json.RawMessage
+	seq       int
+	lastEvent *time.Time
+	// posted is when the operator's latest status update came.
+	posted time.Time
+	// applied counts the lines of the run folder's events the model took,
+	// across processes, so a follow of the run folder starts after them.
+	applied int
+	// following says a follow of the run's events runs, of the process
+	// numbered gen; read says one ran to its end at least once, and
+	// replayed that it replayed a run folder with no events.
+	following bool
+	gen       uint64
+	read      bool
+	replayed  bool
+	// attempt numbers the follows, so a reply function of an earlier one
+	// is never taken for the current one's.
+	attempt int
+	reply   func([]byte) error
+	// answers are the answers to questions provide sent, by the id of their
+	// reply, until the run closes the question or refuses the answer.
+	answers map[string]*answerOutcome
+	// reading says the first read of a run no process ran is under way,
+	// and ready closes once it ended.
+	reading bool
+	ready   chan struct{}
+	// reported is the state the change log last has for the run, and
+	// changed when it entered it.
+	reported string
+	changed  time.Time
+	// notified is the facts and the follow as of the last time
+	// changedFacts looked at them.
+	notified factsMark
+}
+
+// answerOutcome is an answer provide sent, until the run takes it or refuses
+// it: done closes then, and refused holds why the run refused it.
+type answerOutcome struct {
+	done    chan struct{}
+	refused string
+}
+
+func newTracker(runs Runs) *tracker {
+	ctx, stop := context.WithCancel(context.Background())
+	return &tracker{runs: runs, byID: map[string]*followed{}, changed: make(chan struct{}), ctx: ctx, stop: stop}
+}
+
+// watch follows the server facts from now on: each change of them brings
+// the models up to date, and starts the follow of a run that needs one.
+func (t *tracker) watch() {
+	t.start.Do(func() {
+		t.wg.Go(func() {
+			for {
+				ch := t.runs.Changed()
+				t.sync(t.runs.Known())
+				select {
+				case <-ch:
+				case <-t.ctx.Done():
+					return
+				}
+			}
+		})
+	})
+}
+
+// close stops every follow and the watch.
+func (t *tracker) close() {
+	t.stop()
+	t.wg.Wait()
+}
+
+// notify wakes every waiter. It must be called with t.mu held.
+func (t *tracker) notify() {
+	close(t.changed)
+	t.changed = make(chan struct{})
+}
+
+// sync takes the server facts all, and starts the follow of each run that
+// needs one: a run first seen, one whose process the server started since,
+// and a live one no follow reads. A run first seen that no process runs is
+// read to its end before sync returns, so its first status is whole.
+func (t *tracker) sync(all []supervisor.Run) {
+	var now []*followed
+	var wait []chan struct{}
+	t.mu.Lock()
+	for _, f := range all {
+		fr := t.byID[f.ID]
+		if fr == nil {
+			fr = &followed{id: f.ID, m: model.New(), facts: f, ready: make(chan struct{})}
+			fr.seen = t.mark(fr)
+			t.byID[f.ID] = fr
+			if f.Live {
+				// A run first seen live, as one the server just started, enters its
+				// state now.
+				t.logState(fr, fr.seen.state, time.Now().UTC())
+			}
+		}
+		fr.facts = f
+		switch {
+		case fr.reading:
+			wait = append(wait, fr.ready)
+		case fr.following:
+		case !fr.read && !spawned(f):
+			fr.reading, fr.gen = true, f.Gen
+			now = append(now, fr)
+			continue
+		case !fr.read || f.Gen != fr.gen || f.Live:
+			t.follow(fr, f)
+		}
+		t.changedFacts(fr)
+	}
+	t.mu.Unlock()
+	for _, fr := range now {
+		t.read(fr)
+	}
+	// A run another call reads for the first time is whole once that read
+	// ended; one a process runs is followed as it goes, and never waited on.
+	for _, ch := range wait {
+		select {
+		case <-ch:
+		case <-t.ctx.Done():
+		}
+	}
+}
+
+// spawned says f is a run whose process the server just started, which it
+// follows from the folder that process started in as it goes.
+func spawned(f supervisor.Run) bool {
+	return f.Live && f.Gen > 0 && f.Events != f.Dir
+}
+
+// read reads the events of fr written so far, and takes its state then as
+// the state it was first seen in. A run a process runs is followed on from
+// there.
+func (t *tracker) read(fr *followed) {
+	t.mu.Lock()
+	fr.attempt++
+	front := &followFront{t: t, fr: fr, attempt: fr.attempt, noReply: true}
+	dir := cmp.Or(fr.facts.Events, fr.facts.Dir)
+	t.mu.Unlock()
+	follow.Read(t.ctx, followMode, dir, front, nil)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	fr.reading, fr.read = false, true
+	if fr.facts.Live {
+		t.follow(fr, fr.facts)
+	}
+	if fr.reported == "" {
+		fr.reported = t.stateOf(fr)
+		fr.changed = fr.facts.Started
+		if fr.facts.Finished != nil {
+			fr.changed = *fr.facts.Finished
+		}
+		fr.seen = t.mark(fr)
+	}
+	fr.done()
+	t.changedFacts(fr)
+}
+
+// follow starts the follow of fr's events, as the facts f say where they
+// begin: for a process the server started since the last follow, from the
+// folder that process started in, after which the model takes the new
+// session as it goes on; else from the run folder, after the lines the
+// model took. It must be called with t.mu held.
+func (t *tracker) follow(fr *followed, f supervisor.Run) {
+	skip := 0
+	switch {
+	case fr.replayed:
+		// A replay makes its lines afresh from the record each time, which the
+		// model takes again.
+		fr.applied = 0
+	case f.Gen != fr.gen && f.Events != f.Dir:
+	default:
+		skip = fr.applied
+	}
+	fr.following, fr.gen = true, f.Gen
+	fr.attempt++
+	front := &followFront{t: t, fr: fr, attempt: fr.attempt, skip: skip}
+	dir := cmp.Or(f.Events, f.Dir)
+	t.wg.Go(func() {
+		follow.Attach(t.ctx, followMode, dir, front, nil)
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if fr.attempt != front.attempt {
+			return
+		}
+		fr.following, fr.read, fr.reply = false, true, nil
+		// A process the server started meanwhile has events of its own.
+		if fr.facts.Gen != fr.gen && t.ctx.Err() == nil {
+			t.follow(fr, fr.facts)
+		}
+		t.changedFacts(fr)
+	})
+}
+
+// followFront is the front end that feeds one follow of a run's events to
+// its model.
+type followFront struct {
+	t       *tracker
+	fr      *followed
+	attempt int
+	// skip is how many lines the model took already, and n how many this
+	// follow read; noReply says it reads and takes no reply.
+	skip, n int
+	noReply bool
+}
+
+func (f *followFront) Mode() string { return followMode }
+
+func (f *followFront) Replaying() {
+	f.t.mu.Lock()
+	defer f.t.mu.Unlock()
+	f.fr.replayed = true
+}
+
+func (f *followFront) Attached(reply func([]byte) error, _ *content.Reader) {
+	f.t.mu.Lock()
+	defer f.t.mu.Unlock()
+	if f.fr.attempt == f.attempt && !f.noReply {
+		f.fr.reply = reply
+		f.t.notify()
+	}
+}
+
+// Event applies one line of the run's events to its model.
+func (f *followFront) Event(raw []byte, line events.Line, err error) {
+	f.n++
+	if f.n <= f.skip {
+		return
+	}
+	t, fr := f.t, f.fr
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if fr.attempt != f.attempt {
+		return
+	}
+	fr.applied++
+	if err != nil || line.Direction != events.DirEvent {
+		return
+	}
+	now := time.Now().UTC()
+	fr.lastEvent = &now
+	fr.seq++
+	fr.events = append(fr.events, slices.Clone(raw))
+	if len(fr.events) > keepEvents {
+		fr.events = slices.Delete(fr.events, 0, len(fr.events)-keepEvents)
+	}
+	var status *events.Operator
+	if fr.m.Operator != nil {
+		status = fr.m.Operator.Status
+	}
+	c := fr.m.Apply(line.Value)
+	if fr.m.Operator != nil && fr.m.Operator.Status != status {
+		fr.posted = now
+	}
+	switch v := line.Value.(type) {
+	case *events.Closed:
+		fr.answered(v.Reply, "")
+	case *events.Error:
+		if v.Reply != "" && fr.answers[v.Reply] != nil {
+			msg := cmp.Or(v.Message, v.Error)
+			if v.Error == events.NotWaiting {
+				msg = "the question is not open"
+			}
+			fr.answered(v.Reply, msg)
+		}
+	}
+	if waitedFor(line.Value) {
+		fr.moved++
+	}
+	if !c.Empty() {
+		t.bump(fr)
+	}
+}
+
+// waitedFor says whether an event is a change a call that starts or
+// answers a run waits for. The design and the first run event, starting
+// with no folder, come before anything a run does or asks, and the limits
+// come with every step.
+func waitedFor(ev any) bool {
+	switch v := ev.(type) {
+	case *events.Limits, *events.Design:
+		return false
+	case *events.Run:
+		return v.State != events.RunStarting || v.Dir != ""
+	}
+	return true
+}
+
+// answered ends the wait for the answer the reply named reply carried:
+// taken when refused is empty, else refused for that reason.
+func (fr *followed) answered(reply, refused string) {
+	w := fr.answers[reply]
+	if reply == "" || w == nil {
+		return
+	}
+	delete(fr.answers, reply)
+	w.refused = refused
+	close(w.done)
+}
+
+// stateOf is fr's state now. It must be called with t.mu held.
+func (t *tracker) stateOf(fr *followed) string {
+	return runState(fr.m, fr.facts, fr.following && fr.facts.Gen == fr.gen && fr.gen > 0)
+}
+
+// changedFacts counts a change of fr's facts that changed what a status
+// shows of its state, and wakes every waiter when the facts or the follow
+// changed at all. Facts that changed nothing wake no one: a waiter takes
+// the wake channel before it reads the run, which syncs it, so a wake on
+// every sync would end its wait at once. It must be called with t.mu held.
+func (t *tracker) changedFacts(fr *followed) {
+	now := factsMark{facts: fr.facts, following: fr.following, read: fr.read, reading: fr.reading, gen: fr.gen}
+	same := reflect.DeepEqual(now, fr.notified)
+	fr.notified = now
+	if cur := t.mark(fr); !sameMark(cur, fr.seen) {
+		t.bump(fr)
+		return
+	}
+	if !same {
+		t.notify()
+	}
+}
+
+// factsMark is what a waiter reads of a run besides its model: the server
+// facts and the state of its follow.
+type factsMark struct {
+	facts                    supervisor.Run
+	following, read, reading bool
+	gen                      uint64
+}
+
+// bump counts a change of fr, logs what it changed since the last one and
+// the state it entered, and wakes every waiter. It must be called with
+// t.mu held.
+func (t *tracker) bump(fr *followed) {
+	fr.version++
+	now := time.Now().UTC()
+	cur := t.mark(fr)
+	fr.log = append(fr.log, deltas(fr.seen, cur, now)...)
+	fr.seen = cur
+	if over := len(fr.log) - keepDeltas; over > 0 {
+		fr.logFrom = fr.log[over-1].Version
+		fr.log = slices.Delete(fr.log, 0, over)
+	}
+	if !fr.reading {
+		t.logState(fr, cur.state, now)
+	}
+	t.notify()
+}
+
+// logState logs fr entering state at now, unless it is in it. It must be
+// called with t.mu held.
+func (t *tracker) logState(fr *followed, state string, now time.Time) {
+	if state == fr.reported {
+		return
+	}
+	fr.reported, fr.changed = state, now
+	t.seq++
+	t.changes = append(t.changes, stateChange{Seq: t.seq, Run: fr.id, State: state, At: now})
+	if len(t.changes) > keepChanges {
+		t.changes = slices.Delete(t.changes, 0, len(t.changes)-keepChanges)
+	}
+}
+
+// done closes ready, once. It must be called with t.mu held.
+func (fr *followed) done() {
+	select {
+	case <-fr.ready:
+	default:
+		close(fr.ready)
+	}
+}
+
+// stateChanges returns the state changes numbered after since, the number
+// of the latest one, and a channel closed at the next change.
+func (t *tracker) stateChanges(since uint64) ([]stateChange, uint64, <-chan struct{}) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	i, _ := slices.BinarySearchFunc(t.changes, since+1, func(c stateChange, seq uint64) int { return cmp.Compare(c.Seq, seq) })
+	return slices.Clone(t.changes[i:]), t.seq, t.changed
+}
+
+// wake returns a channel closed at the next change.
+func (t *tracker) wake() <-chan struct{} {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.changed
+}
+
+// runView is one run as a status shows it: what its events said, as a
+// copy of its model, and what the server says of it.
+type runView struct {
+	facts   supervisor.Run
+	m       *model.Run
+	state   string
+	version uint64
+	// lastEvent is when the run's latest event came, posted when its
+	// operator's latest status update did, and updated when the run entered
+	// its state.
+	lastEvent *time.Time
+	posted    time.Time
+	updated   time.Time
+}
+
+// view is fr as it is now. It must be called with t.mu held.
+func (t *tracker) view(fr *followed) runView {
+	v := runView{facts: fr.facts, m: fr.m.Clone(), state: t.stateOf(fr), version: fr.version, lastEvent: fr.lastEvent, posted: fr.posted, updated: fr.changed}
+	if v.updated.IsZero() {
+		v.updated = fr.facts.Started
+	}
+	return v
+}
+
+// views reports the run id, or every run when id is empty, in the order
+// all, the server facts, has them.
+func (t *tracker) views(all []supervisor.Run) []runView {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var out []runView
+	for _, f := range all {
+		if fr := t.byID[f.ID]; fr != nil {
+			out = append(out, t.view(fr))
+		}
+	}
+	return out
+}
+
+// viewsOf reports the run id, or every run when id is empty, as the
+// server knows them, and reads nothing.
+func (t *tracker) viewsOf(id string) []runView {
+	all := t.runs.Known()
+	if id != "" {
+		all = slices.DeleteFunc(all, func(f supervisor.Run) bool { return f.ID != id })
+	}
+	return t.views(all)
+}
+
+// get reads the runs folder for the run id, or every run when id is empty,
+// brings their models up to date and reports them.
+func (t *tracker) get(id string) ([]runView, error) {
+	t.watch()
+	all, err := t.runs.Runs(id)
+	if err != nil {
+		return nil, err
+	}
+	t.sync(all)
+	return t.views(all), nil
+}
+
+// one is the run id, as get reports it.
+func (t *tracker) one(id string) (runView, error) {
+	all, err := t.get(id)
+	if err != nil {
+		return runView{}, err
+	}
+	if len(all) != 1 {
+		return runView{}, fmt.Errorf("no run has the id %q", id)
+	}
+	return all[0], nil
+}
+
+// movedOf counts the events of the run id that a call that starts or
+// answers it waits for, 0 for one the tracker does not follow.
+func (t *tracker) movedOf(id string) uint64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if fr := t.byID[id]; fr != nil {
+		return fr.moved
+	}
+	return 0
+}
+
+// settle waits until the run f has moved since since, as movedOf counts
+// it, or no process runs it and its last event was read, or wait has
+// passed, and reports it.
+func (t *tracker) settle(ctx context.Context, f supervisor.Run, since uint64, wait time.Duration) runView {
+	t.watch()
+	t.sync([]supervisor.Run{f})
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	for {
+		t.mu.Lock()
+		fr := t.byID[f.ID]
+		if fr.moved != since || !fr.facts.Live && !fr.following {
+			v := t.view(fr)
+			t.mu.Unlock()
+			return v
+		}
+		ch := t.changed
+		t.mu.Unlock()
+		select {
+		case <-ch:
+		case <-timer.C:
+			return t.current(f.ID)
+		case <-ctx.Done():
+			return t.current(f.ID)
+		}
+	}
+}
+
+// drained waits until no process runs the run id and its last event was
+// read, or wait has passed, and reports it.
+func (t *tracker) drained(ctx context.Context, f supervisor.Run, wait time.Duration) runView {
+	t.sync([]supervisor.Run{f})
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	for {
+		t.mu.Lock()
+		fr := t.byID[f.ID]
+		if !fr.facts.Live && !fr.following {
+			v := t.view(fr)
+			t.mu.Unlock()
+			return v
+		}
+		ch := t.changed
+		t.mu.Unlock()
+		select {
+		case <-ch:
+		case <-timer.C:
+			return t.current(f.ID)
+		case <-ctx.Done():
+			return t.current(f.ID)
+		}
+	}
+}
+
+// current is the run id as it is now.
+func (t *tracker) current(id string) runView {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.view(t.byID[id])
+}
+
+// statusUntil reports the run id, or every run when id is empty. With
+// wait, when nothing needs an answer, it waits up to wait for the change
+// until names: of the run id alone, which no other run's change wakes, or
+// of any run when id is empty. A run needs no wait when it asks for
+// something or has ended, except a run another process runs, which this
+// server cannot answer; with no id, the wait ends early when any live run
+// of this server asks for something, or none is live.
+func (t *tracker) statusUntil(ctx context.Context, id string, wait time.Duration, until WaitFor) ([]runView, error) {
+	all, err := t.get(id)
+	if err != nil {
+		return nil, err
+	}
+	if id != "" && len(all) == 1 {
+		// A wait follows the run by its id, not by the path of its folder.
+		id = all[0].facts.ID
+	}
+	wait = min(wait, supervisor.MaxWait)
+	if wait <= 0 || t.settled(id) {
+		return all, nil
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	from := t.marks(id)
+	poll := id == "" && t.runs.Watching()
+	for {
+		woke := t.waitChange(ctx, t.wake(), timer, poll)
+		if !woke || t.woken(id, from, until) {
+			break
+		}
+	}
+	return t.viewsOf(id), nil
+}
+
+// waitChange waits until ch closes, timer fires or ctx ends, and says
+// whether ch closed. When poll is set it reads the runs folder every
+// PollEvery meanwhile, which closes ch if a run changed or another process
+// started one.
+func (t *tracker) waitChange(ctx context.Context, ch <-chan struct{}, timer *time.Timer, poll bool) bool {
+	var tick <-chan time.Time
+	if poll {
+		tk := time.NewTicker(t.runs.PollEvery())
+		defer tk.Stop()
+		tick = tk.C
+	}
+	for {
+		select {
+		case <-ch:
+			return true
+		case <-timer.C:
+			return false
+		case <-ctx.Done():
+			return false
+		case <-tick:
+			t.runs.Refresh()
+			t.sync(t.runs.Known())
+			select {
+			case <-ch:
+				return true
+			default:
+			}
+		}
+	}
+}
+
+// settled says a wait on the run id, every run when id is empty, ends at
+// once.
+func (t *tracker) settled(id string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if id != "" {
+		fr := t.byID[id]
+		if fr == nil {
+			return true
+		}
+		// A run another process runs waits even when it asks for something:
+		// this server cannot answer it, so only a change of its folder ends the wait.
+		return !going(t.stateOf(fr)) && !fr.facts.Foreign
+	}
+	anyLive := false
+	for _, fr := range t.byID {
+		if !fr.facts.Live && !fr.facts.Foreign {
+			continue
+		}
+		anyLive = true
+		if !going(t.stateOf(fr)) && !fr.facts.Foreign {
+			return true
+		}
+	}
+	return !anyLive
+}
+
+// marks are the runs in the scope of a wait on id as they are now.
+func (t *tracker) marks(id string) map[string]runMark {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := map[string]runMark{}
+	for rid, fr := range t.byID {
+		if id == "" || rid == id {
+			out[rid] = t.mark(fr)
+		}
+	}
+	return out
+}
+
+// woken says whether the runs in the scope of a wait on id, every run
+// when id is empty, changed since the marks from as until asks.
+func (t *tracker) woken(id string, from map[string]runMark, until WaitFor) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for rid, fr := range t.byID {
+		if id != "" && rid != id {
+			continue
+		}
+		m, known := from[rid]
+		if !known {
+			return true
+		}
+		if fr.version == m.version {
+			continue
+		}
+		if wakes(deltas(m, t.mark(fr), time.Time{}), until) {
+			return true
+		}
+	}
+	return false
+}
+
+// wakes says the changes ds end a wait for until.
+func wakes(ds []Delta, until WaitFor) bool {
+	for _, d := range ds {
+		switch until {
+		case WaitState:
+			if d.What == DeltaState {
+				return true
+			}
+		case WaitInput:
+			if d.What == DeltaRequest && d.To == RequestOpen || d.What == DeltaState && !live(d.To) {
+				return true
+			}
+		case WaitStep:
+			if d.What == DeltaStep || d.What == DeltaState {
+				return true
+			}
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+// since reports the run id with its changes after the cursor since, a
+// version an earlier status of it gave. ok is false when the run no longer
+// keeps the changes since then, or since is not one of its versions.
+func (t *tracker) since(id string, since uint64) (runView, []Delta, bool, error) {
+	all, err := t.get(id)
+	if err != nil {
+		return runView{}, nil, false, err
+	}
+	if len(all) != 1 {
+		return runView{}, nil, false, fmt.Errorf("no run has the id %q", id)
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	fr := t.byID[all[0].facts.ID]
+	v := t.view(fr)
+	if since < fr.logFrom || since > fr.version {
+		return v, nil, false, nil
+	}
+	i := slices.IndexFunc(fr.log, func(d Delta) bool { return d.Version > since })
+	if i < 0 {
+		return v, []Delta{}, true, nil
+	}
+	return v, slices.Clone(fr.log[i:]), true, nil
+}
+
+// sinceUntil is since, which waits up to wait, while nothing changed since
+// the cursor and the run goes on, for a change that ends a wait for until.
+// It waits on the changes the cursor counts, so a change that comes
+// between two reads of them is never missed.
+func (t *tracker) sinceUntil(ctx context.Context, id string, cursor uint64, wait time.Duration, until WaitFor) (runView, []Delta, bool, error) {
+	v, ds, ok, err := t.since(id, cursor)
+	if err != nil || !ok || len(ds) > 0 || wait <= 0 || t.settled(v.facts.ID) {
+		return v, ds, ok, err
+	}
+	timer := time.NewTimer(min(wait, supervisor.MaxWait))
+	defer timer.Stop()
+	for {
+		ch := t.wake()
+		v, ds, ok, err = t.since(id, cursor)
+		if err != nil || !ok || wakes(ds, until) {
+			return v, ds, ok, err
+		}
+		select {
+		case <-ch:
+		case <-timer.C:
+			return t.since(id, cursor)
+		case <-ctx.Done():
+			return t.since(id, cursor)
+		}
+	}
+}
+
+// events reports the run id with its events: with after, the first n
+// numbered after it, else the last n. Events are numbered from 1 as the
+// server saw them, across the run's processes.
+func (t *tracker) events(id string, after *int, n int) (runView, eventsPage, error) {
+	v, err := t.one(id)
+	if err != nil {
+		return runView{}, eventsPage{}, err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	fr := t.byID[v.facts.ID]
+	var p eventsPage
+	// first is the number of the oldest event kept.
+	first := fr.seq - len(fr.events) + 1
+	from := max(len(fr.events)-n, 0)
+	to := len(fr.events)
+	if after != nil {
+		next := max(*after+1, 1)
+		p.Dropped = max(first-next, 0)
+		from = min(max(next-first, 0), len(fr.events))
+		to = min(from+n, len(fr.events))
+		p.Cursor = min(max(*after, 0), fr.seq)
+	}
+	p.Events = slices.Clone(fr.events[from:to])
+	if p.Events == nil {
+		p.Events = []json.RawMessage{}
+	}
+	if to > from || after == nil {
+		p.Cursor = first + to - 1
+	}
+	return v, p, nil
+}
+
+// eventsPage is a page of a run's events.
+type eventsPage struct {
+	Events  []json.RawMessage
+	Cursor  int
+	Dropped int
+}

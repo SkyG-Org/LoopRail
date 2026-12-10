@@ -15,7 +15,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -142,7 +141,7 @@ func TestMCPAnswersAFailureByAction(t *testing.T) {
 	writeProjectLooprail(t, project, "fails.toml", failingLooprail)
 	h := startMCP(t, project)
 	st := h.start(map[string]any{"file": ".agents/looprails/fails.toml"})
-	st = h.waitState(st.ID, supervisor.NeedsInput)
+	st = h.waitState(st.ID, "needs_input")
 	if len(st.Pending) != 1 || st.Pending[0].Failure == nil || !reflect.DeepEqual(st.Pending[0].Choices, []string{"retry", "skip", "stop"}) {
 		t.Fatalf("pending %+v", st.Pending)
 	}
@@ -157,7 +156,7 @@ func TestMCPAnswersAFailureByAction(t *testing.T) {
 		t.Errorf("an action not offered: %s", msg)
 	}
 	h.provide(map[string]any{"run_id": st.ID, "action": "stop"})
-	h.waitState(st.ID, supervisor.Failed)
+	h.waitState(st.ID, "failed")
 }
 
 func TestWebFailureRequestTakesAnAction(t *testing.T) {
@@ -217,7 +216,7 @@ func TestMCPRetriesAFailure(t *testing.T) {
 	writeProjectLooprail(t, project, "fails.toml", retryOnce)
 	h := startMCP(t, project)
 	st := h.start(map[string]any{"file": ".agents/looprails/fails.toml"})
-	st = h.waitState(st.ID, supervisor.NeedsInput)
+	st = h.waitState(st.ID, "needs_input")
 	h.provide(map[string]any{"run_id": st.ID, "action": "retry", "text": "try it again"})
 	var text string
 	waitfor.WaitFor(t, "the retry's question", func() bool {
@@ -227,11 +226,11 @@ func TestMCPRetriesAFailure(t *testing.T) {
 	if !reflect.DeepEqual(st.Pending[0].Choices, []string{"skip", "stop"}) {
 		t.Errorf("pending %+v", st.Pending)
 	}
-	if !slices.ContainsFunc(st.Steps, func(s supervisor.Step) bool { return slices.Equal(s.Retries, []string{"try it again"}) }) {
+	if !slices.ContainsFunc(st.Steps, func(s mcpserver.StepOutput) bool { return slices.Equal(s.Retries, []string{"try it again"}) }) {
 		t.Errorf("status has no retry:\n%s", text)
 	}
 	h.provide(map[string]any{"run_id": st.ID, "action": "stop"})
-	h.waitState(st.ID, supervisor.Failed)
+	h.waitState(st.ID, "failed")
 }
 
 func TestWebFailureRetry(t *testing.T) {

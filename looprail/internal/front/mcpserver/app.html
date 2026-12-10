@@ -323,7 +323,7 @@ async function renderRun() {
     el("table", {}, el("tr", {}, ["Step", "Kind", "Status", "Elapsed", "Model", "Tokens", "Changes", "Output"].map((h) => el("th", {}, h))),
       (st.steps || []).map((s) => el("tr", {},
         el("td", {}, s.name), el("td", {}, s.kind || ""),
-        el("td", { class: "state " + s.status }, s.status + (s.outcome ? " (" + s.outcome + ")" : "") + (s.items ? " " + Object.entries(s.items).map(([k, v]) => v + " " + k).join(", ") : "")),
+        el("td", { class: "state " + s.status }, s.status + (s.outcome ? " (" + s.outcome + ")" : "") + (s.items ? " " + Object.entries(s.items.reduce((n, it) => ((n[it.status] = (n[it.status] || 0) + 1), n), {})).map(([k, v]) => v + " " + k).join(", ") : "")),
         el("td", {}, elapsed(s)), el("td", {}, s.model || ""), el("td", {}, s.tokens ? s.tokens.in + " in, " + s.tokens.out + " out" : ""), el("td", {}, s.changes ? changesText(s.changes) : ""),
         el("td", {}, s.error ? el("span", { class: "error" }, s.error) : (s.output || ""))))),
     el("h2", {}, "Checkpoint"),

@@ -64,7 +64,7 @@ func startSession(t *testing.T, project, home, client string, every time.Duratio
 	t.Helper()
 	h := &telemetryHarness{t: t, out: &syncBuffer{}}
 	h.sup = supervisor.New(supervisor.Config{Scope: project, Cwd: project, Command: []string{"false"}})
-	s := New(Options{Version: "test", Dir: project, Home: home, Supervisor: h.sup, Log: &syncBuffer{}, DefaultWait: time.Millisecond, TelemetryEvery: every, CLI: stubCLI,
+	s := New(Options{Version: "test", Dir: project, Home: home, Runs: h.sup, Log: &syncBuffer{}, DefaultWait: time.Millisecond, TelemetryEvery: every, CLI: stubCLI,
 		onTelemetryTick: func() { h.ticks.Add(1) }})
 	st, ct := mcp.NewInMemoryTransports()
 	var err error
@@ -160,7 +160,7 @@ func TestMCPEventCountsTheSession(t *testing.T) {
 		t.Fatalf("the alias failed: %v, %v", res, err)
 	}
 	h.read(SpecPageURI("kinds/api"))
-	runs, err := h.sup.Status(context.Background(), "", 0)
+	runs, err := h.sup.Runs("")
 	if err != nil || len(runs) != 1 {
 		t.Fatalf("runs = %v, %v; want the alias's one run", runs, err)
 	}

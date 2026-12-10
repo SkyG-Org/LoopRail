@@ -12,35 +12,22 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
-func statusResult(st supervisor.Status) *mcp.CallToolResult {
-	return stepStatusResult(st, "")
-}
+// The actions an answer names that the server builds calls with.
+const (
+	actionDecline    = "decline"
+	commandRun       = "run"
+	commandRunEdited = "run_edited"
+)
 
-// stepStatusResult is the full status with the files and commands of the
-// step named step, the only step whose lists it carries.
-func stepStatusResult(st supervisor.Status, step string) *mcp.CallToolResult {
-	res, _ := runResult(st, view{step: step})
+func statusResult(rv runView) *mcp.CallToolResult {
+	res, _ := runResult(rv, view{})
 	return res
-}
-
-// withFilesOf keeps the Files of the step named step and drops every other
-// step's, which would make every status long.
-func withFilesOf(st supervisor.Status, step string) supervisor.Status {
-	steps := slices.Clone(st.Steps)
-	for i := range steps {
-		if steps[i].Name != step {
-			steps[i].Files = nil
-		}
-	}
-	st.Steps = steps
-	return st
 }
 
 var (
@@ -50,86 +37,111 @@ var (
 	harnessNoise = regexp.MustCompile(`^(\[session/[a-z-]+\] sessionId=|time=\S+ level=(DEBUG|INFO) )`)
 )
 
-// nextStep is the one thing to do after a status of st, with the call to
-// make.
-func nextStep(st supervisor.Status) string {
-	run := call(map[string]any{"run_id": st.ID})
-	after := ""
-	if len(st.Limited) > 0 && !st.State.Live() {
-		after = fmt.Sprintf(" Steps %s hit a usage limit or an API error: tell the user to resume once the limit resets or the provider recovers.", strings.Join(st.Limited, ", "))
+// elapsed is the time from start to end, or to now while end is nil, as
+// 45s, 3m07s or 1h05m; - with no start.
+func elapsed(start, end *time.Time, now time.Time) string {
+	if start == nil {
+		return "-"
 	}
-	if st.Resumable {
+	to := now
+	if end != nil {
+		to = *end
+	}
+	d := max(to.Sub(*start), 0).Round(time.Second)
+	switch {
+	case d >= time.Hour:
+		return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
+	case d >= time.Minute:
+		return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
+	}
+	return fmt.Sprintf("%ds", int(d.Seconds()))
+}
+
+// nextStep is the one thing to do after a status of rv, with the call to
+// make.
+func nextStep(rv runView) string {
+	id := rv.facts.ID
+	run := call(map[string]any{"run_id": id})
+	after := ""
+	if l := limited(rv.m); len(l) > 0 && !live(rv.state) {
+		after = fmt.Sprintf(" Steps %s hit a usage limit or an API error: tell the user to resume once the limit resets or the provider recovers.", strings.Join(l, ", "))
+	}
+	if rv.facts.Resumable && rv.state != runPassed {
 		after += fmt.Sprintf(" It left a checkpoint; resume_looprail continues it: resume_looprail %s, once the user wants it to go on.", run)
 	}
-	if st.Operator != nil && !st.State.Live() {
+	if rv.m.Operator != nil && !live(rv.state) {
 		after += fmt.Sprintf(" Its operator can look back at it: when the user asks for a reflection, call reflect %s.", run)
 	}
 	nothing := after
 	if nothing == "" {
 		nothing = " There is nothing more to call."
 	}
-	switch st.State {
-	case supervisor.Running:
-		return fmt.Sprintf("The run is still going. Call get_looprail_status %s now, then tell the user what changed.", pollCall(st))
-	case supervisor.Waiting:
-		return fmt.Sprintf("The run waits on its wait steps' conditions, under waiting: tell the user what each waits for, since when, its attempt, the time left of its timeout and what its condition met. No answer ends a wait, so there is nothing to ask the user; only a wait that takes_signal can be released or failed, with signal_looprail, and only when the user asks. Call get_looprail_status %s now, then tell the user what changed.", pollCall(st))
-	case supervisor.AwaitingInputs, supervisor.NeedsInput:
-		if st.Foreign {
-			return fmt.Sprintf("The run waits for an answer in pending, and a process this server did not start runs it, so this server cannot answer it. Tell the user, and give them the request's terminal command. Then call get_looprail_status %s to follow the run.", pollCall(st))
+	switch rv.state {
+	case runRunning:
+		return fmt.Sprintf("The run is still going. Call get_looprail_status %s now, then tell the user what changed.", pollCall(rv))
+	case runWaiting:
+		return fmt.Sprintf("The run waits on its wait steps' conditions, under waiting: tell the user what each waits for, since when, its attempt, the time left of its timeout and what its condition met. No answer ends a wait, so there is nothing to ask the user; only a wait that takes_signal can be released or failed, with signal_looprail, and only when the user asks. Call get_looprail_status %s now, then tell the user what changed.", pollCall(rv))
+	case runAwaitingInputs, runNeedsInput:
+		if rv.facts.Foreign {
+			return fmt.Sprintf("The run waits for an answer in pending, and a process this server did not start runs it, so this server cannot answer it. Tell the user, and give them the request's terminal command. Then call get_looprail_status %s to follow the run.", pollCall(rv))
 		}
-		if len(st.Pending) == 0 {
-			return fmt.Sprintf("Call get_looprail_status %s to see what the run asks.", pollCall(st))
+		if len(rv.m.Requests) == 0 {
+			return fmt.Sprintf("Call get_looprail_status %s to see what the run asks.", pollCall(rv))
 		}
-		req := st.Pending[0]
-		next := fmt.Sprintf("Ask the user what the run's pending request %s asks, unless they already answered it, then call provide_looprail_input %s with their answer.", req.ID, answerCall(st.ID, req))
-		if req.Agent() {
-			next += fmt.Sprintf(" If they would rather leave it to the agent, call provide_looprail_input %s.", declineCall(st.ID, req))
+		req := rv.m.Requests[0]
+		next := fmt.Sprintf("Ask the user what the run's pending request %s asks, unless they already answered it, then call provide_looprail_input %s with their answer.", req.ID, answerCall(id, req))
+		if agent(req) {
+			next += fmt.Sprintf(" If they would rather leave it to the agent, call provide_looprail_input %s.", declineCall(id, req))
 		}
-		if rec := recommendedCall(st.ID, req); rec != "" {
+		if rec := recommendedCall(id, req); rec != "" {
 			next += fmt.Sprintf(" The operator recommends %s; it never answers on its own. If the user takes its recommendation, call provide_looprail_input %s.", req.Failure.Operator.Recommended.Choice, rec)
 		}
-		if prop := proposalCall(st.ID, req); prop != "" {
+		if prop := proposalCall(id, req); prop != "" {
 			next += fmt.Sprintf(" The operator proposes an answer; it never answers on its own, and only the user decides to give it. If the user takes its proposal, call provide_looprail_input %s.", prop)
 		}
 		return next
-	case supervisor.Passed:
+	case runPassed:
 		return "The run passed. Show the user its steps once more, with the tokens spent and the changes." + nothing
-	case supervisor.Interrupted:
+	case runInterrupted:
 		return "It stopped before it finished. Show the user its steps once more." + nothing
-	case supervisor.Failed:
+	case runFailed:
 		return "The run failed. Show the user its steps once more, name the step that failed and give its last output." + nothing
-	case supervisor.Cancelled:
+	case runCancelled:
 		return "The run was cancelled. Show the user its steps once more." + nothing
 	}
 	return "Show the user the run's steps." + after
 }
 
-func answerCall(runID string, req supervisor.Request) string {
+func answerCall(runID string, req *model.Request) string {
 	switch req.Kind {
-	case supervisor.KindInputs:
+	case model.KindInputs:
 		return fmt.Sprintf(`{"run_id":%q,"inputs":{...}}`, runID)
-	case supervisor.KindCheckpoint:
+	case model.KindCheckpoint, model.KindProceed:
 		// The proceed request is answered only by its id, so the call
 		// names the request it answers.
 		return call(map[string]any{"run_id": runID, "id": req.ID, "continue": true})
+	case model.KindMigrate, model.KindConfirm:
+		// Only the front end that started the run asks these, and answers
+		// them.
+		return ""
 	}
-	if req.Typed() {
+	if typed(req) {
 		// A text question takes text, as any question with no choices.
 		values := map[string]string{
-			engine.QuestionConfirm:     `<true|false>`,
-			engine.QuestionChoice:      `"<` + strings.Join(optionIDs(req.Options), "|") + `>"`,
-			engine.QuestionMultiChoice: `["<` + strings.Join(optionIDs(req.Options), "|") + `>", ...]`,
-			engine.QuestionForm:        `{"<field>": <value>, ...}`,
-		}[req.KindName()]
+			string(askhuman.KindConfirm):     `<true|false>`,
+			string(askhuman.KindChoice):      `"<` + strings.Join(optionIDs(req.Options), "|") + `>"`,
+			string(askhuman.KindMultiChoice): `["<` + strings.Join(optionIDs(req.Options), "|") + `>", ...]`,
+			string(askhuman.KindForm):        `{"<field>": <value>, ...}`,
+		}[kindName(req)]
 		if values != "" {
 			return fmt.Sprintf(`{"run_id":%q,"id":%q,"values":%s}`, runID, req.ID, values)
 		}
 	}
-	if req.About == engine.AboutOperatorCommand {
+	if req.About == events.AboutOperatorCommand {
 		// run_edited runs the answer's text, which it needs, in place of
 		// the command asked.
 		return fmt.Sprintf(`{"run_id":%q,"id":%q,"action":"<%s|%s|%s>","text":"<with run_edited only: the command to run in its place>"}`,
-			runID, req.ID, engine.CommandRun, engine.CommandRunEdited, engine.CommandDecline)
+			runID, req.ID, commandRun, commandRunEdited, actionDecline)
 	}
 	if len(req.Choices) > 0 {
 		return fmt.Sprintf(`{"run_id":%q,"id":%q,"action":"<%s>"}`, runID, req.ID, strings.Join(req.Choices, "|"))
@@ -140,8 +152,8 @@ func answerCall(runID string, req supervisor.Request) string {
 // recommendedCall is the call that gives the answer the run's operator
 // recommends to the question req, empty when it recommends none of req's
 // choices.
-func recommendedCall(runID string, req supervisor.Request) string {
-	if req.Kind != supervisor.KindQuestion || req.Failure == nil || req.Failure.Operator == nil {
+func recommendedCall(runID string, req *model.Request) string {
+	if req.Kind != model.KindQuestion || req.Failure == nil || req.Failure.Operator == nil {
 		return ""
 	}
 	rec := req.Failure.Operator.Recommended
@@ -157,16 +169,16 @@ func recommendedCall(runID string, req supervisor.Request) string {
 
 // declineCall is the call that declines the agent's question req, which
 // leaves the answer to the agent.
-func declineCall(runID string, req supervisor.Request) string {
-	return call(map[string]any{"run_id": runID, "id": req.ID, "action": engine.ActionDecline})
+func declineCall(runID string, req *model.Request) string {
+	return call(map[string]any{"run_id": runID, "id": req.ID, "action": actionDecline})
 }
 
 // proposalCall is the call that gives the agent's question req the answer
 // the run's operator proposes, empty when it proposes none of the
 // question's kind: a text alone answers only a text question.
-func proposalCall(runID string, req supervisor.Request) string {
+func proposalCall(runID string, req *model.Request) string {
 	p := req.Proposal
-	if !req.Agent() || p == nil || p.Value == nil && (p.Text == "" || req.KindName() != engine.QuestionText) {
+	if !agent(req) || p == nil || p.Value == nil && (p.Text == "" || kindName(req) != string(askhuman.KindText)) {
 		return ""
 	}
 	args := map[string]any{"run_id": runID, "id": req.ID}
@@ -179,7 +191,7 @@ func proposalCall(runID string, req supervisor.Request) string {
 	return call(args)
 }
 
-func optionIDs(options []engine.Option) []string {
+func optionIDs(options []events.Option) []string {
 	ids := make([]string, len(options))
 	for i, o := range options {
 		ids[i] = o.ID
@@ -194,29 +206,29 @@ func call(args map[string]any) string {
 
 // foreignAnswer is the looprail runs answer command that answers req of the run
 // in the folder dir, which another process runs.
-func foreignAnswer(dir string, req supervisor.Request) string {
-	if req.Kind != supervisor.KindQuestion {
+func foreignAnswer(dir string, req *model.Request) string {
+	if req.Kind != model.KindQuestion {
 		return "looprail runs answer '" + strings.ReplaceAll(dir, "'", `'\''`) + "' <action> [text]"
 	}
-	if req.About == engine.AboutOperatorCommand {
+	if req.About == events.AboutOperatorCommand {
 		asked, edited, decline := rundir.CommandAnswers(dir, req.ID)
 		return asked + ". Or, to run your own command in its place: " + edited + ". Or, to run nothing: " + decline
 	}
 	kind := ""
-	if req.Typed() {
-		kind = req.KindName()
+	if typed(req) {
+		kind = kindName(req)
 	}
 	cmd := rundir.AnswerCommand(dir, req.ID, kind, req.Choices)
-	if req.Typed() && !req.Agent() {
+	if typed(req) && !agent(req) {
 		cmd = rundir.StepAnswerCommand(dir, req.ID, kind, req.Choices)
 	}
-	if req.Agent() {
+	if agent(req) {
 		cmd += ". Or, to leave it to the agent: " + rundir.DeclineCommand(dir, req.ID)
 	}
 	return cmd
 }
 
-func writeCapacity(w io.Writer, c supervisor.Capacity) {
+func writeCapacity(w io.Writer, c CapacityOutput) {
 	fmt.Fprintf(w, "%d runs of this server are active. Runs are not capped by count: each step waits for a free slot of its kind, shared by every run in your home, and each run's limits.*.max_parallel caps only that run.\n", c.Active)
 	for _, kind := range sortedKeys(c.Kinds) {
 		k := c.Kinds[kind]
@@ -278,20 +290,38 @@ func (h *handlers) showUpdate(out *StatusOutput) {
 	out.Update = strings.Join(lines, "\n")
 }
 
-// statusUpdateOutput is the operator's status update u as an answer gives it,
-// with its estimate in words from now, as every front says it: unknown
-// once its latest time passed, as model.LiveETA says. nil for no update.
-func statusUpdateOutput(u *engine.StatusUpdate, now time.Time) *OperatorStatusOutput {
+// statusUpdateOutput is the operator's status update u, posted when the
+// server read it, as an answer gives it, with its estimate in words from
+// now, as every front says it: unknown once its latest time passed, as
+// model.ETAWords says. nil for no update.
+func statusUpdateOutput(u *events.Operator, posted, now time.Time) *OperatorStatusOutput {
 	if u == nil {
 		return nil
 	}
-	out := &OperatorStatusOutput{Posted: u.Posted, Headline: u.Headline, Detail: u.Detail, Worries: u.Worries, Confidence: u.Confidence}
-	ev := events.Operator{Headline: u.Headline}
+	out := &OperatorStatusOutput{Posted: posted, Headline: u.Headline, Detail: u.Detail, Worries: u.Worries, Confidence: u.Confidence}
 	if u.ETA != nil {
 		out.ETA = &ETAOutput{From: u.ETA.From, To: u.ETA.To, Basis: u.ETA.Basis, Source: u.ETA.Source, Check: u.ETA.Check}
-		eta := events.ETA(*u.ETA)
-		ev.ETA = &eta
 	}
-	out.Estimate = model.ETAWords(ev, now)
+	out.Estimate = model.ETAWords(*u, now)
 	return out
+}
+
+// changesText is what a run's agents changed and read, as every front end
+// says it: +12 -3, 2 files edited, 5 files read.
+func changesText(c *events.Changes) string {
+	if *c == (events.Changes{}) {
+		return "-"
+	}
+	edited := ""
+	if c.FilesEdited > 0 {
+		edited = plural(c.FilesEdited, "file edited", "files edited") + ", "
+	}
+	return fmt.Sprintf("+%d -%d, %s%s", c.Added, c.Removed, edited, plural(c.FilesRead, "file read", "files read"))
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }

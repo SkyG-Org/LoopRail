@@ -263,13 +263,21 @@ func TestAWaitStepShowsWhatItWaitsFor(t *testing.T) {
 }
 
 // A gate's send-backs are counted as the gate's own, and its cap shows
-// only when the server knows it.
+// only when its design step carries max_loops.
 func TestSendBacksShowTheirCapOnlyWhenKnown(t *testing.T) {
 	r := replayRun(t, "wave_tickets", atLine(2000))
 	if arcs := r.view(Input{}).Bar.Arcs; len(arcs) != 1 || arcs[0].Label != "sent back once" {
 		t.Errorf("no cap: %+v", arcs)
 	}
-	if arcs := r.view(Input{Caps: map[string]int{"more": 60}}).Bar.Arcs; len(arcs) != 1 || arcs[0].Label != "sent back once (max 60)" {
+	d := *r.run.Design
+	d.Steps = slices.Clone(d.Steps)
+	for i := range d.Steps {
+		if d.Steps[i].Step == "more" {
+			d.Steps[i].MaxLoops = 60
+		}
+	}
+	r.run.Design = &d
+	if arcs := r.view(Input{}).Bar.Arcs; len(arcs) != 1 || arcs[0].Label != "sent back once (max 60)" {
 		t.Errorf("a known cap: %+v", arcs)
 	}
 }
@@ -358,7 +366,7 @@ func TestBetweenStepsNamesNoStep(t *testing.T) {
 		if !ok || s.Status != "passed" || r.run.State == events.RunDone {
 			return false
 		}
-		return !slices.ContainsFunc(progress.NewTree(r.run, nil).Leaves, func(l progress.Leaf) bool { return progress.Live(l.Node.St) })
+		return !slices.ContainsFunc(progress.NewTree(r.run).Leaves, func(l progress.Leaf) bool { return progress.Live(l.Node.St) })
 	}
 	v := replayRun(t, "ci_fix", idle).view(Input{})
 	if v.Now.Name != "Between steps" || v.Now.Counts != "" || v.Icon != icons.Running {

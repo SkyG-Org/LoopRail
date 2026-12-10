@@ -2,18 +2,15 @@ package supervisor
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"syscall"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
@@ -69,14 +66,16 @@ func (s *Supervisor) sync(arg string) (string, error) {
 	return id, nil
 }
 
-// look is what a run folder says about a run, read without holding s.mu.
+// look is what a run folder's record says of the run that the server
+// needs to adopt it and its events do not say, read without holding s.mu:
+// the project and the looprail file, when it started and ended, and the
+// process that holds it. Everything a status shows of the run comes from
+// its events.
 type look struct {
 	st    rundir.State
 	live  bool
 	owned bool
 	pid   int
-	open  []rundir.Question
-	mtime time.Time
 }
 
 // readLook reads the run folder dir. owned is whether a process held it
@@ -84,17 +83,11 @@ type look struct {
 // for one that died.
 func readLook(dir string, owned bool) (look, bool) {
 	var lk look
-	// The process and its questions come before the record, so a run that
-	// ends meanwhile shows in the record, read last, and never as a live run
-	// with no process.
+	// The process comes before the record, so a run that ends meanwhile
+	// shows in the record, read last, and never as a live run with no
+	// process.
 	if owned {
 		lk.pid, _ = rundir.Owner(dir)
-		if a, err := rundir.ReadNestedActivity(dir); err == nil {
-			lk.open = a.Open
-		}
-	}
-	if info, err := os.Stat(filepath.Join(dir, rundir.StateFile)); err == nil {
-		lk.mtime = info.ModTime().UTC()
 	}
 	st, err := rundir.Read(dir)
 	if err != nil {
@@ -257,12 +250,8 @@ func (s *Supervisor) drop(name, dir string) {
 	if r == nil || r.proc != nil || !r.foreign {
 		return
 	}
-	r.foreign, r.pid, r.pending, r.waits = false, 0, nil, nil
-	if r.state.Live() {
-		r.state = Interrupted
-	}
+	r.foreign, r.live, r.pid = false, false, 0
 	r.note = fmt.Sprintf("started outside this server; its folder %s is gone", dir)
-	r.bump()
 	s.notify()
 }
 
@@ -281,7 +270,7 @@ func (s *Supervisor) apply(name, dir string, lk look, byID bool) {
 	if r != nil && !lk.owned && !r.foreign {
 		return
 	}
-	var before Status
+	var before Run
 	if r == nil {
 		project, ok := s.projectOf(lk.st)
 		switch {
@@ -299,31 +288,34 @@ func (s *Supervisor) apply(name, dir string, lk look, byID bool) {
 		r.project = project
 		s.add(r)
 	} else {
-		before = r.status()
-		before.LastEvent = nil
+		before = r.facts()
 	}
-	r.fromRecord(lk)
+	r.fromLook(lk)
 	switch {
 	case lk.owned:
-		r.foreign, r.pid = true, lk.pid
+		r.foreign, r.live, r.pid = true, lk.live, lk.pid
 		s.follow()
 		r.note = fmt.Sprintf("run by %s, which this server did not start: it reports the run and cannot cancel, resume or answer it", ownerText(lk.pid))
-	case r.foreign:
-		r.foreign, r.pid = false, 0
-		r.note = fmt.Sprintf("started outside this server and read from %s", dir)
 	default:
+		r.foreign, r.live, r.pid = false, false, 0
 		r.note = fmt.Sprintf("started outside this server and read from %s", dir)
 	}
-	if rundir.HasCheckpoint(dir) && r.state != Passed {
+	if rundir.HasCheckpoint(dir) && !(lk.st.Finished != nil && lk.st.End == rundir.EndPassed) {
 		r.note += "; resume_looprail continues it"
 	}
-	// A rewrite that changes nothing a status shows wakes no long poll.
-	after := r.status()
-	after.LastEvent = nil
-	if !reflect.DeepEqual(before, after) {
-		r.bump()
+	// A rewrite that changes nothing the server knows wakes nobody.
+	if !same(before, r.facts()) {
 		s.notify()
 	}
+}
+
+// fromLook takes what the run's record says that its events do not: when
+// it started and ended. What a runner of this server said of an earlier
+// attempt goes, as another process ran the run since.
+func (r *run) fromLook(lk look) {
+	r.started, r.finished = lk.st.Started, lk.st.Finished
+	r.exit, r.exitErr, r.cancelled, r.startErr, r.output, r.errors, r.given = nil, "", false, "", nil, nil, ""
+	r.events = r.dir
 }
 
 func ownerText(pid int) string {
@@ -337,114 +329,6 @@ func ownerText(pid int) string {
 // It must be called with s.mu held.
 func (r *run) foreignError(action string) error {
 	return fmt.Errorf("run %s is run by %s, which this server did not start, so it cannot %s it; the server only reports such a run. Use the looprail command line in a terminal: looprail runs answer '%s' to answer it, or stop the process", r.id, ownerText(r.pid), action, r.dir)
-}
-
-// fromRecord sets what the run's record and open questions say: its steps,
-// state, errors, limited steps, changes, outputs, operator and title. It is
-// the one way a run is read from its folder, whether the server found it at
-// start or later. What the server's own child said of an earlier attempt, its
-// events, output and errors, goes, as the record is now all there is to say.
-func (r *run) fromRecord(lk look) {
-	st := lk.st
-	r.looprail, r.started, r.finished, r.exit, r.end = st.Looprail, st.Started, st.Finished, st.Exit, st.End
-	r.changes, r.outputs = st.Changes, st.Outputs
-	if lk.mtime != (time.Time{}) {
-		t := lk.mtime
-		r.lastEvent = &t
-	}
-	r.title, r.titleBy = st.ShownTitle()
-	r.operator = nil
-	if op := st.Operator; op != nil {
-		r.operator = &Operator{State: op.State, Error: op.Error, Title: op.Title, Note: op.Note, Status: op.Status}
-	}
-	r.steps, r.limited = nil, nil
-	for _, s := range st.Steps {
-		step := recordStep(s)
-		if op := st.Operator; op != nil {
-			step.OperatorNote = op.Notes[s.Name]
-		}
-		r.steps = append(r.steps, step)
-		if s.Outcome == engine.Limited {
-			r.limited = append(r.limited, s.Name)
-		}
-	}
-	r.events, r.nEvents, r.output = nil, 0, nil
-	r.pending, r.waits = nil, nil
-	for _, q := range lk.open {
-		if q.Waits() {
-			r.waits = append(r.waits, Wait{ID: q.ID, Step: q.Step, Item: q.Item, Description: q.Description, Until: q.Until, Since: q.Since,
-				Attempt: q.Attempt, Attempts: q.Attempts, Timeout: q.Timeout, TimeoutAt: q.TimeoutAt, RetryAt: q.RetryAt,
-				TakesSignal: q.Signal, Runs: q.Command, API: q.API})
-			continue
-		}
-		r.pending = append(r.pending, Request{ID: q.ID, Kind: KindQuestion, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: q.Failure})
-	}
-	switch {
-	case lk.live && len(r.pending) > 0:
-		r.state = NeedsInput
-	case lk.live && onlyWaits(recordAtWork(st.Steps), r.waits):
-		r.state = Waiting
-	case lk.live:
-		r.state = Running
-	default:
-		r.state = recordState(r.dir, st)
-	}
-	r.errors = nil
-	if r.state == Failed && st.Exit != nil {
-		r.errors = []string{fmt.Sprintf("looprail run exited %d", *st.Exit)}
-	}
-}
-
-// recordAtWork is the running steps and items of a run's record.
-func recordAtWork(steps []engine.StepState) []place {
-	var out []place
-	for _, s := range steps {
-		if s.Status != engine.Running {
-			continue
-		}
-		out = append(out, place{step: s.Name})
-		for _, it := range s.Items {
-			if it.Status == engine.Running {
-				out = append(out, place{step: s.Name, item: &it.Index})
-			}
-		}
-	}
-	return out
-}
-
-// recordState is the state of a run that nothing runs, as its record says.
-func recordState(dir string, st rundir.State) State {
-	if st.Finished != nil && (st.End == rundir.EndPassed || st.Exit != nil && *st.Exit == 0) {
-		return Passed
-	}
-	return discoveredState(dir, st)
-}
-
-// recordStep is a step as the run's record has it.
-func recordStep(s engine.StepState) *Step {
-	accepted := s.Accepted
-	step := &Step{
-		Name: s.Name, Kind: s.Kind, Status: s.Status, Loops: s.Loops, Accepted: &accepted, Error: s.Error, Outcome: s.Outcome,
-		Started: s.Started, Finished: s.Finished, Model: s.Model, Brief: s.Brief, Input: s.Input, Output: s.Output,
-		Waiting: s.Waiting, Changes: s.Changes, Files: s.Files,
-	}
-	if t := s.Tokens; t != nil {
-		step.Tokens = &Tokens{In: t.In, Out: t.Out, Context: t.Context, Unknown: t.Unknown}
-	}
-	if len(s.Items) > 0 {
-		step.Items = map[string]int{}
-		for _, item := range s.Items {
-			step.Items[item.Status]++
-		}
-	}
-	for i := range s.Retry {
-		retry := ""
-		if i == s.Retry-1 {
-			retry = s.Feedback
-		}
-		step.Retries = append(step.Retries, retry)
-	}
-	return step
 }
 
 // watching says some run is foreign, so a long poll of every run reads the
@@ -495,36 +379,6 @@ func (s *Supervisor) follower() {
 		s.mu.Unlock()
 		for _, id := range ids {
 			s.refresh(id)
-		}
-	}
-}
-
-// waitChange waits until ch closes, timer fires or ctx ends, and says
-// whether ch closed. When poll is set it reads the runs folder every
-// pollEvery meanwhile, which closes ch if a run changed or another process
-// started one. The follower reads the foreign runs already known.
-func (s *Supervisor) waitChange(ctx context.Context, ch <-chan struct{}, timer *time.Timer, poll bool) bool {
-	var tick <-chan time.Time
-	if poll {
-		t := time.NewTicker(s.pollEvery)
-		defer t.Stop()
-		tick = t.C
-	}
-	for {
-		select {
-		case <-ch:
-			return true
-		case <-timer.C:
-			return false
-		case <-ctx.Done():
-			return false
-		case <-tick:
-			s.refresh("")
-			select {
-			case <-ch:
-				return true
-			default:
-			}
 		}
 	}
 }

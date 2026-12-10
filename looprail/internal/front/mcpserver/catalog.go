@@ -8,7 +8,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
 
@@ -245,18 +244,18 @@ func Resources() []Resource {
 	return out
 }
 
-// States are the run states the tools report. A state added to the supervisor
-// without a line here fails the catalog test.
+// States are the run states the tools report. A state runState gives without a
+// line here fails the catalog test.
 func States() []State {
 	return []State{
-		{string(supervisor.AwaitingInputs), "The run waits for its inputs. Nothing has run."},
-		{string(supervisor.Running), "Steps are running, and nothing waits for an answer."},
-		{string(supervisor.NeedsInput), "A step asks a person a question, or the run asks whether to continue from a checkpoint."},
-		{string(supervisor.Waiting), "Every step at work is a wait step waiting on its condition, listed under waiting, and nothing waits for an answer. No answer ends a wait."},
-		{string(supervisor.Passed), "Every step passed or was skipped."},
-		{string(supervisor.Failed), "A step failed, the file was not valid, or the run could not start. The last output says why."},
-		{string(supervisor.Cancelled), "cancel_looprail, the client closing, or a stop signal from outside stopped it. Its checkpoint is kept."},
-		{string(supervisor.Interrupted), "Its process stopped before it finished and left a checkpoint. It is never started again on its own."},
+		{runAwaitingInputs, "The run waits for its inputs. Nothing has run."},
+		{runRunning, "Steps are running, and nothing waits for an answer."},
+		{runNeedsInput, "A step asks a person a question, or the run asks whether to continue from a checkpoint."},
+		{runWaiting, "Every step at work is a wait step waiting on its condition, listed under waiting, and nothing waits for an answer. No answer ends a wait."},
+		{runPassed, "Every step passed or was skipped."},
+		{runFailed, "A step failed, the file was not valid, or the run could not start. The last output says why."},
+		{runCancelled, "cancel_looprail, the client closing, or a stop signal from outside stopped it. Its checkpoint is kept."},
+		{runInterrupted, "Its process stopped before it finished and left a checkpoint. It is never started again on its own."},
 	}
 }
 

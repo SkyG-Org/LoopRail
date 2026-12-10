@@ -51,14 +51,14 @@ func TestResumeRefusesARunItCannotContinue(t *testing.T) {
 		t.Fatal(err)
 	}
 	live := newRun("x-live", filepath.Join(runs, "x-live"), filepath.Join(project, "x.toml"))
-	live.proc, live.state = &proc{pid: 1}, NeedsInput
+	live.proc = &proc{pid: 1}
 	s.mu.Lock()
 	s.add(live)
 	s.mu.Unlock()
 
 	for _, tc := range []struct{ id, want string }{
 		{"x-none", `no run has the id "x-none"`},
-		{"x-live", "run x-live is still needs_input"},
+		{"x-live", "run x-live is still running"},
 		{"x-nofile", "run x-nofile does not record its looprail file"},
 		{"x-nocheckpoint", "run x-nocheckpoint has no checkpoint to continue from"},
 		{"x-badcheckpoint", rundir.CheckpointFile},
@@ -72,8 +72,8 @@ func TestResumeRefusesARunItCannotContinue(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"x-nofile", "x-nocheckpoint", "x-badcheckpoint"} {
-		if r := s.runs[id]; r.proc != nil || r.state != Interrupted || len(r.errors) != 0 {
-			t.Errorf("%s after a refused resume: %s, errors %q", id, r.state, r.errors)
+		if r := s.runs[id]; r.proc != nil || r.startErr != "" || len(r.errors) != 0 {
+			t.Errorf("%s after a refused resume: start error %q, errors %q", id, r.startErr, r.errors)
 		}
 	}
 }
@@ -134,15 +134,12 @@ func TestResumeFailsTheRunWhenItsRunnerCannotStart(t *testing.T) {
 	if _, err := s.Resume(context.Background(), "x-1", false); err == nil || !strings.Contains(err.Error(), "starting looprail run") {
 		t.Fatalf("resume with a runner that cannot start: %v", err)
 	}
-	all, err := s.Status(context.Background(), "x-1", 0)
+	all, err := s.Runs("x-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st := all[0]; st.State != Failed || len(st.Errors) != 1 || !strings.Contains(st.Errors[0], "starting looprail run") || st.PID != 0 {
-		t.Errorf("after the failed resume: %s, pid %d, errors %q", st.State, st.PID, st.Errors)
-	}
-	if changes, _, _ := s.Changes(0); len(changes) != 1 || changes[0].State != Failed {
-		t.Errorf("changes %+v, want the run entering failed", changes)
+	if f := all[0]; f.Live || !strings.Contains(f.StartErr, "starting looprail run") || len(f.Errors) != 1 || !strings.Contains(f.Errors[0], "starting looprail run") || f.PID != 0 {
+		t.Errorf("after the failed resume: %+v", f)
 	}
 }
 
@@ -161,7 +158,7 @@ func TestResumeRefusesOnceTheServerShutsDown(t *testing.T) {
 	if _, err := os.Stat(opts); err == nil {
 		t.Error("a runner started after the server shut down")
 	}
-	if r := s.runs["x-1"]; r.state != Interrupted || r.proc != nil {
-		t.Errorf("after the refused resume: %s", r.state)
+	if r := s.runs["x-1"]; r.proc != nil || r.gen != 0 {
+		t.Errorf("after the refused resume: proc %v, gen %d", r.proc, r.gen)
 	}
 }

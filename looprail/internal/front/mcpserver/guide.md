@@ -56,17 +56,17 @@ While the run is running and asks for nothing, the call waits for a change befor
 
 `detail` says how much of the status the answer gives. `start_looprail`, `resume_looprail`, `cancel_looprail` and `provide_looprail_input` take it too.
 
-A run another process started, such as `looprail run --detach` or another session's server, is read from its run folder. `run_id` is then its id or the path of its run folder, and the answer marks it as run by that process. The wait returns when its record changes.
+A run another process started, such as `looprail run --detach` or another session's server, is followed from its run folder's events, as the server follows its own. `run_id` is then its id or the path of its run folder, and the answer marks it as run by that process. The wait returns when its events change.
 
 The server only reports such a run. `cancel_looprail`, `resume_looprail` and `provide_looprail_input` refuse it while its process lives, naming the process. `ask_operator` and `reflect` work as for any run.
 
 ### The cursor
 
-Every status answer ends with a text block of its own holding two lines. The first, `looprail-run: <run_id> <state> <done>/<total>`, stays the same from one version to the next for a program to read; `<done>` counts the steps that passed or were skipped. The second, `cursor: <n>`, is the run's version.
+Every status answer ends with a text block of its own holding two lines. The first, `looprail-run: <run_id> <state> <done>/<total>`, stays the same from one version to the next for a program to read; `<done>` counts the steps that passed or were skipped. The second, `cursor: <n>`, is the run's version: it counts the changes of what the run's events said, as the terminal UI and the pages redraw them.
 
-Give that number back as `since`, and the answer is only what changed since then. That is the state, the counts, the `changes`: the steps that started or finished and the requests that opened or were answered, each with a short `text`; the steps that run or failed, what the run waits for and `next`, whose call carries the new cursor. Once the run ended, it gives every step.
+Give that number back as `since`, and the answer is only what changed since then. That is the state, the counts, the `changes`: the steps that started or finished and the requests that opened or were answered, each with a short `text`, and `closed`, the ids of the requests answered or closed. It also gives the steps that run or failed, what the run waits for and `next`, whose call carries the new cursor. Once the run ended, it gives every step.
 
-The answer comes at once when a step or a request already changed since the cursor, and otherwise waits as `wait_seconds` and `wait_for` say. A cursor the run no longer knows gives the full status instead, with that cursor as `expired`. That is a cursor from before the last few hundred changes, or from another server.
+The answer comes at once when a step or a request already changed since the cursor, and otherwise waits as `wait_seconds` and `wait_for` say, on the same changes the cursor counts, so a change between two calls is never missed. A cursor the run no longer knows gives the full status instead, with that cursor as `expired`. That is a cursor from before the last few hundred changes, or from another server.
 
 ```json
 {"run_id": "release-3f9a01c2", "since": 41, "wait_for": "step"}
@@ -80,7 +80,7 @@ Leave `run_id` out for each run in short: its state, counts, the steps that run 
 {"state": "live", "limit": 5}
 ```
 
-`get_looprail_events` gives a run's events as JSON, oldest first, with its static inputs. It gives the last few by default, or with `after`, the `cursor` an earlier answer gave, the events after it. Events are numbered from 1 as the server saw them, across resumes, and `dropped` counts those after the cursor that the server no longer keeps.
+`get_looprail_events` gives a run's events as JSON, oldest first, with its own static inputs as `inputs`; `get_looprail_status` gives those of the runs of its looprail steps too. It gives the last few by default, or with `after`, the `cursor` an earlier answer gave, the events after it. Events are numbered from 1 as the server saw them, across resumes, and `dropped` counts those after the cursor that the server no longer keeps.
 
 ### The parts of a status
 
@@ -88,21 +88,22 @@ A status answer is data, a JSON object that comes once: as its structured conten
 
 Each run in `runs` has:
 
-- `run_id`, `looprail` and `title`; `state` and `note`, what the server says about it, such as where it found it.
-- `done` and `total`: the steps that passed or were skipped, and all the steps.
+- `run_id`, `looprail`, `title` and `title_by`, who set it; `state` and `note`, what the server says about it, such as where it found it. `done` and `total` count the steps that passed or were skipped, and all the steps.
+- `session` counts the first session and each resume from 1, and `sessions` say how each one before ended. `pause` is pausing or paused while a person paused the run. `controls` is set while it takes a pause, resume or kill, and ask while `ask_operator` can ask its operator. `inputs` holds each run's input values, the run's own under the empty key. Once it stopped, `end` says how it ended, `resume` is the command that continues it, and `signals` are the steps on `until.signal` that keep a signal sent now.
 - `steps`, in the looprail's order. A part a step does not have is left out. Each step has:
   - its `name`, `status`, `started`, `finished` and `elapsed`, still counting at the answer for a running step.
   - its `model`, the harness and model of an agent step, and `tokens`, what its agents spent over all its loops. That is `in`, cached tokens included, and `out` of the turns that ended, and `context` for a turn still running, the only figure a harness gives before the turn ends.
   - its `brief`, the path of its brief file, and `input` and `output`, one-line summaries of what it is given and what it produced.
-  - its `changes`, `loops`, `retries` with their feedback, `accepted`, `items`, `waiting`, `outcome`, the first line of its `error` and the operator's note.
+  - its `changes`, `loops`, `retries` with their feedback, `accepted`, `waiting`, `outcome`, `decision`, what the run last decided about it, the first line of its `error`, its `failover` and the operator's note.
+  - its `outputs` once it ended, `tools`, the tool calls its agents started, and `log`, `output_log` and `start_state`, its latest run's files, relative to the run folder. A step of a looprail step's run gives its `loop_path`. A for_each step gives its `items`, each with its `index`, its `label`, the item's value as JSON, its `status`, times, `error`, `outputs` and `tries`.
 - `tokens`, the run's total so far, and `changes`: the lines the run's agents added and removed, and the files they edited and read. Once the run ended, `outputs`, the run's outputs by name with each value whole.
-- `pending`, what the run waits for a person to answer: each request with its `id`, `kind`, what it asks and `answer`, the `provide_looprail_input` arguments that answer it.
+- `pending`, what the run waits for a person to answer: each request with its `id`, `kind`, what it asks, the `command` a question about the operator's command asks to run, the inputs, agents and limits of the `confirm` request under `confirm`, and `answer`, the `provide_looprail_input` arguments that answer it.
 - `waiting`, the wait steps waiting on their condition: each with its `id`, `step`, `item`, `description`, `until`, the condition, `since`, when it began to wait, and `waited`. No answer ends a wait, so show it as waiting for: <description>, never as a question. A wait whose `until` is `signal` ends with a signal: `signal_looprail` sends one, which the step takes, a stopped run keeps, or the run refuses, saying when it came early. A run whose steps at work all wait is `waiting`.
 - `operator`: its `state`, its `error`, its latest `note` on the run, and its latest `status` update, posted every few minutes. The update has a `headline`, a `detail` paragraph, its `worries`, an `estimate` in words, such as "about 12 to 20 min more" or "unknown", with its `eta` times, and a `confidence`.
   - The `eta` has `from` and `to`, its `basis`, what the times rest on, and its `source`: `operator` for the operator's own estimate, judged from what the run did so far, or `computed` when the operator gave none and looprail computed it from the run's timings.
   - For the operator's own estimate, `check` is a sentence that gives looprail's computed range, when the middles of the two ranges are more than about 3 times apart.
   - When you give the user the estimate, tell them who made it, its confidence, and the check when there is one.
-- `limited`, `errors`, `resumable`, `foreign` and `dir`. A full status adds `last_event`, `exit`, `last_output` and `follow`, the commands that follow the run in a terminal and in a browser. A failed run gives its `last_output` in every view.
+- `limited`, `errors`, `resumable`, `foreign`, `dir`, and `migrated`, what an update of its older spec major files wrote. Once the run ended, `wait_ms` is how long its waits took. A full status adds `last_event`, `exit`, `last_output`, `follow`, the commands to follow the run in a terminal or browser, and `logs` and `checkpoint`, relative to `dir`. It adds `earlier`, the steps of the loops before a looprail step's latest, `states`, the `[state]` values of the run and its looprail steps' runs, and `offered`, the offer to update older files. A failed run gives its `last_output` in every view.
 
 Once a session, when a newer looprail release is out, `update` says so, with the release and how to install it. A later answer's `update` can say that the looprail install is outdated and how to update it, or that it was updated. Show it to the user as it is: you cannot update looprail yourself.
 

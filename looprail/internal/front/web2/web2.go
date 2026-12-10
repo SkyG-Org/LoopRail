@@ -57,9 +57,7 @@
 // times: when each question opened and closed, when an item of a step that
 // runs no looprail settled, and when the run ended; and which inputs the
 // confirmation or the inputs form asked for, with their defaults, which
-// the model keeps no more once they were answered (Waits). What the
-// server knows when it loaded the looprail file, not in any event: a
-// gate's max_loops (Input.Caps), shown only when present. What the server
+// the model keeps no more once they were answered (Waits). What the server
 // knows of the run beside its events: the folder it started in, which the
 // header's paths are relative to, a title set or cleared once it ended
 // (Input.Root, Input.Title), and for a page with a stop pinned the last

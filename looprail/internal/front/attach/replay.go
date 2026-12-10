@@ -73,6 +73,12 @@ func isFile(p string) bool {
 // It reads the record again every poll while a process holds the folder,
 // and sends each line only when it changed. It writes nothing.
 func replay(ctx context.Context, dir string, front Front, poll time.Duration) error {
+	return replayFrom(ctx, dir, front, poll, true)
+}
+
+// replayFrom is replay, which with follow unset sends what the record says
+// now and returns, whether a process holds the folder or not.
+func replayFrom(ctx context.Context, dir string, front Front, poll time.Duration, follow bool) error {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return err
@@ -85,7 +91,7 @@ func replay(ctx context.Context, dir string, front Front, poll time.Duration) er
 	}
 	for {
 		owned := rundir.Owned(abs)
-		if r.poll(st, owned) {
+		if r.poll(st, owned) || !follow {
 			return nil
 		}
 		if !owned {
@@ -244,7 +250,7 @@ func (r *replayer) steps(c rundir.ChildRun, s engine.StepState, top rundir.State
 	ev := events.Step{Event: "step", Step: name, Status: s.Status, Loops: s.Loops, Error: s.Error, Outcome: s.Outcome,
 		Started: s.Started, Finished: s.Finished, Model: s.Model, Brief: s.Brief, Input: s.Input, Output: s.Output,
 		Tokens: tokens(s.Tokens), Changes: changes(s.Changes), Run: changes(top.Changes), Files: files(s.Files),
-		Waiting: s.Waiting, Retry: s.Retry, Feedback: s.Feedback, Session: s.Session}
+		Waiting: s.Waiting, Retry: s.Retry, Feedback: s.Feedback, Session: s.Session, Failover: s.Failover}
 	if s.Kind == spec.KindShellGate || s.Kind == spec.KindAgentGate {
 		accepted := s.Accepted
 		ev.Accepted = &accepted

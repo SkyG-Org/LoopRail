@@ -44,6 +44,8 @@ type DesignStep struct {
 	Runs *DesignRuns `json:"runs,omitempty"`
 	// Wait is set on a wait step: its condition and its settings.
 	Wait *DesignWait `json:"wait,omitempty"`
+	// MaxLoops is a gate's max_loops, zero when the file sets none.
+	MaxLoops int `json:"max_loops,omitempty"`
 }
 
 // DesignWait is a wait step's condition and its settings, as the file
@@ -129,7 +131,7 @@ func init() {
 				{Step: "review/check", Kind: "agent-gate", Description: "Checks the part.", OnFail: "review/fix", Brief: "/w/.agents/briefs/check.md", Agents: []string{"coder"},
 					State: []string{"errors"}},
 				{Step: "review/fix", Kind: "agent", Description: "Fixes what the check found.", Needs: []string{"review/check"}, Brief: "/w/.agents/briefs/fix.md"},
-				{Step: "review/clean", Kind: "shell-gate", Description: "Passes once no problem is left.", Needs: []string{"review/fix"}, OnFail: "review/check", StateFile: true},
+				{Step: "review/clean", Kind: "shell-gate", Description: "Passes once no problem is left.", Needs: []string{"review/fix"}, OnFail: "review/check", StateFile: true, MaxLoops: 5},
 				{Step: "ci", Kind: "wait", Description: "The CI build of the pull request", Needs: []string{"review"},
 					Wait: &DesignWait{Until: "api", Timeout: "90m", Retries: 2, RetryDelay: "5m", API: &DesignWaitAPI{URL: "https://ci.example/builds/{{ env.BUILD }}",
 						Method: "GET", Poll: "30s", WaitStatus: []int{404}, FailStatus: []int{401}, MaxUnanswered: 5}}},
@@ -174,6 +176,7 @@ func init() {
 			"steps.runs.state.default":      {Type: "any", What: "As state.default."},
 			"steps.runs.state.schema":       {Type: "object", What: "As state.schema."},
 			"steps.runs.state_outputs":      {Type: "object", What: "Each of its [outputs] whose from is {{ state.<name> }}, by output name, to the name of the state entry it hands back. Absent when none is."},
+			"steps.max_loops":               {Type: "integer", What: "A gate's max_loops: how many times its on_fail may send the run back. Absent when the file sets none."},
 			"steps.wait":                    {Type: "object", What: "A wait step's condition and settings, as the file writes them: a template shows as its text, such as {{ env.TOKEN }}, never as its value. Absent for any other kind."},
 			"steps.wait.until":              {Type: "string", What: "The condition: file, command, signal or api."},
 			"steps.wait.timeout":            {Type: "string", What: "The step's timeout, which caps each attempt, such as 90m. Absent with none."},

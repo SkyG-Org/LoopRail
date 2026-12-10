@@ -7,7 +7,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
 // signalMode is the mode the signal replies of the server name.
@@ -36,7 +35,7 @@ type signalOut struct {
 // signal sends a signal to a run, and answers with what became of it, as
 // looprail runs signal says it. A refused signal is an error result.
 func (h *handlers) signal(ctx context.Context, _ *mcp.CallToolRequest, in signalIn) (*mcp.CallToolResult, any, error) {
-	dir, err := h.runDir(ctx, in.RunID)
+	dir, err := h.runDir(in.RunID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -48,6 +47,6 @@ func (h *handlers) signal(ctx context.Context, _ *mcp.CallToolRequest, in signal
 	}
 	place := attach.SignalName(in.Step)
 	res := text(attach.SignalText(place, in.Fail, a), asJSON(signalOut{Signal: place, Fail: in.Fail, Outcome: string(a.Outcome), Reason: a.Reason, Early: a.Early}))
-	res.IsError = a.Outcome == engine.SignalRefused
+	res.IsError = attach.Refused(a)
 	return res, nil, nil
 }

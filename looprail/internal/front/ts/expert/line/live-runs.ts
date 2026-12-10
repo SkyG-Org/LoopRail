@@ -64,7 +64,6 @@ namespace looprail.liveRuns {
 
     function why(x: LooprailStepView[], s: LooprailDesignStep | null): string {
       if (!s || !s.onFail || !x.length) return '';
-      // A looprail drawn from the run's design does not say its max_loops.
       const to = line.step(s.onFail.to);
       const where = to ? to.name : s.onFail.to;
       const loops = s.onFail.loops;
