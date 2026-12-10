@@ -47,6 +47,9 @@ type Step struct {
 	Tools int `json:"tools,omitempty"`
 	// Note is the operator's latest note on the step, cut to LineMax.
 	Note string `json:"note,omitempty"`
+	// Failover says how a failure of the step was handled when on_fail did
+	// not apply.
+	Failover string `json:"failover,omitempty"`
 }
 
 // LineMax is the most characters the text of an operator event, and a
@@ -97,7 +100,7 @@ func init() {
 			Feedback: "Run the tests with -count=1.", Session: "a new coder session: the step's cwd differs from the live session's",
 			Changes: &Changes{Added: 1, Removed: 2, FilesRead: 3}, Run: &Changes{Added: 4, Removed: 5, FilesRead: 6},
 			Files: &Files{Read: []string{"a"}, ReadDropped: 1, Edited: []string{"b"}, EditedDropped: 2, Commands: []string{"c"}, CommandsDropped: 3},
-			Log:   "l", OutputLog: "o", StartState: "s", Outputs: map[string]any{"<name>": "v"}, Label: "l", Tools: 1, Note: "n",
+			Log:   "l", OutputLog: "o", StartState: "s", Outputs: map[string]any{"<name>": "v"}, Label: "l", Tools: 1, Note: "n", Failover: "f",
 		},
 		fields: map[string]Doc{
 			"event":                    {Type: "string", What: "Always step."},
@@ -148,6 +151,7 @@ func init() {
 			"label":                    {Type: "string", What: "On a for_each item's event: the item's value from the list the step runs over, as JSON, cut to 300 characters."},
 			"tools":                    {Type: "integer", What: "How many tool calls the step's agents started over every loop so far, each sending no event of its own; on an item's event, the item's. Absent before the first."},
 			"note":                     {Type: "string", What: "The run's operator's latest note on the step, cut to 300 characters as its operator event's text is. Absent before it wrote one."},
+			"failover":                 {Type: "string", What: "How a failure of the step was handled when on_fail did not apply and the step passed on: what its agent did once it took the failure over, or a person skipped the failure. Absent when nothing did."},
 			"session":                  {Type: "string", What: "Why the named agent got a new session: the harness exited, the row hit a usage limit or an API error, or its cwd, env, MCP servers or temp folder differ. Absent on reuse or a first session."},
 		},
 	})

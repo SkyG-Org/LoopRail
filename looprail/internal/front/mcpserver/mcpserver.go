@@ -66,8 +66,10 @@ type Options struct {
 	// Home holds the global scope's .agents/looprails.
 	Home string
 	// Global makes list_looprails list only the global scope by default.
-	Global     bool
-	Supervisor *supervisor.Supervisor
+	Global bool
+	// Runs owns the runs' processes: the supervisor, which cli/mcp.go
+	// wires in.
+	Runs Runs
 	// CLI is what looprail help --json prints for a command, such as run or
 	// runs resume, and for every command when it is empty. The CLI tool and
 	// resource answer with an error when it is nil.
@@ -130,12 +132,15 @@ func SpecPageURI(page string) string {
 // folders change, and the run folders are looked at once the client has
 // finished the handshake.
 func New(o Options) *Server {
-	h := &handlers{o: o}
+	h := &handlers{o: o, t: newTracker(o.Runs)}
 	a := &aliases{h: h}
 	s := mcp.NewServer(&mcp.Implementation{Name: "looprail", Version: o.Version}, &mcp.ServerOptions{
 		Instructions: instructions,
 		InitializedHandler: func(context.Context, *mcp.InitializedRequest) {
-			go o.Supervisor.Discover()
+			go func() {
+				o.Runs.Discover()
+				h.t.watch()
+			}()
 		},
 	})
 	a.s = s
@@ -155,6 +160,7 @@ func New(o Options) *Server {
 
 type handlers struct {
 	o Options
+	t *tracker
 	// updateMu guards updateShown, the update lines the session has shown.
 	updateMu    sync.Mutex
 	updateShown map[string]bool
@@ -267,20 +273,31 @@ func (h *handlers) start(ctx context.Context, req *mcp.CallToolRequest, in start
 	if err := h.olderMajor(in.File); err != nil {
 		return nil, nil, err
 	}
-	st, err := h.o.Supervisor.Start(ctx, h.abs(in.File), in.Inputs, mode, in.Unattended)
+	f, err := h.o.Runs.Start(ctx, h.abs(in.File), in.Inputs, mode, in.Unattended)
 	if err != nil {
 		return nil, nil, err
 	}
+	rv := h.t.settle(ctx, f, h.t.movedOf(f.ID), settleWait)
 	if wait := h.waitFor(in.WaitSeconds); wait > 0 {
-		if all, err := h.wait(ctx, req, st.ID, wait, supervisor.WaitAny); err == nil && len(all) == 1 {
-			st = all[0]
+		if all, err := h.wait(ctx, req, f.ID, wait, WaitAny); err == nil && len(all) == 1 {
+			rv = all[0]
 		}
 	}
-	out := runStatus(st, view{detail: detail})
+	out := runStatus(rv, view{detail: detail})
 	h.showUpdate(out)
 	// The hint goes before the trailer, which stays the answer's last block.
 	return out.result(startHint), out, nil
 }
+
+// How long a call that starts a run or answers it waits for the run's
+// first change after.
+const (
+	settleWait = 3 * time.Second
+	answerWait = 2 * time.Second
+	// stopWait is how long a cancel waits for the last events of the run
+	// it stopped.
+	stopWait = 5 * time.Second
+)
 
 type runIn struct {
 	RunID string `json:"run_id" jsonschema:"the run's id, as start_looprail or get_looprail_status gave it"`
@@ -302,11 +319,14 @@ func (h *handlers) resume(ctx context.Context, _ *mcp.CallToolRequest, in resume
 	if err != nil {
 		return nil, nil, err
 	}
-	st, err := h.o.Supervisor.Resume(ctx, in.RunID, in.Unattended)
+	f, err := h.o.Runs.Resume(ctx, in.RunID, in.Unattended)
 	if err != nil {
 		return nil, nil, err
 	}
-	res, out := runResult(st, view{detail: detail})
+	h.t.watch()
+	h.t.sync([]supervisor.Run{f})
+	rv := h.t.settle(ctx, f, h.t.movedOf(f.ID), settleWait)
+	res, out := runResult(rv, view{detail: detail})
 	return res, out, nil
 }
 
@@ -315,12 +335,29 @@ func (h *handlers) cancel(ctx context.Context, _ *mcp.CallToolRequest, in cancel
 	if err != nil {
 		return nil, nil, err
 	}
-	st, err := h.o.Supervisor.Cancel(ctx, in.RunID)
+	rv, err := h.cancelRun(ctx, in.RunID)
 	if err != nil {
 		return nil, nil, err
 	}
-	res, out := runResult(st, view{detail: detail})
+	res, out := runResult(rv, view{detail: detail})
 	return res, out, nil
+}
+
+// cancelRun stops the run id, and reports it once its last events were
+// read.
+func (h *handlers) cancelRun(ctx context.Context, id string) (runView, error) {
+	f, err := h.o.Runs.Cancel(ctx, id)
+	if errors.Is(err, supervisor.ErrNotRunning) {
+		rv, verr := h.t.one(f.ID)
+		if verr != nil {
+			return runView{}, verr
+		}
+		return runView{}, fmt.Errorf("run %s is not running; it is %s", f.ID, rv.state)
+	}
+	if err != nil {
+		return runView{}, err
+	}
+	return h.t.drained(ctx, f, stopWait), nil
 }
 
 type statusIn struct {
@@ -339,7 +376,7 @@ func (h *handlers) status(ctx context.Context, req *mcp.CallToolRequest, in stat
 	if err != nil {
 		return nil, nil, err
 	}
-	until, err := supervisor.ParseWaitFor(in.WaitFor)
+	until, err := ParseWaitFor(in.WaitFor)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -347,7 +384,7 @@ func (h *handlers) status(ctx context.Context, req *mcp.CallToolRequest, in stat
 		if in.RunID == "" || *in.Since < 0 {
 			return nil, nil, errors.New("since takes run_id, and the cursor an earlier status of that run ended with")
 		}
-		return h.since(ctx, req, in, uint64(*in.Since), until)
+		return h.since(ctx, in, uint64(*in.Since), until)
 	}
 	all, err := h.wait(ctx, req, in.RunID, h.waitFor(in.WaitSeconds), until)
 	if err != nil {
@@ -359,7 +396,7 @@ func (h *handlers) status(ctx context.Context, req *mcp.CallToolRequest, in stat
 		return out.result(""), out, nil
 	}
 	if len(all) == 0 {
-		out := &StatusOutput{Runs: []RunOutput{}, Next: "The server owns no runs, and found no running or interrupted run in " + h.o.Supervisor.RunsDir() + ". There is nothing to call."}
+		out := &StatusOutput{Runs: []RunOutput{}, Next: "The server owns no runs, and found no running or interrupted run in " + h.o.Runs.RunsDir() + ". There is nothing to call."}
 		return out.result(""), out, nil
 	}
 	kept, more, err := filterRuns(all, in.State, in.Limit)
@@ -380,26 +417,17 @@ func (h *handlers) status(ctx context.Context, req *mcp.CallToolRequest, in stat
 
 // since answers a status call with since: at once when a step or a
 // request changed since the cursor, or the run no longer knows it, else
-// after the wait.
-func (h *handlers) since(ctx context.Context, req *mcp.CallToolRequest, in statusIn, cursor uint64, until supervisor.WaitFor) (*mcp.CallToolResult, *StatusOutput, error) {
-	sup := h.o.Supervisor
-	st, changes, ok, err := sup.Since(in.RunID, cursor)
+// once a change wait_for names came, or after the wait.
+func (h *handlers) since(ctx context.Context, in statusIn, cursor uint64, until WaitFor) (*mcp.CallToolResult, *StatusOutput, error) {
+	rv, changes, ok, err := h.t.sinceUntil(ctx, in.RunID, cursor, h.waitFor(in.WaitSeconds), until)
 	if err != nil {
 		return nil, nil, err
-	}
-	if ok && len(changes) == 0 {
-		if _, err := h.wait(ctx, req, in.RunID, h.waitFor(in.WaitSeconds), until); err != nil {
-			return nil, nil, err
-		}
-		if st, changes, ok, err = sup.Since(in.RunID, cursor); err != nil {
-			return nil, nil, err
-		}
 	}
 	v := view{since: &cursor, changes: changes, step: in.Step}
 	if !ok {
 		v = view{expired: &cursor, step: in.Step}
 	}
-	out := runStatus(st, v)
+	out := runStatus(rv, v)
 	h.showUpdate(out)
 	return out.result(""), out, nil
 }
@@ -425,12 +453,12 @@ func (h *handlers) provide(ctx context.Context, _ *mcp.CallToolRequest, in provi
 	for i, f := range in.Files {
 		files[i] = h.abs(f)
 	}
-	a := supervisor.Answer{Inputs: in.Inputs, Text: in.Text, Action: in.Action, Values: in.Values, Files: files, Continue: in.Continue}
-	st, err := h.o.Supervisor.Provide(ctx, in.RunID, in.ID, a)
+	a := answer{Inputs: in.Inputs, Text: in.Text, Action: in.Action, Values: in.Values, Files: files, Continue: in.Continue}
+	rv, err := h.t.provide(ctx, in.RunID, in.ID, a)
 	if err != nil {
 		return nil, nil, err
 	}
-	res, out := runResult(st, view{detail: detail})
+	res, out := runResult(rv, view{detail: detail})
 	return res, out, nil
 }
 
@@ -445,15 +473,15 @@ func (h *handlers) events(_ context.Context, _ *mcp.CallToolRequest, in eventsIn
 	if limit <= 0 {
 		limit = taskEvents
 	}
-	d, err := h.o.Supervisor.Events(in.RunID, in.After, limit)
+	rv, page, err := h.t.events(in.RunID, in.After, limit)
 	if err != nil {
 		return nil, nil, err
 	}
-	return text(asJSON(d)), nil, nil
+	return text(asJSON(eventsOutput(rv, page))), nil, nil
 }
 
 func (h *handlers) capacity(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
-	c := h.o.Supervisor.Capacity()
+	c := h.capacityOf()
 	var b strings.Builder
 	writeCapacity(&b, c)
 	return text(b.String(), asJSON(c)), nil, nil
@@ -465,11 +493,11 @@ type askIn struct {
 }
 
 func (h *handlers) askOperator(ctx context.Context, _ *mcp.CallToolRequest, in askIn) (*mcp.CallToolResult, any, error) {
-	dir, err := h.runDir(ctx, in.RunID)
+	dir, err := h.runDir(in.RunID)
 	if err != nil {
 		return nil, nil, err
 	}
-	answer, path, err := oprun.AskRun(ctx, dir, in.Question, h.o.Supervisor.Command())
+	answer, path, err := oprun.AskRun(ctx, dir, in.Question, h.o.Runs.Command())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -477,11 +505,11 @@ func (h *handlers) askOperator(ctx context.Context, _ *mcp.CallToolRequest, in a
 }
 
 func (h *handlers) reflect(ctx context.Context, _ *mcp.CallToolRequest, in runIn) (*mcp.CallToolResult, any, error) {
-	dir, err := h.runDir(ctx, in.RunID)
+	dir, err := h.runDir(in.RunID)
 	if err != nil {
 		return nil, nil, err
 	}
-	reflection, path, err := oprun.ReflectRun(ctx, dir, h.o.Supervisor.Command())
+	reflection, path, err := oprun.ReflectRun(ctx, dir, h.o.Runs.Command())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -489,12 +517,15 @@ func (h *handlers) reflect(ctx context.Context, _ *mcp.CallToolRequest, in runIn
 }
 
 // runDir is the folder of the run the server knows by id.
-func (h *handlers) runDir(ctx context.Context, id string) (string, error) {
-	all, err := h.o.Supervisor.Status(ctx, id, 0)
+func (h *handlers) runDir(id string) (string, error) {
+	if id == "" {
+		return "", errors.New("name the run with run_id")
+	}
+	all, err := h.o.Runs.Runs(id)
 	if err != nil {
 		return "", err
 	}
-	if id == "" || len(all) != 1 {
+	if len(all) != 1 {
 		return "", errors.New("name the run with run_id")
 	}
 	return all[0].Dir, nil

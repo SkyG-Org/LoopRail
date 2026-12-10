@@ -117,14 +117,13 @@ type Leaf struct {
 type Tree struct {
 	Run    *model.Run
 	kids   map[string][]events.DesignStep
-	caps   map[string]int
 	Leaves []Leaf
 }
 
-// NewTree is the tree of run, with the max_loops of its gates by the
-// design's step name in caps, nil when they are not known.
-func NewTree(run *model.Run, caps map[string]int) *Tree {
-	t := &Tree{Run: run, kids: map[string][]events.DesignStep{}, caps: caps}
+// NewTree is the tree of run, each gate with the max_loops its design
+// step carries.
+func NewTree(run *model.Run) *Tree {
+	t := &Tree{Run: run, kids: map[string][]events.DesignStep{}}
 	if run.Design == nil {
 		return t
 	}
@@ -171,7 +170,7 @@ func (t *Tree) frame(key, prefix, loop string) *Frame {
 	f := &Frame{Key: key, Prefix: prefix, Loop: loop}
 	for _, d := range t.kids[key] {
 		_, name := splitLast(d.Step)
-		n := &Node{D: d, Name: name, Key: join(prefix, name), Max: t.caps[d.Step]}
+		n := &Node{D: d, Name: name, Key: join(prefix, name), Max: d.MaxLoops}
 		n.S = t.Run.Step(n.Key)
 		n.Loop = join(loop, name)
 		if n.S != nil && n.S.LoopPath != "" {

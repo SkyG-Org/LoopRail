@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -185,7 +185,7 @@ func TestMCPAskAndFeedback(t *testing.T) {
 	writeTalk(t, filepath.Join(project, ".agents", "looprails", "talks.toml"), text)
 	h := startMCP(t, project)
 	st := h.start(map[string]any{"file": ".agents/looprails/talks.toml"})
-	st = h.waitState(st.ID, supervisor.NeedsInput)
+	st = h.waitState(st.ID, "needs_input")
 	if len(st.Pending) != 1 || !reflect.DeepEqual(st.Pending[0].Choices, []string{"retry", "skip", "stop", "feedback", "ask"}) {
 		t.Fatalf("pending %+v", st.Pending)
 	}
@@ -201,13 +201,13 @@ func TestMCPAskAndFeedback(t *testing.T) {
 	// apart from the question's event, so it can land after q3 is pending.
 	var out []string
 	if !waitfor.Until(func() bool {
-		out = h.status(st.ID).Output
+		out = h.status(st.ID).LastOutput
 		return slices.ContainsFunc(out, func(l string) bool { return strings.Contains(l, emptyFeedbackRefused) })
 	}) {
 		t.Errorf("the run's output says nothing of the empty feedback:\n%s", strings.Join(out, "\n"))
 	}
 	h.provide(map[string]any{"run_id": st.ID, "action": "feedback", "text": "fix it"})
-	h.waitState(st.ID, supervisor.Passed)
+	h.waitState(st.ID, "passed")
 	heardOne(t, prompts, "A person reviewed the failure and says: fix it")
 	heardNoEmptyFeedback(t, prompts)
 }
@@ -216,7 +216,7 @@ func TestMCPAskAndFeedback(t *testing.T) {
 // the status text.
 func (h *mcpHarness) waitQuestion(runID, id string) string {
 	h.t.Helper()
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	var text string
 	waitfor.WaitFor(h.t, "question "+id, func() bool {
 		text = h.ok("get_looprail_status", map[string]any{"run_id": runID, "wait_seconds": 1}, &st)

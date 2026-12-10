@@ -23,9 +23,6 @@ type Input struct {
 	Now time.Time
 	// Waits is what the page saw happen; nil when it saw nothing.
 	Waits *Waits
-	// Caps are the max_loops of the gates, by the design's step name, when
-	// the server loaded the looprail file; nil when it did not.
-	Caps map[string]int
 	// Pin is the loop path of the step or item a person pinned, empty when
 	// none is.
 	Pin string
@@ -252,7 +249,7 @@ func Build(in Input) View {
 	if b.waits == nil {
 		b.waits = NewWaits(in.Now)
 	}
-	b.snap = progress.New(b.run, b.waits.Waits, b.now, progress.Options{Caps: in.Caps, Pin: in.Pin, Ended: in.Over && in.Exit != nil})
+	b.snap = progress.New(b.run, b.waits.Waits, b.now, progress.Options{Pin: in.Pin, Ended: in.Over && in.Exit != nil})
 	b.tree, b.root, b.focus = b.snap.Tree, b.snap.Root, b.snap.Focus
 	b.start, b.elapsed, b.ended = b.snap.Start, b.snap.Elapsed, b.snap.Ended
 	v := View{Version: in.Version, UpdateURL: in.UpdateURL, Open: openOf(in.Open)}

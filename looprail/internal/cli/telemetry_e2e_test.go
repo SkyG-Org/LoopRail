@@ -20,7 +20,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry/telemetrytest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
@@ -516,7 +515,7 @@ func TestMCPCancelledRunQueuesOneRunEndViaMCP(t *testing.T) {
 	st := h.start(map[string]any{"file": ".agents/looprails/ck.toml", "inputs": map[string]any{"work": work}})
 	waitFile(t, filepath.Join(work, "waiting"))
 	h.ok("cancel_looprail", map[string]any{"run_id": st.ID}, &st)
-	if st.State != supervisor.Cancelled || st.PID != 0 {
+	if st.State != "cancelled" || st.PID != 0 {
 		t.Fatalf("after the cancel: %+v", st)
 	}
 	h.close()
@@ -560,13 +559,13 @@ func TestMCPServerProcessQueuesOneRunEndViaMCP(t *testing.T) {
 	// A failure below returns before the close the exit check needs; this
 	// one stops the server, and the run with it, on every path.
 	t.Cleanup(func() { _ = sess.Close() })
-	call := func(name string, args map[string]any) supervisor.Status {
+	call := func(name string, args map[string]any) mcpserver.RunOutput {
 		t.Helper()
 		res, err := sess.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
 		if err != nil || res.IsError {
 			t.Fatalf("%s: %v %s\nstderr: %s", name, err, resultText(res, 0), stderr)
 		}
-		var st supervisor.Status
+		var st mcpserver.RunOutput
 		if err := json.Unmarshal([]byte(jsonBlock(res)), &st); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -574,7 +573,7 @@ func TestMCPServerProcessQueuesOneRunEndViaMCP(t *testing.T) {
 	}
 	st := call("start_looprail", map[string]any{"file": ".agents/looprails/zebra.toml", "inputs": map[string]any{"word": "inputvalue42"}, "wait_seconds": 0})
 	waitfor.WaitFor(t, "the run to pass", func() bool {
-		return call("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 1}).State == supervisor.Passed
+		return call("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 1}).State == "passed"
 	})
 	if err := sess.Close(); err != nil {
 		t.Logf("close: %v", err)

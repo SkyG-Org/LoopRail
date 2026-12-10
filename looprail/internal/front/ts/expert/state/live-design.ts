@@ -27,6 +27,7 @@ namespace looprail.liveDesign {
   // reads.
   export interface Step extends Std.DesignStep {
     brief?: string;
+    max_loops?: number;
     agents?: string[];
     state?: string[];
     state_file?: boolean;
@@ -572,7 +573,7 @@ namespace looprail.liveDesign {
         note: d.runs ? 'runs ' + d.runs.looprail : '',
         forEach: !!d.for_each,
       };
-      if (fail) t.onFail = { to: fail.id, loops: undefined };
+      if (fail) t.onFail = { to: fail.id, loops: d.max_loops ?? null };
       if (d.runs) t.runs = d.runs.looprail;
       if (d.brief) t.brief = { path: d.brief, text: b && !b.error ? b.text || '' : '' };
       steps.push(t);

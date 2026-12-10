@@ -19,7 +19,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 )
 
@@ -303,31 +302,41 @@ func (a *aliases) run(ctx context.Context, req *mcp.CallToolRequest, al alias, r
 	if len(args) > 1 {
 		return nil, nil, errors.New("run_id resumes a run with the inputs it started with; leave the inputs out")
 	}
-	all, err := a.h.o.Supervisor.Status(ctx, runID, 0)
+	rv, err := a.h.t.one(runID)
 	if err != nil {
 		return nil, nil, err
 	}
-	if st := all[0]; filepath.Clean(st.File) != filepath.Clean(al.file) {
-		return nil, nil, fmt.Errorf("run %s is a run of %s, not of %s; resume it with %s or resume_looprail", runID, runOf(st), al.looprail, aliasHint(st))
+	if filepath.Clean(rv.facts.File) != filepath.Clean(al.file) {
+		return nil, nil, fmt.Errorf("run %s is a run of %s, not of %s; resume it with %s or resume_looprail", runID, runOf(rv), al.looprail, aliasHint(rv))
 	}
 	return a.h.resume(ctx, nil, resumeIn{RunID: runID})
 }
 
-func runOf(st supervisor.Status) string {
+func runOf(rv runView) string {
+	name, file := looprailName(rv), rv.facts.File
 	switch {
-	case st.Looprail != "" && st.File != "":
-		return fmt.Sprintf("%s (%s)", st.Looprail, st.File)
-	case st.Looprail != "":
-		return st.Looprail
-	case st.File != "":
-		return st.File
+	case name != "" && file != "":
+		return fmt.Sprintf("%s (%s)", name, file)
+	case name != "":
+		return name
+	case file != "":
+		return file
 	}
 	return "an unknown looprail"
 }
 
-func aliasHint(st supervisor.Status) string {
-	if st.Looprail == "" {
+func aliasHint(rv runView) string {
+	if looprailName(rv) == "" {
 		return "its looprail's tool"
 	}
-	return AliasName(st.Looprail)
+	return AliasName(looprailName(rv))
+}
+
+// looprailName is the name of the looprail rv runs, as its design says,
+// empty before it came.
+func looprailName(rv runView) string {
+	if rv.m.Design == nil {
+		return ""
+	}
+	return rv.m.Design.Looprail
 }

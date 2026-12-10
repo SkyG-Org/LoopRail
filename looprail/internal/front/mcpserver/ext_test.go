@@ -3,8 +3,6 @@ package mcpserver
 import (
 	"encoding/json"
 	"testing"
-
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 // Only a top-level structuredContent makes an answer a status answer, which
@@ -74,10 +72,10 @@ func TestRunLogsFollowTheLevelTheClientSet(t *testing.T) {
 			t.Errorf("after setLevel %v: warning %v, error %v, none %v", tc.set, c.logs("warning"), c.logs("error"), c.logs(""))
 		}
 	}
-	for state, want := range map[supervisor.State]string{
-		supervisor.AwaitingInputs: "warning", supervisor.NeedsInput: "warning",
-		supervisor.Failed: "error", supervisor.Interrupted: "error",
-		supervisor.Running: "", supervisor.Passed: "", supervisor.Cancelled: "",
+	for state, want := range map[string]string{
+		runAwaitingInputs: "warning", runNeedsInput: "warning",
+		runFailed: "error", runInterrupted: "error",
+		runRunning: "", runPassed: "", runCancelled: "", runWaiting: "",
 	} {
 		if got := runLogLevel(state); got != want {
 			t.Errorf("%s logs at %q, want %q", state, got, want)

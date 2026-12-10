@@ -14,9 +14,6 @@ import (
 
 // Options narrow how a snapshot reads a run.
 type Options struct {
-	// Caps are the max_loops of the gates, by the design's step name; nil
-	// when they are not known.
-	Caps map[string]int
 	// Pin is the loop path of the step or item the focus keeps to; empty
 	// for none.
 	Pin string
@@ -49,7 +46,7 @@ func New(run *model.Run, w *Waits, now time.Time, o Options) *Snapshot {
 	if w == nil {
 		w = NewWaits(now)
 	}
-	s := &Snapshot{Run: run, Waits: w, Now: now, Tree: NewTree(run, o.Caps)}
+	s := &Snapshot{Run: run, Waits: w, Now: now, Tree: NewTree(run)}
 	s.Root = s.Tree.Root()
 	s.Focus = s.Tree.FocusOf(s.Root, o.Pin)
 	s.Ended = run.Exit != nil || o.Ended

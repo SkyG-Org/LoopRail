@@ -94,7 +94,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send(step('check', 'running', { loops: 2, started: at(8), labels: ['"dns"', '"tls"'], attempts: [first] }));
  check(stop('check').dataset.taken === '1' && $('.rl-svg path.e.fail.taken') && $('.rl-svg .rl-taken').textContent === 'taken ×1', 'the taken path is not marked');
  const why = $('.rl-why', stop('check'));
- check(why && why.textContent.startsWith('Run 1 sent the run back to plan: 1 item failed: tls (exited 1)') && why.textContent.endsWith('Sent back 1 time.'), 'the gate says ' + (why && why.textContent));
+ check(why && why.textContent.startsWith('Run 1 sent the run back to plan: 1 item failed: tls (exited 1)') && why.textContent.endsWith('Sent back 1 time (max_loops 1).'), 'the gate says ' + (why && why.textContent));
  check($$('.rl-why').length === 1, 'the reason is said more than once');
  const runs = path => $$(':scope > .rl-row .rl-run', stop(path)).map(b => b.textContent + (b.classList.contains('is-on') ? '*' : ''));
  check(runs('check').join() === 'run 1 ✗,run 2 …*' && runs('plan').join() === 'run 1 ✓,run 2 ✓*', 'the switches are ' + runs('check') + ' and ' + runs('plan'));
@@ -129,12 +129,11 @@ document.addEventListener('DOMContentLoaded', async function () {
  const tls = () => $$(':scope > .rl-fes .rl-tls > .rl-tl', stop('region'));
  check(tls().length === 0, 'the timelines are open before they are asked for');
  // The ↺ opens a timeline per gate: a line per round, its steps, and what
- // the gate's max_loops still allows, which a looprail drawn from the
- // run's design does not report.
+ // the gate's max_loops, which its design step carries, still allows.
  await tap($('.rl-r-loop', rows('region')[0]), () => tls().length === 1, 'the timeline');
  const tl = tls()[0], rounds = $$('.rl-tl-round', tl).map(e => e.textContent);
- check($('.rl-tl-g', tl).textContent === 'probe→canary' && $('.rl-tl-n', tl).textContent === 'sent back ×1 · cap not reported' && $('.rl-tl-where', tl).textContent === 'in zone eu/b', 'the timeline says ' + $('.rl-tl-h', tl).textContent);
- check(rounds.length === 3 && rounds[0].startsWith('Round 1canary 1sprobe failed · 1s↩ back to canary') && rounds[1].startsWith('Round 2 · nowcanary') && rounds[2] === 'Nextcap not reported', 'the rounds are ' + rounds.join('|'));
+ check($('.rl-tl-g', tl).textContent === 'probe→canary' && $('.rl-tl-n', tl).textContent === 'sent back ×1 · max 2' && $('.rl-tl-where', tl).textContent === 'in zone eu/b', 'the timeline says ' + $('.rl-tl-h', tl).textContent);
+ check(rounds.length === 3 && rounds[0].startsWith('Round 1canary 1sprobe failed · 1s↩ back to canary') && rounds[1].startsWith('Round 2 · nowcanary') && rounds[2] === 'Nextcan be sent back 1 more time (max 2)', 'the rounds are ' + rounds.join('|'));
  check($$('.rl-tl-s', tl).map(e => e.className.replace('rl-tl-s ', '')).join() === 'st-passed,st-failed,st-running,st-pending', 'the steps of the rounds are ' + $$('.rl-tl-s', tl).map(e => e.className).join());
  check(!$('.rl-tls', stop('region')).textContent.includes('{'), 'a timeline shows an item\'s value');
  await tap($('.rl-r-loop', rows('region')[0]), () => tls().length === 0, 'the timeline closed');

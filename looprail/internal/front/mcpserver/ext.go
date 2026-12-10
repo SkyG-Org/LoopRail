@@ -500,3 +500,8 @@ func toolOf(params json.RawMessage) string {
 	json.Unmarshal(params, &p)
 	return p.Name
 }
+
+// Close stops following the runs. Call it once the server ended.
+func (s *Server) Close() {
+	s.h.t.close()
+}

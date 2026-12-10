@@ -146,11 +146,12 @@ func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	update.Start()
 	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: withKindLimits(cfg.KindLimits(), o.kinds), SlotsDir: rundir.SlotsDir(home), Runs: env.runsDir(), Env: env.vars, Log: stderr})
 	notice := startMCPNotice(ctx, env, project)
-	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: o.global, Supervisor: sup, CLI: cliSchema, Log: stderr, UpdateNotice: notice.text})
+	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: o.global, Runs: sup, CLI: cliSchema, Log: stderr, UpdateNotice: notice.text})
 	err = server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})
 	notice.stop(mcpNoticeWait)
 	telemetry.Flush()
 	sup.Shutdown()
+	server.Close()
 	if err != nil && ctx.Err() == nil && !errors.Is(err, io.EOF) {
 		errs.Error("mcp: " + err.Error())
 		return 1

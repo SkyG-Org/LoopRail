@@ -19,7 +19,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -303,7 +302,7 @@ ask = "Ship it?"
 	}
 
 	h.provide(map[string]any{"run_id": st.ID, "id": st.Pending[0].ID, "text": "yes"})
-	st = h.waitState(st.ID, supervisor.Passed)
+	st = h.waitState(st.ID, "passed")
 	var ended mcpserver.StatusOutput
 	next = h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 0}, &ended)
 	if !strings.Contains(ended.Next, "call reflect "+`{"run_id":"`+st.ID+`"}`) {

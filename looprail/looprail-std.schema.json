@@ -663,6 +663,10 @@
                 "required": [
                   "until"
                 ]
+              },
+              "max_loops": {
+                "type": "integer",
+                "description": "A gate's max_loops: how many times its on_fail may send the run back. Absent when the file sets none."
               }
             },
             "required": [
@@ -2870,6 +2874,10 @@
         "note": {
           "type": "string",
           "description": "The run's operator's latest note on the step, cut to 300 characters as its operator event's text is. Absent before it wrote one."
+        },
+        "failover": {
+          "type": "string",
+          "description": "How a failure of the step was handled when on_fail did not apply and the step passed on: what its agent did once it took the failure over, or a person skipped the failure. Absent when nothing did."
         }
       },
       "description": "A step, or one item of a for_each step, changed state.",

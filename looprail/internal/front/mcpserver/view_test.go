@@ -4,12 +4,15 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
@@ -40,9 +43,9 @@ func noRendering(t *testing.T, name string, res *mcp.CallToolResult) {
 // structured content, with the machine line and the cursor in a block of
 // their own after it.
 func TestFullStatusIsItsData(t *testing.T) {
-	st := goldenStatus()
-	st.Version = 7
-	res, out := runResult(st, view{detail: DetailFull, step: "code"})
+	rv := goldenRun()
+	rv.version = 7
+	res, out := runResult(rv, view{detail: DetailFull, step: "code"})
 	got := blocks(res)
 	if *updateGolden {
 		if err := os.WriteFile("testdata/full-status.json", []byte(got[0]), 0o644); err != nil {
@@ -64,7 +67,7 @@ func TestFullStatusIsItsData(t *testing.T) {
 	}
 	noRendering(t, "full", res)
 	run := out.Runs[0]
-	if *out.Cursor != 7 || run.Line != "looprail-run: release-3f9a01c2 needs_input 2/4" || run.Pending[0].Answer == "" || out.Next != nextStep(st) {
+	if *out.Cursor != 7 || run.Line != "looprail-run: release-3f9a01c2 needs_input 2/4" || run.Pending[0].Answer == "" || out.Next != nextStep(rv) {
 		t.Errorf("structured %+v", out)
 	}
 	if len(run.Steps) != 4 || run.LastOutput == nil || run.Follow == nil || run.Exit == nil || run.LastEvent == nil || run.Outputs["version"] != "1.4.0" || run.Steps[1].Files == nil {
@@ -72,20 +75,23 @@ func TestFullStatusIsItsData(t *testing.T) {
 	}
 }
 
-func runningStatus(now time.Time) supervisor.Status {
+func runningRun(now time.Time) runView {
 	began := now.Add(-3*time.Minute - 10*time.Second)
-	st := supervisor.Status{ID: "r-1", Looprail: "release", Dir: "/r", State: supervisor.Running, Version: 12, Output: []string{"a line"}}
+	m := &model.Run{Design: &events.Design{Looprail: "release"}}
 	for i := range 9 {
-		s := supervisor.Step{Name: fmt.Sprintf("s%d", i), Status: "pending"}
+		s := &model.Step{Name: fmt.Sprintf("s%d", i), Status: "pending"}
 		switch {
 		case i < 5:
 			s.Status = "passed"
 		case i == 5:
 			s.Name, s.Status, s.Started = "code", "running", &began
 		}
-		st.Steps = append(st.Steps, s)
+		s.Path = s.Name
+		m.Steps = append(m.Steps, s)
 	}
-	return st
+	rv := fixture(runRunning, supervisor.Run{ID: "r-1", Dir: "/r", Output: []string{"a line"}}, m)
+	rv.version = 12
+	return rv
 }
 
 // A brief or since answer of a live run gives only the steps that run or
@@ -93,9 +99,9 @@ func runningStatus(now time.Time) supervisor.Status {
 // cursor with a short wait.
 func TestShortAnswersCarryNoWholeStatus(t *testing.T) {
 	var cursor uint64 = 9
-	st := runningStatus(time.Now())
+	rv := runningRun(time.Now())
 	for name, v := range map[string]view{"brief": {detail: DetailBrief}, "since": {since: &cursor}} {
-		res, out := runResult(st, v)
+		res, out := runResult(rv, v)
 		noRendering(t, name, res)
 		data := blocks(res)[0]
 		if strings.Contains(data, "last_output") || strings.Contains(data, `"s0"`) || !strings.Contains(data, `"run_id": "r-1"`) {
@@ -115,7 +121,7 @@ func TestShortAnswersCarryNoWholeStatus(t *testing.T) {
 }
 
 func TestNormalStatusLeavesOutTheDetails(t *testing.T) {
-	res, out := runResult(goldenStatus(), view{detail: DetailNormal})
+	res, out := runResult(goldenRun(), view{detail: DetailNormal})
 	noRendering(t, "normal", res)
 	run := out.Runs[0]
 	if run.LastOutput != nil || run.Follow != nil || run.Exit != nil || run.LastEvent != nil {
@@ -127,9 +133,9 @@ func TestNormalStatusLeavesOutTheDetails(t *testing.T) {
 }
 
 func TestBriefGivesEveryStepOnceTheRunEnded(t *testing.T) {
-	st := runningStatus(time.Now())
-	st.State = supervisor.Passed
-	_, out := runResult(st, view{detail: DetailBrief})
+	rv := runningRun(time.Now())
+	rv = fixture(runPassed, rv.facts, rv.m)
+	_, out := runResult(rv, view{detail: DetailBrief})
 	if len(out.Runs[0].Steps) != 9 || !strings.HasPrefix(out.Next, "The run passed. Show the user its steps once more") {
 		t.Errorf("brief of an ended run: %d steps, next %q", len(out.Runs[0].Steps), out.Next)
 	}
@@ -137,15 +143,15 @@ func TestBriefGivesEveryStepOnceTheRunEnded(t *testing.T) {
 
 func TestSinceListsWhatChanged(t *testing.T) {
 	var cursor uint64 = 9
-	changes := []supervisor.Delta{
-		{What: supervisor.DeltaStep, Name: "code", From: "pending", To: "running"},
-		{What: supervisor.DeltaStep, Name: "plan", From: "running", To: "passed"},
-		{What: supervisor.DeltaStep, Name: "test", From: "failed", To: "running"},
-		{What: supervisor.DeltaRequest, Name: "q1", Kind: supervisor.KindQuestion, Step: "test", To: supervisor.RequestOpen},
-		{What: supervisor.DeltaRequest, Name: "inputs", Kind: supervisor.KindInputs, From: supervisor.RequestOpen, To: supervisor.RequestClosed},
-		{What: supervisor.DeltaState, From: "running", To: "needs_input"},
+	changes := []Delta{
+		{What: DeltaStep, Name: "code", From: "pending", To: "running"},
+		{What: DeltaStep, Name: "plan", From: "running", To: "passed"},
+		{What: DeltaStep, Name: "test", From: "failed", To: "running"},
+		{What: DeltaRequest, Name: "q1", Kind: model.KindQuestion, Step: "test", To: RequestOpen},
+		{What: DeltaRequest, Name: "inputs", Kind: model.KindInputs, From: RequestOpen, To: RequestClosed},
+		{What: DeltaState, From: "running", To: "needs_input"},
 	}
-	_, out := runResult(runningStatus(time.Now()), view{since: &cursor, changes: changes})
+	_, out := runResult(runningRun(time.Now()), view{since: &cursor, changes: changes})
 	var texts []string
 	for _, c := range out.Changes {
 		texts = append(texts, c.Text)
@@ -154,36 +160,45 @@ func TestSinceListsWhatChanged(t *testing.T) {
 	if got := strings.Join(texts, "; "); got != want || *out.Since != 9 {
 		t.Errorf("changes %q", got)
 	}
-	res, out := runResult(runningStatus(time.Now()), view{since: &cursor})
-	if len(out.Changes) != 0 || *out.Since != 9 || strings.Contains(blocks(res)[0], `"changes"`) {
+	// closed names the requests closed after the cursor that are not open
+	// again: q2 opened again, q1 opened after it closed.
+	changes = append(changes,
+		Delta{What: DeltaRequest, Name: "q2", From: RequestOpen, To: RequestClosed},
+		Delta{What: DeltaRequest, Name: "q2", To: RequestOpen},
+		Delta{What: DeltaRequest, Name: "q1", From: RequestOpen, To: RequestClosed})
+	if _, out := runResult(runningRun(time.Now()), view{since: &cursor, changes: changes}); !slices.Equal(out.Runs[0].Closed, []string{"inputs", "q1"}) {
+		t.Errorf("closed %q", out.Runs[0].Closed)
+	}
+	res, out := runResult(runningRun(time.Now()), view{since: &cursor})
+	if len(out.Changes) != 0 || len(out.Runs[0].Closed) != 0 || *out.Since != 9 || strings.Contains(blocks(res)[0], `"changes"`) {
 		t.Errorf("since with no change: %+v", out.Changes)
 	}
 	var expired uint64 = 1
-	if _, out := runResult(runningStatus(time.Now()), view{expired: &expired}); *out.Expired != 1 || len(out.Runs[0].Steps) != 9 {
+	if _, out := runResult(runningRun(time.Now()), view{expired: &expired}); *out.Expired != 1 || len(out.Runs[0].Steps) != 9 {
 		t.Errorf("an expired cursor: %+v", out)
 	}
 }
 
 func TestListingGivesEachRunInShort(t *testing.T) {
 	now := time.Now()
-	var all []supervisor.Status
-	for i, state := range []supervisor.State{supervisor.Interrupted, supervisor.Passed, supervisor.Running, supervisor.NeedsInput} {
-		st := runningStatus(now)
-		st.ID, st.State = fmt.Sprintf("r-%d", i), state
-		if state == supervisor.NeedsInput {
-			st.Pending = []supervisor.Request{{ID: "q1", Kind: supervisor.KindQuestion}}
+	var all []runView
+	for i, state := range []string{runInterrupted, runPassed, runRunning, runNeedsInput} {
+		rv := runningRun(now)
+		f, m := rv.facts, rv.m
+		f.ID, f.Live, f.Resumable = fmt.Sprintf("r-%d", i), false, state == runInterrupted
+		if state == runNeedsInput {
+			m.Requests = []*model.Request{{ID: "q1", Kind: model.KindQuestion}}
 		}
-		st.Resumable = state == supervisor.Interrupted
-		all = append(all, st)
+		all = append(all, fixture(state, f, m))
 	}
 	kept, more, err := filterRuns(all, "", 3)
-	if err != nil || more != 1 || len(kept) != 3 || kept[0].ID != "r-1" {
+	if err != nil || more != 1 || len(kept) != 3 || kept[0].facts.ID != "r-1" {
 		t.Fatalf("limit 3: %d kept, %d more, %v", len(kept), more, err)
 	}
-	if live, _, _ := filterRuns(all, "live", 0); len(live) != 2 || live[0].ID != "r-2" {
+	if live, _, _ := filterRuns(all, "live", 0); len(live) != 2 || live[0].facts.ID != "r-2" {
 		t.Errorf("live: %+v", live)
 	}
-	if passed, _, _ := filterRuns(all, "passed", 0); len(passed) != 1 || passed[0].ID != "r-1" {
+	if passed, _, _ := filterRuns(all, "passed", 0); len(passed) != 1 || passed[0].facts.ID != "r-1" {
 		t.Errorf("passed: %+v", passed)
 	}
 	if _, _, err := filterRuns(all, "done", 0); err == nil {

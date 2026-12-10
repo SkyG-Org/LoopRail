@@ -46,6 +46,9 @@ func designSteps(out []events.DesignStep, f *spec.File, base, prefix string) []e
 			ds.Brief = absPath(st.Brief, f.Dir)
 		}
 		ds.Wait = designWait(st)
+		if st.MaxLoops != nil {
+			ds.MaxLoops = int(*st.MaxLoops)
+		}
 		if st.Child != nil {
 			ds.Runs = &events.DesignRuns{Looprail: st.Child.Name, Description: st.Child.Description, Path: absPath(st.Child.Path, base),
 				State: designState(st.Child), StateOutputs: stateOutputs(st.Child)}

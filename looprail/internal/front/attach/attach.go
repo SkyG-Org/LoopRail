@@ -179,3 +179,22 @@ func (p *PassThrough) Reply(reply []byte) error {
 	<-p.attached
 	return p.reply(reply)
 }
+
+// Read hands front every event of the run in dir written so far, from the
+// first, as Attach does, and returns once it read them, whether the runner
+// still writes more or not. A front end that goes on with Attach then
+// skips the lines Read handed it. A run folder with no events.jsonl is
+// replayed from its record as it is now, which a front end that goes on
+// with Attach is handed again.
+func Read(ctx context.Context, dir string, front Front) error {
+	reader := content.Open(dir)
+	if legacy(ctx, dir) {
+		if r, ok := front.(Replaying); ok {
+			r.Replaying()
+		}
+		front.Attached(func([]byte) error { return ErrNoReplies }, reader)
+		return replayFrom(ctx, dir, front, replayPoll, false)
+	}
+	front.Attached(func([]byte) error { return ErrNoReplies }, reader)
+	return each(ctx, dir, false, front.Event, reader.Move)
+}

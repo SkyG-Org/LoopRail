@@ -15,7 +15,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
@@ -46,7 +47,7 @@ func startProgress(t *testing.T, o Options) *progressHarness {
 		t.Fatal(err)
 	}
 	sup := supervisor.New(supervisor.Config{Scope: h.dir, Cwd: h.dir, Command: []string{self, fakeRunner, h.dir}})
-	o.Version, o.Dir, o.Home, o.Supervisor = "test", h.dir, t.TempDir(), sup
+	o.Version, o.Dir, o.Home, o.Runs = "test", h.dir, t.TempDir(), sup
 	s := New(o)
 	st, ct := mcp.NewInMemoryTransports()
 	ss, err := s.Connect(context.Background(), st, nil)
@@ -68,6 +69,7 @@ func startProgress(t *testing.T, o Options) *progressHarness {
 		h.sess.Close()
 		ss.Wait()
 		sup.Shutdown()
+		s.Close()
 	})
 	return h
 }
@@ -151,7 +153,7 @@ func TestStatusWaitsByDefault(t *testing.T) {
 	st := h.started()
 	begin := time.Now()
 	_, st = h.call("get_looprail_status", map[string]any{"run_id": st.ID}, nil)
-	if waited := time.Since(begin); waited < 900*time.Millisecond || st.State != string(supervisor.Running) {
+	if waited := time.Since(begin); waited < 900*time.Millisecond || st.State != runRunning {
 		t.Errorf("without wait_seconds an unchanging run answered after %s, %s", waited, st.State)
 	}
 	begin = time.Now()
@@ -229,29 +231,31 @@ func TestProgressNotificationsNeedAToken(t *testing.T) {
 }
 
 func TestNextSaysWhatToCall(t *testing.T) {
-	item := 1
+	req := func(r *model.Request) *model.Run { return &model.Run{Requests: []*model.Request{r}} }
 	for _, c := range []struct {
-		st   supervisor.Status
-		want string
+		state string
+		f     supervisor.Run
+		m     *model.Run
+		want  string
 	}{
-		{supervisor.Status{ID: "r-1", State: supervisor.Running},
+		{runRunning, supervisor.Run{}, nil,
 			`The run is still going. Call get_looprail_status {"run_id":"r-1","since":0,"wait_for":"step","wait_seconds":10} now, then tell the user what changed.`},
-		{supervisor.Status{ID: "r-1", State: supervisor.AwaitingInputs, Pending: []supervisor.Request{{ID: "inputs", Kind: supervisor.KindInputs}}},
+		{runAwaitingInputs, supervisor.Run{}, req(&model.Request{ID: "inputs", Kind: model.KindInputs}),
 			`provide_looprail_input {"run_id":"r-1","inputs":{...}}`},
-		{supervisor.Status{ID: "r-1", State: supervisor.NeedsInput, Pending: []supervisor.Request{{ID: "q2", Kind: supervisor.KindQuestion, Item: &item}}},
+		{runNeedsInput, supervisor.Run{}, req(&model.Request{ID: "q2", Kind: model.KindQuestion, Item: ptr(1)}),
 			`Ask the user what the run's pending request q2 asks, unless they already answered it, then call provide_looprail_input {"run_id":"r-1","id":"q2","text":"..."}`},
-		{supervisor.Status{ID: "r-1", State: supervisor.NeedsInput, Pending: []supervisor.Request{{ID: "checkpoint", Kind: supervisor.KindCheckpoint}}},
+		{runNeedsInput, supervisor.Run{}, req(&model.Request{ID: "checkpoint", Kind: model.KindCheckpoint}),
 			`provide_looprail_input {"continue":true,"id":"checkpoint","run_id":"r-1"}`},
-		{supervisor.Status{ID: "r-1", State: supervisor.NeedsInput, Pending: []supervisor.Request{{ID: "proceed", Kind: supervisor.KindCheckpoint}}},
+		{runNeedsInput, supervisor.Run{}, req(&model.Request{ID: "proceed", Kind: model.KindProceed}),
 			`provide_looprail_input {"continue":true,"id":"proceed","run_id":"r-1"}`},
-		{supervisor.Status{ID: "r-1", State: supervisor.Passed}, "The run passed. Show the user its steps once more, with the tokens spent and the changes. There is nothing more to call."},
-		{supervisor.Status{ID: "r-1", State: supervisor.Failed}, "There is nothing more to call."},
-		{supervisor.Status{ID: "r-1", State: supervisor.Failed, Resumable: true}, `resume_looprail {"run_id":"r-1"}`},
-		{supervisor.Status{ID: "r-1", State: supervisor.Cancelled, Resumable: true}, `The run was cancelled. Show the user its steps once more. It left a checkpoint; resume_looprail continues it: resume_looprail {"run_id":"r-1"}`},
-		{supervisor.Status{ID: "r-1", State: supervisor.Interrupted, Resumable: true}, `It stopped before it finished. Show the user its steps once more. It left a checkpoint; resume_looprail continues it`},
+		{runPassed, supervisor.Run{}, nil, "The run passed. Show the user its steps once more, with the tokens spent and the changes. There is nothing more to call."},
+		{runFailed, supervisor.Run{}, nil, "There is nothing more to call."},
+		{runFailed, supervisor.Run{Resumable: true}, nil, `resume_looprail {"run_id":"r-1"}`},
+		{runCancelled, supervisor.Run{Resumable: true}, nil, `The run was cancelled. Show the user its steps once more. It left a checkpoint; resume_looprail continues it: resume_looprail {"run_id":"r-1"}`},
+		{runInterrupted, supervisor.Run{Resumable: true}, nil, `It stopped before it finished. Show the user its steps once more. It left a checkpoint; resume_looprail continues it`},
 	} {
-		if got := nextStep(c.st); !strings.Contains(got, c.want) {
-			t.Errorf("%s: next is %q, want %q in it", c.st.State, got, c.want)
+		if got := nextStep(fixture(c.state, c.f, c.m)); !strings.Contains(got, c.want) {
+			t.Errorf("%s: next is %q, want %q in it", c.state, got, c.want)
 		}
 	}
 }
@@ -259,24 +263,27 @@ func TestNextSaysWhatToCall(t *testing.T) {
 func TestProgressNamesTheRunningSteps(t *testing.T) {
 	now := time.Now()
 	began := now.Add(-130 * time.Second)
-	done, total, msg := progressOf([]supervisor.Status{{ID: "r-1", State: supervisor.Running, Steps: []supervisor.Step{
+	running := fixture(runRunning, supervisor.Run{}, &model.Run{Steps: []*model.Step{
 		{Name: "code", Status: "passed"}, {Name: "plan", Status: "skipped"},
 		{Name: "review", Status: "running", Model: "sonnet", Started: &began}, {Name: "ship", Status: "pending"},
-	}}}, now)
+	}})
+	done, total, msg := progressOf([]runView{running}, now)
 	if done != 2 || total != 4 || msg != "review running (sonnet) 2m10s" {
 		t.Errorf("progress %d/%d %q", done, total, msg)
 	}
-	if _, _, msg := progressOf([]supervisor.Status{{ID: "r-1", State: supervisor.NeedsInput}}, now); msg != "needs_input" {
+	asking := fixture(runNeedsInput, supervisor.Run{}, &model.Run{Requests: []*model.Request{question("q1", "")}})
+	if _, _, msg := progressOf([]runView{asking}, now); msg != "needs_input" {
 		t.Errorf("with nothing running %q", msg)
 	}
-	waiting := []supervisor.Status{{ID: "r-1", State: supervisor.Waiting, Steps: []supervisor.Step{{Name: "devqueue", Status: "running", Started: &began}},
-		Waiting: []supervisor.Wait{{ID: "q1", Step: "devqueue", Description: "the device test", Since: &began}}}}
+	m := &model.Run{Steps: []*model.Step{{Name: "devqueue", Path: "devqueue", Status: "running", Started: &began}},
+		Waits: []*model.Wait{{ID: "q1", Step: "devqueue", Path: "devqueue", Description: "the device test", Since: &began}}}
+	waiting := []runView{fixture(runWaiting, supervisor.Run{}, m)}
 	if _, _, msg := progressOf(waiting, now); msg != "devqueue waiting for: the device test 2m10s" {
 		t.Errorf("a waiting step %q", msg)
 	}
 	ends := now.Add(50 * time.Minute)
-	waiting[0].Waiting[0] = supervisor.Wait{ID: "q1", Step: "devqueue", Description: "the CI build", Since: &began, Attempt: 2, Attempts: 3, Timeout: "90m", TimeoutAt: &ends,
-		API: &engine.WaitAPI{Requests: 9, Status: 503, Unanswered: 3, MaxUnanswered: 5}}
+	m.Waits[0] = &model.Wait{ID: "q1", Step: "devqueue", Path: "devqueue", Description: "the CI build", Since: &began, Attempt: 2, Attempts: 3, Timeout: "90m", TimeoutAt: &ends,
+		API: &events.WaitAPI{Requests: 9, Status: 503, Unanswered: 3, MaxUnanswered: 5}}
 	if _, _, msg := progressOf(waiting, now); msg != "devqueue waiting for: the CI build 2m10s (attempt 2 of 3, 50m left of its timeout of 90m, 9 requests sent, last status 503, 3 of 5 unanswered in a row)" {
 		t.Errorf("an api wait %q", msg)
 	}

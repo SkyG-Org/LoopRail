@@ -34,7 +34,7 @@ func (w *Web) isExpertFirst() bool {
 // item pin pinned and the header's sections open names open.
 func (w *Web) simpleView(pin, open string) web2.View {
 	w.mu.Lock()
-	in := web2.Input{Pin: pin, Open: open, Retitle: w.mayRetitle(), Caps: w.caps, Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
+	in := web2.Input{Pin: pin, Open: open, Retitle: w.mayRetitle(), Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
 		Version: render.Version, UpdateURL: w.updateURL, Root: w.recorded}
 	if pin != "" {
 		in.Lines = w.simpleLines()

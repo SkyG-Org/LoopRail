@@ -76,7 +76,6 @@ type Step struct {
 	Retry    int
 	Feedback string
 	// Failover says how a failure was handled when on_fail did not apply.
-	// No event carries it: only a step read from the run's record has it.
 	Failover string
 	// SessionWhy is why the step's agent got a new session.
 	SessionWhy string
@@ -245,6 +244,7 @@ func (s *Step) apply(ev *events.Step, session int) {
 		if ev.Outputs != nil {
 			s.Outputs = ev.Outputs
 		}
+		s.Failover = cmpStr(ev.Failover, s.Failover)
 		s.Note = cmpStr(ev.Note, s.Note)
 		return
 	}
@@ -262,6 +262,7 @@ func (s *Step) apply(ev *events.Step, session int) {
 	s.Model, s.Brief, s.Input, s.Output = cmpStr(ev.Model, s.Model), cmpStr(ev.Brief, s.Brief), cmpStr(ev.Input, s.Input), cmpStr(ev.Output, s.Output)
 	s.SessionWhy, s.Log, s.OutputLog = cmpStr(ev.Session, s.SessionWhy), cmpStr(ev.Log, s.Log), cmpStr(ev.OutputLog, s.OutputLog)
 	s.StartState = cmpStr(ev.StartState, s.StartState)
+	s.Failover = ev.Failover
 	if ev.Tokens != nil {
 		s.Tokens = ev.Tokens
 	}

@@ -1,9 +1,9 @@
 // Package supervisor starts looprails in runners, one per run, as its
-// children, and keeps what each one said: its state, its steps, the
-// requests it is waiting on and its last output. The runner is the
-// authority on the run; the supervisor attaches to the run folder as any
-// front end does, reads its events and appends the answers it is given to
-// its replies.
+// children, and keeps what only the owner of a run's process knows: its
+// process, how it exited, what it wrote to stderr, and the runs other
+// processes run in the runs folder. The runner is the authority on the
+// run: a front end follows its events for everything else, through
+// front/follow, as the MCP server does.
 package supervisor
 
 import (
@@ -27,13 +27,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/nixshell"
 	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -41,32 +38,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
-
-type State string
-
-const (
-	AwaitingInputs State = "awaiting_inputs"
-	Running        State = "running"
-	NeedsInput     State = "needs_input"
-	// Waiting is a live run that asks nothing and whose steps at work all
-	// wait on their condition (LRP-0041).
-	Waiting     State = "waiting"
-	Passed      State = "passed"
-	Failed      State = "failed"
-	Cancelled   State = "cancelled"
-	Interrupted State = "interrupted"
-)
-
-// Live says the state belongs to a run whose child is running.
-func (s State) Live() bool {
-	return s == AwaitingInputs || s == Running || s == NeedsInput || s == Waiting
-}
-
-// going says the run goes on with no answer: its steps are at work, or
-// wait on their condition.
-func (s State) going() bool {
-	return s == Running || s == Waiting
-}
 
 type Mode string
 
@@ -76,10 +47,8 @@ const (
 )
 
 const (
-	settleWait = 3 * time.Second
-	answerWait = 2 * time.Second
-	killAfter  = 10 * time.Second
-	MaxWait    = 300 * time.Second
+	killAfter = 10 * time.Second
+	MaxWait   = 300 * time.Second
 )
 
 type Config struct {
@@ -147,25 +116,10 @@ type Supervisor struct {
 	// counts are what refresh did, for the tests.
 	counts struct{ refreshes, reads, probes atomic.Int64 }
 
-	// changes logs the runs' state changes, oldest first, for the Tasks
-	// layer's status notifications; seq numbers them.
-	changes []Change
-	seq     uint64
-
 	// pollEvery is how often the follower reads the folders of the foreign
 	// runs, and a long poll of every run the runs folder.
 	pollEvery time.Duration
 }
-
-// Change is one run entering a state.
-type Change struct {
-	Seq   uint64
-	Run   string
-	State State
-	At    time.Time
-}
-
-const keepChanges = 1000
 
 func New(cfg Config) *Supervisor {
 	if cfg.KillAfter <= 0 {
@@ -187,6 +141,12 @@ func (s *Supervisor) RunsDir() string {
 	return cmp.Or(s.cfg.Runs, rundir.RunsDir(s.cfg.Scope))
 }
 
+// PollEvery is how often a long poll of every run reads the runs folder
+// with Refresh while a foreign run is known.
+func (s *Supervisor) PollEvery() time.Duration {
+	return s.pollEvery
+}
+
 // env is the environment a child starts with, before the supervisor's own
 // variables.
 func (s *Supervisor) env() []string {
@@ -200,47 +160,23 @@ func (s *Supervisor) logf(format string, args ...any) {
 	fmt.Fprintf(s.cfg.Log, "looprail mcp: "+format+"\n", args...)
 }
 
-// notify logs the runs' state changes and wakes every long poll. It must
-// be called with s.mu held.
+// notify wakes every caller of Changed. It must be called with s.mu held.
 func (s *Supervisor) notify() {
-	now := time.Now().UTC()
-	for _, id := range s.order {
-		r := s.runs[id]
-		if r.state == r.reported {
-			continue
-		}
-		r.reported = r.state
-		r.changed = now
-		s.seq++
-		s.changes = append(s.changes, Change{Seq: s.seq, Run: id, State: r.state, At: now})
-	}
-	if len(s.changes) > keepChanges {
-		s.changes = slices.Delete(s.changes, 0, len(s.changes)-keepChanges)
-	}
 	close(s.changed)
 	s.changed = make(chan struct{})
 }
 
-// Changes returns the state changes numbered after since, the number of
-// the latest one, and a channel closed at the next change.
-func (s *Supervisor) Changes(since uint64) ([]Change, uint64, <-chan struct{}) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	i, _ := slices.BinarySearchFunc(s.changes, since+1, func(c Change, seq uint64) int { return cmp.Compare(c.Seq, seq) })
-	return slices.Clone(s.changes[i:]), s.seq, s.changed
-}
-
-// Changed returns a channel closed at the next change, without the change
-// log Changes copies.
+// Changed returns a channel closed at the next change of what the server
+// knows of a run: a run it starts, resumes or found, a runner that ends,
+// or a foreign run whose folder changed.
 func (s *Supervisor) Changed() <-chan struct{} {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.changed
 }
 
-// Discover finds the runs under RunsDir that left a checkpoint, and reports
-// each as its record says it ended: passed, failed, cancelled or interrupted.
-// It runs once; every other method calls it first.
+// Discover finds the runs under RunsDir that left a checkpoint. It runs
+// once; every other method calls it first.
 func (s *Supervisor) Discover() {
 	s.discover.Do(s.scan)
 }
@@ -274,15 +210,9 @@ func (s *Supervisor) scan() {
 		}
 		r := newRun(e.Name(), dir, absIn(project, lk.st.File))
 		r.project = project
-		r.fromRecord(lk)
+		r.fromLook(lk)
 		r.note = fmt.Sprintf("found in %s when the server started; resume_looprail continues it", s.RunsDir())
 		r.discovered = true
-		r.reported = r.state
-		r.changed = lk.st.Started
-		if lk.st.Finished != nil {
-			r.changed = *lk.st.Finished
-		}
-		r.seen = r.mark()
 		found = append(found, r)
 	}
 	slices.SortFunc(found, func(a, b *run) int { return a.started.Compare(b.started) })
@@ -294,21 +224,9 @@ func (s *Supervisor) scan() {
 		}
 	}
 	if len(found) > 0 {
-		s.logf("found %d interrupted run(s) in %s", len(found), s.RunsDir())
+		s.logf("found %d stopped run(s) in %s", len(found), s.RunsDir())
+		s.notify()
 	}
-}
-
-// discoveredState is the state of a run found in dir with the record st:
-// interrupted when its process died before it finished, else as the record
-// says it ended, and failed for a record an older looprail wrote.
-func discoveredState(dir string, st rundir.State) State {
-	switch {
-	case rundir.Interrupted(dir, st) || st.End == rundir.EndInterrupted:
-		return Interrupted
-	case st.End == rundir.EndCancelled:
-		return Cancelled
-	}
-	return Failed
 }
 
 func (s *Supervisor) add(r *run) {
@@ -389,28 +307,28 @@ func (s *Supervisor) claim() error {
 	return nil
 }
 
-// Start starts a run of the looprail file and returns once the runner has
-// said what it is doing, or after a few seconds. inputs is nil when the
-// caller gave none, and the child then asks for them. In Continue mode the
-// latest run of the same file that stopped with a checkpoint, and whose
-// inputs match when inputs are given, is resumed instead. unattended has
-// the run ask nobody, as runner.Options.Unattended says.
-func (s *Supervisor) Start(ctx context.Context, file string, inputs map[string]any, mode Mode, unattended bool) (Status, error) {
+// Start starts a run of the looprail file and returns once its runner
+// holds its starting folder. inputs is nil when the caller gave none, and
+// the child then asks for them. In Continue mode the latest run of the
+// same file that stopped with a checkpoint, and whose inputs match when
+// inputs are given, is resumed instead. unattended has the run ask nobody,
+// as runner.Options.Unattended says.
+func (s *Supervisor) Start(ctx context.Context, file string, inputs map[string]any, mode Mode, unattended bool) (Run, error) {
 	s.Discover()
 	if file == "" {
-		return Status{}, errors.New("start_looprail needs the looprail file")
+		return Run{}, errors.New("start_looprail needs the looprail file")
 	}
 	file = s.abs(file)
 	if st, err := os.Stat(file); err != nil {
-		return Status{}, fmt.Errorf("cannot read the looprail file: %w", err)
+		return Run{}, fmt.Errorf("cannot read the looprail file: %w", err)
 	} else if st.IsDir() {
-		return Status{}, fmt.Errorf("%s is a folder, not a looprail file", file)
+		return Run{}, fmt.Errorf("%s is a folder, not a looprail file", file)
 	}
 	var given string
 	if inputs != nil {
 		b, err := json.Marshal(inputs)
 		if err != nil {
-			return Status{}, fmt.Errorf("the inputs are not JSON: %w", err)
+			return Run{}, fmt.Errorf("the inputs are not JSON: %w", err)
 		}
 		given = string(b)
 	}
@@ -425,21 +343,19 @@ func (s *Supervisor) Start(ctx context.Context, file string, inputs map[string]a
 		note = "no earlier run of this looprail left a checkpoint to continue from, so this run starts from the first step"
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := s.claim(); err != nil {
-		s.mu.Unlock()
-		return Status{}, err
+		return Run{}, err
 	}
 	id := s.newID(file)
 	r := newRun(id, filepath.Join(s.RunsDir(), id), file)
 	r.note = note
 	if err := s.spawn(r, Fresh, given, unattended); err != nil {
-		s.mu.Unlock()
-		return Status{}, err
+		return Run{}, err
 	}
 	s.add(r)
 	s.notify()
-	s.mu.Unlock()
-	return s.settle(ctx, r, 0, settleWait), nil
+	return r.facts(), nil
 }
 
 // latestResumable is the id of the latest run of file that is stopped and
@@ -480,65 +396,52 @@ func sameInputs(dir string, inputs map[string]any) bool {
 
 // Resume continues a stopped run from its checkpoint, in its own folder.
 // unattended has it ask nobody this time, as runner.Options.Unattended says.
-func (s *Supervisor) Resume(ctx context.Context, id string, unattended bool) (Status, error) {
+func (s *Supervisor) Resume(ctx context.Context, id string, unattended bool) (Run, error) {
 	id, err := s.sync(id)
 	if err != nil {
-		return Status{}, err
+		return Run{}, err
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	r := s.runs[id]
 	switch {
 	case r == nil:
-		s.mu.Unlock()
-		return Status{}, fmt.Errorf("no run has the id %q", id)
+		return Run{}, fmt.Errorf("no run has the id %q", id)
 	case r.foreign:
-		err := r.foreignError("resume")
-		s.mu.Unlock()
-		return Status{}, err
+		return Run{}, r.foreignError("resume")
 	case r.proc != nil:
-		s.mu.Unlock()
-		return Status{}, fmt.Errorf("run %s is still %s", id, r.state)
+		return Run{}, fmt.Errorf("run %s is still running", id)
 	case r.file == "":
-		s.mu.Unlock()
-		return Status{}, fmt.Errorf("run %s does not record its looprail file, so it cannot be resumed", id)
+		return Run{}, fmt.Errorf("run %s does not record its looprail file, so it cannot be resumed", id)
 	}
 	cp, err := rundir.ReadCheckpoint(r.dir)
 	if err != nil {
-		s.mu.Unlock()
 		if errors.Is(err, fs.ErrNotExist) {
-			return Status{}, fmt.Errorf("run %s has no checkpoint to continue from; start the looprail again", id)
+			return Run{}, fmt.Errorf("run %s has no checkpoint to continue from; start the looprail again", id)
 		}
-		return Status{}, err
+		return Run{}, err
 	}
 	inputs, err := json.Marshal(cp.Inputs)
 	if err != nil {
-		s.mu.Unlock()
-		return Status{}, err
+		return Run{}, err
 	}
 	if err := s.claim(); err != nil {
-		s.mu.Unlock()
-		return Status{}, err
+		return Run{}, err
 	}
 	r.reset()
 	if err := s.spawn(r, Continue, string(inputs), unattended); err != nil {
-		r.state = Failed
-		r.errors = append(r.errors, err.Error())
-		r.bump()
+		r.startErr = err.Error()
+		r.addError(err.Error())
 		s.notify()
-		s.mu.Unlock()
-		return Status{}, err
+		return Run{}, err
 	}
-	r.bump()
 	s.notify()
-	since := r.version
-	s.mu.Unlock()
-	return s.settle(ctx, r, since, settleWait), nil
+	return r.facts(), nil
 }
 
-// spawn starts r's runner and attaches to its run. The runner is the
-// server's child, in a process group of its own: it stops its run when the
-// server goes away, which the next server then finds interrupted. It must
-// be called with s.mu held.
+// spawn starts r's runner. The runner is the server's child, in a process
+// group of its own: it stops its run when the server goes away, which the
+// next server then finds interrupted. It must be called with s.mu held.
 func (s *Supervisor) spawn(r *run, mode Mode, inputs string, unattended bool) error {
 	if err := os.MkdirAll(r.dir, 0o755); err != nil {
 		return err
@@ -571,19 +474,15 @@ func (s *Supervisor) spawn(r *run, mode Mode, inputs string, unattended bool) er
 		return fmt.Errorf("starting looprail run: %w", err)
 	}
 	p.runner, p.pid = rp, rp.PID()
-	r.proc, r.state, r.started, r.given = p, Running, time.Now().UTC(), inputs
+	r.proc, r.started, r.given, r.events = p, time.Now().UTC(), inputs, rp.Dir
+	r.gen++
 	s.logf("run %s started, pid %d, folder %s", r.id, p.pid, r.dir)
-	var readers sync.WaitGroup
-	readers.Go(func() { s.readOutput(r, errR) })
-	readers.Go(func() {
-		if err := attach.Attach(context.Background(), rp.Dir, &follower{s: s, r: r, p: p}); err != nil {
-			s.logf("run %s: reading its events: %v", r.id, err)
-		}
-	})
+	var reader sync.WaitGroup
+	reader.Go(func() { s.readOutput(r, errR) })
 	s.wg.Go(func() {
 		<-rp.Done()
 		errW.Close()
-		readers.Wait()
+		reader.Wait()
 		s.exited(r, p, rp.Err())
 		rp.Remove()
 	})
@@ -611,54 +510,6 @@ func nixWrap(file, project string, env []string) (func([]string) []string, error
 	return entry.Wrap, nil
 }
 
-// follower is the front end the supervisor attaches to a run with.
-type follower struct {
-	s *Supervisor
-	r *run
-	p *proc
-}
-
-func (f *follower) Mode() string { return replyMode }
-
-func (f *follower) Attached(reply func([]byte) error, _ *content.Reader) {
-	f.s.mu.Lock()
-	defer f.s.mu.Unlock()
-	f.p.reply = reply
-}
-
-// Event applies one line of the run's events. A line that is no event
-// shows in the run's output.
-func (f *follower) Event(raw []byte, line events.Line, err error) {
-	f.s.mu.Lock()
-	defer f.s.mu.Unlock()
-	switch {
-	case err != nil:
-		f.r.addOutput(string(raw))
-		return
-	case line.Direction != events.DirEvent:
-		return
-	}
-	f.r.handle(line.Value, slices.Clone(raw))
-	if !waitedFor(line.Value) {
-		return
-	}
-	f.r.bump()
-	f.s.notify()
-}
-
-// waitedFor says whether an event is a change a caller waits for. The
-// design and the first run event, starting with no folder, come before
-// anything a run does or asks, and the limits come with every step.
-func waitedFor(ev any) bool {
-	switch v := ev.(type) {
-	case *events.Limits, *events.Design:
-		return false
-	case *events.Run:
-		return v.State != events.RunStarting || v.Dir != ""
-	}
-	return true
-}
-
 func (s *Supervisor) exited(r *run, p *proc, waitErr error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -667,58 +518,47 @@ func (s *Supervisor) exited(r *run, p *proc, waitErr error) {
 	if p.state != nil {
 		exit = p.state.ExitCode()
 	}
-	if r.exit != nil {
-		exit = *r.exit
-	} else {
-		r.exit = &exit
-	}
 	now := time.Now().UTC()
-	r.finished = &now
-	r.pending, r.waits = nil, nil
-	switch {
-	case exit == 0:
-		r.state = Passed
-	case p.cancelled || r.end == rundir.EndCancelled:
-		r.state = Cancelled
-	case r.end == rundir.EndInterrupted || !r.sawDone && rundir.HasCheckpoint(r.dir):
-		r.state = Interrupted
-	default:
-		r.state = Failed
+	r.exit, r.finished, r.cancelled = &exit, &now, p.cancelled
+	if waitErr != nil {
+		r.exitErr = waitErr.Error()
 	}
-	if !r.sawDone && waitErr != nil {
-		r.errors = append(r.errors, fmt.Sprintf("looprail run ended without a done event: %v", waitErr))
+	// The runner ran from its starting folder, which goes once it ended:
+	// the run folder holds every event it wrote.
+	r.proc, r.events = nil, r.dir
+	if p.cancelled {
+		s.logf("run %s ended cancelled, exit %d", r.id, exit)
+	} else {
+		s.logf("run %s ended, exit %d", r.id, exit)
 	}
-	r.proc = nil
-	r.bump()
-	s.logf("run %s ended %s, exit %d", r.id, r.state, exit)
 	s.notify()
 	close(p.exited)
 }
 
 // Cancel kills a run through a control reply, or interrupts its runner
-// when the run takes no control yet, waits for it to stop, and keeps its
-// checkpoint.
-func (s *Supervisor) Cancel(ctx context.Context, id string) (Status, error) {
+// when the run refuses it, as one that takes no control yet does, waits
+// for it to stop, and keeps its checkpoint.
+func (s *Supervisor) Cancel(ctx context.Context, id string) (Run, error) {
 	id, err := s.sync(id)
 	if err != nil {
-		return Status{}, err
+		return Run{}, err
 	}
 	s.mu.Lock()
 	r := s.runs[id]
 	if r == nil {
 		s.mu.Unlock()
-		return Status{}, fmt.Errorf("no run has the id %q", id)
+		return Run{}, fmt.Errorf("no run has the id %q", id)
 	}
 	if r.foreign {
 		err := r.foreignError("cancel")
 		s.mu.Unlock()
-		return Status{}, err
+		return Run{}, err
 	}
 	p := r.proc
 	if p == nil {
-		st := r.status()
+		f := r.facts()
 		s.mu.Unlock()
-		return st, fmt.Errorf("run %s is not running; it is %s", id, st.State)
+		return f, ErrNotRunning
 	}
 	s.stop(r, true)
 	s.mu.Unlock()
@@ -728,8 +568,15 @@ func (s *Supervisor) Cancel(ctx context.Context, id string) (Status, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return r.status(), nil
+	return r.facts(), nil
 }
+
+// ErrNotRunning is what Cancel gives for a run no runner of the server
+// runs.
+var ErrNotRunning = errors.New("the run is not running")
+
+// errRefused is the outcome of a kill the run refused.
+var errRefused = errors.New("the run refused the kill")
 
 // stop stops r's runner: with kill through a control reply, which the
 // run refuses until it takes controls and is then sent SIGINT, else with
@@ -741,7 +588,9 @@ func (s *Supervisor) stop(r *run, kill bool) {
 		return
 	}
 	p.cancelled = true
-	if !kill || !s.killReply(r, p) {
+	if kill {
+		s.killReply(r, p)
+	} else {
 		p.signal(syscall.SIGINT)
 	}
 	go func() {
@@ -754,25 +603,38 @@ func (s *Supervisor) stop(r *run, kill bool) {
 	}()
 }
 
-// killReply appends the control reply that kills the run, and says whether
-// it could. It must be called with s.mu held.
-func (s *Supervisor) killReply(r *run, p *proc) bool {
-	if p.reply == nil {
-		return false
-	}
+// killReply appends the control reply that kills the run, and interrupts
+// the runner when the run refuses it or it cannot be appended.
+func (s *Supervisor) killReply(r *run, p *proc) {
 	id := attach.NewID()
 	b, err := json.Marshal(events.ControlReply{ReplyMeta: events.ReplyMeta{ID: id}, Control: events.ControlKill})
 	if err != nil {
-		return false
+		p.signal(syscall.SIGINT)
+		return
 	}
-	// The kill's refusal may come before the append returns.
-	p.kill = id
-	if err := p.reply(b); err != nil {
-		p.kill = ""
-		s.logf("run %s: sending the kill: %v", r.id, err)
-		return false
-	}
-	return true
+	ctx, cancel := context.WithCancel(context.Background())
+	s.wg.Go(func() {
+		defer cancel()
+		go func() {
+			select {
+			case <-p.exited:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		err := attach.Await(ctx, p.runner.Dir, replyMode, b, func(l events.Line) (bool, error) {
+			if e, ok := l.Value.(*events.Error); ok && e.Reply == id {
+				return true, errRefused
+			}
+			return false, nil
+		})
+		if ctx.Err() == nil && err != nil && !errors.Is(err, attach.ErrGone) {
+			if !errors.Is(err, errRefused) {
+				s.logf("run %s: sending the kill: %v", r.id, err)
+			}
+			p.signal(syscall.SIGINT)
+		}
+	})
 }
 
 // Shutdown interrupts every run the server owns and waits for their
@@ -793,396 +655,53 @@ func (s *Supervisor) Shutdown() {
 	s.wg.Wait()
 }
 
-// Answer is what Provide gives a pending request: Inputs for the input
-// form; Text, Action, or for an agent's question Values and Files as well
-// or alone, for a question; Continue for a checkpoint. Files are paths of
-// files to give the agent, which Provide stores in the run folder first.
-type Answer struct {
-	Inputs   map[string]any
-	Text     *string
-	Action   *string
-	Values   any
-	Files    []string
-	Continue *bool
-}
-
-// kind is the kind of request the answer is for.
-func (a Answer) kind() (string, error) {
-	question := a.Text != nil || a.Action != nil || a.Values != nil || len(a.Files) > 0
-	given := 0
-	for _, set := range []bool{a.Inputs != nil, question, a.Continue != nil} {
-		if set {
-			given++
-		}
-	}
-	switch {
-	case given != 1:
-		return "", errors.New("give exactly one of inputs (for the input form), text, action, values or files (for a question) or continue (for a checkpoint)")
-	case a.Inputs != nil:
-		return KindInputs, nil
-	case a.Continue != nil:
-		return KindCheckpoint, nil
-	}
-	return KindQuestion, nil
-}
-
-// check says what is wrong with a as the answer to the question q before
-// it is sent: an action q does not offer, decline aside for an agent's
-// question, values or files for a question that is not typed, or files for
-// a human step's typed question. The run checks the value itself.
-func (a Answer) check(q Request) error {
-	if !q.Typed() && (a.Values != nil || len(a.Files) > 0) {
-		return fmt.Errorf("question %s is not an agent's question or a human step's typed one, and takes no values or files; answer it with text or action", q.ID)
-	}
-	if q.Typed() && !q.Agent() && len(a.Files) > 0 {
-		return fmt.Errorf("%s question %s is a human step's and takes no files; answer it with values", q.KindName(), q.ID)
-	}
-	if a.Action == nil || slices.Contains(q.Choices, *a.Action) || q.Agent() && *a.Action == engine.ActionDecline {
-		return nil
-	}
-	if q.Agent() {
-		if len(q.Choices) == 0 {
-			return fmt.Errorf("%s question %s offers no action but decline; answer it with values or text", q.KindName(), q.ID)
-		}
-		return fmt.Errorf("%q is not a choice of %s question %s; choose %s, or decline", *a.Action, q.KindName(), q.ID, strings.Join(q.Choices, ", "))
-	}
-	if len(q.Choices) == 0 {
-		return fmt.Errorf("question %s offers no choices; answer it with text", q.ID)
-	}
-	return fmt.Errorf("%q is not a choice of question %s; choose %s", *a.Action, q.ID, strings.Join(q.Choices, ", "))
-}
-
-// Provide answers a pending request of a run, as a says. id names the
-// request, and may be left out when only one of that kind is open. An
-// answer to a question waits for the run to take it: one the run refuses,
-// as when values do not fit the question's kind, is an error that says
-// why, and the question still waits.
-func (s *Supervisor) Provide(ctx context.Context, runID, id string, a Answer) (Status, error) {
-	runID, err := s.sync(runID)
-	if err != nil {
-		return Status{}, err
-	}
-	kind, err := a.kind()
-	if err != nil {
-		return Status{}, err
-	}
-	s.mu.Lock()
-	r, req, err := s.pendingRequest(runID, kind, id)
-	if err == nil && kind == KindQuestion {
-		err = a.check(r.pending[req])
-	}
-	if err != nil {
-		s.mu.Unlock()
-		return Status{}, err
-	}
-	dir, qid := r.dir, r.pending[req].ID
-	s.mu.Unlock()
-	files, err := storeFiles(dir, qid, a.Files)
-	if err != nil {
-		return Status{}, err
-	}
-	st, err := s.send(ctx, r, kind, qid, a, files)
-	if err != nil {
-		removeFiles(files)
-	}
-	return st, err
-}
-
-// pendingRequest finds the run runID and the index of its open request of
-// kind named id. It must be called with s.mu held.
-func (s *Supervisor) pendingRequest(runID, kind, id string) (*run, int, error) {
-	r := s.runs[runID]
-	switch {
-	case r == nil:
-		return nil, 0, fmt.Errorf("no run has the id %q", runID)
-	case r.foreign:
-		return nil, 0, r.foreignError("answer")
-	case r.proc == nil:
-		return nil, 0, fmt.Errorf("run %s is not running; it is %s", runID, r.state)
-	}
-	req, err := r.request(kind, id)
-	return r, req, err
-}
-
-// send appends the reply that answers r's open request of kind named id
-// with a, and files in place of a's, and waits for the run to take it.
-func (s *Supervisor) send(ctx context.Context, r *run, kind, id string, a Answer, files []string) (Status, error) {
-	s.mu.Lock()
-	if r.proc == nil {
-		s.mu.Unlock()
-		return Status{}, fmt.Errorf("run %s is not running; it is %s", r.id, r.state)
-	}
-	req, err := r.request(kind, id)
-	if err != nil {
-		s.mu.Unlock()
-		return Status{}, err
-	}
-	taken := r.pending[req]
-	// The reply carries an id, so the run closes the question it answers.
-	var line any
-	meta := events.ReplyMeta{ID: attach.NewID()}
-	switch kind {
-	case KindInputs:
-		line = events.InputsReply{ReplyMeta: meta, Inputs: a.Inputs}
-	case KindCheckpoint:
-		// The request's id is the question it asks, checkpoint or proceed.
-		line = events.ContinueReply{ReplyMeta: meta, Continue: a.Continue, Question: taken.ID}
-	default:
-		answer := map[string]any{"id": meta.ID, "answer": taken.ID}
-		if a.Text != nil {
-			answer["text"] = *a.Text
-		}
-		if a.Action != nil {
-			answer["action"] = *a.Action
-		}
-		if a.Values != nil {
-			answer["values"] = a.Values
-		}
-		if len(files) > 0 {
-			answer["files"] = files
-		}
-		line = answer
-	}
-	b, err := json.Marshal(line)
-	if err != nil {
-		s.mu.Unlock()
-		return Status{}, err
-	}
-	var wait *answerOutcome
-	if kind == KindInputs {
-		r.pending[req].Errors = nil
-	} else {
-		r.pending = slices.Delete(r.pending, req, req+1)
-	}
-	if kind == KindQuestion {
-		wait = &answerOutcome{done: make(chan struct{})}
-		if r.answers == nil {
-			r.answers = map[string]*answerOutcome{}
-		}
-		r.answers[meta.ID] = wait
-	}
-	r.settleState()
-	s.notify()
-	p := r.proc
-	reply := p.reply
-	since := r.version
-	s.mu.Unlock()
-	err = errors.New("the run takes no reply yet")
-	if reply != nil {
-		err = reply(b)
-	}
-	if err != nil {
-		s.mu.Lock()
-		delete(r.answers, meta.ID)
-		if r.proc == p {
-			r.restore(req, taken)
-			s.notify()
-		}
-		s.mu.Unlock()
-		return Status{}, fmt.Errorf("writing to the run: %w", err)
-	}
-	if wait != nil {
-		if refused := s.awaitAnswer(ctx, r, p, meta.ID, wait); refused != "" {
-			s.mu.Lock()
-			if r.proc == p {
-				r.restore(req, taken)
-				r.bump()
-				s.notify()
-			}
-			s.mu.Unlock()
-			return Status{}, fmt.Errorf("the run refused the answer to question %s, which still waits: %s", taken.ID, refused)
-		}
-	}
-	return s.settle(ctx, r, since, answerWait), nil
-}
-
-// awaitAnswer waits up to answerWait for the run to take or refuse the
-// answer sent in the reply named reply, and says why it refused it, empty
-// when it took it or said nothing in time.
-func (s *Supervisor) awaitAnswer(ctx context.Context, r *run, p *proc, reply string, w *answerOutcome) string {
-	timer := time.NewTimer(answerWait)
-	defer timer.Stop()
-	select {
-	case <-w.done:
-	case <-timer.C:
-	case <-ctx.Done():
-	case <-p.exited:
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(r.answers, reply)
-	select {
-	case <-w.done:
-		return w.refused
-	default:
-		return ""
-	}
-}
-
-// storeFiles stores the files an answer gives question id under the run
-// folder dir, and returns the stored paths, which the agent reads.
-func storeFiles(dir, id string, paths []string) ([]string, error) {
-	var stored []string
-	for _, path := range paths {
-		got, err := storeFile(dir, id, path)
-		if err != nil {
-			removeFiles(stored)
-			return nil, err
-		}
-		stored = append(stored, got)
-	}
-	return stored, nil
-}
-
-func storeFile(dir, id, path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", fmt.Errorf("the answer's file: %w", err)
-	}
-	defer f.Close()
-	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-		return "", fmt.Errorf("the answer's file %s is not a regular file", path)
-	}
-	return askhuman.StoreUpload(dir, id, filepath.Base(path), f)
-}
-
-func removeFiles(paths []string) {
-	for _, p := range paths {
-		os.Remove(p)
-	}
-}
-
-// settle waits until r has changed since version since, or has ended, or
-// wait has passed, and returns its status.
-func (s *Supervisor) settle(ctx context.Context, r *run, since uint64, wait time.Duration) Status {
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	for {
-		s.mu.Lock()
-		if r.version != since || r.proc == nil {
-			st := r.status()
-			s.mu.Unlock()
-			return st
-		}
-		ch := s.changed
-		s.mu.Unlock()
-		select {
-		case <-ch:
-		case <-timer.C:
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			return r.status()
-		case <-ctx.Done():
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			return r.status()
-		}
-	}
-}
-
-// Status reports one run, or every run when id is empty. With wait, when
-// nothing needs an answer, it waits up to wait for something to change.
-// A run needs no wait when it asks for something or has ended, except a run
-// another process runs, which this server cannot answer; with no id, the wait
-// ends early when any live run of this server asks for something, or none is
-// live.
-func (s *Supervisor) Status(ctx context.Context, id string, wait time.Duration) ([]Status, error) {
-	return s.StatusUntil(ctx, id, wait, WaitAny)
-}
-
-// StatusUntil is Status whose wait ends only at the change until names:
-// one of the run id alone, which no other run's change wakes, or of any
-// run when id is empty.
-func (s *Supervisor) StatusUntil(ctx context.Context, id string, wait time.Duration, until WaitFor) ([]Status, error) {
+// Runs reports the run id, or every run when id is empty, as an id or the
+// path of a run folder in RunsDir names it: the runs the server started
+// and those it found in RunsDir, oldest first, read again first.
+func (s *Supervisor) Runs(id string) ([]Run, error) {
 	id, err := s.sync(id)
 	if err != nil {
 		return nil, err
 	}
-	wait = min(wait, MaxWait)
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if id != "" && s.runs[id] == nil {
-		s.mu.Unlock()
 		return nil, fmt.Errorf("no run has the id %q", id)
 	}
-	if wait > 0 && !s.settled(id) {
-		from, poll := s.marks(id), id == "" && s.watching()
-		for {
-			ch := s.changed
-			s.mu.Unlock()
-			woke := s.waitChange(ctx, ch, timer, poll)
-			s.mu.Lock()
-			if !woke || s.woken(id, from, until) {
-				break
-			}
-		}
-	}
-	defer s.mu.Unlock()
-	var out []Status
+	var out []Run
 	for _, rid := range s.order {
 		if id == "" || rid == id {
-			out = append(out, s.runs[rid].status())
+			out = append(out, s.runs[rid].facts())
 		}
 	}
 	return out, nil
 }
 
-func (s *Supervisor) settled(id string) bool {
-	if id != "" {
-		// A run another process runs waits even when it asks for something:
-		// this server cannot answer it, so only a change of its folder ends the wait.
-		r := s.runs[id]
-		return !r.state.going() && !r.foreign
+// Known reports the runs the server knows, as Runs does with no id, but
+// reads no run folder.
+func (s *Supervisor) Known() []Run {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Run, 0, len(s.order))
+	for _, rid := range s.order {
+		out = append(out, s.runs[rid].facts())
 	}
-	live := false
-	for _, r := range s.runs {
-		if r.proc == nil && !r.foreign {
-			continue
-		}
-		live = true
-		if !r.state.going() && !r.foreign {
-			return true
-		}
-	}
-	return !live
+	return out
 }
 
-// Detail is a run's status with what started it and what it said last.
-type Detail struct {
-	Status
-	// Inputs are the run's static inputs: its checkpoint's, or those its
-	// child was started with.
-	Inputs map[string]any `json:"inputs,omitempty"`
-	// Updated is when the run entered its state.
-	Updated time.Time `json:"updated"`
-	// Events are the run's last events, oldest first.
-	Events []json.RawMessage `json:"events"`
-	// Cursor is the number of the last event given, which Events takes as
-	// after to give the events after it.
-	Cursor int `json:"cursor"`
-	// Dropped counts the events after the one asked for that the server no
-	// longer keeps.
-	Dropped int `json:"dropped,omitempty"`
+// Refresh reads the runs folder again, as a long poll of every run does
+// every PollEvery while a foreign run is known: a run another process
+// started or stopped since shows.
+func (s *Supervisor) Refresh() {
+	s.refresh("")
 }
 
-// Detail reports one run with its inputs and its last n events.
-func (s *Supervisor) Detail(id string, n int) (Detail, error) {
-	return s.Events(id, nil, n)
-}
-
-// detail is r's Detail with no events. It must be called with s.mu held.
-func (r *run) detail() Detail {
-	d := Detail{Status: r.status(), Updated: r.changed}
-	if d.Updated.IsZero() {
-		d.Updated = r.started
-	}
-	if cp, err := rundir.ReadCheckpoint(r.dir); err == nil && cp.Inputs != nil {
-		d.Inputs = cp.Inputs
-	} else if r.given != "" {
-		json.Unmarshal([]byte(r.given), &d.Inputs)
-	}
-	return d
+// Watching says some run is foreign, so a long poll of every run reads the
+// runs folder meanwhile, which no event of this server wakes it for.
+func (s *Supervisor) Watching() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.watching()
 }
 
 // notifySettings are the notifications of r's run, resolved as run resolves

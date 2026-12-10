@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -219,7 +219,7 @@ func TestMCPSignalsAWaitStep(t *testing.T) {
 	}
 
 	writeFile(t, filepath.Join(work, "go"), "")
-	h.waitState(st.ID, supervisor.Waiting)
+	h.waitState(st.ID, "waiting")
 	if got := h.ok("signal_looprail", map[string]any{"run_id": st.ID, "step": "ok"}, nil); got != "step ok took the release" {
 		t.Errorf("a release: %s", got)
 	}
@@ -229,8 +229,8 @@ func TestMCPSignalsAWaitStep(t *testing.T) {
 	if got := h.ok("signal_looprail", map[string]any{"run_id": st.ID, "step": "bad", "fail": true, "message": "The tests failed."}, nil); got != "step bad took the failure" {
 		t.Errorf("a failure: %s", got)
 	}
-	st = h.waitState(st.ID, supervisor.NeedsInput)
-	if i := slices.IndexFunc(st.Steps, func(s supervisor.Step) bool { return s.Name == "bad" }); i < 0 || st.Steps[i].Error != "The tests failed." {
+	st = h.waitState(st.ID, "needs_input")
+	if i := slices.IndexFunc(st.Steps, func(s mcpserver.StepOutput) bool { return s.Name == "bad" }); i < 0 || st.Steps[i].Error != "The tests failed." {
 		t.Errorf("bad after its failure: %+v", st.Steps)
 	}
 }

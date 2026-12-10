@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
@@ -25,7 +26,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
@@ -216,9 +216,9 @@ func (h *mcpHarness) fails(name string, args any) string {
 	return resultText(res, 0)
 }
 
-func (h *mcpHarness) start(args map[string]any) supervisor.Status {
+func (h *mcpHarness) start(args map[string]any) mcpserver.RunOutput {
 	h.t.Helper()
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	if _, ok := args["wait_seconds"]; !ok {
 		args["wait_seconds"] = 0
 	}
@@ -226,17 +226,17 @@ func (h *mcpHarness) start(args map[string]any) supervisor.Status {
 	return st
 }
 
-func (h *mcpHarness) status(id string) supervisor.Status {
+func (h *mcpHarness) status(id string) mcpserver.RunOutput {
 	h.t.Helper()
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	h.ok("get_looprail_status", map[string]any{"run_id": id, "wait_seconds": 0}, &st)
 	return st
 }
 
 // waitState long-polls the run until it is in state.
-func (h *mcpHarness) waitState(id string, state supervisor.State) supervisor.Status {
+func (h *mcpHarness) waitState(id string, state string) mcpserver.RunOutput {
 	h.t.Helper()
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	waitfor.WaitFor(h.t, fmt.Sprintf("run %s to be %s", id, state), func() bool {
 		h.ok("get_looprail_status", map[string]any{"run_id": id, "wait_seconds": 1}, &st)
 		return st.State == state
@@ -244,9 +244,9 @@ func (h *mcpHarness) waitState(id string, state supervisor.State) supervisor.Sta
 	return st
 }
 
-func (h *mcpHarness) provide(args map[string]any) supervisor.Status {
+func (h *mcpHarness) provide(args map[string]any) mcpserver.RunOutput {
 	h.t.Helper()
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	h.ok("provide_looprail_input", args, &st)
 	return st
 }
@@ -426,7 +426,7 @@ func TestMCPOverStdio(t *testing.T) {
 	}
 	h := &mcpHarness{t: t, dir: project, sess: sess, stderr: stderr}
 	st := h.start(map[string]any{"file": wf})
-	st = h.waitState(st.ID, supervisor.NeedsInput)
+	st = h.waitState(st.ID, "needs_input")
 	pid := st.PID
 	if pid == 0 {
 		t.Fatalf("no pid: %+v", st)
@@ -469,11 +469,12 @@ func TestMCPInputsThenRun(t *testing.T) {
 	wf := writeProjectLooprail(t, project, "greet.toml", inputsLooprail)
 	h := startMCPIn(t, env, project)
 	st := h.start(map[string]any{"file": ".agents/looprails/greet.toml"})
-	if st.State != supervisor.AwaitingInputs || len(st.Pending) != 1 || st.Pending[0].Kind != "inputs" {
+	if st.State != "awaiting_inputs" || len(st.Pending) != 1 || st.Pending[0].Kind != "inputs" {
 		t.Fatalf("after start: %+v", st)
 	}
 	var fields []map[string]any
-	if err := json.Unmarshal(st.Pending[0].Schema, &fields); err != nil || len(fields) != 2 || fields[0]["name"] != "work" || fields[1]["schema"].(map[string]any)["minLength"] != 1.0 {
+	raw, _ := json.Marshal(st.Pending[0].Schema)
+	if err := json.Unmarshal(raw, &fields); err != nil || len(fields) != 2 || fields[0]["name"] != "work" || fields[1]["schema"].(map[string]any)["minLength"] != 1.0 {
 		t.Fatalf("schema %s", st.Pending[0].Schema)
 	}
 	if !strings.HasPrefix(st.Dir, filepath.Join(shared, "greet-")) || filepath.Base(st.Dir) != st.ID {
@@ -490,11 +491,11 @@ func TestMCPInputsThenRun(t *testing.T) {
 		st = h.status(st.ID)
 		return len(st.Pending) == 1 && len(st.Pending[0].Errors) > 0
 	})
-	if st.State != supervisor.AwaitingInputs || st.Pending[0].Errors[0].Field != "who" {
+	if st.State != "awaiting_inputs" || st.Pending[0].Errors[0].Field != "who" {
 		t.Fatalf("after a bad input: %+v", st)
 	}
 	h.provide(map[string]any{"run_id": st.ID, "inputs": map[string]any{"work": work, "who": "world"}})
-	st = h.waitState(st.ID, supervisor.Passed)
+	st = h.waitState(st.ID, "passed")
 	if *st.Exit != 0 || len(st.Steps) != 1 || st.Steps[0].Status != "passed" || st.Resumable {
 		t.Errorf("at the end: %+v", st)
 	}
@@ -534,7 +535,7 @@ ask = "Review {{ each }}?"
 		st = h.status(st.ID)
 		return len(st.Pending) == 2
 	})
-	if st.State != supervisor.NeedsInput {
+	if st.State != "needs_input" {
 		t.Fatalf("state %s", st.State)
 	}
 	ids := map[int]string{}
@@ -553,7 +554,7 @@ ask = "Review {{ each }}?"
 		t.Fatalf("after one answer: %+v", st.Pending)
 	}
 	h.provide(map[string]any{"run_id": st.ID, "id": ids[0], "text": "first"})
-	h.waitState(st.ID, supervisor.Passed)
+	h.waitState(st.ID, "passed")
 	recs := runRecords(t, st.Dir)
 	if countRecords(recs, logs.KindAnswer, "review", 0, "first") != 1 || countRecords(recs, logs.KindAnswer, "review", 1, "second") != 1 {
 		t.Errorf("the run's log has not both answers:\n%+v", recs)
@@ -572,9 +573,9 @@ func TestMCPRunsDoNotCollide(t *testing.T) {
 	c := h1.start(map[string]any{"file": wf, "inputs": map[string]any{}})
 	for _, run := range []struct {
 		h  *mcpHarness
-		st supervisor.Status
+		st mcpserver.RunOutput
 	}{{h1, a}, {h2, b}, {h1, c}} {
-		st := run.h.waitState(run.st.ID, supervisor.NeedsInput)
+		st := run.h.waitState(run.st.ID, "needs_input")
 		if !strings.HasPrefix(st.Dir, shared+string(filepath.Separator)) {
 			t.Errorf("run %s is in %s, outside %s", st.ID, st.Dir, shared)
 		}
@@ -585,9 +586,9 @@ func TestMCPRunsDoNotCollide(t *testing.T) {
 	}
 	for _, run := range []struct {
 		h  *mcpHarness
-		st supervisor.Status
+		st mcpserver.RunOutput
 	}{{h1, a}, {h2, b}, {h1, c}} {
-		st := run.h.waitState(run.st.ID, supervisor.Passed)
+		st := run.h.waitState(run.st.ID, "passed")
 		if countRecords(runRecords(t, st.Dir), logs.KindAnswer, "approve", -1, "ok") != 1 {
 			t.Errorf("run %s's record has no answer", st.ID)
 		}
@@ -626,11 +627,11 @@ func TestMCPCancelThenResume(t *testing.T) {
 	waitFile(t, filepath.Join(work, "waiting"))
 	st = h.status(st.ID)
 	pid, shell := st.PID, readPID(t, filepath.Join(work, "shellpid"))
-	if st.State != supervisor.Running || pid == 0 {
+	if st.State != "running" || pid == 0 {
 		t.Fatalf("before the cancel: %+v", st)
 	}
 	h.ok("cancel_looprail", map[string]any{"run_id": st.ID}, &st)
-	if st.State != supervisor.Cancelled || !st.Resumable || st.PID != 0 {
+	if st.State != "cancelled" || !st.Resumable || st.PID != 0 {
 		t.Fatalf("after the cancel: %+v", st)
 	}
 	if !rundir.HasCheckpoint(st.Dir) {
@@ -643,7 +644,7 @@ func TestMCPCancelThenResume(t *testing.T) {
 	h.fails("cancel_looprail", map[string]any{"run_id": "nope"})
 
 	h.ok("resume_looprail", map[string]any{"run_id": st.ID}, &st)
-	st = h.waitState(st.ID, supervisor.Passed)
+	st = h.waitState(st.ID, "passed")
 	if got := readLog(t, filepath.Join(work, "log")); got != "a\nb\nb\n" {
 		t.Errorf("log %q", got)
 	}
@@ -661,7 +662,7 @@ func TestMCPLooprailAliasStartsAndResumes(t *testing.T) {
 	writeProjectLooprail(t, project, "other.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"other\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
 	h := startMCPIn(t, env, project)
 
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	text := h.ok("looprail_ck", map[string]any{"work": work}, &st)
 	var run mcpserver.RunOutput
 	if err := json.Unmarshal([]byte(runData(text)), &run); err != nil {
@@ -675,7 +676,7 @@ func TestMCPLooprailAliasStartsAndResumes(t *testing.T) {
 	}
 	waitFile(t, filepath.Join(work, "waiting"))
 	h.ok("cancel_looprail", map[string]any{"run_id": st.ID}, &st)
-	if st.State != supervisor.Cancelled {
+	if st.State != "cancelled" {
 		t.Fatalf("after the cancel: %+v", st)
 	}
 
@@ -683,14 +684,14 @@ func TestMCPLooprailAliasStartsAndResumes(t *testing.T) {
 		t.Errorf("another looprail's alias resumed it: %q", msg)
 	}
 	h.ok("looprail_ck", map[string]any{"run_id": st.ID}, &st)
-	st = h.waitState(st.ID, supervisor.Passed)
+	st = h.waitState(st.ID, "passed")
 	if got := readLog(t, filepath.Join(work, "log")); got != "a\nb\nb\n" {
 		t.Errorf("log %q", got)
 	}
 
-	var missing supervisor.Status
+	var missing mcpserver.RunOutput
 	h.ok("looprail_ck", map[string]any{}, &missing)
-	if missing.State != supervisor.AwaitingInputs {
+	if missing.State != "awaiting_inputs" {
 		t.Errorf("without its inputs the alias's run is %s", missing.State)
 	}
 }
@@ -709,7 +710,7 @@ func TestMCPFindsInterruptedRun(t *testing.T) {
 
 	h := startMCPIn(t, env, project)
 	var all struct {
-		Runs []supervisor.Status `json:"runs"`
+		Runs []mcpserver.RunOutput `json:"runs"`
 	}
 	text := h.ok("get_looprail_status", map[string]any{}, &all)
 	if len(all.Runs) != 1 || all.Runs[0].ID != "ck-earlier" {
@@ -722,7 +723,7 @@ func TestMCPFindsInterruptedRun(t *testing.T) {
 	for _, s := range st.Steps {
 		steps[s.Name] = s.Status
 	}
-	if st.ID != "ck-earlier" || st.State != string(supervisor.Interrupted) || !st.Resumable || st.Looprail != "ck" || st.File != wf ||
+	if st.ID != "ck-earlier" || st.State != "interrupted" || !st.Resumable || st.Looprail != "ck" || st.File != wf ||
 		steps["a"] != "passed" || steps["b"] == "passed" || len(steps) != 2 {
 		t.Fatalf("the interrupted run: %+v", st)
 	}
@@ -730,7 +731,7 @@ func TestMCPFindsInterruptedRun(t *testing.T) {
 		t.Errorf("status text %s", text)
 	}
 	h.ok("resume_looprail", map[string]any{"run_id": st.ID}, &st)
-	h.waitState(st.ID, supervisor.Passed)
+	h.waitState(st.ID, "passed")
 	if got := readLog(t, filepath.Join(work, "log")); got != "a\nb\nb\n" {
 		t.Errorf("log %q", got)
 	}
@@ -754,15 +755,15 @@ func TestMCPResumesARunThatEndedWithItsCheckpoint(t *testing.T) {
 
 	h := startMCPIn(t, env, project)
 	var all struct {
-		Runs []supervisor.Status `json:"runs"`
+		Runs []mcpserver.RunOutput `json:"runs"`
 	}
 	text := h.ok("get_looprail_status", map[string]any{}, &all)
-	if len(all.Runs) != 1 || all.Runs[0].ID != "ck-stopped" || all.Runs[0].State != supervisor.Cancelled || !all.Runs[0].Resumable {
+	if len(all.Runs) != 1 || all.Runs[0].ID != "ck-stopped" || all.Runs[0].State != "cancelled" || !all.Runs[0].Resumable {
 		t.Fatalf("runs %+v\n%s", all.Runs, text)
 	}
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	h.ok("resume_looprail", map[string]any{"run_id": "ck-stopped"}, &st)
-	h.waitState(st.ID, supervisor.Passed)
+	h.waitState(st.ID, "passed")
 	if got := readLog(t, filepath.Join(work, "log")); got != "a\nb\nb\n" {
 		t.Errorf("log %q", got)
 	}
@@ -802,6 +803,21 @@ func unfinish(t *testing.T, dir string) {
 	if err := os.WriteFile(path, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// A process that died wrote no last run event and no done event.
+	events := filepath.Join(dir, rundir.EventsFile)
+	var kept []byte
+	for line := range bytes.Lines([]byte(readLog(t, events))) {
+		if bytes.Contains(line, []byte(`"event":"done"`)) {
+			break
+		}
+		kept = append(kept, line...)
+	}
+	if i := bytes.LastIndex(kept[:len(kept)-1], []byte("\n")); bytes.Contains(kept[i+1:], []byte(`"event":"run","state":"done"`)) {
+		kept = kept[:i+1]
+	}
+	if err := os.WriteFile(events, kept, 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestMCPStartContinue(t *testing.T) {
@@ -822,7 +838,7 @@ func TestMCPStartContinue(t *testing.T) {
 	if again.ID != first.ID {
 		t.Fatalf("continue started %s, not %s", again.ID, first.ID)
 	}
-	h.waitState(first.ID, supervisor.Passed)
+	h.waitState(first.ID, "passed")
 	h.fails("start_looprail", map[string]any{"file": file, "mode": "sideways"})
 }
 
@@ -838,20 +854,20 @@ func TestMCPCapacity(t *testing.T) {
 		st := h.start(map[string]any{"file": wf, "inputs": map[string]any{"work": work}})
 		ids = append(ids, st.ID)
 	}
-	var c supervisor.Capacity
+	var c mcpserver.CapacityOutput
 	var text string
 	waitfor.WaitFor(t, "both runs to hold a shell slot and wait for another", func() bool {
 		text = h.ok("get_looprail_capacity", map[string]any{}, &c)
 		u := c.Limits["shell"]
 		return u.InUse == 2 && u.Waiting == 2
 	})
-	if c.Active != 2 || len(c.Runs) != 2 || c.Kinds["shell"] != (supervisor.KindCapacity{Running: 2, Max: 4}) || c.Kinds["agent"].Max != 30 {
+	if c.Active != 2 || len(c.Runs) != 2 || c.Kinds["shell"] != (mcpserver.KindCapacity{Running: 2, Max: 4}) || c.Kinds["agent"].Max != 30 {
 		t.Errorf("capacity %+v", c)
 	}
 	shares := c.Limits["shell"].Runs
-	slices.SortFunc(shares, func(a, b supervisor.RunShare) int { return strings.Compare(a.ID, b.ID) })
+	slices.SortFunc(shares, func(a, b mcpserver.RunShare) int { return strings.Compare(a.ID, b.ID) })
 	sort.Strings(ids)
-	want := []supervisor.RunShare{{ID: ids[0], InUse: 1, Waiting: 1, Max: 1}, {ID: ids[1], InUse: 1, Waiting: 1, Max: 1}}
+	want := []mcpserver.RunShare{{ID: ids[0], InUse: 1, Waiting: 1, Max: 1}, {ID: ids[1], InUse: 1, Waiting: 1, Max: 1}}
 	if !reflect.DeepEqual(shares, want) {
 		t.Errorf("shell shares %+v", shares)
 	}
@@ -866,7 +882,7 @@ func TestMCPCapacity(t *testing.T) {
 		}
 	}
 	for _, id := range ids {
-		h.waitState(id, supervisor.Passed)
+		h.waitState(id, "passed")
 	}
 	h.ok("get_looprail_capacity", map[string]any{}, &c)
 	if c.Active != 0 || len(c.Limits) != 0 || c.Kinds["shell"].Running != 0 {
@@ -891,17 +907,17 @@ func TestMCPStatusWaits(t *testing.T) {
 	// event is still due, and the run sends nothing until b ends.
 	const quiet = 500 * time.Millisecond
 	waitfor.WaitFor(t, "the supervisor to show the command b runs and its slot taken, and no event for a while", func() bool {
-		var b supervisor.Status
+		var b mcpserver.RunOutput
 		h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "step": "b", "wait_seconds": 0}, &b)
 		return b.LastEvent != nil && time.Since(*b.LastEvent) > quiet &&
-			b.Limits["shell"] == (supervisor.Limit{InUse: 1}) &&
-			slices.ContainsFunc(b.Steps, func(s supervisor.Step) bool {
+			b.Limits["shell"].InUse == 1 && b.Limits["shell"].Max == 0 && (b.Limits["shell"].Waiting == nil || *b.Limits["shell"].Waiting == 0) &&
+			slices.ContainsFunc(b.Steps, func(s mcpserver.StepOutput) bool {
 				return s.Name == "b" && s.Status == "running" && s.Files != nil && len(s.Files.Commands) > 0
 			})
 	})
 	begin := time.Now()
 	h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 1}, &st)
-	if waited := time.Since(begin); waited < 900*time.Millisecond || st.State != supervisor.Running {
+	if waited := time.Since(begin); waited < 900*time.Millisecond || st.State != "running" {
 		t.Errorf("a running run with nothing new answered after %s, %s", waited, st.State)
 	}
 	h.ok("cancel_looprail", map[string]any{"run_id": st.ID}, nil)
@@ -927,24 +943,24 @@ func TestMCPServersShareTheKindLimits(t *testing.T) {
 		return len(st.Steps) == 1 && st.Steps[0].Status == "running"
 	})
 	b := h2.start(map[string]any{"file": wf, "inputs": map[string]any{"work": work}})
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	waitfor.WaitFor(t, "the second run to say its step waits for a shell slot", func() bool {
 		st = h2.status(b.ID)
-		return slices.ContainsFunc(st.Output, func(l string) bool { return strings.Contains(l, "waits for a free shell slot") })
+		return slices.ContainsFunc(st.LastOutput, func(l string) bool { return strings.Contains(l, "waits for a free shell slot") })
 	})
-	if st.State != supervisor.Running || slices.ContainsFunc(st.Steps, func(s supervisor.Step) bool { return s.Status != "pending" }) {
+	if st.State != "running" || slices.ContainsFunc(st.Steps, func(s mcpserver.StepOutput) bool { return s.Status != "pending" }) {
 		t.Errorf("the second run, past the other server's shell slot: %s, steps %+v", st.State, st.Steps)
 	}
-	var c supervisor.Capacity
+	var c mcpserver.CapacityOutput
 	text := h2.ok("get_looprail_capacity", map[string]any{}, &c)
-	if c.Active != 1 || c.Kinds["shell"] != (supervisor.KindCapacity{Running: 1, Max: 1}) || !strings.Contains(text, "shell steps: 1 of 1 running in your home") {
+	if c.Active != 1 || c.Kinds["shell"] != (mcpserver.KindCapacity{Running: 1, Max: 1}) || !strings.Contains(text, "shell steps: 1 of 1 running in your home") {
 		t.Errorf("the other server's capacity %+v:\n%s", c, text)
 	}
 	if err := os.WriteFile(filepath.Join(work, "go"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	h1.waitState(a.ID, supervisor.Passed)
-	h2.waitState(b.ID, supervisor.Passed)
+	h1.waitState(a.ID, "passed")
+	h2.waitState(b.ID, "passed")
 }
 
 func TestMCPRunStopsWhenItsServerIsKilled(t *testing.T) {
@@ -966,7 +982,7 @@ func TestMCPRunStopsWhenItsServerIsKilled(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("start: %v %s", err, resultText(res, 0))
 	}
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	if err := json.Unmarshal([]byte(jsonBlock(res)), &st); err != nil {
 		t.Fatal(err)
 	}
@@ -1002,7 +1018,7 @@ func TestMCPNextServerFindsTheRunOfAKilledServerInterrupted(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("start: %v %s", err, resultText(res, 0))
 	}
-	var st supervisor.Status
+	var st mcpserver.RunOutput
 	if err := json.Unmarshal([]byte(jsonBlock(res)), &st); err != nil {
 		t.Fatal(err)
 	}
@@ -1012,7 +1028,7 @@ func TestMCPNextServerFindsTheRunOfAKilledServerInterrupted(t *testing.T) {
 
 	h := startMCPIn(t, env, project)
 	got := h.status(st.ID)
-	if got.State != supervisor.Interrupted || !got.Resumable || got.PID != 0 {
+	if got.State != "interrupted" || !got.Resumable || got.PID != 0 {
 		t.Fatalf("the next server found %+v", got)
 	}
 	if log := readLog(t, filepath.Join(work, "log")); log != "a\nb\n" {
@@ -1029,7 +1045,7 @@ func TestMCPRunTakesTheAnswerOfAnotherFrontEnd(t *testing.T) {
 	writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n[[step.after]]\nkind = \"shell\"\ndescription = \"Runs after.\"\nneeds = [\"approve\"]\nrun = [\"sleep 30\"]\n")
 	h := startMCPIn(t, env, project)
 	st := h.start(map[string]any{"file": ".agents/looprails/ask.toml"})
-	st = h.waitState(st.ID, supervisor.NeedsInput)
+	st = h.waitState(st.ID, "needs_input")
 	if len(st.Pending) != 1 {
 		t.Fatalf("pending %+v", st.Pending)
 	}
@@ -1050,7 +1066,7 @@ func TestMCPRunTakesTheAnswerOfAnotherFrontEnd(t *testing.T) {
 	if err := front.Reply(fmt.Appendf(nil, `{"id":"r-web","answer":%q,"text":"yes"}`, q.ID)); err != nil {
 		t.Fatal(err)
 	}
-	st = h.waitState(st.ID, supervisor.Running)
+	st = h.waitState(st.ID, "running")
 	if len(st.Pending) != 0 {
 		t.Errorf("the answered question still waits: %+v", st.Pending)
 	}
@@ -1061,7 +1077,7 @@ func TestMCPRunTakesTheAnswerOfAnotherFrontEnd(t *testing.T) {
 		t.Errorf("steps %+v", steps)
 	}
 	h.ok("cancel_looprail", map[string]any{"run_id": st.ID}, &st)
-	if st.State != supervisor.Cancelled {
+	if st.State != "cancelled" {
 		t.Errorf("after the cancel: %+v", st)
 	}
 }

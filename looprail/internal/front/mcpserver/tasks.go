@@ -8,8 +8,6 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
-
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 const (
@@ -43,65 +41,65 @@ const (
 // TaskStatus is the task status of a run state. A run waiting for inputs
 // or an answer needs input, and one waiting on its wait steps works; an
 // interrupted run failed, and is retryable.
-func TaskStatus(s supervisor.State) string {
-	switch s {
-	case supervisor.AwaitingInputs, supervisor.NeedsInput:
+func TaskStatus(state string) string {
+	switch state {
+	case runAwaitingInputs, runNeedsInput:
 		return "input_required"
-	case supervisor.Running, supervisor.Waiting:
+	case runRunning, runWaiting:
 		return "working"
-	case supervisor.Passed:
+	case runPassed:
 		return "completed"
-	case supervisor.Cancelled:
+	case runCancelled:
 		return "cancelled"
 	}
 	return "failed"
 }
 
-func taskOf(d supervisor.Detail, state supervisor.State, at time.Time) Task {
+func taskOf(rv runView, state string, at time.Time) Task {
 	return Task{
-		ID: d.ID, Status: TaskStatus(state), StatusMessage: taskMessage(d.Status, state),
-		CreatedAt: d.Started.UTC().Format(time.RFC3339Nano), LastUpdatedAt: at.UTC().Format(time.RFC3339Nano),
+		ID: rv.facts.ID, Status: TaskStatus(state), StatusMessage: taskMessage(rv, state),
+		CreatedAt: rv.facts.Started.UTC().Format(time.RFC3339Nano), LastUpdatedAt: at.UTC().Format(time.RFC3339Nano),
 		PollInterval: pollInterval,
-		Meta:         map[string]any{MetaState: state, MetaRetryable: state == supervisor.Interrupted || d.Resumable},
+		Meta:         map[string]any{MetaState: state, MetaRetryable: state == runInterrupted || rv.facts.Resumable && rv.state != runPassed},
 	}
 }
 
-func taskMessage(st supervisor.Status, state supervisor.State) string {
+func taskMessage(rv runView, state string) string {
 	switch state {
-	case supervisor.AwaitingInputs, supervisor.NeedsInput:
+	case runAwaitingInputs, runNeedsInput:
 		var asks []string
-		for _, p := range st.Pending {
-			kind := p.Kind
-			if p.Agent() {
-				kind = "the agent's " + p.KindName() + " " + kind
-			} else if p.Typed() {
-				kind = "a " + p.KindName() + " " + kind
+		for _, r := range rv.m.Requests {
+			kind := requestKind(r)
+			if agent(r) {
+				kind = "the agent's " + kindName(r) + " " + kind
+			} else if typed(r) {
+				kind = "a " + kindName(r) + " " + kind
 			}
-			asks = append(asks, p.ID+" ("+kind+")")
+			asks = append(asks, r.ID+" ("+kind+")")
 		}
 		return "waits for " + strings.Join(asks, ", ") + "; answer with provide_looprail_input"
-	case supervisor.Waiting:
+	case runWaiting:
 		var waits []string
-		for _, w := range st.Waiting {
+		for _, w := range rv.m.Waits {
 			waits = append(waits, w.Step+" waiting for: "+w.Description)
 		}
 		return "waiting: " + strings.Join(waits, ", ")
-	case supervisor.Interrupted:
+	case runInterrupted:
 		return "interrupted: it stopped before it finished; resume_looprail continues it from its checkpoint"
-	case supervisor.Cancelled:
+	case runCancelled:
 		return "cancelled; its checkpoint is kept, and resume_looprail continues it"
-	case supervisor.Failed:
-		if len(st.Errors) > 0 {
-			return st.Errors[len(st.Errors)-1]
+	case runFailed:
+		if errs := runErrors(rv); len(errs) > 0 {
+			return errs[len(errs)-1]
 		}
-		if st.Exit != nil {
-			return fmt.Sprintf("looprail run exited %d", *st.Exit)
+		if exit := runExit(rv); exit != nil {
+			return fmt.Sprintf("looprail run exited %d", *exit)
 		}
 	}
-	if st.Changes != nil {
-		return string(state) + ": " + st.Changes.String()
+	if c := rv.m.Changes; c != nil {
+		return state + ": " + changesText(c)
 	}
-	return string(state)
+	return state
 }
 
 // watchRuns follows each state a run enters, from now until the
@@ -110,8 +108,9 @@ func taskMessage(st supervisor.Status, state supervisor.State) string {
 // notifications/message when a run needs a person or fails.
 func (c *extConn) watchRuns() {
 	c.watch.Do(func() {
-		sup := c.h.o.Supervisor
-		_, seq, wake := sup.Changes(0)
+		t := c.h.t
+		t.watch()
+		_, seq, wake := t.stateChanges(0)
 		go func() {
 			for {
 				select {
@@ -119,8 +118,8 @@ func (c *extConn) watchRuns() {
 				case <-c.ctx.Done():
 					return
 				}
-				var changes []supervisor.Change
-				changes, seq, wake = sup.Changes(seq)
+				var changes []stateChange
+				changes, seq, wake = t.stateChanges(seq)
 				for _, ch := range changes {
 					c.mu.Lock()
 					tasks := c.tasks
@@ -129,13 +128,13 @@ func (c *extConn) watchRuns() {
 					if !tasks && !logs {
 						continue
 					}
-					d, err := sup.Detail(ch.Run, 0)
+					rv, err := t.one(ch.Run)
 					if err != nil {
 						continue
 					}
-					method, params := "notifications/tasks/status", any(taskOf(d, ch.State, ch.At))
+					method, params := "notifications/tasks/status", any(taskOf(rv, ch.State, ch.At))
 					if !tasks {
-						method, params = "notifications/message", runLog(d, ch.State)
+						method, params = "notifications/message", runLog(rv, ch.State)
 					}
 					if c.notify(method, params) != nil {
 						return
@@ -160,7 +159,7 @@ const defaultLogLevel = "warning"
 // runLogLevel is the level of the log message about a run entering state:
 // warning when it needs a person, error when it failed or was
 // interrupted, and none for any other state.
-func runLogLevel(state supervisor.State) string {
+func runLogLevel(state string) string {
 	switch TaskStatus(state) {
 	case "input_required":
 		return "warning"
@@ -172,26 +171,24 @@ func runLogLevel(state supervisor.State) string {
 
 // runLog is the log message about a run entering state, which names the
 // run and the tool that goes on with it.
-func runLog(d supervisor.Detail, state supervisor.State) map[string]any {
-	data := "run " + d.ID + ": " + taskMessage(d.Status, state)
-	if state == supervisor.Failed && d.Resumable {
+func runLog(rv runView, state string) map[string]any {
+	data := "run " + rv.facts.ID + ": " + taskMessage(rv, state)
+	if state == runFailed && rv.facts.Resumable {
 		data += "; resume_looprail continues it"
 	}
 	return map[string]any{"level": runLogLevel(state), "logger": RunLogger, "data": data}
 }
 
 func (c *extConn) taskCall(ctx context.Context, method string, params json.RawMessage) (any, error) {
-	sup := c.h.o.Supervisor
+	t := c.h.t
 	if method == "tasks/list" {
-		all, err := sup.Status(ctx, "", 0)
+		all, err := t.get("")
 		if err != nil {
 			return nil, err
 		}
 		tasks := []Task{}
-		for _, st := range all {
-			if d, err := sup.Detail(st.ID, 0); err == nil {
-				tasks = append(tasks, taskOf(d, d.State, d.Updated))
-			}
+		for _, rv := range all {
+			tasks = append(tasks, taskOf(rv, rv.state, rv.updated))
 		}
 		return map[string]any{"tasks": tasks}, nil
 	}
@@ -201,42 +198,39 @@ func (c *extConn) taskCall(ctx context.Context, method string, params json.RawMe
 	if err := json.Unmarshal(params, &p); err != nil || p.ID == "" {
 		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: method + " needs taskId, the run's id"}
 	}
-	d, err := sup.Detail(p.ID, taskEvents)
+	rv, page, err := t.events(p.ID, nil, taskEvents)
 	if err != nil {
 		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: err.Error()}
 	}
 	switch method {
 	case "tasks/cancel":
-		if !d.State.Live() {
-			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: fmt.Sprintf("task %s is already %s, so it cannot be cancelled", p.ID, TaskStatus(d.State))}
+		if !live(rv.state) {
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: fmt.Sprintf("task %s is already %s, so it cannot be cancelled", p.ID, TaskStatus(rv.state))}
 		}
-		if _, err := sup.Cancel(ctx, p.ID); err != nil {
+		if rv, err = c.h.cancelRun(ctx, p.ID); err != nil {
 			return nil, err
 		}
-		if d, err = sup.Detail(p.ID, 0); err != nil {
-			return nil, err
-		}
-		return taskOf(d, d.State, d.Updated), nil
+		return taskOf(rv, rv.state, rv.updated), nil
 	case "tasks/result":
 		return c.taskResult(ctx, p.ID)
 	}
-	t := taskOf(d, d.State, d.Updated)
-	t.Meta[MetaRun] = d
-	return t, nil
+	task := taskOf(rv, rv.state, rv.updated)
+	task.Meta[MetaRun] = eventsOutput(rv, page)
+	return task, nil
 }
 
 // taskResult waits for the run to end, or for ctx to, and answers what
 // get_looprail_status would say about it.
 func (c *extConn) taskResult(ctx context.Context, id string) (any, error) {
-	sup := c.h.o.Supervisor
+	t := c.h.t
 	for {
-		wake := sup.Changed()
-		all, err := sup.Status(ctx, id, 0)
+		wake := t.wake()
+		rv, err := t.one(id)
 		if err != nil {
 			return nil, err
 		}
-		if st := all[0]; !st.State.Live() {
-			res := statusResult(st)
+		if !live(rv.state) {
+			res := statusResult(rv)
 			res.Meta = map[string]any{metaRelated: map[string]any{"taskId": id}}
 			return res, nil
 		}

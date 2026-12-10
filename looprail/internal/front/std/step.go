@@ -106,6 +106,9 @@ func stateEvent(st engine.StepState) engine.Event {
 func (s *Std) stepEvent(ev engine.Event, st *engine.StepState) events.Step {
 	out := stepEvent(ev)
 	ended := ev.Status != engine.Running && ev.Status != engine.Pending
+	if st != nil && ev.Item == nil {
+		out.Failover = st.Failover
+	}
 	if st != nil && ev.Item == nil && ended {
 		switch {
 		case st.Outputs != nil:
