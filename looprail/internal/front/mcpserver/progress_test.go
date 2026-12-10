@@ -275,9 +275,9 @@ func TestProgressNamesTheRunningSteps(t *testing.T) {
 		t.Errorf("a waiting step %q", msg)
 	}
 	ends := now.Add(50 * time.Minute)
-	waiting[0].Waiting[0] = supervisor.Wait{ID: "q1", Step: "devqueue", Description: "the CI build", Since: &began, Attempt: 2, Attempts: 3, TimeoutAt: &ends,
+	waiting[0].Waiting[0] = supervisor.Wait{ID: "q1", Step: "devqueue", Description: "the CI build", Since: &began, Attempt: 2, Attempts: 3, Timeout: "90m", TimeoutAt: &ends,
 		API: &engine.WaitAPI{Requests: 9, Status: 503, Unanswered: 3, MaxUnanswered: 5}}
-	if _, _, msg := progressOf(waiting, now); msg != "devqueue waiting for: the CI build 2m10s (attempt 2 of 3, 50m00s of its timeout left, last status 503, 3 of 5 unanswered in a row)" {
+	if _, _, msg := progressOf(waiting, now); msg != "devqueue waiting for: the CI build 2m10s (attempt 2 of 3, 50m left of its timeout of 90m, 9 requests sent, last status 503, 3 of 5 unanswered in a row)" {
 		t.Errorf("an api wait %q", msg)
 	}
 }

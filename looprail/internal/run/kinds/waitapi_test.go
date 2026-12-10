@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
@@ -17,8 +18,7 @@ import (
 )
 
 // script is a test server that answers the requests in turn: a status and
-// a body, "drop" for no answer, or "hang" for none until the client gives
-// up. The last answer repeats.
+// a body, or "drop" for no answer. The last answer repeats.
 type script struct {
 	mu      sync.Mutex
 	answers []string
@@ -35,9 +35,6 @@ func (s *script) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "drop":
 		conn, _, _ := w.(http.Hijacker).Hijack()
 		conn.Close()
-		return
-	case "hang":
-		<-r.Context().Done()
 		return
 	}
 	// No connection is kept, so the client never sends a request again
@@ -208,7 +205,6 @@ func TestAnAPIWaitEndsOnTheFirstAnswerThatDecides(t *testing.T) {
 
 // Requests with no answer keep the wait going until max_unanswered of them
 // come in a row, 5 unless set; an answer between sets the count to zero.
-// A request the server takes and never answers counts as unanswered.
 func TestAnAPIWaitFailsAfterTooManyUnansweredRequests(t *testing.T) {
 	five := strings.Repeat("drop,", 5)
 	for _, tt := range []struct {
@@ -218,7 +214,6 @@ func TestAnAPIWaitFailsAfterTooManyUnansweredRequests(t *testing.T) {
 	}{
 		{"the default", "", "drop,drop,drop,drop,404," + five, 10},
 		{"max_unanswered", "max_unanswered = 2,", "drop,404,drop,drop", 4},
-		{"no answer in time", "max_unanswered = 2,", "hang,404,hang,hang", 4},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("CI_TOKEN", secret)
@@ -226,9 +221,6 @@ func TestAnAPIWaitFailsAfterTooManyUnansweredRequests(t *testing.T) {
 			ts := httptest.NewServer(srv)
 			defer ts.Close()
 			runners, _ := pauses()
-			w := runners[spec.KindWait].(Wait)
-			w.answerWithin = 50 * time.Millisecond
-			runners[spec.KindWait] = w
 			r := runLooprailWith(t, `
 [[step.ci]]
 kind = "wait"
@@ -242,6 +234,52 @@ until = { api = { url = "{{ inputs.base }}/{{ env.CI_TOKEN }}", wait_status = [4
 			noSecret(t, r)
 		})
 	}
+}
+
+// slowServer answers every request with 200 and "up" once after has gone
+// by, or gives up as the request's context ends.
+type slowServer struct{ after time.Duration }
+
+func (s slowServer) RoundTrip(r *http.Request) (*http.Response, error) {
+	select {
+	case <-time.After(s.after):
+	case <-r.Context().Done():
+		return nil, r.Context().Err()
+	}
+	return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Header: http.Header{},
+		Body: io.NopCloser(strings.NewReader("up")), Request: r}, nil
+}
+
+// A request has no time limit of its own: an endpoint that answers after
+// 90 seconds, a long poll or a slow CI server, ends the wait with that
+// answer, and only the step's timeout would end the request. The bubble's
+// fake clock lets the 90 seconds go by at once.
+func TestAnAPIWaitTakesAnAnswerThatComesLate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, err := spec.Parse([]byte(`[metadata]
+spec_version = "`+spec.Version+`"
+name = "t"
+
+[[step.ci]]
+kind = "wait"
+description = "The long poll"
+timeout = "10m"
+until = { api = { url = "http://ci.invalid/poll", wait_status = [], fail_status = [], max_unanswered = 1 } }
+`), spec.Source{Dir: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		task := &engine.Task{Step: f.Steps[0], File: f, Dir: t.TempDir(), RunDir: t.TempDir(), Cwd: t.TempDir(),
+			Output: io.Discard, Loop: 1, Attention: &shower{}}
+		start := time.Now()
+		res := Wait{transport: slowServer{after: 90 * time.Second}}.Run(context.Background(), task)
+		if res.Err != nil || res.Outputs["body"] != "up" {
+			t.Fatalf("%+v, want passed on the answer that came after 90s", res)
+		}
+		if took := time.Since(start); took != 90*time.Second {
+			t.Errorf("the wait took %s, want the 90s the answer took", took)
+		}
+	})
 }
 
 // An answer that ends the wait but lacks a declared output fails the step

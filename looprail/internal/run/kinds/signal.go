@@ -126,9 +126,18 @@ func (w *signalWait) settle(t *engine.Task, state engine.SignalState) {
 		rundir.SignalDone(t.RunDir, name)
 		return
 	}
-	if w.got != nil {
-		rundir.SignalWaiting(t.RunDir, name)
-		rundir.KeepSignal(t.RunDir, *w.got)
+	if w.got == nil {
+		return
+	}
+	// A signal its sender was told was taken must outlive the stop, or the
+	// resume waits again for one that came: a signal that could not be
+	// kept leaves a trace in the step's output.
+	if err := rundir.SignalWaiting(t.RunDir, name); err != nil {
+		fmt.Fprintf(t.Output, "looprail: %s: keeping the signal taken as the run stopped: %v; the resume waits for a new one\n", name, err)
+		return
+	}
+	if a := rundir.KeepSignal(t.RunDir, *w.got); a.Outcome == engine.SignalRefused {
+		fmt.Fprintf(t.Output, "looprail: %s: keeping the signal taken as the run stopped: %s; the resume waits for a new one\n", name, a.Reason)
 	}
 }
 

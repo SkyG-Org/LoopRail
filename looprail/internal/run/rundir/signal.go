@@ -3,6 +3,7 @@ package rundir
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -127,8 +128,12 @@ func SignalStoppedRun(dir, target string, fail bool, message string) engine.Sign
 	if exists(signalFile(dir, sig.Place(), waitingExt)) {
 		answer := KeepSignal(dir, sig)
 		if answer.Outcome != engine.SignalRefused {
-			// The signal is kept whether or not the events show it.
-			appendSignalsEvent(dir, WaitingSignals(dir))
+			// The signal is kept whether or not the events show it, so the
+			// sender is told it was kept, and that a reader of the events
+			// does not see it.
+			if err := appendSignalsEvent(dir, WaitingSignals(dir)); err != nil {
+				answer.Reason = fmt.Sprintf("the run's events do not show it, so a reader of them, as --std, does not see it until the run resumes: %s", err)
+			}
 		}
 		return answer
 	}

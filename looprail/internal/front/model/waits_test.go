@@ -52,3 +52,30 @@ func TestAStoppedRunSaysWhichStepsKeepASignal(t *testing.T) {
 		t.Errorf("kept %q once the run event names none", got)
 	}
 }
+
+// Each way a wait settles has one wording, the one every front end shows,
+// and its settings one list of rows, each named as the file names it.
+func TestAWaitThatSettledSaysHowItEnded(t *testing.T) {
+	for _, tt := range []struct{ status, outcome, err, want string }{
+		{Passed, "", "", "its condition held"},
+		{Failed, OutcomeTimedOut, "timed out after 90m", "it timed out"},
+		{Failed, "", "until.api: answered 401\nmore", "its condition failed: until.api: answered 401"},
+		{Failed, "", "", "its condition failed"},
+		{Failed, "limited", "a limit", ""},
+		{Running, "", "", ""},
+	} {
+		if got := WaitEnd(tt.status, tt.outcome, tt.err); got != tt.want {
+			t.Errorf("WaitEnd(%q, %q, %q) = %q, want %q", tt.status, tt.outcome, tt.err, got, tt.want)
+		}
+	}
+	got := WaitSettings(&events.DesignWait{Until: "command", Timeout: "10m", Command: []string{"make check", "test -f ok"},
+		API: &events.DesignWaitAPI{URL: "https://ci.example/{{ env.BUILD }}", Method: "GET", WaitStatus: []int{404, 503}, MaxUnanswered: 5}})
+	want := [][2]string{{"until", "command"}, {"timeout", "10m"}, {"command", "make check\ntest -f ok"},
+		{"api.url", "https://ci.example/{{ env.BUILD }}"}, {"api.method", "GET"}, {"api.wait_status", "404, 503"}, {"api.max_unanswered", "5"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("settings %q, want %q", got, want)
+	}
+	if WaitSettings(nil) != nil {
+		t.Error("a step with no wait has settings")
+	}
+}

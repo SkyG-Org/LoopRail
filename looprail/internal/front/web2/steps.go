@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
@@ -268,36 +267,8 @@ func config(n *progress.Node) []Fact {
 	add("takes", strings.Join(takes, ", "))
 	add("for_each", n.D.ForEach)
 	add("on_fail", n.D.OnFail)
-	for _, row := range waitSettings(n.D.Wait) {
+	for _, row := range model.WaitSettings(n.D.Wait) {
 		add(row[0], row[1])
-	}
-	return out
-}
-
-// waitSettings are a wait step's condition and settings, as the design
-// writes them, a template as its text, each a name and its value: none for
-// any other step.
-func waitSettings(w *events.DesignWait) [][2]string {
-	if w == nil {
-		return nil
-	}
-	ints := func(ns []int) string {
-		s := make([]string, len(ns))
-		for i, n := range ns {
-			s[i] = strconv.Itoa(n)
-		}
-		return strings.Join(s, ", ")
-	}
-	out := [][2]string{{"until", w.Until}, {"timeout", w.Timeout}}
-	if w.Retries > 0 {
-		out = append(out, [2]string{"retries", strconv.Itoa(w.Retries)})
-	}
-	out = append(out, [2]string{"retry_delay", w.RetryDelay}, [2]string{"path", w.Path}, [2]string{"delete_file", strings.Join(w.DeleteFile, ", ")},
-		[2]string{"command", strings.Join(w.Command, "\n")})
-	if a := w.API; a != nil {
-		out = append(out, [2]string{"api.url", a.URL}, [2]string{"api.method", a.Method}, [2]string{"api.poll", a.Poll},
-			[2]string{"api.wait_status", ints(a.WaitStatus)}, [2]string{"api.fail_status", ints(a.FailStatus)},
-			[2]string{"api.max_unanswered", strconv.Itoa(a.MaxUnanswered)})
 	}
 	return out
 }
@@ -334,8 +305,10 @@ func (b *builder) ran(d *StepDetail, at *progress.Spot, r record, log bool) {
 	if r.outcome != "" {
 		d.Facts = append(d.Facts, Fact{Name: "Outcome", Value: r.outcome})
 	}
-	if e := waitEnd(n.D.Kind, r.status, r.outcome, r.err); e != "" {
-		d.Facts = append(d.Facts, Fact{Name: "How it ended", Value: e})
+	if n.D.Kind == spec.KindWait {
+		if e := model.WaitEnd(r.status, r.outcome, r.err); e != "" {
+			d.Facts = append(d.Facts, Fact{Name: "How it ended", Value: e})
+		}
 	}
 	if r.model != "" {
 		d.Facts = append(d.Facts, Fact{Name: "Model", Value: r.model})
@@ -670,26 +643,6 @@ func waitFacts(w *model.Wait, now time.Time) []string {
 		out = append(out, "waited "+model.WaitTime(w.Waited(now)))
 	}
 	return append(out, w.Facts(now)...)
-}
-
-// waitEnd says how a wait step of kind, or its item, that settled with
-// status, outcome and err ended: its condition held, it timed out, or its
-// condition failed, and why. It is empty for any other step or status.
-func waitEnd(kind, status, outcome, err string) string {
-	if kind != spec.KindWait {
-		return ""
-	}
-	switch {
-	case status == model.Passed:
-		return "its condition held"
-	case status == model.Failed && outcome == model.OutcomeTimedOut:
-		return "it timed out"
-	case status == model.Failed && outcome == "" && err != "":
-		return "its condition failed: " + firstLine(err)
-	case status == model.Failed && outcome == "":
-		return "its condition failed"
-	}
-	return ""
 }
 
 // waitOf is the open wait of the stop at, nil when it waits on nothing.

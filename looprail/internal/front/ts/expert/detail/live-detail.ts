@@ -392,7 +392,8 @@ namespace looprail.detail {
   }
 
   // waitSettings is a wait step's condition and settings, as the design
-  // writes them, each template as its text; null for any other step.
+  // writes them, each template as its text; null for any other step. The
+  // rows are model.WaitSettings's, which the Go front ends show.
   function waitSettings(path: string | undefined): HTMLElement | null {
     const d = live.design();
     const s = d ? d.steps.filter((x) => x.step === path)[0] : null;

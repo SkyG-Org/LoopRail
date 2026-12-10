@@ -10,6 +10,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
@@ -94,33 +96,18 @@ func (p *progress) send(ctx context.Context, all []supervisor.Status) {
 	p.ss.NotifyProgress(ctx, &mcp.ProgressNotificationParams{ProgressToken: p.token, Progress: p.next(done), Total: float64(total), Message: msg})
 }
 
-// waitFacts says in short what the wait w met so far at now: its attempt
-// past the first, the time left of its timeout or its retry_delay, the
-// last status and unanswered requests of an api wait, and whether a
-// signal wait takes a signal. It is "" for a wait that met nothing yet.
+// waitFacts says in short what the wait w met so far at now, as every
+// front end says it, through model.Wait.Facts: its attempt past the first,
+// its retry_delay or the time left of its timeout, and what its condition
+// met. It is "" for a wait that met nothing yet.
 func waitFacts(w supervisor.Wait, now time.Time) string {
-	var f []string
-	if w.Attempts > 1 {
-		f = append(f, fmt.Sprintf("attempt %d of %d", w.Attempt, w.Attempts))
+	mw := model.Wait{Until: w.Until, Since: w.Since, Attempt: w.Attempt, Attempts: w.Attempts, Timeout: w.Timeout,
+		TimeoutAt: w.TimeoutAt, RetryAt: w.RetryAt, TakesSignal: w.TakesSignal, Runs: w.Runs}
+	if w.API != nil {
+		api := events.WaitAPI(*w.API)
+		mw.API = &api
 	}
-	switch {
-	case w.RetryAt != nil:
-		f = append(f, "next attempt in "+engine.Elapsed(&now, w.RetryAt, now))
-	case w.TimeoutAt != nil:
-		f = append(f, engine.Elapsed(&now, w.TimeoutAt, now)+" of its timeout left")
-	}
-	if a := w.API; a != nil {
-		if a.Status != 0 {
-			f = append(f, fmt.Sprintf("last status %d", a.Status))
-		}
-		if a.Unanswered > 0 {
-			f = append(f, fmt.Sprintf("%d of %d unanswered in a row", a.Unanswered, a.MaxUnanswered))
-		}
-	}
-	if w.TakesSignal {
-		f = append(f, "takes a signal")
-	}
-	return strings.Join(f, ", ")
+	return strings.Join(mw.Facts(now), ", ")
 }
 
 // progressOf counts the finished steps and the steps of the runs, and says

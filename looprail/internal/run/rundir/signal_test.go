@@ -59,6 +59,16 @@ func TestASignalToAStoppedRunIsKeptOnlyForAStepThatWasWaiting(t *testing.T) {
 		string(last["signals"]) != `[{"step":"items","item":0,"kept":{}},{"step":"q","kept":{"message":"batch 12 tested"}}]` {
 		t.Errorf("last run event %s, %v; want it with the signals kept", last["signals"], err)
 	}
+	// A signal kept that the events cannot show is still kept, and its
+	// sender is told so: never a plain kept that no reader of --std sees.
+	broken := filepath.Join(dir, eventsName(2))
+	if err := os.Mkdir(broken, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	check("items[0]", true, "", engine.SignalReplaced, "the run's events do not show it")
+	if err := os.Remove(broken); err != nil {
+		t.Fatal(err)
+	}
 	check("later", false, "", engine.SignalRefused, "step later was not waiting on until.signal when the run stopped")
 	check("items", false, "", engine.SignalRefused, "step items has for_each")
 	check("build", false, "", engine.SignalRefused, "step build is a shell step")

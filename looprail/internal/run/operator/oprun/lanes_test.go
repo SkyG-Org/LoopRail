@@ -194,14 +194,19 @@ func TestTwentyStepsTakeTwoNoteTurnsAndEachSessionOneBrief(t *testing.T) {
 		o.Changed(engine.Event{Step: "c" + strconv.Itoa(i), Status: engine.Passed, Loops: 1, Started: &now, Finished: &now}, nil)
 	}
 	r.open()
-	waitfor.WaitFor(t, "both batches to end", func() bool {
-		n := 0
+	// The status turn the first step to pass wants comes on its own, and
+	// may not have come yet as the batches end, so wait for it too.
+	waitfor.WaitFor(t, "both batches and the status turn to end", func() bool {
+		n, status := 0, false
 		for _, turn := range r.turns() {
 			if len(turn.Steps) > 0 && turn.Ended != nil {
 				n++
 			}
+			if turn.Kind == operator.TurnStatus && turn.Ended != nil {
+				status = true
+			}
 		}
-		return n == 2
+		return n == 2 && status
 	})
 	o.End(context.Background(), 0)
 

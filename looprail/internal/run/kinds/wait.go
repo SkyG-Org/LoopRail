@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -34,9 +35,8 @@ type Wait struct {
 	// pause waits d between two requests of until.api, or until ctx ends;
 	// nil waits on a timer.
 	pause func(ctx context.Context, d time.Duration) error
-	// answerWithin is how long one request of until.api waits for its
-	// answer before it counts as unanswered. Zero is answerWithin.
-	answerWithin time.Duration
+	// transport sends the requests of until.api; nil is Go's default.
+	transport http.RoundTripper
 	// grace is how long a timed-out command of until.command has between
 	// SIGTERM and SIGKILL. Zero is termGrace.
 	grace time.Duration
