@@ -358,7 +358,7 @@ func TestStatusSinceACursorGivesWhatChanged(t *testing.T) {
 	if run := since.Runs[0]; slices.ContainsFunc(run.Steps, func(s StepOutput) bool { return s.Name == "a" }) || run.Follow != nil {
 		t.Errorf("since %v gives the whole status: %+v", cursor, run)
 	}
-	res, _ = callRaw(map[string]any{"run_id": st.ID, "since": 1 << 40, "wait_seconds": 0})
+	res, _ = callRaw(map[string]any{"run_id": st.ID, "since": *out.Cursor ^ 1<<51, "wait_seconds": 0})
 	full, err := statusData(res)
 	if err != nil || full.Expired == nil || len(full.Runs[0].Steps) != 2 || full.Runs[0].Follow == nil {
 		t.Errorf("an unknown cursor: %+v %v", full, err)

@@ -35,7 +35,7 @@ func init() {
 			"changes.files_edited": {Type: "integer", What: "Distinct files the run's agents edited. Left out when none."},
 			"changes.files_read":   {Type: "integer", What: "Distinct files the run's agents read."},
 
-			"outputs": {Type: "object", What: "By name, the top-level [outputs] whose step passed, a failed run's included, each with its step's JSON type. A valueless output is absent, as is the field if none has one or on a looprail step's run."},
+			"outputs": {Type: "object", What: "The top-level [outputs] whose step passed, a failed run's too, typed as its step's JSON; a valueless one is left out. Absent if the file declares none, none has a value, or on a looprail step's run."},
 			"wait_ms": {Type: "integer", What: "How long the session's wait steps waited on their condition, in milliseconds, summed over the steps: apart from time waiting for a person and time at work. Absent when none waited."},
 		},
 	})
