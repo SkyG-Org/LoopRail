@@ -10,7 +10,7 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "mcp__looprail__(start_looprail|get_looprail_status|provide_looprail_input)",
+        "matcher": "mcp__looprail__(start_looprail|resume_looprail|cancel_looprail|get_looprail_status|provide_looprail_input|looprail_.+)",
         "hooks": [
           {
             "type": "command",

@@ -1,0 +1,4 @@
+[mcp_servers.looprail]
+# looprail-install: sha256:74f1c1eedd2c63ba88d4cf7caa2be0993f4e8eb1802ef211908ae5ae9c602dc6
+command = "looprail"
+args = ["mcp"]

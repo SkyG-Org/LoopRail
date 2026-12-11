@@ -8,6 +8,12 @@
         "looprail",
         "mcp"
       ]
+    },
+    "looprail": {
+      "command": "looprail",
+      "args": [
+        "mcp"
+      ]
     }
   }
 }

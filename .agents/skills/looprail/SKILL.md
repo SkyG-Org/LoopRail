@@ -2,6 +2,7 @@
 name: looprail
 description: When anything to do with looprails comes up, use the looprail MCP tools; if they are not available, run looprail install and restart the session.
 ---
+<!-- looprail-install: sha256:ae26846b406647ddacab2dfc4cfc9231591897e7f9c0a04f826f732f68c0b684 -->
 
 When anything to do with looprails comes up, use the looprail MCP tools; if they are not available, run `looprail install` and restart the session.
 
