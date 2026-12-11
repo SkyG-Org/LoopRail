@@ -18,13 +18,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
-// The actions an answer names that the server builds calls with.
-const (
-	actionDecline    = "decline"
-	commandRun       = "run"
-	commandRunEdited = "run_edited"
-)
-
 func statusResult(rv runView) *mcp.CallToolResult {
 	res, _ := runResult(rv, view{})
 	return res
@@ -36,26 +29,6 @@ var (
 	// claude-agent-acp's session timings and the ACP connection's info logs.
 	harnessNoise = regexp.MustCompile(`^(\[session/[a-z-]+\] sessionId=|time=\S+ level=(DEBUG|INFO) )`)
 )
-
-// elapsed is the time from start to end, or to now while end is nil, as
-// 45s, 3m07s or 1h05m; - with no start.
-func elapsed(start, end *time.Time, now time.Time) string {
-	if start == nil {
-		return "-"
-	}
-	to := now
-	if end != nil {
-		to = *end
-	}
-	d := max(to.Sub(*start), 0).Round(time.Second)
-	switch {
-	case d >= time.Hour:
-		return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
-	case d >= time.Minute:
-		return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
-	}
-	return fmt.Sprintf("%ds", int(d.Seconds()))
-}
 
 // nextStep is the one thing to do after a status of rv, with the call to
 // make.
@@ -142,7 +115,7 @@ func answerCall(runID string, req *model.Request) string {
 		// run_edited runs the answer's text, which it needs, in place of
 		// the command asked.
 		return fmt.Sprintf(`{"run_id":%q,"id":%q,"action":"<%s|%s|%s>","text":"<with run_edited only: the command to run in its place>"}`,
-			runID, req.ID, commandRun, commandRunEdited, actionDecline)
+			runID, req.ID, events.CommandRun, events.CommandRunEdited, events.CommandDecline)
 	}
 	if len(req.Choices) > 0 {
 		return fmt.Sprintf(`{"run_id":%q,"id":%q,"action":"<%s>"}`, runID, req.ID, strings.Join(req.Choices, "|"))
@@ -171,7 +144,7 @@ func recommendedCall(runID string, req *model.Request) string {
 // declineCall is the call that declines the agent's question req, which
 // leaves the answer to the agent.
 func declineCall(runID string, req *model.Request) string {
-	return call(map[string]any{"run_id": runID, "id": req.ID, "action": actionDecline})
+	return call(map[string]any{"run_id": runID, "id": req.ID, "action": events.ActionDecline})
 }
 
 // proposalCall is the call that gives the agent's question req the answer
@@ -305,24 +278,4 @@ func statusUpdateOutput(u *events.Operator, posted, now time.Time) *OperatorStat
 	}
 	out.Estimate = model.ETAWords(*u, now)
 	return out
-}
-
-// changesText is what a run's agents changed and read, as every front end
-// says it: +12 -3, 2 files edited, 5 files read.
-func changesText(c *events.Changes) string {
-	if *c == (events.Changes{}) {
-		return "-"
-	}
-	edited := ""
-	if c.FilesEdited > 0 {
-		edited = plural(c.FilesEdited, "file edited", "files edited") + ", "
-	}
-	return fmt.Sprintf("+%d -%d, %s%s", c.Added, c.Removed, edited, plural(c.FilesRead, "file read", "files read"))
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return fmt.Sprintf("%d %s", n, many)
 }

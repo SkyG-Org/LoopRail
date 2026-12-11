@@ -49,6 +49,14 @@ type options struct {
 	// replayPoll is how often a replay reads the record again while a
 	// process holds the run folder.
 	replayPoll time.Duration
+	caught     func()
+}
+
+// Caught has Attach call f once, as soon as front was handed every event
+// written so far: when it waits for the runner's next line, or once it
+// read the last. A replay calls it after it sent what the record says now.
+func Caught(f func()) Option {
+	return func(o *options) { o.caught = f }
 }
 
 // ReplayPoll has a replay read the record of a run folder with no
@@ -64,10 +72,11 @@ func ReplayPoll(d time.Duration) Option {
 
 // optionsOf is what opts make of the defaults.
 func optionsOf(opts []Option) options {
-	o := options{replayPoll: replayPoll}
+	o := options{replayPoll: replayPoll, caught: func() {}}
 	for _, opt := range opts {
 		opt(&o)
 	}
+	o.caught = sync.OnceFunc(o.caught)
 	return o
 }
 
@@ -78,13 +87,14 @@ func optionsOf(opts []Option) options {
 // events.jsonl is replayed from its record, as replay says.
 func Attach(ctx context.Context, dir string, front Front, opts ...Option) error {
 	o := optionsOf(opts)
+	defer o.caught()
 	reader := content.Open(dir)
 	if legacy(ctx, dir) {
 		if r, ok := front.(Replaying); ok {
 			r.Replaying()
 		}
 		front.Attached(func([]byte) error { return ErrNoReplies }, reader)
-		return replay(ctx, dir, front, o.replayPoll)
+		return replay(ctx, dir, front, o.replayPoll, o.caught)
 	}
 	var mu sync.Mutex
 	current := dir
@@ -94,7 +104,7 @@ func Attach(ctx context.Context, dir string, front Front, opts ...Option) error 
 		mu.Unlock()
 		return rundir.AppendReply(at, front.Mode(), reply)
 	}, reader)
-	return each(ctx, dir, true, front.Event, func(moved string) {
+	return each(ctx, dir, true, front.Event, o.caught, func(moved string) {
 		mu.Lock()
 		current = moved
 		mu.Unlock()
@@ -104,11 +114,12 @@ func Attach(ctx context.Context, dir string, front Front, opts ...Option) error 
 
 // each hands event every event of the run in dir, from the first, and
 // moved each run folder the runner went on in. With live it waits for more
-// while the runner lives; without, it stops at the end of what is written.
-func each(ctx context.Context, dir string, live bool, event func(raw []byte, line events.Line, err error), moved func(dir string)) error {
+// while the runner lives, and calls idle, unless it is nil, each time it
+// read every line written; without, it stops at the end of what is written.
+func each(ctx context.Context, dir string, live bool, event func(raw []byte, line events.Line, err error), idle func(), moved func(dir string)) error {
 	skip := 0
 	for {
-		if err := follow(ctx, dir, skip, live, event); err != nil {
+		if err := follow(ctx, dir, skip, live, event, idle); err != nil {
 			return err
 		}
 		m, ok, err := rundir.ReadMoved(dir)
@@ -124,7 +135,7 @@ func each(ctx context.Context, dir string, live bool, event func(raw []byte, lin
 
 // follow hands event the events of dir after the first skip lines, while
 // the runner there, when live, neither ended nor went on in another folder.
-func follow(ctx context.Context, dir string, skip int, live bool, event func(raw []byte, line events.Line, err error)) error {
+func follow(ctx context.Context, dir string, skip int, live bool, event func(raw []byte, line events.Line, err error), idle func()) error {
 	r := rundir.ReadEvents(dir, func() bool {
 		if !live || !rundir.Running(dir) {
 			return false
@@ -132,6 +143,7 @@ func follow(ctx context.Context, dir string, skip int, live bool, event func(raw
 		_, moved, _ := rundir.ReadMoved(dir)
 		return !moved
 	})
+	r.Idle = idle
 	defer r.Close()
 	for n := 0; ; n++ {
 		raw, err := r.Next(ctx)
@@ -178,23 +190,4 @@ func (p *PassThrough) Event(raw []byte, _ events.Line, _ error) {
 func (p *PassThrough) Reply(reply []byte) error {
 	<-p.attached
 	return p.reply(reply)
-}
-
-// Read hands front every event of the run in dir written so far, from the
-// first, as Attach does, and returns once it read them, whether the runner
-// still writes more or not. A front end that goes on with Attach then
-// skips the lines Read handed it. A run folder with no events.jsonl is
-// replayed from its record as it is now, which a front end that goes on
-// with Attach is handed again.
-func Read(ctx context.Context, dir string, front Front) error {
-	reader := content.Open(dir)
-	if legacy(ctx, dir) {
-		if r, ok := front.(Replaying); ok {
-			r.Replaying()
-		}
-		front.Attached(func([]byte) error { return ErrNoReplies }, reader)
-		return replayFrom(ctx, dir, front, replayPoll, false)
-	}
-	front.Attached(func([]byte) error { return ErrNoReplies }, reader)
-	return each(ctx, dir, false, front.Event, reader.Move)
 }

@@ -175,7 +175,7 @@ func buildTable(steps []*model.Step, now time.Time, o TableOpts, clipTo int) ([]
 				brief = Cell{Text: filepath.Base(s.Brief), Code: Blue, Link: "file://" + s.Brief}
 			}
 		}
-		elapsed := Cell{Elapsed(s.Started, s.Finished, now), Dim, ""}
+		elapsed := Cell{model.Elapsed(s.Started, s.Finished, now), Dim, ""}
 		if s.Status == model.Running {
 			elapsed.Code = Yellow
 		}
@@ -329,7 +329,7 @@ func dash(s string) string {
 func Compact(steps []*model.Step, now time.Time) string {
 	var rows [][]Cell
 	for _, s := range steps {
-		row := []Cell{{Text: Marks[s.Status] + " " + s.Status}, {Text: stepLabel(s)}, {Text: Elapsed(s.Started, s.Finished, now)}}
+		row := []Cell{{Text: Marks[s.Status] + " " + s.Status}, {Text: stepLabel(s)}, {Text: model.Elapsed(s.Started, s.Finished, now)}}
 		if s.Model != "" {
 			row = append(row, Cell{Text: s.Model})
 		}

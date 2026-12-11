@@ -107,7 +107,7 @@ func progressOf(all []runView, now time.Time) (done, total int, msg string) {
 			case s.Status == model.Running && w != nil:
 				r := s.Name + " waiting for: " + w.Description
 				if w.Since != nil {
-					r += " " + elapsed(w.Since, nil, now)
+					r += " " + model.Elapsed(w.Since, nil, now)
 				}
 				if f := strings.Join(w.Facts(now), ", "); f != "" {
 					r += " (" + f + ")"
@@ -119,7 +119,7 @@ func progressOf(all []runView, now time.Time) (done, total int, msg string) {
 					r += " (" + s.Model + ")"
 				}
 				if s.Started != nil {
-					r += " " + elapsed(s.Started, nil, now)
+					r += " " + model.Elapsed(s.Started, nil, now)
 				}
 				running = append(running, r)
 			}
@@ -129,7 +129,7 @@ func progressOf(all []runView, now time.Time) (done, total int, msg string) {
 			part = strings.Join(running, ", ")
 		}
 		if c := rv.m.Changes; c != nil {
-			part += " · " + changesText(c)
+			part += " · " + model.ChangesText(c)
 		}
 		if len(all) > 1 {
 			part = fmt.Sprintf("%s: %s", rv.facts.ID, part)

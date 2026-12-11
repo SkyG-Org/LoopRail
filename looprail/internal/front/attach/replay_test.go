@@ -189,7 +189,7 @@ func TestAReplayFollowsARunThatStillGoes(t *testing.T) {
 	front := newLines()
 	front.Attached(func([]byte) error { return ErrNoReplies }, content.Open(dir))
 	ended := make(chan error, 1)
-	go func() { ended <- replay(t.Context(), dir, front, 10*time.Millisecond) }()
+	go func() { ended <- replay(t.Context(), dir, front, 10*time.Millisecond, func() {}) }()
 	waitfor.WaitFor(t, "the running test step", func() bool {
 		s := stepsOf(front.lines())["test"]
 		return s != nil && s.Status == engine.Running
@@ -238,7 +238,7 @@ func TestAReplaySendsNoPauseOfARunThatDied(t *testing.T) {
 	owned := newLines()
 	ctx, stop := context.WithCancel(t.Context())
 	ended := make(chan error, 1)
-	go func() { ended <- replay(ctx, dir, owned, 10*time.Millisecond) }()
+	go func() { ended <- replay(ctx, dir, owned, 10*time.Millisecond, func() {}) }()
 	waitfor.WaitFor(t, "the paused run", func() bool {
 		r := lastRun(owned)
 		return r != nil && r.Pause == engine.Paused
@@ -300,7 +300,7 @@ func TestAReplaySendsEveryTurnThatHasNotEnded(t *testing.T) {
 	front := newLines()
 	front.Attached(func([]byte) error { return ErrNoReplies }, content.Open(dir))
 	ended := make(chan error, 1)
-	go func() { ended <- replay(t.Context(), dir, front, 10*time.Millisecond) }()
+	go func() { ended <- replay(t.Context(), dir, front, 10*time.Millisecond, func() {}) }()
 	works := func() []*events.OperatorWork {
 		var out []*events.OperatorWork
 		for _, l := range front.lines() {

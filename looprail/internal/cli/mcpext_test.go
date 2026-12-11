@@ -248,7 +248,7 @@ func TestMCPTasksFollowARunThatAsks(t *testing.T) {
 	b, _ := json.Marshal(task.Meta[mcpserver.MetaRun])
 	var d mcpserver.EventsOutput
 	json.Unmarshal(b, &d)
-	if task.Status != "input_required" || task.Meta[mcpserver.MetaState] != "needs_input" || d.Inputs["who"] != "ari" || len(d.Events) == 0 || len(d.Pending) != 1 {
+	if task.Status != "input_required" || task.Meta[mcpserver.MetaState] != "needs_input" || d.Inputs["who"] != "ari" || !strings.Contains(string(b), `"loop":"ask"`) || len(d.Events) == 0 || len(d.Pending) != 1 {
 		t.Fatalf("tasks/get %+v\nrun %s", task, b)
 	}
 	if !strings.Contains(task.StatusMessage, d.Pending[0].ID+" (question)") {
@@ -331,8 +331,10 @@ func TestMCPTasksCancelKeepsTheCheckpoint(t *testing.T) {
 	if task.Status != "cancelled" || task.Meta[mcpserver.MetaRetryable] != true {
 		t.Errorf("tasks/cancel %+v", task)
 	}
-	if !waitfor.Gone(st.PID) || !waitfor.Gone(shell) {
-		t.Errorf("after tasks/cancel: looprail run gone %v, its shell gone %v", waitfor.Gone(st.PID), waitfor.Gone(shell))
+	// The shell is the run's child, which init reaps once the run's process
+	// went before it did, so it may be a zombie.
+	if !waitfor.Gone(st.PID) || !waitfor.Exited(shell) {
+		t.Errorf("after tasks/cancel: looprail run gone %v, its shell exited %v", waitfor.Gone(st.PID), waitfor.Exited(shell))
 	}
 	if !rundir.HasCheckpoint(st.Dir) {
 		t.Error("the cancelled task left no checkpoint")

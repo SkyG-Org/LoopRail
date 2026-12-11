@@ -113,6 +113,17 @@ const AboutOperatorQueue = "operator_queue"
 // command to run as its text, or decline.
 const AboutOperatorCommand = "operator_command"
 
+// The actions of a reply to a question that its choices need not list:
+// ActionDecline leaves an agent's question to the agent, and an
+// AboutOperatorCommand question is answered CommandRun, CommandRunEdited
+// with the command to run as its text, or CommandDecline.
+const (
+	ActionDecline    = "decline"
+	CommandRun       = "run"
+	CommandRunEdited = "run_edited"
+	CommandDecline   = "decline"
+)
+
 // CommandAsk is the command an operator_command question asks a person to
 // run: its text, the folder it runs in, and why the operator asks.
 type CommandAsk struct {

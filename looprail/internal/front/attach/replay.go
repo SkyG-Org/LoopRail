@@ -71,14 +71,9 @@ func isFile(p string) bool {
 // or stands, the questions still open, what the operator did and its turns,
 // and done once the run ended.
 // It reads the record again every poll while a process holds the folder,
-// and sends each line only when it changed. It writes nothing.
-func replay(ctx context.Context, dir string, front Front, poll time.Duration) error {
-	return replayFrom(ctx, dir, front, poll, true)
-}
-
-// replayFrom is replay, which with follow unset sends what the record says
-// now and returns, whether a process holds the folder or not.
-func replayFrom(ctx context.Context, dir string, front Front, poll time.Duration, follow bool) error {
+// and sends each line only when it changed. caught is called after the
+// lines of each read; Attach calls the front end's once. It writes nothing.
+func replay(ctx context.Context, dir string, front Front, poll time.Duration, caught func()) error {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return err
@@ -91,7 +86,9 @@ func replayFrom(ctx context.Context, dir string, front Front, poll time.Duration
 	}
 	for {
 		owned := rundir.Owned(abs)
-		if r.poll(st, owned) || !follow {
+		ended := r.poll(st, owned)
+		caught()
+		if ended {
 			return nil
 		}
 		if !owned {
