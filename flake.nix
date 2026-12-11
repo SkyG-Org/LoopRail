@@ -7,7 +7,7 @@
     let
       systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       versions = import ./nix/packages/version.nix self;
-      vendorHash = "sha256-xSNLDpSwgq3w9iL2vz6kCxuofVcV8+l3AjkjrrwU+DM=";
+      vendorHash = "sha256-wtkgvMPtrlzAI5i6fwO2Nl/3D0jYYBLoPK2xhHA7h70=";
       looprail = import ./nix/packages/looprail.nix { inherit nixpkgs vendorHash; version = versions.dev; src = ./looprail; };
       looprailRelease = system: import ./nix/packages/looprail-release.nix { package = looprail system; version = versions.stable; };
       looprailDev = system: import ./nix/dev/looprail-dev.nix { pkgs = nixpkgs.legacyPackages.${system}; };
