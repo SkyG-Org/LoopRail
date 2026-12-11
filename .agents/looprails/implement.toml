@@ -3,7 +3,7 @@
 # ===============
 #
 [metadata]
-name = "Implement Code Change"
+name = "Implement"
 description = "Only implements a coding change and ensures that all deterministic gates are followed"
 spec_version = "1.2.1"
 

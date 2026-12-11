@@ -3,7 +3,7 @@
 # ===============
 #
 [metadata]
-name = "Review Loop"
+name = "Review"
 description = "Reviews the worktree's change since base once, has the jev decision model sort each finding, from the part of the diff for the files it lists, into must_fix, optional_fix or ignore, and hands back the must_fix and optional_fix ones, with any it left unanswered in must_fix."
 spec_version = "1.1.0"
 
