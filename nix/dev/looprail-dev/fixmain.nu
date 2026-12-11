@@ -117,7 +117,7 @@ export def start-check [state: record, commit: string, subject: string, branch: 
 # one. main-checks runs on pushes to main, so a branch other than main has a
 # run only once someone starts one on it, as the message says. A failed fetch,
 # or a branch origin does not have, exits non-zero too, saying so. The first
-# step of single-ticket-wave, wave-tickets and planned-next-simple.
+# step of ticket-single-waves, ticket-waves and planned-next-simple.
 export def "main fix-main check" [
   branch: string = "main" # the branch on origin whose commit is checked
 ] {

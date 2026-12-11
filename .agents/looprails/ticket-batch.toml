@@ -134,11 +134,11 @@ schema = {
 }
 
 [state.open_left]
-description = "How many tickets wave-tickets left open, one number; 0 when every wave landed on main."
+description = "How many tickets ticket-waves left open, one number; 0 when every wave landed on main."
 schema = { type = "array", items = { type = "integer", minimum = 0 } }
 
 [state.report]
-description = "The path of wave-tickets' report file, which lists each wave's tickets and their state, one path."
+description = "The path of ticket-waves' report file, which lists each wave's tickets and their state, one path."
 schema = { type = "array", items = { type = "string" } }
 
 # ===============
@@ -249,14 +249,14 @@ accept_exit = [0]
 
 [[step.waves-item]]
 kind = "shell"
-description = "Hands the approved waves and worktrees folder to wave-tickets, with the CI check already handled. A declined batch produces an empty list."
+description = "Hands the approved waves and worktrees folder to ticket-waves, with the CI check already handled. A declined batch produces an empty list."
 needs = ["approve", "main-green"]
 run = [
   '''jq --argjson approved {{ steps.approve.outputs.answer }} --arg root {{ inputs.worktrees_root }} '{items: [select($approved) | {waves: .checked_waves, worktrees_root: $root, check_main: false}]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
 ]
 outputs = {
   items = {
-    description = "One item with the waves, the worktrees folder and check_main, which wave-tickets takes as inputs.",
+    description = "One item with the waves, the worktrees folder and check_main, which ticket-waves takes as inputs.",
     schema = {
       type = "array",
       items = {
@@ -286,7 +286,7 @@ kind = "looprail"
 description = "Runs each wave of tickets into main, each ticket on its own pull request into main that closes its issue, merges main in and merges, and starts a wave only once every ticket of the wave before it is closed; keeps how many tickets are left in the state's open_left and the report's path in its report."
 needs = ["waves-item"]
 for_each = "{{ steps.waves-item.outputs.items }}"
-looprail = ".agents/looprails/wave-tickets.toml"
+looprail = ".agents/looprails/ticket-waves.toml"
 state_update = {
   append = [
     { open_left = "{{ outputs.open }}" },
@@ -317,7 +317,7 @@ outputs = {
     schema = { type = "integer", minimum = 0 }
   },
   report = {
-    description = "The path of wave-tickets' report file.",
+    description = "The path of ticket-waves' report file.",
     schema = { type = "string", minLength = 1 }
   }
 }
@@ -327,5 +327,5 @@ description = "How many tickets are still open, 0 when every ticket landed on ma
 from = "{{ steps.landed.outputs.open }}"
 
 [outputs.report]
-description = "The path of wave-tickets' report file, which lists each wave's tickets and their state."
+description = "The path of ticket-waves' report file, which lists each wave's tickets and their state."
 from = "{{ steps.landed.outputs.report }}"

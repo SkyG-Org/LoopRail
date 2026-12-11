@@ -57,4 +57,4 @@ A looprail step, and each of its items, also shows the child's state when it end
 
 ## Try it
 
-`looprail-dev demo state` runs the ship-tickets looprail in a browser, shell steps only and no agent turns. It plans three tickets and runs each through single-ticket and checks, and one goes round fix and clean three times, so every part above has something to show. [`looprail-dev`](../../docs/contributing/development.md) says more about its demos.
+`looprail-dev demo state` runs the ship-tickets looprail in a browser, shell steps only and no agent turns. It plans three tickets and runs each through ticket-single and checks, and one goes round fix and clean three times, so every part above has something to show. [`looprail-dev`](../../docs/contributing/development.md) says more about its demos.

@@ -132,7 +132,7 @@ func TestCodeReviewGatePassesOnTheThirdReviewOrWithNoFeedback(t *testing.T) {
 		{"no findings", func(int) bool { return false }, 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			code, s, st := runRepoLooprail(t, "code.toml", map[string]any{"task": "t", "worktree": ".", "merge_main": "", "base": "", "remote": "origin/main"}, map[string]func(int, *engine.Task) engine.Result{
+			code, s, st := runRepoLooprail(t, "code-loop.toml", map[string]any{"task": "t", "worktree": ".", "merge_main": "", "base": "", "remote": "origin/main"}, map[string]func(int, *engine.Task) engine.Result{
 				"start": func(int, *engine.Task) engine.Result {
 					return engine.Result{Outputs: map[string]any{"base": "abc123"}}
 				},

@@ -3,7 +3,7 @@
 # ===============
 #
 [metadata]
-name = "single_ticket"
+name = "Single Ticket"
 description = "Takes one GitHub issue, on the open pull request it already has when a person chooses to reuse it, after merging the base into it, or else on a new worktree, through a draft pull request opened first, the code loop, a docs sync and a merge with main to its merge, which closes the issue whatever the base unless close is false, files the findings the reviews left as one follow-up, urgent when any are must_fix, then removes the worktree."
 spec_version = "1.2.1"
 
@@ -278,7 +278,7 @@ kind = "looprail"
 description = "The code loop implements the issue, merges origin/main in, and reviews the change, keeping the must_fix findings left and the optional_fix ones."
 needs = ["catch-up"]
 for_each = "{{ steps.ticket.outputs.items }}"
-looprail = ".agents/looprails/code.toml"
+looprail = ".agents/looprails/code-loop.toml"
 state_update = {
   append = [
     { must_fix = "{{ outputs.must_fix }}" },

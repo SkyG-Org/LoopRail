@@ -1,4 +1,4 @@
-# Tickets taken in waves, for .agents/looprails/wave-tickets.toml.
+# Tickets taken in waves, for .agents/looprails/ticket-waves.toml.
 use cli.nu [no-command]
 use shared.nu [root]
 
@@ -126,7 +126,7 @@ export def "main wave report" [
   let status = if $open > 0 {
     $"INCOMPLETE: ($open) ticket\(s\) are still open, and the waves after the first open one did not run."
   } else if $base == "main" { "COMPLETE: every ticket is closed." } else { $"COMPLETE: every ticket is closed or merged into ($base)." }
-  let report = ["# wave-tickets report" "" $status "" ...$lines] | str join "\n"
+  let report = ["# ticket-waves report" "" $status "" ...$lines] | str join "\n"
   let run = $env.LOOPRAIL_CURRENT_RUN_DIR? | default ""
   let dir = if ($run | is-not-empty) { $run } else { root | path join .tmp waves }
   mkdir $dir

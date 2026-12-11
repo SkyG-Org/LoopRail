@@ -3,8 +3,8 @@
 # ===============
 #
 [metadata]
-name = "wave_tickets"
-description = "Takes tickets in waves, runs single-ticket on every ticket of a wave at the same time, and starts the next wave only when every ticket before it has landed: its issue is closed, or, when it merges into another branch than main, its pull request into that branch is merged. With wave_issues, it closes each wave's issue once every ticket of the wave has landed."
+name = "Ticket Waves"
+description = "Takes tickets in waves, runs ticket-single on every ticket of a wave at the same time, and starts the next wave only when every ticket before it has landed: its issue is closed, or, when it merges into another branch than main, its pull request into that branch is merged. With wave_issues, it closes each wave's issue once every ticket of the wave has landed."
 spec_version = "1.2.4"
 
 [config]
@@ -34,12 +34,12 @@ worktrees_root = {
   default = ".worktrees"
 }
 base = {
-  description = "The branch the tickets' pull requests merge into. main lands a ticket when its issue is closed; any other branch, for whose merges GitHub closes no issue, lands it when its issue is closed, which single-ticket does when it merges unless close is false, or its pull request into that branch is merged.",
+  description = "The branch the tickets' pull requests merge into. main lands a ticket when its issue is closed; any other branch, for whose merges GitHub closes no issue, lands it when its issue is closed, which ticket-single does when it merges unless close is false, or its pull request into that branch is merged.",
   schema = { type = "string", minLength = 1 },
   default = "main"
 }
 close = {
-  description = "Whether each ticket's issue is closed when its pull request merges into another base than main, passed on to single-ticket. false leaves it open, landed by its merged pull request, for a batch whose one pull request into main closes it.",
+  description = "Whether each ticket's issue is closed when its pull request merges into another base than main, passed on to ticket-single. false leaves it open, landed by its merged pull request, for a batch whose one pull request into main closes it.",
   schema = { type = "boolean" },
   default = true
 }
@@ -124,7 +124,7 @@ accept_exit = [0]
 
 [[step.plan]]
 kind = "shell"
-description = "Finds the first wave with an open ticket and turns its open tickets into single-ticket runs."
+description = "Finds the first wave with an open ticket and turns its open tickets into ticket-single runs."
 needs = ["main-green"]
 run = [
   '''looprail-dev wave open --base {{ inputs.base }} > "$LOOPRAIL_OUTPUTS.open" && jq --slurpfile run "$LOOPRAIL_CURRENT_RUN_DIR/state.json" --arg root {{ inputs.worktrees_root }} --arg base {{ inputs.base }} --argjson close {{ inputs.close }} '
@@ -142,7 +142,7 @@ outputs = {
     schema = { type = "integer", minimum = 0 }
   },
   items = {
-    description = "The open tickets of the wave, with what single-ticket takes as inputs.",
+    description = "The open tickets of the wave, with what ticket-single takes as inputs.",
     schema = {
       type = "array",
       items = {
@@ -161,10 +161,10 @@ outputs = {
 
 [[step.single-ticket]]
 kind = "looprail"
-description = "Runs single-ticket on every open ticket of the wave, at the same time, each closing its issue when it merges unless close is false."
+description = "Runs ticket-single on every open ticket of the wave, at the same time, each closing its issue when it merges unless close is false."
 needs = ["plan"]
 for_each = "{{ steps.plan.outputs.items }}"
-looprail = ".agents/looprails/single-ticket.toml"
+looprail = ".agents/looprails/ticket-single.toml"
 
 [[step.close-waves]]
 kind = "shell"

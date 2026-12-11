@@ -9,7 +9,7 @@ Read the state's `plan_problems` with `state_get` too. When it is not empty, you
 Read each ticket, then read the code it touches (AGENTS.md, the packages, the docs and the looprails it reaches) until you know which files each ticket creates or changes. Then group the tickets into waves, and set the state's `plan` to the waves.
 
 - Plan the tickets as they are. Split none, merge none and file nothing: each ticket stays one unit of work, one agent in its own worktree and pull request.
-- A **wave** is a set of tickets that run at the same time, as separate single-ticket runs, each on its own pull request into main. Waves run one after another: a wave starts once every ticket of the wave before it has merged into main, so a ticket may build on any ticket of an earlier wave, and on none of its own wave.
+- A **wave** is a set of tickets that run at the same time, as separate ticket-single runs, each on its own pull request into main. Waves run one after another: a wave starts once every ticket of the wave before it has merged into main, so a ticket may build on any ticket of an earlier wave, and on none of its own wave.
 - **Two tickets of one wave share no file.** Tickets that touch the same file go in successive waves. A folder a ticket names counts as every file in it.
 - **As few waves as the overlaps allow,** to keep merge conflicts and the time to main down: put every ticket in the earliest wave where it shares no file with the others of that wave and builds on nothing later. Do not add a wave to separate tickets that touch different files.
 - When one ticket needs another's change, put it in a later wave than the one it needs, even when they share no file.

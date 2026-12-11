@@ -169,7 +169,7 @@ The ticket workflows check CI before starting work on the target branch. The rel
 - The ticket gate offers retry, skip and stop. The release check requires successful CI to proceed.
 - A parent that handles CI passes `check_main = false` to its child. A standalone `ticket-batch` checks CI after approval and before starting its waves.
 
-`wave-tickets` takes `waves` as an array of arrays of issue numbers, such as `[[16,17],[19]]`. Its optional `wave_issues` lists one parent issue per wave in the same order. Both planners return the same wave structure for filed or existing tickets.
+`ticket-waves` takes `waves` as an array of arrays of issue numbers, such as `[[16,17],[19]]`. Its optional `wave_issues` lists one parent issue per wave in the same order. Both planners return the same wave structure for filed or existing tickets.
 
 ## Tests
 

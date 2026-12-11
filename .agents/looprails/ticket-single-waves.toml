@@ -3,7 +3,7 @@
 # ===============
 #
 [metadata]
-name = "single_ticket_wave"
+name = "Single Ticket in Waves"
 description = "Takes one open GitHub issue that is too big for one coder: scopes it into waves of sub-issues under it, opens a ticket branch and a draft pull request for it, runs the waves into that branch, merges main into it and fixes what breaks, then merges the pull request, the only one that closes the issue, and removes the worktree."
 spec_version = "1.2.4"
 
@@ -83,7 +83,7 @@ description = "The wave issue numbers in order."
 schema = { type = "array", items = { type = "integer", minimum = 1 } }
 
 [state.open_left]
-description = "How many tickets wave-tickets left unmerged into the ticket branch, one number; 0 when every wave landed."
+description = "How many tickets ticket-waves left unmerged into the ticket branch, one number; 0 when every wave landed."
 schema = { type = "array", items = { type = "integer", minimum = 0 } }
 
 # ===============
@@ -194,7 +194,7 @@ outputs = {
     schema = { type = "string", minLength = 1 }
   },
   catch_up = {
-    description = "Always empty here: ticket read fills it only with --reuse, which single-ticket-wave never passes.",
+    description = "Always empty here: ticket read fills it only with --reuse, which ticket-single-waves never passes.",
     schema = { type = "array", maxItems = 0 }
   },
   items = {
@@ -241,14 +241,14 @@ outputs = {
 
 [[step.waves-item]]
 kind = "shell"
-description = "Makes the one item wave-tickets takes: the task issues of the waves, the wave issues, the worktrees folder, the ticket branch as the base the tasks merge into, and check_main false, as main-green checked already."
+description = "Makes the one item ticket-waves takes: the task issues of the waves, the wave issues, the worktrees folder, the ticket branch as the base the tasks merge into, and check_main false, as main-green checked already."
 needs = ["draft"]
 run = [
   '''jq --arg root {{ inputs.worktrees_root }} --arg base {{ steps.ticket.outputs.branch }} '{items: [{waves: .waves, wave_issues: .wave_issues, worktrees_root: $root, base: $base, check_main: false}]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
 ]
 outputs = {
   items = {
-    description = "One item with the waves, the wave issues, the worktrees folder, the base and check_main, which wave-tickets takes as inputs.",
+    description = "One item with the waves, the wave issues, the worktrees folder, the base and check_main, which ticket-waves takes as inputs.",
     schema = {
       type = "array",
       items = {
@@ -289,7 +289,7 @@ kind = "looprail"
 description = "Runs each wave of tasks into the ticket branch, each task's pull request targeting it and closing its task issue when it merges, closes each wave issue once its tasks have landed, and starts a wave only once every task of the wave before it has landed; keeps how many tickets are left."
 needs = ["waves-item"]
 for_each = "{{ steps.waves-item.outputs.items }}"
-looprail = ".agents/looprails/wave-tickets.toml"
+looprail = ".agents/looprails/ticket-waves.toml"
 state_update = { append = [{ open_left = "{{ outputs.open }}" }] }
 
 [[step.landed]]

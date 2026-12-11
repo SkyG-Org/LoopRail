@@ -260,7 +260,7 @@ export def waves-markdown [plan: list, summary: string] {
 #
 # Every ticket must be in exactly one wave, no other ticket in any, and no two
 # tickets of a wave may touch one file. Prints {"waves": <the waves as
-# wave-tickets.toml takes them, such as [[16,17],[19]]>, "summary": <the plan as
+# ticket-waves.toml takes them, such as [[16,17],[19]]>, "summary": <the plan as
 # Markdown>, "problems": []}. When the plan breaks a rule, it prints
 # {"waves": [], "summary": "", "problems": [<one line per problem>]} first,
 # for the gate to record, and fails naming them.
