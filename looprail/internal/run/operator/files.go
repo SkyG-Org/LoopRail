@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -132,11 +133,35 @@ func (p Proposal) referenced() Proposal {
 
 func plainReferenced(s string) string { return hiddenSecret.ReplaceAllString(s, "$${$1}") }
 
+// variable is a reference to an environment variable, $<NAME> or
+// ${<NAME>…}, the form a saved fix step reads a secret in.
+var variable = regexp.MustCompile(`\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
+
+// EmptySecrets names, once each and in the order they first appear, the
+// secrets p reads, in what it runs or its brief, whose value is empty or
+// unset, so that unless they are set before it runs, it runs without them.
+// p is a saved proposal, which reads a secret as ${<NAME>}.
+func (p Proposal) EmptySecrets(secrets []string, value func(string) string) []string {
+	var empty []string
+	for _, text := range slices.Concat(p.Commands, []string{p.Script}, p.Verify, []string{p.Brief}) {
+		for _, m := range variable.FindAllStringSubmatch(text, -1) {
+			if name := m[1]; slices.Contains(secrets, name) && !slices.Contains(empty, name) && value(name) == "" {
+				empty = append(empty, name)
+			}
+		}
+	}
+	return empty
+}
+
 // shellReferenced is plainReferenced for sh text, except that an
 // [env.<NAME>] inside single quotes becomes '"${<NAME>}"', which closes the
-// quote, expands the variable in double quotes and reopens it. Text whose
-// quotes do not balance gets the plain rewrite. Quoted heredocs and $'…'
-// strings are not told apart, so they get the plain rewrite too.
+// quote, expands the variable in double quotes and reopens it, and one
+// inside a $'…' string becomes '"${<NAME>}"$', which reopens a $'…' string,
+// so the shell expands it there too. A comment and a heredoc's body get the
+// plain rewrite: an unquoted heredoc expands it, a quoted one (<<'EOF')
+// keeps the text ${<NAME>}, which a shell that reads the body, as
+// sh <<'EOF', expands. Text whose quotes do not balance gets the plain
+// rewrite.
 func shellReferenced(s string) string {
 	ms := hiddenSecret.FindAllStringSubmatchIndex(s, -1)
 	if len(ms) == 0 {
@@ -151,8 +176,11 @@ func shellReferenced(s string) string {
 	for _, m := range ms {
 		b.WriteString(s[last:m[0]])
 		ref := "${" + s[m[2]:m[3]] + "}"
-		if quoted[m[0]] {
+		switch quoted[m[0]] {
+		case singleQuote:
 			ref = `'"` + ref + `"'`
+		case dollarQuote:
+			ref = `'"` + ref + `"$'`
 		}
 		b.WriteString(ref)
 		last = m[1]
@@ -161,16 +189,38 @@ func shellReferenced(s string) string {
 	return b.String()
 }
 
-// singleQuoted says, for each byte of the sh text s, whether it is inside
-// single quotes, and whether s closes every quote it opens.
-func singleQuoted(s string) ([]bool, bool) {
+// quote is the kind of single quotes a byte of sh text is inside.
+type quote uint8
+
+const (
+	// The zero quote is outside single quotes, if maybe in double quotes.
+	_ quote = iota
+	// singleQuote is inside '…', which the next ' closes.
+	singleQuote
+	// dollarQuote is inside $'…', where \ escapes the byte after it, so
+	// \' is a quote that does not close it.
+	dollarQuote
+)
+
+// singleQuoted says, for each byte of the sh text s, which single quotes it
+// is inside, and whether s closes every quote it opens. Outside quotes,
+// a # that starts a word starts a comment to the end of its line, and a
+// heredoc's body runs from the line after its << to its delimiter line, or
+// to the end of s: a quote in either is text and opens nothing. Inside
+// arithmetic, $(( … )) or (( … )), << is a shift and # no comment.
+func singleQuoted(s string) ([]quote, bool) {
 	const (
 		bare = iota
 		single
+		dollar
 		double
 	)
-	quoted := make([]bool, len(s))
-	state := bare
+	quoted := make([]quote, len(s))
+	state, inWord := bare, false
+	// arith is how many parentheses are open in the arithmetic at i, its
+	// opening (( counting two, and 0 outside arithmetic.
+	arith := 0
+	var heredocs []heredoc
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		switch state {
@@ -178,7 +228,17 @@ func singleQuoted(s string) ([]bool, bool) {
 			if c == '\'' {
 				state = bare
 			} else {
-				quoted[i] = true
+				quoted[i] = singleQuote
+			}
+		case dollar:
+			switch {
+			case c == '\'':
+				state = bare
+			case c == '\\' && i+1 < len(s):
+				quoted[i], quoted[i+1] = dollarQuote, dollarQuote
+				i++
+			default:
+				quoted[i] = dollarQuote
 			}
 		case double:
 			switch {
@@ -188,17 +248,116 @@ func singleQuoted(s string) ([]bool, bool) {
 				state = bare
 			}
 		default:
-			switch c {
-			case '\\':
-				i++
-			case '\'':
-				state = single
-			case '"':
-				state = double
+			switch {
+			case arith > 0 && (c == '(' || c == ')'):
+				if c == '(' {
+					arith++
+				} else {
+					arith--
+				}
+				inWord = false
+			case strings.HasPrefix(s[i:], "((") && (!inWord || s[i-1] == '$'):
+				i, arith, inWord = i+1, 2, false
+			case c == '#' && !inWord && arith == 0:
+				for i+1 < len(s) && s[i+1] != '\n' {
+					i++
+				}
+			case c == '\n' && len(heredocs) > 0:
+				i = heredocBodies(s, i+1, heredocs) - 1
+				heredocs, inWord = nil, false
+			case arith > 0 && strings.HasPrefix(s[i:], "<<"):
+				i, inWord = i+1, false
+			case strings.HasPrefix(s[i:], "<<<"):
+				i, inWord = i+2, false
+			case strings.HasPrefix(s[i:], "<<"):
+				h, end, ok := heredocOperator(s, i+2)
+				if !ok {
+					return quoted, false
+				}
+				heredocs = append(heredocs, h)
+				i, inWord = end-1, false
+			case c == '\\', strings.HasPrefix(s[i:], "$$"):
+				i, inWord = i+1, true
+			case strings.HasPrefix(s[i:], "$'"):
+				i, state, inWord = i+1, dollar, true
+			case c == '\'':
+				state, inWord = single, true
+			case c == '"':
+				state, inWord = double, true
+			default:
+				inWord = strings.IndexByte(wordEnds, c) < 0
 			}
 		}
 	}
 	return quoted, state == bare
+}
+
+// wordEnds are the bytes that end an unquoted sh word.
+const wordEnds = " \t\n;&|()<>"
+
+// heredoc is a heredoc's delimiter, and whether its operator was <<-, which
+// strips the tabs that start each line of its body.
+type heredoc struct {
+	delim string
+	tabs  bool
+}
+
+// heredocOperator reads the word that follows a << at s[i:], its quotes
+// removed, and returns the heredoc and the index after the word. It is not
+// ok when there is no word or a quote in it does not close.
+func heredocOperator(s string, i int) (heredoc, int, bool) {
+	var h heredoc
+	if i < len(s) && s[i] == '-' {
+		h.tabs = true
+		i++
+	}
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+		i++
+	}
+	start := i
+	var d strings.Builder
+	for ; i < len(s) && strings.IndexByte(wordEnds, s[i]) < 0; i++ {
+		switch c := s[i]; c {
+		case '\\':
+			if i+1 < len(s) {
+				i++
+				d.WriteByte(s[i])
+			}
+		case '\'', '"':
+			end := strings.IndexByte(s[i+1:], c)
+			if end < 0 {
+				return h, 0, false
+			}
+			d.WriteString(s[i+1 : i+1+end])
+			i += 1 + end
+		default:
+			d.WriteByte(c)
+		}
+	}
+	h.delim = d.String()
+	return h, i, i > start
+}
+
+// heredocBodies skips the bodies of heredocs, in order, from s[i:], the
+// line after their operators, and returns the index after the last one's
+// delimiter line, or len(s) when it has none.
+func heredocBodies(s string, i int, heredocs []heredoc) int {
+	for _, h := range heredocs {
+		for i < len(s) {
+			line, next := s[i:], len(s)
+			if end := strings.IndexByte(line, '\n'); end >= 0 {
+				line, next = line[:end], i+end+1
+			}
+			i = next
+			if h.tabs {
+				line = strings.TrimLeft(line, "\t")
+			}
+			if line == h.delim {
+				break
+			}
+		}
+	}
+	return i
 }
 
 // hideAll is lines with hide applied to each, nil for none.

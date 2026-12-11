@@ -46,9 +46,9 @@ func (s *Server) ownTools() []tool {
 		{"notes.title", typed(s.notesTitle),
 			"Set the run's title to a few words on what this run is doing, drawn from its inputs, as \"Fix flaky trail test\": one line of at most 80 characters, written to operator/title.txt and shown above the looprail's name. Setting it again replaces it. While a title a person set stands, it writes nothing and answers with theirs."},
 		{"script.write", typed(s.scriptWrite),
-			"Validate a Starlark script and, when it is valid, save it as operator/scripts/<name>.star, replacing one of that name, with the run's secrets hidden as [env.NAME]. A script that is not valid is not saved: its problems come back with line and column. A script may use [env.NAME] for a run's secret inside a string literal, as \"[env.NAME]\" but not a raw r\"...\" one: script.run runs it with the real value, escaped for the literal. The saved file, its run records and the results hide the whole secret only: a part of it or a value computed from it, such as a slice or its characters, is kept as it is, so never print or return one."},
+			"Validate a Starlark script and, when it is valid, save it as operator/scripts/<name>.star, replacing one of that name, with the run's secrets hidden as [env.NAME]. A script that is not valid is not saved: its problems come back with line and column. A script may use [env.NAME] for a run's secret inside a string literal, as \"[env.NAME]\" but not a raw r\"...\" one: script.run runs it with the real value, escaped for the literal. The saved file, its run records and the results hide the whole secret only: a part of it or a value computed from it, such as a slice, a prefix or its characters, is kept as it is, so never print or return one."},
 		{"script.run", (*Server).addScriptRun,
-			"Run a saved script's main(input) with a JSON input, within 2 seconds, 10 million steps, 1 MiB of output and 64 KiB of prints. It returns the value, the printed lines and the step count, or the error, naming the limit when one ended it, and records the input and result as operator/scripts/<name>.<n>.json."},
+			"Run a saved script's main(input) with a JSON input, within 2 seconds, 10 million steps, 1 MiB of output and 64 KiB of prints. It returns the value, the printed lines and the step count, or the error, naming the limit when one ended it, with empty_secrets naming each secret the script used that is empty or unset, so it ran without it, and records the input and result as operator/scripts/<name>.<n>.json."},
 		{"script.list", typed(s.scriptList),
 			"The saved scripts and the numbers of their recorded runs."},
 	}
@@ -216,6 +216,10 @@ type scriptRunOut struct {
 	Steps         uint64       `json:"steps,omitempty"`
 	Error         *scriptError `json:"error,omitempty"`
 	Record        string       `json:"record"`
+	// EmptySecrets names, once each, the secrets the script used whose
+	// value is empty or unset, and Warning says it ran without them.
+	EmptySecrets []string `json:"empty_secrets,omitempty"`
+	Warning      string   `json:"warning,omitempty"`
 }
 
 // The most of a script run's value and of its printed lines a result
@@ -243,14 +247,17 @@ func (s *Server) scriptRun(ctx context.Context, in scriptRunIn) (any, error) {
 	if len(input) == 0 {
 		input = json.RawMessage("null")
 	}
-	src = operator.WithSecrets(src, s.secrets, os.Getenv)
+	src, empty := operator.WithSecrets(src, s.secrets, os.Getenv)
 	script, err := scripting.Compile(scriptFile(in.Name), []byte(src))
 	var res *scripting.Result
 	if err == nil {
 		res, err = script.RunJSON(ctx, input, s.scriptOpts...)
 	}
 	run := operator.ScriptRun{Input: input}
-	out := scriptRunOut{}
+	out := scriptRunOut{EmptySecrets: empty}
+	if len(empty) > 0 {
+		out.Warning = "the script ran without the secrets in empty_secrets: each is empty or unset in the run's environment, so its [env.NAME] became an empty string"
+	}
 	if err != nil {
 		var se *scripting.Error
 		if !errors.As(err, &se) {
