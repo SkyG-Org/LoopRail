@@ -195,15 +195,27 @@ func TestOldBashCompletionShell(t *testing.T) {
 // the one a person's zstyle names to order, group or hide them.
 const zshTag = "looprail"
 
+// zshFileTags are the tags zsh's _files offers files and folders under,
+// from its own file patterns or a person's file-patterns zstyle.
+var zshFileTags = map[string]bool{"globbed-files": true, "directories": true, "all-files": true, "files": true}
+
+// zshTimeout bounds one completion. The shell ends itself once the
+// completion is done, so it is reached only when zsh waits for a key.
+const zshTimeout = 30 * time.Second
+
 // zshCaptureSetup starts compsys in an interactive zsh and loads the script
 // as a .zshrc would, so compinit's compdef, _describe and _files are zsh's
 // own. It wraps only compadd, which writes each match it adds to $LR_OUT, a
 // line of its tag, its value and what the list shows for it, and ends the
-// shell once the completion is done.
+// shell once the completion is done, before zsh lists the matches. No list
+// and no list prompt can wait for a key on the way.
 const zshCaptureSetup = `PROMPT= RPROMPT=
 path=($LR_BIN $path)
+unsetopt auto_list list_beep
+LISTMAX=0
 autoload -Uz compinit && compinit -u -D
 zstyle ':completion:*' list-grouped false
+zstyle ':completion:*' list-prompt ''
 eval "$(looprail completion zsh)"
 compadd() {
     if [[ ${@[1,(i)(-|--)]} == *-(O|A|D)\ * ]]; then
@@ -235,8 +247,8 @@ print -r -- lr-ready
 // shell to end.
 const zshCaptureProbe = `zmodload zsh/zpty
 zpty z zsh -f -i
-zpty -w z "stty columns 1000; source ${(q)LR_SETUP}"
-zpty -r z line '*lr-ready*' || exit 3
+zpty -w z "stty rows 1000 columns 1000; source ${(q)LR_SETUP}"
+zpty -r z line '*lr-ready*' || { print -u2 "the interactive zsh ended before it loaded $LR_SETUP"; exit 3 }
 zpty -w -n z "looprail $LR_LINE"$'\t'
 while zpty -r z line; do :; done
 true
@@ -256,12 +268,17 @@ func zshComplete(t *testing.T, zsh string, p shellProject, words []string) []zsh
 	dir := t.TempDir()
 	setup, out := filepath.Join(dir, "setup.zsh"), filepath.Join(dir, "matches")
 	writeFile(t, setup, zshCaptureSetup)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), zshTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, zsh, "-f", "-c", zshCaptureProbe)
 	cmd.Dir = p.dir
 	cmd.Env = append(p.env(), "LR_BIN="+p.bin, "LR_SETUP="+setup, "LR_OUT="+out, "LR_LINE="+strings.Join(words, " "))
-	if b, err := cmd.CombinedOutput(); err != nil {
+	cmd.WaitDelay = time.Second
+	b, err := cmd.CombinedOutput()
+	switch {
+	case ctx.Err() != nil:
+		t.Fatalf("zsh completing looprail %s did not end within %s, waiting for a key:\n%s", strings.Join(words, " "), zshTimeout, b)
+	case err != nil:
 		t.Fatalf("zsh completing looprail %s: %v\n%s", strings.Join(words, " "), err, b)
 	}
 	data, err := os.ReadFile(out)
@@ -283,20 +300,23 @@ func zshComplete(t *testing.T, zsh string, p shellProject, words []string) []zsh
 // TestZshCompletionShell completes each line in zsh's own completion
 // system: the engine's candidates come under zshTag with their
 // descriptions, and the project's files only when the engine asks for
-// them.
+// them. It needs zsh's zsh/zpty module for the terminal, and skips
+// without it.
 func TestZshCompletionShell(t *testing.T) {
 	t.Parallel()
 	zsh := lookShell(t, "zsh")
+	if err := exec.Command(zsh, "-f", "-c", "zmodload zsh/zpty").Run(); err != nil {
+		t.Skipf("zsh cannot load zsh/zpty, which the test types into: %v", err)
+	}
 	p := newShellProject(t)
 	for _, words := range shellLines {
 		var got []candidate
 		files := false
 		for _, m := range zshComplete(t, zsh, p, words) {
-			_, err := os.Lstat(filepath.Join(p.dir, m.value))
 			switch {
 			case m.tag == zshTag:
 				got = append(got, m.candidate)
-			case err == nil:
+			case zshFileTags[m.tag]:
 				files = true
 			default:
 				t.Errorf("zsh offers %q under the tag %q for looprail %s, want %q", m.value, m.tag, strings.Join(words, " "), zshTag)
