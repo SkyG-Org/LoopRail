@@ -168,6 +168,12 @@ A client that does not declare the Tasks extension gets a log message, `notifica
 - Until the client sends `logging/setLevel`, the server sends `warning` and above. After that, it sends what the level the client set lets through.
 - A client that declares the Tasks extension gets `notifications/tasks/status` instead, never both.
 
+For a client that declares the Tasks extension, each run is a task whose `taskId` is its `run_id`, and stays so when the run is resumed.
+
+- The task is `input_required` while the run has an open request of any kind, the offer to update its files and the confirmation included, and `working` while it runs with none, its wait steps included.
+- Its `statusMessage` names each open request, the step it is about and the `provide_looprail_input` call that answers it.
+- `tasks/get` carries the run in `_meta."looprail/run"`, the same JSON as `looprail://run/<id>`, and `_meta."looprail/retryable"` says whether `resume_looprail` continues it.
+
 Not every client shows these messages:
 
 | Client | Shows the log message | Sends `logging/setLevel` |

@@ -31,17 +31,23 @@ type Task struct {
 }
 
 // The keys of a task's _meta: the run's own state, whether
-// resume_looprail can continue it, and, from tasks/get, the run itself.
+// resume_looprail can continue it, the URI of the run's resource and,
+// from tasks/get, the run as that resource gives it.
 const (
 	MetaState     = "looprail/state"
 	MetaRetryable = "looprail/retryable"
+	MetaURI       = "looprail/uri"
 	MetaRun       = "looprail/run"
 	metaRelated   = "io.modelcontextprotocol/related-task"
 )
 
-// TaskStatus is the task status of a run state. A run waiting for inputs
-// or an answer needs input, and one waiting on its wait steps works; an
-// interrupted run failed, and is retryable.
+// TaskStatus is the task status of a run in state, which runState takes
+// from the run's model. A live run with an open request of any kind, the
+// offer to update its files, the confirmation, the inputs, a question, a
+// checkpoint or a proceed, needs input; any other live run works, its
+// wait steps included. A run that passed completed, one a person or a
+// client cancelled is cancelled, and one that ended on a failure, or
+// stopped with its process gone, failed.
 func TaskStatus(state string) string {
 	switch state {
 	case runAwaitingInputs, runNeedsInput:
@@ -61,24 +67,42 @@ func taskOf(rv runView, state string, at time.Time) Task {
 		ID: rv.facts.ID, Status: TaskStatus(state), StatusMessage: taskMessage(rv, state),
 		CreatedAt: rv.facts.Started.UTC().Format(time.RFC3339Nano), LastUpdatedAt: at.UTC().Format(time.RFC3339Nano),
 		PollInterval: pollInterval,
-		Meta:         map[string]any{MetaState: state, MetaRetryable: state == runInterrupted || rv.facts.Resumable && rv.state != runPassed},
+		Meta:         map[string]any{MetaState: state, MetaRetryable: retryable(rv, state), MetaURI: RunURI + rv.facts.ID},
 	}
 }
 
+// taskGet is the task tasks/get gives of the run rv at now, with the run
+// in its _meta as resources/read of its URI gives it, from the same
+// function.
+func taskGet(rv runView, now time.Time) Task {
+	task := taskOf(rv, rv.state, rv.updated)
+	task.Meta[MetaRun] = runResource(rv, now)
+	return task
+}
+
+// retryable says resume_looprail can continue the run rv, which stopped
+// in state: its model holds the Resume its last run event gave, it was
+// interrupted, or the server found its checkpoint.
+func retryable(rv runView, state string) bool {
+	if live(state) || state == runPassed {
+		return false
+	}
+	return rv.m.Resume != "" || state == runInterrupted || rv.facts.Resumable
+}
+
+// taskMessage words the run rv in state: each open request, with the step
+// it is about and the call that answers it; else what the run waits on,
+// how it stopped, its last error, or its state and changes.
 func taskMessage(rv runView, state string) string {
 	switch state {
 	case runAwaitingInputs, runNeedsInput:
 		var asks []string
 		for _, r := range rv.m.Requests {
-			kind := requestKind(r)
-			if agent(r) {
-				kind = "the agent's " + kindName(r) + " " + kind
-			} else if typed(r) {
-				kind = "a " + kindName(r) + " " + kind
-			}
-			asks = append(asks, r.ID+" ("+kind+")")
+			asks = append(asks, "waits for "+requestWords(r)+": call provide_looprail_input "+answerCall(rv.facts.ID, r))
 		}
-		return "waits for " + strings.Join(asks, ", ") + "; answer with provide_looprail_input"
+		if len(asks) > 0 {
+			return strings.Join(asks, "; ")
+		}
 	case runWaiting:
 		var waits []string
 		for _, w := range rv.m.Waits {
@@ -101,6 +125,41 @@ func taskMessage(rv runView, state string) string {
 		return state + ": " + model.ChangesText(c)
 	}
 	return state
+}
+
+// requestWords names the open request r, of any of the six kinds, with its
+// id and the step it is about.
+func requestWords(r *model.Request) string {
+	var what string
+	switch r.Kind {
+	case model.KindMigrate:
+		what = "the offer to update its files to the current spec major"
+	case model.KindConfirm:
+		what = "the confirmation to start"
+	case model.KindInputs:
+		what = "its inputs"
+	case model.KindCheckpoint:
+		what = "whether to continue from its checkpoint"
+	case model.KindProceed:
+		what = "whether to proceed although its checkpoint no longer matches"
+	default:
+		what = "question " + r.ID
+		if agent(r) {
+			what = "the agent's " + kindName(r) + " " + what
+		} else if typed(r) {
+			what = "a " + kindName(r) + " " + what
+		}
+	}
+	if r.Kind != model.KindQuestion {
+		what += " (" + r.ID + ")"
+	}
+	if r.Step != "" {
+		what += " about step " + r.Step
+		if r.Item != nil {
+			what += fmt.Sprintf(", item %d", *r.Item)
+		}
+	}
+	return what
 }
 
 // watchRuns follows each state a run enters, from now until the
@@ -201,12 +260,15 @@ func (c *extConn) taskCall(ctx context.Context, method string, params json.RawMe
 	if err := json.Unmarshal(params, &p); err != nil || p.ID == "" {
 		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: method + " needs taskId, the run's id"}
 	}
-	rv, page, err := t.events(p.ID, nil, taskEvents)
+	rv, err := t.one(p.ID)
 	if err != nil {
 		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: err.Error()}
 	}
 	switch method {
 	case "tasks/cancel":
+		// What cancel_looprail does: the control reply kill to a run that
+		// takes controls, which ends with the run's own done event, else
+		// the interrupt.
 		if !live(rv.state) {
 			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: fmt.Sprintf("task %s is already %s, so it cannot be cancelled", p.ID, TaskStatus(rv.state))}
 		}
@@ -217,13 +279,12 @@ func (c *extConn) taskCall(ctx context.Context, method string, params json.RawMe
 	case "tasks/result":
 		return c.taskResult(ctx, p.ID)
 	}
-	task := taskOf(rv, rv.state, rv.updated)
-	task.Meta[MetaRun] = eventsOutput(rv, page)
-	return task, nil
+	return taskGet(rv, time.Now()), nil
 }
 
 // taskResult waits for the run to end, or for ctx to, and answers what
-// get_looprail_status would say about it.
+// get_looprail_status would say about it: the outputs its done event
+// gave, and for a failed run its errors and last output.
 func (c *extConn) taskResult(ctx context.Context, id string) (any, error) {
 	t := c.h.t
 	for {

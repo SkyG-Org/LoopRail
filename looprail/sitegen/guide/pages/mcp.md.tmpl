@@ -212,27 +212,26 @@ A client gets these layers only if it declares them in its capabilities, in `ini
 
 A client that declares `capabilities.tasks`, or the extension `io.modelcontextprotocol/tasks`, gets each run as an MCP task. The server declares `tasks` with `list` and `cancel`.
 
-A task's `taskId` is its run's `run_id`, the one `start_looprail` returns. No other run ever gets that id, and it stays the same when the run is resumed. Its status comes from the run's state:
+A task's `taskId` is its run's `run_id`, the one `start_looprail` returns. No other run ever gets that id, and it stays the same when the run is resumed. Its status comes from the run as its events tell it:
 
-| Run state | Task status |
-| --- | --- |
-| `awaiting_inputs`, `needs_input` | `input_required` |
-| `running`, `waiting` | `working` |
-| `passed` | `completed` |
-| `failed` | `failed` |
-| `cancelled` | `cancelled` |
-| `interrupted` | `failed`, with `_meta."looprail/retryable"` true |
+| The run | Task status | Run state |
+| --- | --- | --- |
+| an open request of any kind: the offer to update its files (`migrate`), the confirmation (`confirm`), the inputs, a question, a checkpoint or a proceed | `input_required` | `awaiting_inputs`, `needs_input` |
+| running with no open request, wait steps included | `working` | `running`, `waiting` |
+| ended and passed | `completed` | `passed` |
+| ended on a failure, or stopped with its process gone | `failed` | `failed`, `interrupted` |
+| cancelled by a person or a client | `cancelled` | `cancelled` |
 
-- Every task's `_meta` carries `looprail/state`, the run's own state, and `looprail/retryable`, whether `resume_looprail` can continue it.
-- `statusMessage` names the pending requests, the last error or how to resume, or else the state and changes, as in `running: +1231 -123, 42 files read`.
+- Every task's `_meta` carries `looprail/state`, the run's own state, `looprail/uri`, the run's resource `looprail://run/<id>`, and `looprail/retryable`, whether `resume_looprail` can continue it: true for a stopped run whose last run event says how to resume it, or that was interrupted, or whose checkpoint the server found.
+- `statusMessage` names each open request, by its kind and id, with the step it is about and the `provide_looprail_input` call that answers it, as in `waits for the confirmation to start (confirm): call provide_looprail_input {"run_id":"…","id":"confirm","confirm":{…}}`. With no open request, it says what the run waits on, the last error or how to resume, or else the state and changes, as in `running: +1231 -123, 42 files read`.
 - `ttl` is null, and `pollInterval` is 2000.
 
 The requests and notifications of tasks:
 
 - **`tasks/list`** lists every run the server owns or found, those another process runs included.
-- **`tasks/get`** gives the task, with the run in `_meta."looprail/run"`: its status, its static `inputs` and its last 50 `events`, oldest first.
-- **`tasks/cancel`** works like `cancel_looprail` and keeps the checkpoint. A run that has ended is refused.
-- **`tasks/result`** waits until the run ends, then answers what `get_looprail_status` says, with `_meta."io.modelcontextprotocol/related-task"`. A `notifications/cancelled` naming the request ends the wait, and the request gets no answer.
+- **`tasks/get`** gives the task, with the run in `_meta."looprail/run"`: what `resources/read` of `looprail://run/<id>` gives at that moment, from the same function, which is what `get_looprail_status` with its `run_id` gives.
+- **`tasks/cancel`** does what `cancel_looprail` does: a run that takes controls gets the `control` reply `kill` and ends with its own `done` event, and any other run gets the interrupt. It keeps the checkpoint. A run that has ended is refused.
+- **`tasks/result`** waits until the run ends, then answers what `get_looprail_status` says: the outputs of its `done` event, and for a failed run its errors and last output. It carries `_meta."io.modelcontextprotocol/related-task"`. A `notifications/cancelled` naming the request ends the wait, and the request gets no answer.
 - **`notifications/tasks/status`** comes once for each state a run enters, which the server tells from the change each event makes to the run's model and from the run's process. For a foreign run, it comes once the server has seen the run, within about a second of each change.
 
 A run still starts with `start_looprail` or a looprail's tool and is answered with `provide_looprail_input`. The server does not take task-augmented `tools/call`.

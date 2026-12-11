@@ -88,8 +88,13 @@ func runResult(rv runView, v view) (*mcp.CallToolResult, *StatusOutput) {
 
 // runStatus is the data of the answer about one run as v shows it.
 func runStatus(rv runView, v view) *StatusOutput {
+	return runStatusAt(rv, v, time.Now())
+}
+
+// runStatusAt is runStatus with the elapsed times at now.
+func runStatusAt(rv runView, v view, now time.Time) *StatusOutput {
 	cursor := rv.version
-	out := &StatusOutput{Runs: []RunOutput{runOutput(rv, v, time.Now())}, Cursor: &cursor, Since: v.since, Expired: v.expired, Next: nextStep(rv)}
+	out := &StatusOutput{Runs: []RunOutput{runOutput(rv, v, now)}, Cursor: &cursor, Since: v.since, Expired: v.expired, Next: nextStep(rv)}
 	if v.step != "" && rv.m.Step(v.step) == nil {
 		out.Runs[0].Missing = v.step
 	}
