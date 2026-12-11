@@ -90,6 +90,20 @@ func TestTheTablePaintsOnlyWhenItColours(t *testing.T) {
 			t.Errorf("term paints %q, the output package %q", got, want)
 		}
 	}
+	// The codes term cuts out of the output package's drawing, pinned: a
+	// change to how ui draws, which the comparison above follows, fails
+	// here instead of breaking the table's colour unseen.
+	for code, want := range map[string]string{
+		Bold: "\x1b[1m", Dim: "\x1b[2m", Red: "\x1b[31m", Green: "\x1b[32m", Yellow: "\x1b[33m",
+		Blue: "\x1b[34m", Magenta: "\x1b[35m", Cyan: "\x1b[36m", reset: "\x1b[0m",
+	} {
+		if code != want {
+			t.Errorf("term derives the code %q, want %q", code, want)
+		}
+	}
+	if got, want := paint(Yellow+Bold, "x"), "\x1b[33m\x1b[1mx\x1b[0m"; got != want {
+		t.Errorf("Yellow + Bold paints %q, want %q", got, want)
+	}
 	painted := TableWith(steps, now, TableOpts{Color: true})
 	for _, want := range []string{paint(Green, "ok passed"), paint(Red+Bold, "!! failed"), paint(Magenta, "opus"), on.Faint("-")} {
 		if !strings.Contains(painted, want) {
@@ -102,6 +116,23 @@ func TestCutDropsTabsAndControlCharacters(t *testing.T) {
 	got := Cut("ok  \texample/x\t(cached)\r")
 	if want := "ok   example/x (cached)"; got != want {
 		t.Errorf("cut = %q, want %q", got, want)
+	}
+}
+
+// Text an agent wrote, an operator's headline or detail, draws no control
+// character and no escape: on one line in the status line, and keeping its
+// lines in CleanLines.
+func TestOperatorTextDrawsNoEscape(t *testing.T) {
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	s := events.Operator{Kind: "status", Headline: "Review\x1b[2K\ris\x07 next.\x1b]0;owned\x07"}
+	if got, want := StatusLine(s, now, 0, Painter(false)), "operator: Review[2Kis next.]0;owned · unknown"; got != want {
+		t.Errorf("the status line is %q, want %q", got, want)
+	}
+	if got, want := StatusLine(s, now, 0, Painter(true)), Cyan+"operator: Review[2Kis next.]0;owned · unknown"+reset; got != want {
+		t.Errorf("the painted status line is %q, want %q", got, want)
+	}
+	if got, want := CleanLines("one\x1b[31m\ttwo\nthree\u009b2J\r"), "one[31m two\nthree2J"; got != want {
+		t.Errorf("CleanLines = %q, want %q", got, want)
 	}
 }
 
