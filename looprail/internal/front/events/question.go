@@ -223,7 +223,7 @@ func init() {
 			"An answer to a failover that names no offered action is refused and the question asked again.",
 			"A question whose id already waits replaces it, and an answer is checked against the choices of the latest one; a client that keeps only the first still gets an answer accepted, but not fix.",
 			"The run's operator sends a failure's question again with its response in failure.operator and, when it proposes a fix step, the choice fix.",
-			"about operator_queue is asked once the run ended and its result was recorded, before the done event; answered close, or not in 30 seconds, the operator closes as a run with no question does.",
+			"about operator_queue comes once the run ended and its result was recorded, before the done event; unless answered finish in its wait, 30s by default, the operator closes as with no question.",
 		},
 		example: Question{Event: "question", ID: "q3", Step: "ci", Ask: "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin. Continue, or stop?",
 			Choices:   []string{"retry", "skip", "stop", "feedback", "ask"},
@@ -241,7 +241,7 @@ func init() {
 			"item":        {Type: "integer", What: "The for_each item, when the step runs per item."},
 			"ask":         {Type: "string", What: "The question as the step asked it, which a client that reads neither failure nor choices answers with text: a failover's ends in Continue, or stop? An agent's question fills ask and choices as well."},
 
-			"choices":                               {Type: "array of string", What: "The actions an answer may name: a failure's, a human step's, finish and close for operator_queue, or run, run_edited and decline for operator_command. Absent when it offers none."},
+			"choices":                               {Type: "array of string", What: "The answer's actions: a failure's skip, stop, retry with retries left, ask with a live agent, feedback with both, fix if proposed; a human step's; finish, close; run, run_edited, decline. Else absent."},
 			"failure":                               {Type: "object", What: "Set when a step failed and asks whether to go on."},
 			"failure.error":                         {Type: "string", What: "The step's error, without the output tail."},
 			"failure.output":                        {Type: "string", What: "The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's."},
