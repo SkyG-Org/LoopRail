@@ -7,7 +7,7 @@
 # Roadmap project (https://github.com/orgs/SkyG-Org/projects/15), so gh needs
 # the project scope.
 [metadata]
-name = "ticket_batch"
+name = "Ticket Batch"
 description = "Takes ready tickets: plans them into waves whose tickets share no file, asks a person, then runs the waves into main, each ticket on its own pull request into main that closes its issue, a wave starting once every ticket of the wave before it is closed; sets every landed ticket to Done, and fails when a ticket is still open."
 spec_version = "1.2.4"
 

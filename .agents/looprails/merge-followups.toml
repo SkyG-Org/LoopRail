@@ -6,7 +6,7 @@
 # (https://github.com/orgs/SkyG-Org/projects/15) and files the grouped issues
 # through file-issue.toml, so gh needs the project scope.
 [metadata]
-name = "merge_followups"
+name = "Merge Follow-ups"
 description = "Merges the open follow-up issues on the Looprails: Roadmap project into fewer, grouped issues: verifies each follow-up's findings against origin/main, groups the ones that still apply into what one pull request can do, files each group as a needs-scoping issue once a person agrees, closes the follow-ups it merged and those found obsolete, and writes a report."
 spec_version = "1.2.1"
 

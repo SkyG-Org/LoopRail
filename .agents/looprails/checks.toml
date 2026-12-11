@@ -1,5 +1,5 @@
 [metadata]
-name = "deterministic_checks"
+name = "Deterministic Checks"
 description = "Deterministic checks for the code base"
 spec_version = "1.0.0"
 

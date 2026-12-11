@@ -243,6 +243,67 @@ def looprails [c: record] {
   validate-looprails $c $bin
 }
 
+# The folder whose looprails the naming check holds to looprail_titles.
+export const naming_dir = ".agents/looprails"
+
+# The title each looprail of naming_dir declares as its [metadata] name, by
+# file. A readable title, such as Single Ticket for ticket-single.toml, cannot
+# be derived from the file name by a rule, so each file has its entry here.
+export const looprail_titles = [
+  [file title];
+  ["auto-fix.toml" "Auto Fix"]
+  ["checks.toml" "Deterministic Checks"]
+  ["ci-fix.toml" "CI Fix"]
+  ["code-loop.toml" "Code Loop"]
+  ["docs-sync.toml" "Docs Sync"]
+  ["file-issue.toml" "File Issue"]
+  ["implement.toml" "Implement"]
+  ["merge-followups.toml" "Merge Follow-ups"]
+  ["merge-main.toml" "Merge Main"]
+  ["plan-waves.toml" "Plan Waves"]
+  ["planned-next-simple.toml" "Planned Next (Simple)"]
+  ["release.toml" "Release"]
+  ["review.toml" "Review"]
+  ["ticket-batch.toml" "Ticket Batch"]
+  ["ticket-single.toml" "Single Ticket"]
+  ["ticket-single-waves.toml" "Single Ticket in Waves"]
+  ["ticket-waves.toml" "Ticket Waves"]
+]
+
+# What the naming check finds wrong with the looprails of naming_dir in ROOT,
+# against TITLES, a table of file and title: a looprail with no entry, an
+# entry that names no file, and a [metadata] name that differs from its
+# entry's title. Each names the file.
+export def naming-problems [root: path, titles: table = $looprail_titles] {
+  let dir = $root | path join $naming_dir
+  let files = glob ($dir | path join "*.toml") | path basename | sort
+  let listed = $titles | get --optional file | default []
+  let missing = $files | where {|f| $f not-in $listed } | each {|f|
+    $"($naming_dir)/($f): no entry in looprail_titles in nix/dev/looprail-dev/check.nu; add its file and title there"
+  }
+  let gone = $titles | where {|t| $t.file not-in $files } | each {|t|
+    $"($naming_dir)/($t.file): looprail_titles gives it the title \"($t.title)\", but there is no such file; remove its entry"
+  }
+  let differ = $titles | where {|t| $t.file in $files } | each {|t|
+    let path = $dir | path join $t.file
+    let declared = try { open --raw $path | from toml | get metadata?.name? } catch { return $"($naming_dir)/($t.file): does not parse as TOML" }
+    if $declared == $t.title { return null }
+    let shown = if $declared == null { "no [metadata] name" } else { $"\"($declared)\"" }
+    $"($naming_dir)/($t.file): declares ($shown), expected \"($t.title)\""
+  } | compact
+  $missing | append $gone | append $differ
+}
+
+# Fails when a looprail of naming_dir declares a title other than its entry in
+# looprail_titles, or a file and the list do not match, naming each file.
+def naming [c: record] {
+  let problems = naming-problems $c.root
+  if ($problems | is-empty) { return }
+  let text = $problems | str join "\n"
+  $"($text)\n" | save --raw --append $c.log
+  error make --unspanned { msg: $"These looprails' titles do not match their entries in looprail_titles:\n($text)" }
+}
+
 # The files only a change to the file format changes, as LRP-0000 defines it:
 # the schema, the since table and the load rules, each compared by what
 # wording alone cannot change. The load rules are compared by their ids: the
@@ -484,6 +545,7 @@ export def registry [] {
     conflicts: { tier: commit, run: {|c| conflicts $c } }
     docs: { tier: commit, run: {|c| docs $c } }
     lrp: { tier: commit, run: {|c| lrp $c } }
+    naming: { tier: commit, run: {|c| naming $c } }
     go-format: {
       tier: commit
       run: {|c|
