@@ -82,11 +82,11 @@ def read-checks [branch: string] {
 
 # Whether a heavy looprail may start on BRANCH, from STATE, what checks-state
 # read of main-checks on COMMIT, the commit BRANCH is at: {pass, message}. Only
-# green passes. The message names the commit, the state and the run's URL, and
-# what to do: run ci-fix on a red run, wait for a pending one, rerun a
-# cancelled one, start a missing one.
+# green passes. The message names the commit, the state and what to do: run
+# ci-fix on a red run, wait for a pending one, rerun a cancelled one, start a
+# missing one. The run's URL ends it, on its own line, so a copied link carries
+# no punctuation.
 export def start-check [state: record, commit: string, subject: string, branch: string] {
-  let url = if ($state.url | is-empty) { "" } else { $" ($state.url)" }
   let answer = "Answer retry to check again, skip to start the run anyway, or stop to end it."
   let fix = if $branch == "main" {
     $"run the ci-fix looprail to fix main first, and retry once ($checks_workflow) passes on the fix."
@@ -94,16 +94,17 @@ export def start-check [state: record, commit: string, subject: string, branch: 
     $"fix it on ($branch), or, when main is red too, run the ci-fix looprail and merge main into ($branch); retry once ($checks_workflow) passes on the fix."
   }
   let says = match $state.ci {
-    green => $"($checks_workflow) passed on it:($url). The run can start."
-    red => $"($checks_workflow) failed on it, ending ($state.end), so ($branch) is red:($url). Every coder would hit the same failure: ($fix) ($answer)"
-    cancelled => $"($checks_workflow) on it ended ($state.end), which no code change fixes:($url). Rerun it with `gh run rerun ($state.run)`, and retry once it passes. ($answer)"
+    green => $"($checks_workflow) passed on it. The run can start."
+    red => $"($checks_workflow) failed on it, ending ($state.end), so ($branch) is red. Every coder would hit the same failure: ($fix) ($answer)"
+    cancelled => $"($checks_workflow) on it ended ($state.end), which no code change fixes. Rerun it with `gh run rerun ($state.run)`, and retry once it passes. ($answer)"
     _ => (if $state.run == 0 {
       $"($checks_workflow) has not run on it, so it is not known to be green. It runs on every push to main; on another branch, start it with `gh workflow run ($checks_workflow) --ref ($branch)`. Retry once it passes. ($answer)"
     } else {
-      $"($checks_workflow) on it is ($state.end): the run hasn't finished yet:($url). Wait for it to finish, and retry once it passes. ($answer)"
+      $"($checks_workflow) on it is ($state.end): the run hasn't finished yet. Wait for it to finish, and retry once it passes. ($answer)"
     })
   }
-  { pass: ($state.ci == "green"), message: $"($branch) is at ($commit) \"($subject)\". ($says)" }
+  let url = if ($state.url | is-empty) { "" } else { $"\nThe run: ($state.url)" }
+  { pass: ($state.ci == "green"), message: $"($branch) is at ($commit) \"($subject)\". ($says)($url)" }
 }
 
 # Check that a branch's commit has a green main-checks run, before a heavy
@@ -111,7 +112,7 @@ export def start-check [state: record, commit: string, subject: string, branch: 
 #
 # Fetches BRANCH from origin and reads gh's latest main-checks run on the
 # commit it is at, as fix-main status does. Prints the commit, its state and
-# the run's URL, and exits 0 only when the run passed. A failed, pending
+# the run's URL, on its own last line, and exits 0 only when the run passed. A failed, pending
 # (queued or running), cancelled or missing run exits 1, with a message that
 # says which and what to do: run ci-fix on a failed run, wait for a pending
 # one. main-checks runs on pushes to main, so a branch other than main has a

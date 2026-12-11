@@ -1,9 +1,13 @@
 # Regression tests for the fix-main commands of ci-fix.toml, run by
 # `looprail-dev check tooling`. They cover its four paths: green, pending,
 # red and fixed, and red and not fixed; and fix-main check, the gate on the
-# start commit of the heavy looprails.
+# start commit of the heavy looprails, run against a local origin and a fake gh,
+# without the network.
 use std/assert
 use fixmain.nu *
+
+const fixmain = path self | path dirname | path join fixmain.nu
+const workflow = path self | path dirname | path join .. .. .. .github workflows main-checks.yml
 
 def tmp [name: string] { ^mktemp -d -t $"looprail-fixmain-($name).XXXXXX" | str trim }
 
@@ -44,6 +48,19 @@ def move-main [origin: path] {
 def gh-run [conclusion: string, status: string = "completed"] {
   { databaseId: 7, status: $status, conclusion: $conclusion, url: "https://example.com/run/7" }
 }
+
+# A gh, in a new folder for PATH, that prints RUNS as `gh run list --json`
+# would and records its arguments in the folder's calls file.
+def fake-gh [runs: list] {
+  let bin = tmp bin
+  $runs | to json | save ($bin | path join runs.json)
+  $"#!/bin/sh\necho \"$*\" >> '($bin)/calls'\ncat '($bin)/runs.json'\n" | save ($bin | path join gh)
+  ^chmod +x ($bin | path join gh)
+  $bin
+}
+
+# The words of MESSAGE that are links, as a person would copy them.
+def links [message: string] { $message | split row --regex '\s+' | where {|w| $w =~ '^https?://' } }
 
 def "test ci-state skips a pending or cancelled run and fixes only a red one" [] {
   assert equal (ci-state [] abc).ci pending "no run yet is pending"
@@ -86,6 +103,38 @@ def "test fix-main check passes only a green start commit, and says what to do o
   let branch_red = start-check (checks-state [(gh-run failure)]) def "S" ticket/1/x
   assert not $branch_red.pass
   for want in ["ticket/1/x is at def" "so ticket/1/x is red" "fix it on ticket/1/x" "ci-fix" "merge main into ticket/1/x"] { assert str contains $branch_red.message $want }
+
+  for result in [$green $red $running $cancelled $branch_red] {
+    assert equal (links $result.message) ["https://example.com/run/7"] "the link, copied as printed, carries no punctuation"
+  }
+  assert equal (links $none.message) []
+}
+
+def "test fix-main check exits 1 on a red start commit and 0 on a green one, from the run gh names on the fetched commit" [] {
+  let r = repos
+  let commit = ^git -C $r.top rev-parse HEAD | str trim
+  let check = {|runs|
+    let bin = fake-gh $runs
+    let out = with-env { PATH: ($env.PATH | prepend $bin) } {
+      do { cd $r.top; ^$nu.current-exe --no-config-file -c $"use '($fixmain)' *; main fix-main check main" | complete }
+    }
+    let calls = open --raw ($bin | path join calls) | lines
+    rm --recursive --force $bin
+    $out | merge { calls: $calls }
+  }
+  let red = do $check [(gh-run failure)]
+  assert equal $red.exit_code 1 "a red main fails the check"
+  for want in [$"main is at ($commit) \"init\"" "so main is red" "ci-fix"] { assert str contains $red.stderr $want }
+  assert equal (links $red.stderr) ["https://example.com/run/7"]
+  assert equal $red.calls [$"run list --workflow main-checks.yml --commit ($commit) --limit 1 --json databaseId,status,conclusion,url"] "gh is asked about the commit origin's main is at"
+
+  let green = do $check [(gh-run success)]
+  assert equal $green.exit_code 0 "a green main passes the check"
+  assert str contains $green.stderr "The run can start."
+
+  assert equal (do $check [(gh-run "" in_progress)]).exit_code 1 "a pending main fails the check"
+  assert equal (do $check []).exit_code 1 "a main with no run fails the check"
+  rm --recursive --force $r.origin $r.top
 }
 
 def "test fix-main check fails loudly when it cannot fetch the branch, rather than judging a stale commit" [] {
@@ -104,26 +153,53 @@ def "test fix-main check fails loudly when it cannot fetch the branch, rather th
   rm --recursive --force $r.origin $r.top
 }
 
+# main-checks' jobs and steps as gh names them in a run, read from the
+# workflow's own job keys: the race job of one package, the test job that sums
+# up the race jobs, lint and build. A job or step renamed in the workflow
+# renames them here, so the tests that parse them fail rather than pass on a
+# shape the workflow no longer has.
+def checks-jobs [] {
+  let jobs = open $workflow | get jobs
+  {
+    race: ($jobs.race.name | str replace '${{ matrix.package }}' ./internal/cli)
+    race_step: ($jobs.race.steps | last).name
+    test: $jobs.test.name
+    test_step: ($jobs.test.steps | last).name
+    lint: $jobs.lint.name
+    lint_step: ($jobs.lint.steps | last).name
+    build: $jobs.build.name
+    build_step: $"Run ($jobs.build.steps | last | get run)"
+  }
+}
+
 def "test the fixer's task names the failed jobs, their failure lines and the end of each failed job's log" [] {
+  let n = checks-jobs
   let jobs = [
-    { name: "lint", conclusion: success, steps: [{ name: "a", conclusion: success }] }
-    { name: "tests (-race)", conclusion: failure, steps: [{ name: "Unit tests", conclusion: success } { name: "Race tests", conclusion: failure }] }
+    { name: $n.lint, conclusion: success, steps: [{ name: $n.lint_step, conclusion: success }] }
+    { name: $n.race, conclusion: failure, steps: [{ name: "Set up job", conclusion: success } { name: $n.race_step, conclusion: failure }] }
+    { name: $n.test, conclusion: failure, steps: [{ name: $n.test_step, conclusion: failure }] }
+    { name: $n.build, conclusion: success, steps: [{ name: $n.build_step, conclusion: success }] }
   ]
-  assert equal (failed-jobs $jobs) [{ name: "tests (-race)", steps: ["Race tests"] }]
+  assert equal (failed-jobs $jobs) [
+    { name: "race ./internal/cli", steps: ["Race tests"] }
+    { name: "tests (-race)", steps: ["Every package passed under -race"] }
+  ]
   let log = [
-    "tests (-race)\tRace tests\t\u{feff}2026-12-03T10:00:00.1234567Z --- FAIL: TestX (0.2s)"
-    "tests (-race)\tRace tests\t2026-12-03T10:00:01.1234567Z ok  \tpkg/a\t1s"
-    "build\tnix build\t2026-12-03T10:00:02.1234567Z \u{1b}[31mred\u{1b}[0m ^[[90m11:03AM^[[0m"
-    "tests (-race)\tRace tests\t2026-12-03T10:00:03.1234567Z FAIL"
+    $"($n.race)\t($n.race_step)\t\u{feff}2026-12-03T10:00:00.1234567Z --- FAIL: TestX \(0.2s\)"
+    $"($n.race)\t($n.race_step)\t2026-12-03T10:00:01.1234567Z ok  \tpkg/a\t1s"
+    $"($n.build)\t($n.build_step)\t2026-12-03T10:00:02.1234567Z \u{1b}[31mred\u{1b}[0m ^[[90m11:03AM^[[0m"
+    $"($n.race)\t($n.race_step)\t2026-12-03T10:00:03.1234567Z FAIL"
+    $"($n.test)\t($n.test_step)\t2026-12-03T10:00:04.1234567Z go packages: success; race jobs: failure"
   ] | str join "\n"
   let logs = failed-logs $log 2
   assert equal (failed-logs $log 3).0.lines ["--- FAIL: TestX (0.2s)" "ok  \tpkg/a\t1s" "FAIL"] "the BOM and the timestamps go"
   assert equal $logs [
-    { job: "tests (-race)", marks: ["--- FAIL: TestX (0.2s)" "FAIL"], lines: ["ok  \tpkg/a\t1s" "FAIL"] }
-    { job: build, marks: [], lines: ["red 11:03AM"] }
+    { job: "race ./internal/cli", marks: ["--- FAIL: TestX (0.2s)" "FAIL"], lines: ["ok  \tpkg/a\t1s" "FAIL"] }
+    { job: "nix build", marks: [], lines: ["red 11:03AM"] }
+    { job: "tests (-race)", marks: [], lines: ["go packages: success; race jobs: failure"] }
   ] "a failure line outside the end of the log is still given, and the colours go"
   let task = fix-task abc123 "Add X" "https://example.com/run/7" (failed-jobs $jobs) $logs
-  for want in ["abc123 \"Add X\"" "https://example.com/run/7" "`gh run view 7 --log-failed`" "- tests (-race), in the step Race tests" "### tests (-race)" "--- FAIL: TestX" "### build"] {
+  for want in ["abc123 \"Add X\"" "https://example.com/run/7" "`gh run view 7 --log-failed`" "- race ./internal/cli, in the step Race tests" "- tests (-race), in the step Every package passed under -race" "### race ./internal/cli" "--- FAIL: TestX" "### nix build" "### tests (-race)"] {
     assert str contains $task $want
   }
   assert str contains (fix-task abc "S" u [] []) "gh named no failed job"
@@ -251,6 +327,7 @@ def main [] {
   let tests = [
     { name: "ci-state skips a pending or cancelled run and fixes only a red one", run: { test ci-state skips a pending or cancelled run and fixes only a red one } }
     { name: "fix-main check passes only a green start commit, and says what to do otherwise", run: { test fix-main check passes only a green start commit, and says what to do otherwise } }
+    { name: "fix-main check exits 1 on a red start commit and 0 on a green one, from the run gh names on the fetched commit", run: { test fix-main check exits 1 on a red start commit and 0 on a green one, from the run gh names on the fetched commit } }
     { name: "fix-main check fails loudly when it cannot fetch the branch, rather than judging a stale commit", run: { test fix-main check fails loudly when it cannot fetch the branch, rather than judging a stale commit } }
     { name: "the fixer's task names the failed jobs, their failure lines and the end of each failed job's log", run: { test the fixer's task names the failed jobs, their failure lines and the end of each failed job's log } }
     { name: "fix-checkout checks out the commit afresh, dropping what an earlier run left", run: { test fix-checkout checks out the commit afresh, dropping what an earlier run left } }
