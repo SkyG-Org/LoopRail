@@ -30,7 +30,11 @@ Below them, a table has a row per entry, with the columns Entry, Value now and C
 | History | A table under the row, with When, Step, Did and Change. Its first row is the entry's `start` value, its `default`. Each change after it names the step, `set` or `append`, and the value before and after, with the items a list gained or lost, each a JSON value. |
 
 - Values update as the run goes, with each `state` event.
-- The page reads a history only from the newest records of the run, at most 50 pages of 1000. A history bigger than those says, in place of its `start` row, how many older changes it does not show, and values before the first change it read are unknown.
+- A secret's entry, one whose name [marks it secret](looprail-page.md#json-values), shows its value masked, as `••••`. While it is empty it reads not set instead, in Value now and in its History.
+- The page reads a history from the newest records of the run, at most 50 pages of 1000, and keeps them for the 4 runs whose history it read last.
+- As the run goes, it keeps only the newest 50,000 or so records of a run and forgets the older ones. So a long run's history that was whole when the page opened can lose its oldest changes later.
+- A history that lacks changes says, in place of its `start` row, how many older changes it does not show, or that older changes may not be shown when it cannot count them yet. Values before the first change it keeps are unknown.
+- A history that lacks no change shows its `start` row and no such note.
 
 ## On the Line
 
