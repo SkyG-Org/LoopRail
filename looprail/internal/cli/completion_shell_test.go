@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // testedNushell is the nushell the nushell script was tested on. Its
@@ -189,59 +191,122 @@ func TestOldBashCompletionShell(t *testing.T) {
 	}
 }
 
-// TestZshCompletionShell sources the zsh script and calls _looprail with
-// no terminal. compdef, _describe and _files only work inside zsh's
-// completion widget, so they stand in for it: _describe prints the
-// value:description entries it is given, and _files a :files line.
+// zshTag is the tag the zsh script offers the engine's candidates under,
+// the one a person's zstyle names to order, group or hide them.
+const zshTag = "looprail"
+
+// zshCaptureSetup starts compsys in an interactive zsh and loads the script
+// as a .zshrc would, so compinit's compdef, _describe and _files are zsh's
+// own. It wraps only compadd, which writes each match it adds to $LR_OUT, a
+// line of its tag, its value and what the list shows for it, and ends the
+// shell once the completion is done.
+const zshCaptureSetup = `PROMPT= RPROMPT=
+path=($LR_BIN $path)
+autoload -Uz compinit && compinit -u -D
+zstyle ':completion:*' list-grouped false
+eval "$(looprail completion zsh)"
+compadd() {
+    if [[ ${@[1,(i)(-|--)]} == *-(O|A|D)\ * ]]; then
+        builtin compadd "$@"
+        return
+    fi
+    local -a hits shown
+    local disp i ret
+    for (( i = 1; i < $#; i++ )); do
+        [[ ${@[i]} == -[[:alpha:]]#d ]] && disp=${@[i+1]}
+    done
+    builtin compadd "$@"
+    ret=$?
+    builtin compadd -A hits "$@"
+    [[ -n $disp ]] && shown=("${(@P)disp}")
+    for (( i = 1; i <= $#hits; i++ )); do
+        print -r -- "$curtag"$'\t'"${hits[i]}"$'\t'"${shown[i]}" >> $LR_OUT
+    done
+    return ret
+}
+_lr_done() { exit }
+comppostfuncs=(_lr_done)
+bindkey '^I' complete-word
+print -r -- lr-ready
+`
+
+// zshCaptureProbe runs that zsh on a pseudo-terminal, which a completion
+// widget needs, types looprail and $LR_LINE and a tab, and waits for the
+// shell to end.
+const zshCaptureProbe = `zmodload zsh/zpty
+zpty z zsh -f -i
+zpty -w z "stty columns 1000; source ${(q)LR_SETUP}"
+zpty -r z line '*lr-ready*' || exit 3
+zpty -w -n z "looprail $LR_LINE"$'\t'
+while zpty -r z line; do :; done
+true
+`
+
+// zshMatch is a match zsh's completion added: its tag, its value and its
+// description.
+type zshMatch struct {
+	tag string
+	candidate
+}
+
+// zshComplete types looprail and words, plain words, at an interactive zsh
+// with the script loaded, presses tab and returns the matches it added.
+func zshComplete(t *testing.T, zsh string, p shellProject, words []string) []zshMatch {
+	t.Helper()
+	dir := t.TempDir()
+	setup, out := filepath.Join(dir, "setup.zsh"), filepath.Join(dir, "matches")
+	writeFile(t, setup, zshCaptureSetup)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, zsh, "-f", "-c", zshCaptureProbe)
+	cmd.Dir = p.dir
+	cmd.Env = append(p.env(), "LR_BIN="+p.bin, "LR_SETUP="+setup, "LR_OUT="+out, "LR_LINE="+strings.Join(words, " "))
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("zsh completing looprail %s: %v\n%s", strings.Join(words, " "), err, b)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	var got []zshMatch
+	for line := range strings.Lines(string(data)) {
+		fields := strings.SplitN(strings.TrimSuffix(line, "\n"), "\t", 3)
+		if len(fields) != 3 {
+			t.Fatalf("zsh wrote the match %q", line)
+		}
+		_, about, _ := strings.Cut(fields[2], " -- ")
+		got = append(got, zshMatch{fields[0], candidate{fields[1], strings.TrimSpace(about)}})
+	}
+	return got
+}
+
+// TestZshCompletionShell completes each line in zsh's own completion
+// system: the engine's candidates come under zshTag with their
+// descriptions, and the project's files only when the engine asks for
+// them.
 func TestZshCompletionShell(t *testing.T) {
 	t.Parallel()
 	zsh := lookShell(t, "zsh")
 	p := newShellProject(t)
 	for _, words := range shellLines {
-		quoted := []string{"looprail"}
-		for _, w := range words {
-			quoted = append(quoted, shellQuote(w))
-		}
-		probe := "path=(" + shellQuote(p.bin) + " $path)\n" +
-			"compdef() { : }\n" +
-			"_describe() { print -rl -- \"${(@P)4}\" }\n" +
-			"_files() { print -r -- :files }\n" +
-			"eval \"$(looprail completion zsh)\"\n" +
-			"words=(" + strings.Join(quoted, " ") + "); CURRENT=" + strconv.Itoa(len(words)+1) + "\n" +
-			"_looprail\n"
 		var got []candidate
 		files := false
-		for line := range strings.Lines(p.run(t, zsh, "-f", "-c", probe)) {
-			line = strings.TrimSuffix(line, "\n")
-			if line == ":files" {
+		for _, m := range zshComplete(t, zsh, p, words) {
+			_, err := os.Lstat(filepath.Join(p.dir, m.value))
+			switch {
+			case m.tag == zshTag:
+				got = append(got, m.candidate)
+			case err == nil:
 				files = true
-				continue
+			default:
+				t.Errorf("zsh offers %q under the tag %q for looprail %s, want %q", m.value, m.tag, strings.Join(words, " "), zshTag)
 			}
-			got = append(got, zshEntry(line))
 		}
 		checkShellLine(t, "zsh", p, words, got, true)
 		if wantFiles := p.want(words).offer == offerFiles; files != wantFiles {
 			t.Errorf("zsh offers files for looprail %s: %v, want %v", strings.Join(words, " "), files, wantFiles)
 		}
 	}
-}
-
-// zshEntry reads a _describe entry: the value, with each : escaped as \:,
-// then a : and the description.
-func zshEntry(line string) candidate {
-	var value strings.Builder
-	for i := 0; i < len(line); i++ {
-		switch {
-		case line[i] == '\\' && i+1 < len(line) && line[i+1] == ':':
-			value.WriteByte(':')
-			i++
-		case line[i] == ':':
-			return candidate{value.String(), line[i+1:]}
-		default:
-			value.WriteByte(line[i])
-		}
-	}
-	return candidate{value: value.String()}
 }
 
 // TestFishCompletionShell sources the fish script and asks complete -C,

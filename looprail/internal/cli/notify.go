@@ -110,7 +110,7 @@ func init() {
 
 	// The old spellings, hidden, that config's keys replace.
 	register(&node{
-		name: "detail", parent: "notify", hidden: true, usage: "<on|off>", replacedBy: "config set",
+		name: "detail", parent: "notify", hidden: true, usage: "<on|off>", replacedBy: "config set", until: notifyMovesUntil,
 		summary: "Add or take away a question's or an error's first line", example: "looprail notify detail on",
 		details: []string{
 			"Writes notify.detail, as looprail config set notify.detail true or false does.",
@@ -138,7 +138,7 @@ func init() {
 		exits: []exitCode{{2, "No action, or one that is not one of them, was named."}},
 	})
 	register(&node{
-		name: "set", parent: "notify command", hidden: true, usage: "<command>", replacedBy: "config set",
+		name: "set", parent: "notify command", hidden: true, usage: "<command>", replacedBy: "config set", until: notifyMovesUntil,
 		summary: "Set the notify command", example: "looprail notify command set 'cat >> ~/notifications.jsonl'",
 		details: []string{
 			"Writes notify.command, which every run runs with sh -c per notification, the event as JSON on stdin.",
@@ -158,7 +158,7 @@ func init() {
 		}),
 	})
 	register(&node{
-		name: "clear", parent: "notify command", hidden: true, replacedBy: "config unset",
+		name: "clear", parent: "notify command", hidden: true, replacedBy: "config unset", until: notifyMovesUntil,
 		summary: "Take the notify command away", example: "looprail notify command clear",
 		details: []string{
 			"Takes notify.command out of the config file.",
@@ -173,7 +173,7 @@ func init() {
 		}),
 	})
 	register(&node{
-		name: "show", parent: "notify command", hidden: true, replacedBy: "config get",
+		name: "show", parent: "notify command", hidden: true, replacedBy: "config get", until: notifyMovesUntil,
 		summary: "Print the notify command and where it came from", example: "looprail notify command show --json",
 		details: []string{
 			"Prints the notify command and its source: LOOPRAIL_NOTIFY_COMMAND or the config file.",
