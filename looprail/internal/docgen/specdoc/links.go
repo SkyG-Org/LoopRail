@@ -184,9 +184,8 @@ func combine(pages []Page) ([]byte, error) {
 		titles[p.Path] = slug(p.Title)
 	}
 	var b strings.Builder
-	b.WriteString(notice())
 	for _, p := range pages {
-		text := eachLink(strings.TrimPrefix(string(p.Text), notice()), func(target string) string {
+		text := eachLink(string(p.Text), func(target string) string {
 			if external(target) || strings.HasPrefix(target, "#") {
 				return target
 			}
