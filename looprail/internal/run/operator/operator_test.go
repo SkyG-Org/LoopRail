@@ -762,6 +762,7 @@ func TestAQuotedSecretExpands(t *testing.T) {
 		{"cat <<-'EOF' <<\"END\"\n\tit's [env.TOKEN]\n\tEOF\n'[env.TOKEN]'\nEND\nprintf '<%s>' '[env.TOKEN]'", "'${TOKEN}'\n<the value>"},
 		{"sh <<'EOF'\nprintf '<%s>' \"[env.TOKEN]\"\nEOF", "<the value>"},
 		{`printf '<%s>' "$#" 'a#b' "[env.TOKEN]"`, "<0><a#b><the value>"},
+		{"n=3\nprintf '<%s>' $((1<<2)) $(( (1 << n) + $((1)) ))\nprintf '<%s>' 'it[env.TOKEN]\n'", "<4><9><itthe value\n>"},
 	} {
 		n, err := f.WriteProposal(Proposal{Kind: ProposalShell, Description: "d", Script: tc.script})
 		if err != nil {
@@ -778,9 +779,10 @@ func TestAQuotedSecretExpands(t *testing.T) {
 			t.Errorf("%q printed %q, %v, want %q", p.Script, out, err, tc.want)
 		}
 	}
-	// A $'…' string is closed and reopened like single quotes, so the
-	// shell expands the secret in it, whether or not it knows $'…'.
-	n, err := f.WriteProposal(Proposal{Kind: ProposalShell, Description: "d", Commands: []string{`echo $'a [env.TOKEN] b'`}})
+	// A $'…' string is closed and reopened as a $'…' string, so the shell
+	// expands the secret in it, after an escaped \' too, and the escapes
+	// after it still apply.
+	n, err := f.WriteProposal(Proposal{Kind: ProposalShell, Description: "d", Commands: []string{`printf '<%s>' $'it\'s [env.TOKEN]\tb'`}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -788,10 +790,18 @@ func TestAQuotedSecretExpands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("sh", "-c", p.Commands[0])
+	if want := `$'it\'s '"${TOKEN}"$'\tb'`; !strings.Contains(p.Commands[0], want) {
+		t.Errorf("saved %q, want it to hold %q", p.Commands[0], want)
+	}
+	cmd := exec.Command("bash", "-c", p.Commands[0])
 	cmd.Env = append(os.Environ(), "TOKEN=the value")
-	if out, err := cmd.Output(); err != nil || !strings.Contains(string(out), "the value") {
+	if out, err := cmd.Output(); err != nil || string(out) != "<it's the value\tb>" {
 		t.Errorf("%q printed %q, %v", p.Commands[0], out, err)
+	}
+	// In bash's (( … )), << is a shift too, not a heredoc that would hide
+	// the quotes after it.
+	if got, want := shellReferenced("(( x << 3 ))\necho '[env.TOKEN]'"), `'"${TOKEN}"'`; !strings.Contains(got, want) {
+		t.Errorf("got %q, want it to hold %q", got, want)
 	}
 }
 

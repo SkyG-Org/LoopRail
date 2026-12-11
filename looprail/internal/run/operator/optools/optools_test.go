@@ -435,13 +435,14 @@ func TestScriptTools(t *testing.T) {
 	c.fails("script.write", map[string]any{"name": "../x", "source": "def main(input):\n    return 1\n"})
 }
 
-// TestScriptRunNamesAnEmptySecret runs a script that uses a secret set to
-// empty twice, and finds it named once with a warning that the script ran
-// without it, and no warning for a script whose secrets all have a value.
-func TestScriptRunNamesAnEmptySecret(t *testing.T) {
+// TestAnEmptySecretIsNamed runs a script that uses a secret set to empty
+// twice, and finds it named once with a warning that the script ran without
+// it, and no warning for a script whose secrets all have a value. A fix step
+// that reads it, and one that is unset, has them named the same way.
+func TestAnEmptySecretIsNamed(t *testing.T) {
 	t.Setenv("OPTOOLS_TOKEN", "s3cret-value")
 	t.Setenv("OPTOOLS_EMPTY", "")
-	t.Setenv(operator.SecretsEnv, "OPTOOLS_TOKEN,OPTOOLS_EMPTY")
+	t.Setenv(operator.SecretsEnv, "OPTOOLS_TOKEN,OPTOOLS_EMPTY,OPTOOLS_UNSET")
 	f := newFixture(t)
 	c := connect(t, f.runDir)
 	startTurn(t, f.runDir, operator.TurnInvestigation)
@@ -457,6 +458,13 @@ func TestScriptRunNamesAnEmptySecret(t *testing.T) {
 	c.call("script.write", map[string]any{"name": "full", "source": "def main(input):\n    return len(\"[env.OPTOOLS_TOKEN]\")\n"}, nil)
 	if raw, isErr := c.try("script.run", map[string]any{"name": "full"}); isErr || strings.Contains(raw, "empty_secrets") || strings.Contains(raw, "warning") {
 		t.Errorf("script.run with no empty secret = %s", raw)
+	}
+
+	var proposed fixOut
+	c.call("propose.fix_step", map[string]any{"kind": "shell", "description": "d",
+		"run": []string{"login '[env.OPTOOLS_EMPTY]' s3cret-value $OPTOOLS_UNSET", "echo \"${OPTOOLS_EMPTY:-x}\""}}, &proposed)
+	if !slices.Equal(proposed.EmptySecrets, []string{"OPTOOLS_EMPTY", "OPTOOLS_UNSET"}) || !strings.Contains(proposed.Warning, "runs without") {
+		t.Errorf("propose.fix_step with empty secrets = %+v", proposed)
 	}
 }
 

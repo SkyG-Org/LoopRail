@@ -98,11 +98,13 @@ or change anything on your own.
   Its text is run as written: `{{ env.NAME }}` is not filled in. A secret
   you write anyway, and any `[env.NAME]`, is saved as `${NAME}`, so it reads
   the environment variable NAME. Inside single quotes it is saved as
-  `'"${NAME}"'`, so the shell still expands it, in a `$'…'` string too. A
-  quote in a `#` comment or in a heredoc's body opens nothing. In a heredoc
-  it is saved as `${NAME}`: an unquoted heredoc expands it, but a quoted
-  one (`<<'EOF'`) keeps the text `${NAME}`, which only a shell that reads
-  the body, as `sh <<'EOF'`, expands. Avoid a quoted heredoc for a secret.
+  `'"${NAME}"'`, and inside a `$'…'` string as `'"${NAME}"$'`, so the shell
+  still expands it. A quote in a `#` comment or in a heredoc's body opens
+  nothing. In a heredoc it is saved as `${NAME}`: an unquoted heredoc
+  expands it, but a quoted one (`<<'EOF'`) keeps the text `${NAME}`, which
+  only a shell that reads the body, as `sh <<'EOF'`, expands. Avoid a quoted
+  heredoc for a secret. `propose.fix_step` names in `empty_secrets` each
+  secret the fix step reads that is empty or unset: it would run without it.
 
 ## Instead of a command, use a tool
 
