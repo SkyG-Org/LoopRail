@@ -180,6 +180,38 @@ test("the page checks the schema's bounds of an item as the server does", () => 
     assert.deepEqual(plain(G.cell('ab', { type: 'string', pattern: p })), { v: 'ab' }, p + ', which RE2 reads otherwise, is left to the server');
   }
   assert.equal(G.asJS('^a.b[.^]\\.$'), '^a[^\\n]b[.^]\\.$', "RE2's . is given as JavaScript's");
+  // Run in the browser these would backtrack for seconds per keystroke on a
+  // value such as 30 a's and a !: only the server, with RE2, checks them.
+  for (const p of ['^(a+)+$', '(a|a)*$', '^(a*)*$', '^(a|b){30}$', '^((a)+)*$', '^([a-z]+-)*$']) {
+    assert.equal(G.shape(p), null, p + ' has a repeat that holds a choice');
+    assert.deepEqual(plain(G.cell('aaa!', { type: 'string', pattern: p })), { v: 'aaa!' }, p + ' is left to the server');
+  }
+  const shapes = [
+    ['^[a-z]+$', { repeats: 1, bars: 0 }],
+    ['^(ab)+(-x)?$', { repeats: 2, bars: 0 }],
+    ['^a{3}b{2,}c{1,4}d{2,2}e*?$', { repeats: 3, bars: 0 }],
+    ['^[(+|)]*\\(\\+$', { repeats: 1, bars: 0 }],
+    ['^(dev|prod)$', { repeats: 0, bars: 1 }],
+  ];
+  for (const [p, want] of shapes) assert.deepEqual(G.shape(p), want, p);
+  // A pattern the page may run is tested only while its tries on the value
+  // stay in the budget: \d*\d*\d*x on 300 digits would take a second.
+  const digits = { type: 'string', pattern: '\\d*\\d*\\d*x' };
+  assert.deepEqual(plain(G.cell('12!', digits)), { err: '"12!" does not match pattern "\\\\d*\\\\d*\\\\d*x"' });
+  assert.deepEqual(plain(G.cell('1'.repeat(300) + '!', digits)), { v: '1'.repeat(300) + '!' }, 'a long value is left to the server');
+  assert.equal(G.tries({ repeats: 1, bars: 0 }, 9), 100);
+  assert.equal(G.tries({ repeats: 3, bars: 0 }, 20), 21 * 1771);
+  assert.equal(G.tries({ repeats: 3, bars: 0 }, 60), Infinity);
+  assert.equal(G.tries({ repeats: 0, bars: 40 }, 1), Infinity);
+  // A check of the whole list shares one budget of 1e6 tries, however many
+  // rows it has: 25 digits and a ! cost 98,658 tries each, so only the
+  // first ten of 200 such rows are tested, and the server checks the rest.
+  const near = '1'.repeat(25) + '!';
+  assert.equal(G.tries({ repeats: 3, bars: 0 }, 26), 98658);
+  const many = G.specOf({ name: 'codes', type: 'array', items: digits });
+  const rows = Array.from({ length: 200 }, () => [near]);
+  assert.deepEqual(G.read(many, rows).problems.map((p) => p.row), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(G.checkList(many, rows.map((r) => r[0])).map((p) => p.row), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.deepEqual(plain(G.cell('a\rb', { type: 'string', pattern: '^a.b$' })), { v: 'a\rb' }, "RE2's . matches \\r");
   const spec = G.specOf({ name: 'codes', type: 'array', items: { type: 'string', max_length: 3, pattern: '^[a-z]+$' } });
   assert.deepEqual(plain(G.read(spec, [['abc'], ['ABC']])).problems, [{ row: 1, col: 0, msg: '"ABC" does not match pattern "^[a-z]+$"' }]);
