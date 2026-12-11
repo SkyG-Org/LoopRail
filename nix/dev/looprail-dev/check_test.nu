@@ -286,6 +286,38 @@ def "test the looprails check loads every looprail file from the root and names 
   rm --recursive --force $top $temp
 }
 
+def "test the naming check holds the title of each looprail to its entry, naming the file" [] {
+  let source = ^git rev-parse --show-toplevel | str trim
+  assert equal (naming-problems $source) [] "every looprail of the checkout declares its entry's title"
+  let top = repo
+  let dir = $top | path join .agents looprails
+  mkdir $dir
+  looprail-file "Deterministic Checks" | save ($dir | path join checks.toml)
+  looprail-file "Planned Next (Simple)" | save ($dir | path join planned-next-simple.toml)
+  let titles = [[file title]; ["checks.toml" "Deterministic Checks"] ["planned-next-simple.toml" "Planned Next (Simple)"]]
+  assert equal (naming-problems $top $titles) [] "titles that match their entries pass"
+  assert equal (run-checks $top [naming]) [naming] "the check holds the folder to looprail_titles"
+
+  looprail-file deterministic_checks | save --force ($dir | path join checks.toml)
+  let differ = naming-problems $top $titles
+  assert equal ($differ | length) 1
+  assert str contains $differ.0 "checks.toml"
+  assert str contains $differ.0 '"deterministic_checks"'
+  assert str contains $differ.0 '"Deterministic Checks"'
+
+  looprail-file "Deterministic Checks" | save --force ($dir | path join checks.toml)
+  looprail-file Foo | save ($dir | path join foo.toml)
+  let missing = naming-problems $top $titles
+  assert equal ($missing | length) 1
+  assert str contains $missing.0 ".agents/looprails/foo.toml: no entry"
+
+  rm ($dir | path join foo.toml) ($dir | path join planned-next-simple.toml)
+  let gone = naming-problems $top $titles
+  assert equal ($gone | length) 1
+  assert str contains $gone.0 ".agents/looprails/planned-next-simple.toml: looprail_titles gives it"
+  rm --recursive --force $top
+}
+
 def "test every check has one hook tier and completes" [] {
   let top = ^git rev-parse --show-toplevel | str trim
   let checks = registry
@@ -1582,6 +1614,7 @@ def main [] {
     { name: "the docs check names each file, line, rule and size, outside fences", run: { test the docs check names each file, line, rule and size, outside fences } }
     { name: "the toml-lint check fails on a warning, not only on an error", run: { test the toml-lint check fails on a warning, not only on an error } }
     { name: "the looprails check loads every looprail file from the root and names each that does not load", run: { test the looprails check loads every looprail file from the root and names each that does not load } }
+    { name: "the naming check holds the title of each looprail to its entry, naming the file", run: { test the naming check holds the title of each looprail to its entry, naming the file } }
     { name: "every check has one hook tier and completes", run: { test every check has one hook tier and completes } }
     { name: "a check with no tier or an unknown one stops the hooks", run: { test a check with no tier or an unknown one stops the hooks } }
     { name: "each hook runs its tier and pre-push the tests, reporting every failure", run: { test each hook runs its tier and pre-push the tests, reporting every failure } }
