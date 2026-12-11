@@ -67,6 +67,9 @@ type node struct {
 	aliases []alias
 	// replacedBy is the path of the command that replaces it, if any.
 	replacedBy string
+	// until is the date, YYYY-MM-DD, a replaced command works until, which
+	// its hint prints, and empty for none.
+	until string
 
 	// Set as the tree is built.
 	path     string

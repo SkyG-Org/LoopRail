@@ -173,37 +173,59 @@ func browseLooprails(ctx context.Context, project, home string, global bool, scr
 	stderr := errOut.W
 	load := func() ([]listEntry, []catalog.Clash, error) { return loadLooprails(project, home, global) }
 	v := newListView(project, home, global, screen, load)
+	acts := listActs{
+		edit:  func(path string) error { return editFile(path, in, out, stderr) },
+		start: func(l launch, stdout, stderr io.Writer) int { return startListed(ctx, l, in, stdout, stderr) },
+	}
 	for {
 		final, err := tea.NewProgram(v, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
 		if err != nil {
 			errOut.Error(err.Error())
 			return 2
 		}
-		v = final.(listView)
-		v.done = false
-		switch v.next {
-		case listQuit:
-			return 0
-		case listEdit:
-			if err := editFile(v.file, in, out, stderr); err != nil {
-				v.note = "looprail: " + err.Error()
-			}
-			v.reload()
-		case listStart:
-			l := v.launch
-			v.form = nil
-			if !l.detach {
-				return startListed(ctx, l, in, out, stderr)
-			}
-			var said, errs bytes.Buffer
-			if code := startListed(ctx, l, in, &said, &errs); code != 0 {
-				v.note = fmt.Sprintf("%s did not start: %s", l.name, strings.TrimSpace(errs.String()))
-			} else {
-				v.note = fmt.Sprintf("Started %s in the background: %s · looprail runs shows it", l.name, strings.TrimSpace(said.String()))
-			}
-			v.reload()
+		var code int
+		var back bool
+		if v, code, back = final.(listView).after(acts, out, stderr); !back {
+			return code
 		}
 	}
+}
+
+// listActs is what the list does off its screen: edit a looprail file, and
+// start a run of a launch, writing to stdout and stderr.
+type listActs struct {
+	edit  func(path string) error
+	start func(l launch, stdout, stderr io.Writer) int
+}
+
+// after is what the list does once its screen ends, with acts. A file
+// edited, or a run started detached, comes back to the list read again,
+// with a note of how it went, and back true. A quit, or a run that takes
+// the terminal, writing to stdout and stderr, ends the list with code.
+func (v listView) after(acts listActs, stdout, stderr io.Writer) (_ listView, code int, back bool) {
+	v.done = false
+	switch v.next {
+	case listEdit:
+		if err := acts.edit(v.file); err != nil {
+			v.note = "looprail: " + err.Error()
+		}
+	case listStart:
+		l := v.launch
+		v.form = nil
+		if !l.detach {
+			return v, acts.start(l, stdout, stderr), false
+		}
+		var said, errs bytes.Buffer
+		if code := acts.start(l, &said, &errs); code != 0 {
+			v.note = fmt.Sprintf("%s did not start: %s", l.name, strings.TrimSpace(errs.String()))
+		} else {
+			v.note = fmt.Sprintf("Started %s in the background: %s · looprail runs shows it", l.name, strings.TrimSpace(said.String()))
+		}
+	default:
+		return v, 0, false
+	}
+	v.reload()
+	return v, 0, true
 }
 
 // startListed runs looprail run with the launch's arguments. The settings

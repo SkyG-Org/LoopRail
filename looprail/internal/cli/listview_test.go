@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -215,6 +216,104 @@ func TestListClashStartsByPath(t *testing.T) {
 	want := []string{"run", filepath.Join(".agents", "looprails", "good.toml"), `{"loud":false,"who":"Ada"}`, "--detach"}
 	if !v.done || !slices.Equal(v.launch.args, want) || !v.launch.detach {
 		t.Errorf("args %q, want %q\n%s", v.launch.args, want, screen(v))
+	}
+}
+
+// The Start row marks the focus on its button, beside the row's lead, so a
+// keyboard user sees that enter starts the run.
+func TestListFormMarksTheFocusedStart(t *testing.T) {
+	f := listProject(t)
+	v := selectRow(t, newTestListView(t, f), "team.toml")
+	v = typeKeys(v, "enter")
+	if line := strings.TrimSpace(lineWith(screen(v), "[ Start run ]")); strings.HasPrefix(line, "> ") || strings.Contains(line, "enter starts") {
+		t.Errorf("the Start row is marked with the keys elsewhere: %q", line)
+	}
+	for v.form.field().kind != fieldStart {
+		v = typeKeys(v, "down")
+	}
+	if line := strings.TrimSpace(lineWith(screen(v), "[ Start run ]")); !strings.HasPrefix(line, "> ") || !strings.Contains(line, "enter starts") {
+		t.Errorf("the focused Start row is not marked: %q", line)
+	}
+	v.out.Color = true
+	if s := v.View(); !strings.Contains(s, "\x1b[7m\x1b[1m\x1b[32m[ Start run ]") {
+		t.Errorf("the focused Start button is not drawn in reverse:\n%q", lineWith(s, "Start run"))
+	}
+}
+
+// startedFrom is the list once its form started good, detached, and acts
+// took it, with what the run printed.
+func startedFrom(t *testing.T, code int, said, failed string) (listView, int, bool) {
+	t.Helper()
+	f := listProject(t)
+	v := selectRow(t, newTestListView(t, f), "good.toml")
+	v = typeKeys(v, "enter", "Ada", "down", "down", "right", "right", "ctrl+s")
+	if !v.done || !v.launch.detach {
+		t.Fatalf("not started detached:\n%s", screen(v))
+	}
+	acts := listActs{start: func(l launch, stdout, stderr io.Writer) int {
+		io.WriteString(stdout, said)
+		io.WriteString(stderr, failed)
+		return code
+	}}
+	return v.after(acts, io.Discard, io.Discard)
+}
+
+// A run started detached comes back to the list, read again, with a note of
+// its run id, or of why it did not start.
+func TestListDetachedStartComesBackWithANote(t *testing.T) {
+	v, code, back := startedFrom(t, 0, "1-abc\n", "")
+	if want := "Started good in the background: 1-abc · looprail runs shows it"; !back || code != 0 || v.done || v.form != nil || !strings.Contains(screen(v), want) {
+		t.Errorf("back %v, code %d, done %v, form %v; no %q in:\n%s", back, code, v.done, v.form != nil, want, screen(v))
+	}
+	v, _, back = startedFrom(t, 2, "", "looprail: the run folder is locked\n")
+	if want := "good did not start: looprail: the run folder is locked"; !back || !strings.Contains(screen(v), want) {
+		t.Errorf("back %v; no %q in:\n%s", back, want, screen(v))
+	}
+}
+
+// A run that takes the terminal ends the list with its exit code, writing
+// to the list's own output.
+func TestListAttachedStartEndsTheList(t *testing.T) {
+	f := listProject(t)
+	v := selectRow(t, newTestListView(t, f), "team.toml")
+	v = typeKeys(v, "enter", "7", "ctrl+s")
+	var out strings.Builder
+	acts := listActs{start: func(l launch, stdout, _ io.Writer) int {
+		io.WriteString(stdout, strings.Join(l.args, " "))
+		return 3
+	}}
+	if _, code, back := v.after(acts, &out, io.Discard); back || code != 3 || !strings.HasPrefix(out.String(), "run team ") {
+		t.Errorf("back %v, code %d, the run wrote %q", back, code, out.String())
+	}
+}
+
+// e edits the file in $VISUAL, and the list reads it again; an editor that
+// fails leaves a note and reads it again too.
+func TestListEditReloadsTheFile(t *testing.T) {
+	f := listProject(t)
+	broken := filepath.Join(t.TempDir(), "team.toml")
+	writeFile(t, broken, strings.Replace(brokenLooprail, `"broken"`, `"team"`, 1))
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	acts := listActs{edit: func(path string) error { return editFile(path, null, null, io.Discard) }}
+	v := selectRow(t, newTestListView(t, f), "team.toml")
+	v = typeKeys(v, "e")
+	if !v.done || v.next != listEdit {
+		t.Fatalf("e: done %v next %v", v.done, v.next)
+	}
+	t.Setenv("VISUAL", "cp "+shellQuote(broken))
+	v, _, back := v.after(acts, io.Discard, io.Discard)
+	if line := lineWith(screen(v), "team "); !back || v.done || !strings.Contains(line, "not valid") {
+		t.Errorf("back %v, done %v; the edited row is %q", back, v.done, line)
+	}
+	t.Setenv("VISUAL", "false")
+	v = typeKeys(v, "e")
+	v, _, back = v.after(acts, io.Discard, io.Discard)
+	if want := "looprail: editing " + v.file + " with false: exit status 1"; !back || !strings.Contains(screen(v), want) {
+		t.Errorf("back %v; no %q in:\n%s", back, want, screen(v))
 	}
 }
 

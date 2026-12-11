@@ -25,7 +25,8 @@ answer, and exits 1, changing nothing, when the run takes none, saying why; the
 question then still waits.
 
 Usage
-  looprail runs answer [flags] <run folder | run id> <action> [text]
+  looprail runs answer [flags] <run folder | run id> (<action> [text] | --text
+    <text> | --value <json>) [--file <path>]...
 
 Example
   looprail runs answer --id 1-1 a-028aac4ddb2f retry 'Run the tests first.'
