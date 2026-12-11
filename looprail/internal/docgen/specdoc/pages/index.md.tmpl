@@ -28,7 +28,7 @@ These pages are generated from the code:
 3. Change the descriptions, page templates and examples in `internal/docgen/specdoc`.
 4. Run `{% .Generator %}` from `looprail/`.
 
-- Never edit a page by hand. The generator writes every page and removes those it no longer writes. Tests fail on a page that differs.
+- No page is a file to edit: the pages are generated in the binary, and `looprail spec` and the MCP tool serve them.
 - A new load check needs a rule and an example that breaks it: see [Load rules](#load-rules).
 
 ## What the spec leaves unspecified
