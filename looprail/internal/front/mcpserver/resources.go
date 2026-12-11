@@ -102,9 +102,9 @@ func RunResources() []RunResource {
 		r("/"+partState+"/{+key}", "looprail-run-step-state", "The [state] of a looprail step's run, by its loop path, as w@3[0].", jsonMIME),
 		r("/"+partOperator, "looprail-run-operator", "The run's operator: its state, note and latest status update, and its turns queued, running and ended.", jsonMIME),
 		r("/"+partTurns+"/{turn}", "looprail-run-operator-turn", "One turn of the operator, by the number of its folder operator/turns/<n> or by its id: the turn and its transcript.", jsonMIME),
-		r("/"+partTrail, "looprail-run-trail", fmt.Sprintf("The newest %d records of the run's trail, oldest first. When the trail holds older ones, more names the get_looprail_trail call that pages through them.", trailRecords), jsonMIME),
-		r("/"+partLogs+"/{+step}", "looprail-run-step-logs", fmt.Sprintf("The newest %d records of a step's latest log folder, or a for_each item's, as rollout[1], oldest first. When it holds older ones, more names the call that gives them.", logRecords), jsonMIME),
-		r("/"+partOutput+"/{+step}", "looprail-run-step-output", fmt.Sprintf("The output log of a shell step's latest run, or a for_each item's, as rollout[1]: its last %d KiB. When it is longer, a first line says so, and get_looprail_output with from gives any part of it.", outputBytes>>10), textMIME),
+		r("/"+partTrail, "looprail-run-trail", fmt.Sprintf("The newest %d records of the run's trail, oldest first. When the trail holds older ones, more names the get_looprail_trail call that pages through them. Its resources/updated comes when a step changes: tail it in between with get_looprail_trail after the last record it gave.", trailRecords), jsonMIME),
+		r("/"+partLogs+"/{+step}", "looprail-run-step-logs", fmt.Sprintf("The newest %d records of a step's latest log folder, or a for_each item's, as rollout[1], oldest first. When it holds older ones, more names the call that gives them. Its resources/updated comes when its step changes: tail it in between with get_looprail_logs after the last record it gave.", logRecords), jsonMIME),
+		r("/"+partOutput+"/{+step}", "looprail-run-step-output", fmt.Sprintf("The output log of a shell step's latest run, or a for_each item's, as rollout[1]: its last %d KiB. When it is longer, a first line says so, and get_looprail_output with from gives any part of it. Its resources/updated comes when its step changes: tail it in between with get_looprail_output from the next of its last answer.", outputBytes>>10), textMIME),
 		r("/"+partEvents, "looprail-run-events", fmt.Sprintf("The run with its last %d events, oldest first. The same JSON as get_looprail_events with only its run_id.", taskEvents), jsonMIME),
 		r("/"+partLimits, "looprail-run-limits", "The limit slots the run holds and waits for, by limit key, while it is live.", jsonMIME),
 	}
@@ -1001,6 +1001,18 @@ func (s *subscriptions) watching(uri string) []*mcp.ServerSession {
 		}
 	}
 	return out
+}
+
+// watched says a session watches uri.
+func (s *subscriptions) watched(uri string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, uris := range s.by {
+		if uris[uri] {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *handlers) subscribe(_ context.Context, req *mcp.SubscribeRequest) error {

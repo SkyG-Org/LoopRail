@@ -121,6 +121,10 @@ type Options struct {
 	// maxSubscriptions is how many resources a session may subscribe to;
 	// defaultMaxSubscriptions when zero.
 	maxSubscriptions int
+	// updateEvery is the most often a resource's resources/updated goes
+	// out, and updateSettle how long the first change waits for more;
+	// UpdateEvery and UpdateSettle when zero.
+	updateEvery, updateSettle time.Duration
 }
 
 const (
@@ -169,6 +173,9 @@ func New(o Options) *Server {
 		UnsubscribeHandler: h.unsubscribe,
 	})
 	a.s = s
+	h.s = s
+	h.updates = newCoalescer(cmp.Or(o.updateEvery, UpdateEvery), cmp.Or(o.updateSettle, UpdateSettle), h.sendUpdated)
+	h.t.onEvent, h.t.onFacts, h.t.onList = h.runChanged, h.factsChanged, h.listChanged
 	s.AddReceivingMiddleware(a.middleware, h.resourcesMiddleware)
 	for i, spec := range toolSpecs() {
 		spec.add(s, h, toolNames[i], spec.summary)
@@ -197,8 +204,15 @@ type handlers struct {
 	// listed are the resources resources/list gives before the runs:
 	// RunsURI and the documentation, in order.
 	listed []*mcp.Resource
-	// subs are the resources each session subscribed to.
-	subs subscriptions
+	// subs are the resources each session subscribed to, and updates
+	// sends their resources/updated, at most one a resource each
+	// UpdateEvery.
+	subs    subscriptions
+	updates *coalescer
+	s       *mcp.Server
+	// connMu guards conns, the connections open now.
+	connMu sync.Mutex
+	conns  map[*extConn]bool
 	// updateMu guards updateShown, the update lines the session has shown.
 	updateMu    sync.Mutex
 	updateShown map[string]bool

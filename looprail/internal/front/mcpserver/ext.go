@@ -56,9 +56,10 @@ func (t *extTransport) Connect(ctx context.Context) (mcp.Connection, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &extConn{Connection: conn, h: t.h, extend: map[jsonrpc.ID]string{}, calls: map[jsonrpc.ID]context.CancelFunc{},
+	c := &extConn{Connection: conn, h: t.h, extend: map[jsonrpc.ID]string{}, calls: map[jsonrpc.ID]context.CancelFunc{}, listens: map[jsonrpc.ID]bool{},
 		usage: newUsage(t.a, t.h.o.TelemetryEvery, t.h.o.onTelemetryTick)}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
+	t.h.connected(c, true)
 	return c, nil
 }
 
@@ -91,11 +92,17 @@ type extConn struct {
 	// calls cancels each call a layer is answering, by its id, when the
 	// client sends notifications/cancelled for it.
 	calls map[jsonrpc.ID]context.CancelFunc
+	// initialized is set once the server answered the session's initialize,
+	// and listens holds the subscriptions/listen streams that opted in to
+	// notifications/resources/list_changed, by their id.
+	initialized bool
+	listens     map[jsonrpc.ID]bool
 }
 
 // Close ends the session, once every call it was answering is done.
 func (c *extConn) Close() error {
 	c.cancel()
+	c.h.connected(c, false)
 	err := c.Connection.Close()
 	c.usage.end()
 	return err
@@ -122,6 +129,9 @@ func (c *extConn) take(req *jsonrpc.Request) bool {
 	if req.Method == "notifications/cancelled" {
 		// The SDK still sees it, for the calls it answers itself.
 		c.cancelCall(req.Params)
+	}
+	if req.Method == "subscriptions/listen" && req.IsCall() {
+		c.listen(req)
 	}
 	if !req.IsCall() {
 		return false
@@ -334,6 +344,8 @@ func (c *extConn) Write(ctx context.Context, msg jsonrpc.Message) error {
 	if !ok {
 		return c.Connection.Write(ctx, msg)
 	}
+	// A listen stream ends with its answer.
+	c.unlisten(resp.ID)
 	c.mu.Lock()
 	method, extend := c.extend[resp.ID]
 	delete(c.extend, resp.ID)
@@ -356,6 +368,11 @@ func (c *extConn) Write(ctx context.Context, msg jsonrpc.Message) error {
 	c.usage.answered(resp)
 	err := c.Connection.Write(ctx, msg)
 	if method == "initialize" || method == "server/discover" {
+		if method == "initialize" && resp.Error == nil && err == nil {
+			c.mu.Lock()
+			c.initialized = true
+			c.mu.Unlock()
+		}
 		c.watchRuns()
 	}
 	return err
@@ -427,6 +444,7 @@ func (c *extConn) cancelCall(params json.RawMessage) {
 	if err != nil || !id.IsValid() {
 		return
 	}
+	c.unlisten(id)
 	c.mu.Lock()
 	cancel := c.calls[id]
 	c.mu.Unlock()
