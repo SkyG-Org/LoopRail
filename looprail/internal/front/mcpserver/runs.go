@@ -359,7 +359,10 @@ func (f *followFront) Mode() string { return followMode }
 func (f *followFront) Replaying() {
 	f.t.mu.Lock()
 	defer f.t.mu.Unlock()
-	f.fr.replayed = true
+	// A follow an earlier one superseded says nothing of the current one.
+	if f.fr.attempt == f.attempt {
+		f.fr.replayed = true
+	}
 }
 
 func (f *followFront) Attached(reply func([]byte) error, _ *content.Reader) {

@@ -497,3 +497,18 @@ func TestALiveRunWithNoEventsIsReplayedOnce(t *testing.T) {
 		t.Errorf("after a second replay the steps are %+v", again.m.Steps)
 	}
 }
+
+// A follow an earlier one superseded marks no replay: the follow under way
+// is the one that says whether the run was replayed.
+func TestASupersededFollowMarksNoReplay(t *testing.T) {
+	tr := &tracker{}
+	fr := &followed{attempt: 2}
+	(&followFront{t: tr, fr: fr, attempt: 1}).Replaying()
+	if fr.replayed {
+		t.Error("a superseded follow marked the run replayed")
+	}
+	(&followFront{t: tr, fr: fr, attempt: 2}).Replaying()
+	if !fr.replayed {
+		t.Error("the current follow did not mark the run replayed")
+	}
+}
