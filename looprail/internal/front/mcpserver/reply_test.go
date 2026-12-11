@@ -18,7 +18,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -49,7 +48,7 @@ func newScriptedRun(t *testing.T, answer func(*scriptedRun, events.Line)) *scrip
 		t.Fatal(err)
 	}
 	r := &scriptedRun{t: t, dir: dir, w: w, claim: claim, answer: answer,
-		runs: newFakeRuns(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})}
+		runs: newFakeRuns(Facts{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})}
 	t.Cleanup(r.end)
 	return r
 }
@@ -68,7 +67,7 @@ func (r *scriptedRun) end() {
 	r.ended.Do(func() {
 		r.w.Close()
 		r.claim.Release()
-		r.runs.set(supervisor.Run{ID: "r-1", Dir: r.dir, Events: r.dir, Gen: 1})
+		r.runs.set(Facts{ID: "r-1", Dir: r.dir, Events: r.dir, Gen: 1})
 	})
 }
 
@@ -314,7 +313,7 @@ func TestTitleWaitEndsOnlyOnTheTitleAsked(t *testing.T) {
 		{"a clear, no title", "", run("", ""), true},
 	}
 	for _, c := range cases {
-		if got := titleTook(c.asked)(c.ev); got != c.want {
+		if got := titleTook(owner{}.CleanTitle(c.asked))(c.ev); got != c.want {
 			t.Errorf("%s: titleTook(%q) = %v, want %v", c.name, c.asked, got, c.want)
 		}
 	}

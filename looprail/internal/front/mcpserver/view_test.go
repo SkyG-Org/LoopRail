@@ -13,7 +13,6 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite testdata/full-status.json")
@@ -89,7 +88,7 @@ func runningRun(now time.Time) runView {
 		s.Path = s.Name
 		m.Steps = append(m.Steps, s)
 	}
-	rv := fixture(runRunning, supervisor.Run{ID: "r-1", Dir: "/r", Output: []string{"a line"}}, m)
+	rv := fixture(runRunning, Facts{ID: "r-1", Dir: "/r", Output: []string{"a line"}}, m)
 	rv.version = 12
 	return rv
 }

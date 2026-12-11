@@ -48,7 +48,7 @@ func startProgress(t *testing.T, o Options) *progressHarness {
 		t.Fatal(err)
 	}
 	sup := supervisor.New(supervisor.Config{Scope: h.dir, Cwd: h.dir, Command: []string{self, fakeRunner, h.dir}})
-	o.Version, o.Dir, o.Home, o.Runs = "test", h.dir, t.TempDir(), sup
+	o.Version, o.Dir, o.Home, o.Runs = "test", h.dir, t.TempDir(), supervised{sup: sup}
 	s := New(o)
 	st, ct := mcp.NewInMemoryTransports()
 	ss, err := s.Connect(context.Background(), st, nil)
@@ -235,25 +235,25 @@ func TestNextSaysWhatToCall(t *testing.T) {
 	req := func(r *model.Request) *model.Run { return &model.Run{Requests: []*model.Request{r}} }
 	for _, c := range []struct {
 		state string
-		f     supervisor.Run
+		f     Facts
 		m     *model.Run
 		want  string
 	}{
-		{runRunning, supervisor.Run{}, nil,
+		{runRunning, Facts{}, nil,
 			`The run is still going. Call get_looprail_status {"run_id":"r-1","since":0,"wait_for":"step","wait_seconds":10} now, then tell the user what changed.`},
-		{runAwaitingInputs, supervisor.Run{}, req(&model.Request{ID: "inputs", Kind: model.KindInputs}),
+		{runAwaitingInputs, Facts{}, req(&model.Request{ID: "inputs", Kind: model.KindInputs}),
 			`provide_looprail_input {"run_id":"r-1","inputs":{...}}`},
-		{runNeedsInput, supervisor.Run{}, req(&model.Request{ID: "q2", Kind: model.KindQuestion, Item: ptr(1)}),
+		{runNeedsInput, Facts{}, req(&model.Request{ID: "q2", Kind: model.KindQuestion, Item: ptr(1)}),
 			`Ask the user what the run's pending request q2 asks, unless they already answered it, then call provide_looprail_input {"run_id":"r-1","id":"q2","text":"..."}`},
-		{runNeedsInput, supervisor.Run{}, req(&model.Request{ID: "checkpoint", Kind: model.KindCheckpoint}),
+		{runNeedsInput, Facts{}, req(&model.Request{ID: "checkpoint", Kind: model.KindCheckpoint}),
 			`provide_looprail_input {"continue":true,"id":"checkpoint","run_id":"r-1"}`},
-		{runNeedsInput, supervisor.Run{}, req(&model.Request{ID: "proceed", Kind: model.KindProceed}),
+		{runNeedsInput, Facts{}, req(&model.Request{ID: "proceed", Kind: model.KindProceed}),
 			`provide_looprail_input {"continue":true,"id":"proceed","run_id":"r-1"}`},
-		{runPassed, supervisor.Run{}, nil, "The run passed. Show the user its steps once more, with the tokens spent and the changes. There is nothing more to call."},
-		{runFailed, supervisor.Run{}, nil, "There is nothing more to call."},
-		{runFailed, supervisor.Run{Resumable: true}, nil, `resume_looprail {"run_id":"r-1"}`},
-		{runCancelled, supervisor.Run{Resumable: true}, nil, `The run was cancelled. Show the user its steps once more. It left a checkpoint; resume_looprail continues it: resume_looprail {"run_id":"r-1"}`},
-		{runInterrupted, supervisor.Run{Resumable: true}, nil, `It stopped before it finished. Show the user its steps once more. It left a checkpoint; resume_looprail continues it`},
+		{runPassed, Facts{}, nil, "The run passed. Show the user its steps once more, with the tokens spent and the changes. There is nothing more to call."},
+		{runFailed, Facts{}, nil, "There is nothing more to call."},
+		{runFailed, Facts{Resumable: true}, nil, `resume_looprail {"run_id":"r-1"}`},
+		{runCancelled, Facts{Resumable: true}, nil, `The run was cancelled. Show the user its steps once more. It left a checkpoint; resume_looprail continues it: resume_looprail {"run_id":"r-1"}`},
+		{runInterrupted, Facts{Resumable: true}, nil, `It stopped before it finished. Show the user its steps once more. It left a checkpoint; resume_looprail continues it`},
 	} {
 		if got := nextStep(fixture(c.state, c.f, c.m)); !strings.Contains(got, c.want) {
 			t.Errorf("%s: next is %q, want %q in it", c.state, got, c.want)
@@ -285,7 +285,7 @@ func TestProgressSaysWhatTheStatusBarSays(t *testing.T) {
 	} {
 		m.Apply(ev)
 	}
-	running := fixture(runRunning, supervisor.Run{}, m)
+	running := fixture(runRunning, Facts{}, m)
 	done, total, msg := progressOf([]runView{running}, now)
 	if done != 2 || total != 4 || msg != bar(running) || !strings.HasPrefix(msg, "review for 2 min") {
 		t.Errorf("progress %d/%d %q, the status bar says %q", done, total, msg, bar(running))
@@ -297,7 +297,7 @@ func TestProgressSaysWhatTheStatusBarSays(t *testing.T) {
 	ends := now.Add(50 * time.Minute)
 	w.Waits = []*model.Wait{{ID: "q1", Step: "devqueue", Path: "devqueue", Description: "the CI build", Until: "api", Since: &began, Attempt: 2, Attempts: 3, Timeout: "90m", TimeoutAt: &ends,
 		API: &events.WaitAPI{Requests: 9, Status: 503, Unanswered: 3, MaxUnanswered: 5}}}
-	waiting := fixture(runWaiting, supervisor.Run{ID: "r-2"}, w)
+	waiting := fixture(runWaiting, Facts{ID: "r-2"}, w)
 	_, _, msg = progressOf([]runView{waiting}, now)
 	if msg != bar(waiting) || !strings.Contains(msg, "devqueue is waiting for: the CI build") || !strings.Contains(msg, "attempt 2 of 3") {
 		t.Errorf("a waiting step %q, the status bar says %q", msg, bar(waiting))

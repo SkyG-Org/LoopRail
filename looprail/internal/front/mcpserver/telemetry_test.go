@@ -64,7 +64,7 @@ func startSession(t *testing.T, project, home, client string, every time.Duratio
 	t.Helper()
 	h := &telemetryHarness{t: t, out: &syncBuffer{}}
 	h.sup = supervisor.New(supervisor.Config{Scope: project, Cwd: project, Command: []string{"false"}})
-	s := New(Options{Version: "test", Dir: project, Home: home, Runs: h.sup, Log: &syncBuffer{}, DefaultWait: time.Millisecond, TelemetryEvery: every, CLI: stubCLI,
+	s := New(Options{Version: "test", Dir: project, Home: home, Runs: supervised{sup: h.sup}, Log: &syncBuffer{}, DefaultWait: time.Millisecond, TelemetryEvery: every, CLI: stubCLI,
 		onTelemetryTick: func() { h.ticks.Add(1) }})
 	st, ct := mcp.NewInMemoryTransports()
 	var err error

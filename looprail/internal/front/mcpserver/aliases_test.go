@@ -55,7 +55,7 @@ func startAliases(t *testing.T, project, home string, global bool) *aliasHarness
 		scope = home
 	}
 	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: []string{"false"}})
-	s := New(Options{Version: "test", Dir: project, Home: home, Global: global, Runs: sup, Log: h.log, RescanEvery: 20 * time.Millisecond})
+	s := New(Options{Version: "test", Dir: project, Home: home, Global: global, Runs: supervised{sup: sup}, Log: h.log, RescanEvery: 20 * time.Millisecond})
 	st, ct := mcp.NewInMemoryTransports()
 	ss, err := s.Connect(context.Background(), st, nil)
 	if err != nil {

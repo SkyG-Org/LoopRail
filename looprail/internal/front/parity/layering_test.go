@@ -19,11 +19,15 @@ const (
 )
 
 // forbidden are the packages a front end reads through the --std events
-// instead of reaching.
-var forbidden = []string{"run/engine", "run/flow", "run/operator"}
+// instead of reaching. The MCP server reaches the owner of the runs'
+// processes, run/supervisor, and what it reads of a run folder beside the
+// events, run/rundir, only through the Runs interface of front/mcpserver,
+// which cli/mcp.go wires in.
+var forbidden = []string{"run/engine", "run/flow", "run/operator", "run/supervisor", "run/rundir"}
 
-// fronts are the front ends held to forbidden.
-var fronts = []string{"front/web", "front/web2", "front/tui", "front/term"}
+// fronts are the front ends held to forbidden: the pages, the TUI, the
+// text of watch and the MCP server.
+var fronts = []string{"front/web", "front/web2", "front/tui", "front/term", "front/mcpserver"}
 
 // exempt are the packages a front end reaches that still reach a forbidden
 // package, each with its reason. A front end reaches a forbidden package
@@ -130,6 +134,24 @@ func violations(fronts []string, importsOf func(pkg string) []string, exempt map
 func TestFrontEndsImportNoRunPackage(t *testing.T) {
 	for _, v := range violations(fronts, importsOf(t), exempt) {
 		t.Error(v)
+	}
+}
+
+// An import of run/supervisor, run/rundir or run/engine by front/mcpserver
+// fails the import rules, naming the package.
+func TestTheMCPServerImportingARunPackageFails(t *testing.T) {
+	real := importsOf(t)
+	for _, pkg := range []string{"run/supervisor", "run/rundir", "run/engine"} {
+		with := func(p string) []string {
+			if p == module+"front/mcpserver" {
+				return append(real(p), module+pkg)
+			}
+			return real(p)
+		}
+		want := "front/mcpserver reaches " + pkg + ": front/mcpserver -> " + pkg + "; read the --std events of front/events instead"
+		if got := violations(fronts, with, exempt); !slices.Equal(got, []string{want}) {
+			t.Errorf("with %s imported: %q, want %q", pkg, got, want)
+		}
 	}
 }
 

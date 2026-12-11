@@ -18,7 +18,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -54,13 +53,13 @@ func resourceSessionAt(t *testing.T, runs Runs, page int, version string) (*Serv
 // recordedRuns are the recorded runs of front/parity/testdata as runs the
 // server found, each by the name of its folder: every other one foreign,
 // so both are read the same way.
-func recordedRuns(t *testing.T) []supervisor.Run {
+func recordedRuns(t *testing.T) []Facts {
 	t.Helper()
 	entries, err := os.ReadDir(parityData)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out []supervisor.Run
+	var out []Facts
 	for i, e := range entries {
 		dir, err := filepath.Abs(filepath.Join(parityData, e.Name()))
 		if err != nil {
@@ -69,7 +68,7 @@ func recordedRuns(t *testing.T) []supervisor.Run {
 		if _, err := os.Stat(filepath.Join(dir, rundir.EventsFile)); err != nil {
 			continue
 		}
-		out = append(out, supervisor.Run{ID: e.Name(), Dir: dir, Events: dir, Started: time.Date(2026, 11, 24, 0, i, 0, 0, time.UTC), Foreign: i%2 == 1})
+		out = append(out, Facts{ID: e.Name(), Dir: dir, Events: dir, Started: time.Date(2026, 11, 24, 0, i, 0, 0, time.UTC), Foreign: i%2 == 1})
 	}
 	return out
 }
@@ -254,7 +253,7 @@ func TestEachPartOfARecordedRunReads(t *testing.T) {
 			runs[i].Dir, runs[i].Events = foreach, foreach
 		}
 	}
-	runs = append(runs, supervisor.Run{ID: "looped", Dir: looped, Events: looped, Started: time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC)})
+	runs = append(runs, Facts{ID: "looped", Dir: looped, Events: looped, Started: time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC)})
 	_, cs := resourceSession(t, newFakeRuns(runs...), 0)
 	run := func(id, part string) string { return RunURI + id + part }
 	item := readJSON(t, cs, run("foreach", "/steps/rollout[1]"))
@@ -365,9 +364,9 @@ func TestResourcesListPagesTheRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var runs []supervisor.Run
+	var runs []Facts
 	for i := range 7 {
-		runs = append(runs, supervisor.Run{ID: fmt.Sprintf("r-%d", i), Dir: dir, Events: dir, Started: time.Date(2026, 11, 24, 0, i, 0, 0, time.UTC)})
+		runs = append(runs, Facts{ID: fmt.Sprintf("r-%d", i), Dir: dir, Events: dir, Started: time.Date(2026, 11, 24, 0, i, 0, 0, time.UTC)})
 	}
 	s, cs := resourceSession(t, newFakeRuns(runs...), 3)
 	var listed []string
@@ -467,7 +466,7 @@ func TestAClientSubscribesToEachResource(t *testing.T) {
 // brokenRuns is fakeRuns whose runs folder cannot be read for one run.
 type brokenRuns struct{ *fakeRuns }
 
-func (r brokenRuns) Runs(id string) ([]supervisor.Run, error) {
+func (r brokenRuns) Runs(id string) ([]Facts, error) {
 	if id != "" {
 		return nil, errors.New("read runs folder: input/output error")
 	}

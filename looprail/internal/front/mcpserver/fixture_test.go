@@ -5,13 +5,12 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 // fixture is a run in state, with the server facts f and the model m,
 // which it changes so the run is in state: a live run for one a process
 // runs, and a done event's exit and end for one that ended.
-func fixture(state string, f supervisor.Run, m *model.Run) runView {
+func fixture(state string, f Facts, m *model.Run) runView {
 	if m == nil {
 		m = model.New()
 	}
@@ -37,7 +36,7 @@ func fixture(state string, f supervisor.Run, m *model.Run) runView {
 	case runInterrupted:
 		exit(1, runInterrupted)
 	}
-	rv := runView{facts: f, m: m, state: runState(m, f, false)}
+	rv := runView{facts: f, answers: owner{}, m: m, state: runState(m, f, false)}
 	if rv.state != state {
 		panic(fmt.Sprintf("the fixture is %s, not %s", rv.state, state))
 	}

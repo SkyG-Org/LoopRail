@@ -186,131 +186,145 @@ reason = "The TUI's screen closes with the run, and its end summary prints the o
 what = "JSON values as a line or a chip that opens the value viewer"
 reason = "The page draws every value as one component (ts/common/json.ts): a line of at most 80 characters, and a chip for a value the line does not hold, which opens the whole value in a dialog of its own, as a tree of folds with Expand all and Copy. The TUI shows such a value as compact JSON on one line, which a terminal pane scrolls, as it has no pointer to fold a tree with and no clipboard to copy one to."
 
-# The server facts: every field of an MCP tool's answer that front/model
-# does not hold, by its JSON path, with why only the server knows it. The
-# MCP server builds the rest of each answer from the model.Run it follows
-# each run's events into, through front/follow, as the TUI and the pages
-# do; it reads these from the supervisor, through the Runs interface of
-# front/mcpserver that cli/mcp.go wires in, or makes them itself.
+# The server facts: every field of an MCP answer that no --std event or
+# field carries, as <answer type>.<JSON name>, such as RunOutput.pid, or a
+# tool whose whole work is the server's, by its name, with why only the
+# server knows it. The MCP server builds the rest of each answer from the
+# model.Run it follows each run's events into, through front/follow, as
+# the TUI and the pages do, and each such field names the events and fields
+# it shows in its std tag. It reads these from the owner of the runs'
+# processes, through the Runs interface of front/mcpserver that
+# cli/mcp.go wires in, or makes them itself. Field provenance
+# (front/parity/provenance_test.go) fails on a field of an answer with no
+# std tag and no entry here, and on an entry no answer has. An entry covers
+# what the field holds too: the commands of RunOutput.follow are its own.
 
 [[server_fact]]
 field = "start_looprail, resume_looprail, cancel_looprail"
 reason = "Starting, resuming and interrupting a run's process is the owner's: the supervisor spawns the runner and stops it, which no event does."
 
 [[server_fact]]
-field = "get_looprail_capacity.active_runs"
+field = "CapacityOutput.active_runs"
 reason = "How many runners the server runs is the supervisor's own count of its children."
 
 [[server_fact]]
-field = "get_looprail_capacity.kind_limits"
+field = "CapacityOutput.kind_limits"
 reason = "The kind slots are shared by every run of the home, read from its slots folder: no run's events hold them."
 
 [[server_fact]]
-field = "runs.run_id"
+field = "RunOutput.run_id, StepsOutput.run_id, StepPartOutput.run_id, RequestsOutput.run_id, RequestPartOutput.run_id, StatePartOutput.run_id, OperatorPartOutput.run_id, TurnPartOutput.run_id, TrailOutput.run_id, LogsOutput.run_id, OutputOutput.run_id, LimitsOutput.run_id, RunCapacity.run_id, RunShare.run_id"
 reason = "The run's id is the name of its run folder, which the server gives a run it starts and finds for one it did not."
 
 [[server_fact]]
-field = "runs.file"
+field = "RunOutput.file"
 reason = "The looprail file a run resumes from is the one the server started it with, or its record names; the design's path may be a copy."
 
 [[server_fact]]
-field = "runs.dir"
+field = "RunOutput.dir"
 reason = "The run folder is known before the run event names it, from the moment the server starts the runner."
 
 [[server_fact]]
-field = "runs.note"
+field = "RunOutput.note"
 reason = "What the server says of the run, such as where it found it or which process runs it, is the server's own."
 
 [[server_fact]]
-field = "runs.started"
+field = "RunOutput.started"
 reason = "When the server started the runner, or the run's record says it started: no event carries the run's start."
 
 [[server_fact]]
-field = "runs.finished"
+field = "RunOutput.finished"
 reason = "When the runner exited, or the run's record says it ended: the done event carries no time."
 
 [[server_fact]]
-field = "runs.state"
+field = "RunOutput.state, RunCapacity.state"
 reason = "Made from the model and the process: a run whose process died wrote no done event, and only the server knows it is gone, so interrupted or failed."
 
 [[server_fact]]
-field = "runs.pid"
+field = "RunOutput.pid"
 reason = "The process that runs the run, the server's runner or a foreign one, read from its lock: no event names it."
 
 [[server_fact]]
-field = "runs.foreign"
+field = "RunOutput.foreign"
 reason = "Whether another process runs the run is known from who holds its folder, not from its events."
 
 [[server_fact]]
-field = "runs.resumable"
+field = "RunOutput.resumable"
 reason = "resume_looprail needs a stopped run with its checkpoint and its file, which the server checks in the run folder."
 
 [[server_fact]]
-field = "runs.exit"
+field = "RunOutput.exit"
 reason = "Without a done event, the runner's exit code, which only its parent reaps."
 
 [[server_fact]]
-field = "runs.errors"
+field = "RunOutput.errors"
 reason = "Besides the model's error events, what went wrong in the server itself: a runner that did not start, or ended with no done event."
 
 [[server_fact]]
-field = "runs.last_output"
+field = "RunOutput.last_output"
 reason = "What the runner wrote to stderr, which only its parent reads: no event carries it."
 
 [[server_fact]]
-field = "runs.last_event"
+field = "RunOutput.last_event, RunCapacity.last_event"
 reason = "When the server read the run's latest event: the events carry no time of their own."
 
 [[server_fact]]
-field = "runs.operator.status.posted"
+field = "OperatorStatusOutput.posted"
 reason = "When the server read the operator's status update, which its event does not time."
 
 [[server_fact]]
-field = "runs.follow"
+field = "RunOutput.follow"
 reason = "The commands that follow the run in a terminal and a browser, made from its folder."
 
 [[server_fact]]
-field = "runs.missing_step"
+field = "RunOutput.missing_step"
 reason = "The step a call named, which the run does not have: the call's, not the run's."
 
 [[server_fact]]
-field = "runs.pending.answer, runs.pending.decline, runs.pending.recommended, runs.pending.proposed, runs.pending.terminal"
+field = "RunOutput.line"
+reason = "The machine line is the server's own summary of the run, made from its id and state, which are server facts, and its counts of steps."
+
+[[server_fact]]
+field = "signalOut.fail"
+reason = "Whether the signal fails its step is the call's own argument, which the answer says back beside what became of it."
+
+[[server_fact]]
+field = "RequestOutput.answer, RequestOutput.decline, RequestOutput.recommended, RequestOutput.proposed, RequestOutput.terminal"
 reason = "The calls and the command that answer a request are how this server, or a terminal for a foreign run, takes an answer."
 
 [[server_fact]]
-field = "runs.pending.ask"
+field = "RequestOutput.ask"
 reason = "A question's ask is the model's, but a checkpoint, proceed, migrate or confirm request asks nothing in words: what it asks is this server's text, which says what the call that answers it takes."
 
 [[server_fact]]
-field = "cursor, since, expired, changes, runs.closed"
+field = "StatusOutput.cursor, StatusOutput.since, StatusOutput.expired, StatusOutput.changes, RunOutput.closed"
 reason = "The run's version counts the changes of its model as this server saw them, and the changes since a cursor, with the requests they closed, are this server's log of them: the model drops a request once it closes."
 
 [[server_fact]]
-field = "next"
+field = "StatusOutput.next"
 reason = "The one call to make next is the server's advice to its client."
 
 [[server_fact]]
-field = "update"
+field = "StatusOutput.update"
 reason = "The update notice is the install's, from the update check, not the run's."
 
 [[server_fact]]
-field = "more"
+field = "StatusOutput.more"
 reason = "How many runs a listing left out is the listing's."
 
 [[server_fact]]
-field = "get_looprail_events.events, get_looprail_events.cursor, get_looprail_events.dropped"
+field = "EventsOutput.events, EventsOutput.cursor, EventsOutput.dropped"
 reason = "The raw lines the server read, numbered as it saw them across the run's processes, and those it no longer keeps."
 
 [[server_fact]]
-field = "get_looprail_events.more"
+field = "EventsOutput.more"
 reason = "The call that gives the events the server keeps before a page: it numbers them as it saw them, and its own call is what reads them."
 
 [[server_fact]]
-field = "get_looprail_events.inputs"
+field = "EventsOutput.inputs"
 reason = "The run's own inputs, from its run event, or before that event the inputs the server started the runner with, which only the server knows; it takes the place of the status's inputs by prefix, which get_looprail_status gives."
 
 [[server_fact]]
-field = "get_looprail_events.updated"
+field = "EventsOutput.updated"
 reason = "When the run entered its state, as this server saw it."
 
 [[server_fact]]
@@ -318,23 +332,23 @@ field = "ask_operator, reflect"
 reason = "Asking the operator of a run that ended, or having it look back, starts a process of the server's: no run's events carry it."
 
 [[server_fact]]
-field = "get_looprail_steps.cursor, get_looprail_steps.since, get_looprail_steps.expired"
+field = "StepsOutput.cursor, StepsOutput.since, StepsOutput.expired"
 reason = "The run's version and the changes since a cursor are this server's log of the model's changes, as for get_looprail_status."
 
 [[server_fact]]
-field = "get_looprail_operator.transcript, get_looprail_operator.lines, get_looprail_operator.missing"
+field = "TurnPartOutput.transcript, TurnPartOutput.lines, TurnPartOutput.missing"
 reason = "A turn's transcript and lines are files of its folder in the run folder, which the turn's event points to and front/content reads: no event carries them."
 
 [[server_fact]]
-field = "get_looprail_trail.records, get_looprail_trail.before, get_looprail_trail.after, get_looprail_trail.more"
+field = "TrailOutput.records, TrailOutput.before, TrailOutput.after, TrailOutput.more"
 reason = "The trail is the run folder's log records, which front/content reads and pages by record id: no event carries them."
 
 [[server_fact]]
-field = "get_looprail_logs.records, get_looprail_logs.log, get_looprail_logs.more"
+field = "LogsOutput.records, LogsOutput.log, LogsOutput.more"
 reason = "A log folder's records are files of the run folder, which a step event points to and front/content reads: no event carries them."
 
 [[server_fact]]
-field = "get_looprail_output.from, get_looprail_output.next, get_looprail_output.size, get_looprail_output.text"
+field = "OutputOutput.from, OutputOutput.next, OutputOutput.size, OutputOutput.text"
 reason = "An output log is a file of the run folder, which a step event points to and front/content reads from a byte offset: no event carries it."
 
 # What front/model holds that no MCP tool's answer gives, by its Go path

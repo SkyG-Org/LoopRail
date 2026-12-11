@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 // A run that waits on any of the six kinds of request is a task that needs
@@ -28,7 +27,7 @@ func TestATaskNamesEachKindOfRequest(t *testing.T) {
 		if tc.req.Kind == model.KindInputs {
 			state = runAwaitingInputs
 		}
-		rv := fixture(state, supervisor.Run{}, &model.Run{Requests: []*model.Request{tc.req}})
+		rv := fixture(state, Facts{}, &model.Run{Requests: []*model.Request{tc.req}})
 		task := taskOf(rv, rv.state, time.Now())
 		if task.Status != "input_required" || task.StatusMessage != tc.want {
 			t.Errorf("%s: %s %q\nwant %q", tc.req.Kind, task.Status, task.StatusMessage, tc.want)
@@ -45,12 +44,12 @@ func TestATaskIsRetryableFromItsCheckpoint(t *testing.T) {
 		status string
 		retry  bool
 	}{
-		{fixture(runFailed, supervisor.Run{}, resume()), "failed", true},
-		{fixture(runFailed, supervisor.Run{}, nil), "failed", false},
-		{fixture(runInterrupted, supervisor.Run{}, nil), "failed", true},
-		{fixture(runCancelled, supervisor.Run{}, resume()), "cancelled", true},
-		{fixture(runPassed, supervisor.Run{}, resume()), "completed", false},
-		{fixture(runRunning, supervisor.Run{}, nil), "working", false},
+		{fixture(runFailed, Facts{}, resume()), "failed", true},
+		{fixture(runFailed, Facts{}, nil), "failed", false},
+		{fixture(runInterrupted, Facts{}, nil), "failed", true},
+		{fixture(runCancelled, Facts{}, resume()), "cancelled", true},
+		{fixture(runPassed, Facts{}, resume()), "completed", false},
+		{fixture(runRunning, Facts{}, nil), "working", false},
 	} {
 		task := taskOf(tc.rv, tc.rv.state, time.Now())
 		if task.Status != tc.status || task.Meta[MetaRetryable] != tc.retry {
@@ -60,7 +59,7 @@ func TestATaskIsRetryableFromItsCheckpoint(t *testing.T) {
 			t.Errorf("%s: _meta %v", tc.rv.state, task.Meta)
 		}
 	}
-	if got := taskMessage(fixture(runRunning, supervisor.Run{}, nil), runRunning); !strings.HasPrefix(got, runRunning) {
+	if got := taskMessage(fixture(runRunning, Facts{}, nil), runRunning); !strings.HasPrefix(got, runRunning) {
 		t.Errorf("a running run says %q", got)
 	}
 }

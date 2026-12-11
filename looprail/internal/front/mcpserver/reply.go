@@ -12,9 +12,6 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 // The hints a write tool's answer gives after the status: which of its two
@@ -82,11 +79,11 @@ func controlTook(action string) func(any) bool {
 	}
 }
 
-// sender is the oprun.Sender of the run id: it appends a reply through the
+// sender is the Sender of the run id: it appends a reply through the
 // follow of the run, and hands outcome each event that follow reads after
 // it, and the error event of a refusal. It gives attach.ErrGone once no
 // process runs the run and its last event was read.
-func (t *tracker) sender(id string) oprun.Sender {
+func (t *tracker) sender(id string) Sender {
 	return func(ctx context.Context, line []byte, outcome func(events.Line) (bool, error)) error {
 		var meta events.ReplyMeta
 		if err := json.Unmarshal(line, &meta); err != nil || meta.ID == "" {
@@ -182,7 +179,7 @@ func (h *handlers) setTitle(ctx context.Context, _ *mcp.CallToolRequest, in titl
 	id := attach.NewID()
 	o := outgoing{line: events.TitleReply{ReplyMeta: events.ReplyMeta{ID: id}, Title: in.Title}, id: id, wait: answerWait,
 		closed: fmt.Sprintf("run %s takes no title now: it takes one once its folder is known, and until it ends", rv.facts.ID),
-		took:   titleTook(in.Title)}
+		took:   titleTook(h.o.Runs.CleanTitle(in.Title))}
 	since, _, err := h.t.sendReply(ctx, rv.facts.ID, o)
 	if err != nil {
 		return nil, nil, err
@@ -195,14 +192,13 @@ func (h *handlers) setTitle(ctx context.Context, _ *mcp.CallToolRequest, in titl
 }
 
 // titleTook says a run event shows the title reply taken: a person's title
-// equal to title, cleaned as the run cleans it, or with title empty once
-// cleaned, no person's title. The run event names no reply, so another
+// equal to want, the title cleaned as the run cleans it, or with want
+// empty, no person's title. The run event names no reply, so another
 // change to the run before it reads the reply, such as a pause, must not
 // end the wait while an earlier person's title still stands. A title whose
 // secrets the run hides shows as other text, which no event matches, so
 // the wait then ends at its timeout.
-func titleTook(title string) func(ev any) bool {
-	want := operator.CleanTitle(title)
+func titleTook(want string) func(ev any) bool {
 	return func(ev any) bool {
 		r, ok := ev.(*events.Run)
 		if !ok {
@@ -284,7 +280,7 @@ func (h *handlers) resume(ctx context.Context, _ *mcp.CallToolRequest, in resume
 		return nil, nil, err
 	}
 	h.t.watch()
-	h.t.sync([]supervisor.Run{f})
+	h.t.sync([]Facts{f})
 	rv := h.t.settle(ctx, f, h.t.movedOf(f.ID), settleWait)
 	out := runStatus(rv, view{detail: detail})
 	return out.result(resumedByProcess), out, nil
@@ -330,7 +326,7 @@ func (h *handlers) cancelRun(ctx context.Context, id string) (runView, string, e
 // once its last events were read.
 func (h *handlers) stopProcess(ctx context.Context, id string) (runView, error) {
 	f, err := h.o.Runs.Cancel(ctx, id)
-	if errors.Is(err, supervisor.ErrNotRunning) {
+	if errors.Is(err, ErrNotRunning) {
 		rv, verr := h.t.one(f.ID)
 		if verr != nil {
 			return runView{}, verr
@@ -356,7 +352,7 @@ func (h *handlers) askOperator(ctx context.Context, _ *mcp.CallToolRequest, in a
 		return nil, nil, err
 	}
 	if rv.facts.Live && rv.m.Ask {
-		answer, path, ended, err := oprun.AskLive(ctx, rv.facts.Dir, in.Question, h.t.sender(rv.facts.ID))
+		answer, path, ended, err := h.o.Runs.AskLive(ctx, rv.facts.Dir, in.Question, h.t.sender(rv.facts.ID))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -364,7 +360,7 @@ func (h *handlers) askOperator(ctx context.Context, _ *mcp.CallToolRequest, in a
 			return text(answer, "The answer is in "+path+". Show the user the answer above."), nil, nil
 		}
 	}
-	answer, path, err := oprun.AskRun(ctx, rv.facts.Dir, in.Question, h.o.Runs.Command())
+	answer, path, err := h.o.Runs.AskRun(ctx, rv.facts.Dir, in.Question)
 	if err != nil {
 		return nil, nil, err
 	}

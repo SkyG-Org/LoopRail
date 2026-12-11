@@ -11,7 +11,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
@@ -244,7 +243,7 @@ func toolPage(name string, params json.RawMessage) string {
 		if json.Unmarshal(params, &p) != nil {
 			return unknownKey
 		}
-		page := specdoc.PageName(cmp.Or(p.Arguments.Page, specdoc.IndexName))
+		page := lrinfo.SpecPageName(cmp.Or(p.Arguments.Page, lrinfo.SpecIndex))
 		if slices.Contains(specPages().names, page) {
 			return page
 		}

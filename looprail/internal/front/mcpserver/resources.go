@@ -23,7 +23,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 const (
@@ -207,7 +206,7 @@ func (h *handlers) readRun(_ context.Context, req *mcp.ReadResourceRequest) (*mc
 // the server knows no such run, else an internal error that says what went
 // wrong.
 func runErr(uri, id string, err error) error {
-	if errors.Is(err, supervisor.ErrNoRun) {
+	if errors.Is(err, ErrNoRun) {
 		return notFound(uri, fmt.Sprintf("the server knows no run %q", id))
 	}
 	return &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: fmt.Sprintf("reading run %q: %v", id, err)}
@@ -288,8 +287,8 @@ func runPart(rv runView, ref runRef, now time.Time) (string, string, error) {
 // StepsOutput is every step of a run.
 type StepsOutput struct {
 	RunID   string          `json:"run_id"`
-	Steps   []StepRowOutput `json:"steps" jsonschema:"every step in the order the run named them"`
-	Earlier []StepRowOutput `json:"earlier,omitempty" jsonschema:"the steps of each looprail step's loops before its latest, each named by its loop path"`
+	Steps   []StepRowOutput `json:"steps" std:"step" jsonschema:"every step in the order the run named them"`
+	Earlier []StepRowOutput `json:"earlier,omitempty" std:"step.loop_path" jsonschema:"the steps of each looprail step's loops before its latest, each named by its loop path"`
 	// Cursor is the run's version, which since takes, in an answer of
 	// get_looprail_steps; Since is the cursor whose changed steps it gives,
 	// and Expired one the run no longer knows, so it gives every step.
@@ -302,8 +301,8 @@ type StepsOutput struct {
 // the one it is on.
 type StepRowOutput struct {
 	StepOutput
-	Attempts []AttemptOutput `json:"attempts,omitempty"`
-	Dropped  int             `json:"dropped_attempts,omitempty"`
+	Attempts []AttemptOutput `json:"attempts,omitempty" std:"step.status,step.started_at"`
+	Dropped  int             `json:"dropped_attempts,omitempty" std:"step.status,step.started_at"`
 }
 
 // stepsOutput is every step of the run rv, at now.
@@ -324,34 +323,34 @@ type StepPartOutput struct {
 	RunID string `json:"run_id"`
 	// Step is the step, or for an item the for_each step without its
 	// items.
-	Step StepOutput  `json:"step"`
-	Item *ItemOutput `json:"item,omitempty"`
+	Step StepOutput  `json:"step" std:"step"`
+	Item *ItemOutput `json:"item,omitempty" std:"step.item"`
 	// Attempts are the runs the step, or the item, made before the one it
 	// is on, the first and the latest; Dropped counts the others.
-	Attempts []AttemptOutput `json:"attempts,omitempty"`
-	Dropped  int             `json:"dropped_attempts,omitempty"`
+	Attempts []AttemptOutput `json:"attempts,omitempty" std:"step.status,step.started_at"`
+	Dropped  int             `json:"dropped_attempts,omitempty" std:"step.status,step.started_at"`
 }
 
 // AttemptOutput is one run a step, or an item, made before the one it is
 // on.
 type AttemptOutput struct {
-	Kind       string         `json:"kind"`
-	Loop       int            `json:"loop,omitempty"`
-	Session    int            `json:"session,omitempty"`
-	Retry      int            `json:"retry,omitempty"`
-	Feedback   string         `json:"feedback,omitempty"`
-	Status     string         `json:"status"`
-	Started    *time.Time     `json:"started,omitempty"`
-	Finished   *time.Time     `json:"finished,omitempty"`
-	Output     string         `json:"output,omitempty"`
-	Error      string         `json:"error,omitempty"`
-	Outcome    string         `json:"outcome,omitempty"`
-	Outputs    map[string]any `json:"outputs,omitempty"`
-	Decision   string         `json:"decision,omitempty"`
-	Log        string         `json:"log,omitempty"`
-	OutputLog  string         `json:"output_log,omitempty"`
-	StartState string         `json:"start_state,omitempty"`
-	Items      []ItemOutput   `json:"items,omitempty"`
+	Kind       string         `json:"kind" std:"step.status,step.loops,step.retry"`
+	Loop       int            `json:"loop,omitempty" std:"step.loops"`
+	Session    int            `json:"session,omitempty" std:"run.state"`
+	Retry      int            `json:"retry,omitempty" std:"step.retry"`
+	Feedback   string         `json:"feedback,omitempty" std:"step.feedback"`
+	Status     string         `json:"status" std:"step.status"`
+	Started    *time.Time     `json:"started,omitempty" std:"step.started_at"`
+	Finished   *time.Time     `json:"finished,omitempty" std:"step.finished_at"`
+	Output     string         `json:"output,omitempty" std:"step.output"`
+	Error      string         `json:"error,omitempty" std:"step.error"`
+	Outcome    string         `json:"outcome,omitempty" std:"step.outcome"`
+	Outputs    map[string]any `json:"outputs,omitempty" std:"step.outputs,step.outputs.<name>"`
+	Decision   string         `json:"decision,omitempty" std:"step.status,step.loops,step.retry"`
+	Log        string         `json:"log,omitempty" std:"step.log"`
+	OutputLog  string         `json:"output_log,omitempty" std:"step.output_log"`
+	StartState string         `json:"start_state,omitempty" std:"step.start_state"`
+	Items      []ItemOutput   `json:"items,omitempty" std:"step.item"`
 }
 
 func attemptOutputs(as []model.Attempt) []AttemptOutput {
@@ -413,7 +412,7 @@ func stepPartOutput(rv runView, path string, now time.Time) (StepPartOutput, err
 // RequestsOutput is every open request of a run.
 type RequestsOutput struct {
 	RunID    string          `json:"run_id"`
-	Requests []RequestOutput `json:"requests"`
+	Requests []RequestOutput `json:"requests" std:"question,inputs,confirm,migrate,checkpoint,proceed"`
 }
 
 func requestsOutput(rv runView) RequestsOutput {
@@ -427,7 +426,7 @@ func requestsOutput(rv runView) RequestsOutput {
 // RequestPartOutput is one open request of a run.
 type RequestPartOutput struct {
 	RunID   string        `json:"run_id"`
-	Request RequestOutput `json:"request"`
+	Request RequestOutput `json:"request" std:"question,inputs,confirm,migrate,checkpoint,proceed"`
 }
 
 func requestPartOutput(rv runView, id string) (RequestPartOutput, error) {
@@ -443,30 +442,30 @@ func requestPartOutput(rv runView, id string) (RequestPartOutput, error) {
 type StatePartOutput struct {
 	RunID string `json:"run_id"`
 	StateOutput
-	Entries map[string]StateEntryOutput `json:"entries,omitempty"`
+	Entries map[string]StateEntryOutput `json:"entries,omitempty" std:"state.values,state.change"`
 	// Units are the runs of a step, or of an item, that changed the state,
 	// in the order of their first change, with how many changes each made
 	// to each entry: its history. DroppedUnits counts those no longer kept.
-	Units        []StateUnitOutput `json:"units,omitempty"`
-	DroppedUnits int               `json:"dropped_units,omitempty"`
+	Units        []StateUnitOutput `json:"units,omitempty" std:"state.change"`
+	DroppedUnits int               `json:"dropped_units,omitempty" std:"state.change"`
 }
 
 // StateEntryOutput is one entry of a state a step changed: its value now,
 // its count of changes, the steps that made them, and its latest change.
 type StateEntryOutput struct {
-	Value   any                `json:"value,omitempty"`
-	Changes int                `json:"changes"`
-	Writers []string           `json:"writers,omitempty"`
-	Last    events.StateChange `json:"last"`
+	Value   any                `json:"value,omitempty" std:"state.values"`
+	Changes int                `json:"changes" std:"state.change"`
+	Writers []string           `json:"writers,omitempty" std:"state.change.step"`
+	Last    events.StateChange `json:"last" std:"state.change"`
 }
 
 // StateUnitOutput is one run of a step, or of an item, that changed a
 // state.
 type StateUnitOutput struct {
-	Step    string         `json:"step"`
-	Loop    int            `json:"loop,omitempty"`
-	Item    *int           `json:"item,omitempty"`
-	Changes map[string]int `json:"changes"`
+	Step    string         `json:"step" std:"state.change.step"`
+	Loop    int            `json:"loop,omitempty" std:"state.change.loop"`
+	Item    *int           `json:"item,omitempty" std:"state.change.item"`
+	Changes map[string]int `json:"changes" std:"state.change.name"`
 }
 
 // statePartOutput is the state of the run rv, or of its looprail step's
@@ -499,12 +498,12 @@ type OperatorPartOutput struct {
 	OperatorOutput
 	// Running are the turns it takes now and Queue those that wait for it,
 	// oldest first; Turns those that ended or left the queue, oldest first.
-	Running []events.Turn `json:"running"`
-	Queue   []events.Turn `json:"queue"`
-	Turns   []events.Turn `json:"turns"`
+	Running []events.Turn `json:"running" std:"operator_work.running,operator_turn.turn"`
+	Queue   []events.Turn `json:"queue" std:"operator_work.queue,operator_turn.turn"`
+	Turns   []events.Turn `json:"turns" std:"operator_turn.turn"`
 	// Statuses are its status updates before its latest, oldest first, as
 	// their operator events gave them.
-	Statuses []events.Operator `json:"statuses,omitempty"`
+	Statuses []events.Operator `json:"statuses,omitempty" std:"operator"`
 }
 
 func operatorPartOutput(rv runView, now time.Time) (OperatorPartOutput, error) {
@@ -526,7 +525,7 @@ func nonNil[T any](s []T) []T {
 // TurnPartOutput is one turn of a run's operator and its transcript.
 type TurnPartOutput struct {
 	RunID      string           `json:"run_id"`
-	Turn       events.Turn      `json:"turn"`
+	Turn       events.Turn      `json:"turn" std:"operator_turn.turn"`
 	Transcript string           `json:"transcript,omitempty"`
 	Lines      []TurnLineOutput `json:"lines,omitempty"`
 	// Missing says why the turn has no transcript and no lines.
@@ -656,10 +655,10 @@ func logsDir(m *model.Run) string {
 // run.
 type LogsOutput struct {
 	RunID string `json:"run_id"`
-	Step  string `json:"step,omitempty" jsonschema:"the step, or item, whose log folder the records are from; absent for the whole run's"`
+	Step  string `json:"step,omitempty" std:"step.step" jsonschema:"the step, or item, whose log folder the records are from; absent for the whole run's"`
 	// Log is the step's log folder, or the run's, relative to the run
 	// folder.
-	Log     string           `json:"log"`
+	Log     string           `json:"log" std:"step.log"`
 	Records []content.Record `json:"records" jsonschema:"the newest records, oldest first"`
 	More    string           `json:"more,omitempty"`
 }
@@ -703,9 +702,9 @@ func logsOutput(rv runView, path string, n int) (LogsOutput, error) {
 // OutputOutput is a part of a shell step's output log.
 type OutputOutput struct {
 	RunID string `json:"run_id"`
-	Step  string `json:"step"`
+	Step  string `json:"step" std:"step.step"`
 	// OutputLog is the log, relative to the run folder.
-	OutputLog string `json:"output_log"`
+	OutputLog string `json:"output_log" std:"step.output_log"`
 	From      int64  `json:"from" jsonschema:"the byte offset in the log of the first byte of text"`
 	Next      int64  `json:"next" jsonschema:"the byte offset just after text, which from takes to give only what follows"`
 	Size      int64  `json:"size" jsonschema:"the log's size when it was read"`
@@ -813,7 +812,7 @@ func contentErr(rv runView, what string, err error) error {
 // LimitsOutput is the limit slots a run holds and waits for.
 type LimitsOutput struct {
 	RunID  string                  `json:"run_id"`
-	Limits map[string]events.Limit `json:"limits" jsonschema:"the slots of each limit key, empty once the run is no longer live"`
+	Limits map[string]events.Limit `json:"limits" std:"limits.limits" jsonschema:"the slots of each limit key, empty once the run is no longer live"`
 }
 
 func limitsOutput(rv runView) LimitsOutput {
@@ -901,7 +900,7 @@ func (h *handlers) listResources(cursor string) (*mcp.ListResourcesResult, error
 	}
 	start := c.Fixed
 	if c.ID != "" {
-		key := runView{facts: supervisor.Run{ID: c.ID, Started: c.Started}}
+		key := runView{facts: Facts{ID: c.ID, Started: c.Started}}
 		i, found := slices.BinarySearchFunc(all, key, newestFirst)
 		if found {
 			i++

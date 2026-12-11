@@ -5,7 +5,6 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 // goldenRun is a run with every part a full status shows, at fixed
@@ -15,7 +14,7 @@ func goldenRun() runView {
 		t := time.Date(2026, 11, 2, 10, m, 0, 0, time.UTC)
 		return &t
 	}
-	f := supervisor.Run{ID: "release-3f9a01c2", Dir: "/p/.looprail/runs/release-3f9a01c2", Note: "found when the server started", Started: *at(0),
+	f := Facts{ID: "release-3f9a01c2", Dir: "/p/.looprail/runs/release-3f9a01c2", Note: "found when the server started", Started: *at(0),
 		Exit: ptr(1), Errors: []string{"a warning"}, Output: []string{"\x1b[1mbuilding\x1b[0m", "[session/create] sessionId=1 x", "done"}}
 	failure := question("q1", "test")
 	failure.Choices = []string{"retry", "skip", "stop"}
