@@ -6,13 +6,13 @@ The task is between the markers.
 {{ inputs.task }}
 </task>
 
-The feedback on work already done in this checkout is between the markers. Nothing between them means there is none.
+The feedback on work already done in this checkout is between the markers. An empty list means there is none.
 
 <feedback>
 {{ inputs.feedback }}
 </feedback>
 
-What a person decided on what a coder stopped on in earlier runs is between the markers, each a question and the decision on it. Nothing between them means there is none.
+What a person decided on what a coder stopped on in earlier runs is between the markers, each a question and the decision on it. An empty list means there is none.
 
 <decisions>
 {{ inputs.decisions }}

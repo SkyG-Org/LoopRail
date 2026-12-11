@@ -137,7 +137,7 @@ func (a answer) check(q *model.Request) error {
 	if typed(q) && !agent(q) && len(a.Files) > 0 {
 		return fmt.Errorf("%s question %s is a human step's and takes no files; answer it with values", kindName(q), q.ID)
 	}
-	if a.Action == nil || slices.Contains(q.Choices, *a.Action) || agent(q) && *a.Action == actionDecline {
+	if a.Action == nil || slices.Contains(q.Choices, *a.Action) || agent(q) && *a.Action == events.ActionDecline {
 		return nil
 	}
 	if agent(q) {

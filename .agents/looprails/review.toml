@@ -3,7 +3,7 @@
 # ===============
 #
 [metadata]
-name = "Review Loop"
+name = "Review"
 description = "Reviews the worktree's change since base once, has the jev decision model sort each finding, from the part of the diff for the files it lists, into must_fix, optional_fix or ignore, and hands back the must_fix and optional_fix ones, with any it left unanswered in must_fix."
 spec_version = "1.1.0"
 
@@ -31,9 +31,19 @@ summary = {
   default = ""
 }
 decisions = {
-  description = "What a person decided on what the coder stopped on, written out, which settles those questions for the review; empty when there is nothing.",
-  schema = { type = "string" },
-  default = ""
+  description = "What a person decided on what the coder stopped on, which settles those questions for the review; empty when there is nothing.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["question", "answer"],
+      properties = {
+        question = { type = "string" },
+        answer = { type = "string" }
+      }
+    }
+  },
+  default = []
 }
 base = {
   description = "The commit the diff starts from; empty diffs against where the worktree left the remote branch.",
@@ -184,7 +194,7 @@ when = "{{ steps.review.outputs.clean == false }}"
 for_each = "{{ steps.review.outputs.findings }}"
 cwd = "{{ inputs.worktree }}"
 run = [
-  "FINDING_TITLE={{ each.title }} FINDING_BODY={{ each.body }} AUDIT_TASK={{ inputs.task }} AUDIT_DECISIONS={{ inputs.decisions }} looprail-dev decide audit-slice {{ steps.diff.outputs.patch }} -- {{ each.files }} > \"$LOOPRAIL_OUTPUTS\""
+  "set -- {{ steps.diff.outputs.patch }} -- {{ each.files }}; FINDING_TITLE={{ each.title }} FINDING_BODY={{ each.body }} AUDIT_TASK={{ inputs.task }} AUDIT_DECISIONS=\"$(jq -c '.inputs.decisions' \"$LOOPRAIL_CURRENT_RUN_DIR/state.json\")\" looprail-dev decide audit-slice \"$@\" > \"$LOOPRAIL_OUTPUTS\""
 ]
 outputs = {
   audit_diff = {

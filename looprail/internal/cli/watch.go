@@ -194,7 +194,7 @@ func (w *watcher) changes(run *model.Run) {
 			continue
 		}
 		if s.Finished != nil {
-			w.line(run, "%s  %s  %s", s.Name, s.Status, term.Elapsed(s.Started, s.Finished, now))
+			w.line(run, "%s  %s  %s", s.Name, s.Status, model.Elapsed(s.Started, s.Finished, now))
 		} else {
 			w.line(run, "%s  %s", s.Name, s.Status)
 		}
@@ -442,7 +442,7 @@ func watchHeader(dir string, run *model.Run, now time.Time) string {
 		line += fmt.Sprintf("  last event %s ago", now.Sub(last).Round(time.Second))
 	}
 	if run.Changes != nil {
-		line += "  changes " + term.Changes(run.Changes)
+		line += "  changes " + model.ChangesText(run.Changes)
 	}
 	return line
 }

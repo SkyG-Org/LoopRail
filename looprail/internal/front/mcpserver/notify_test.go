@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"reflect"
@@ -240,7 +241,7 @@ func notesClient(t *testing.T, s *Server, version string) (*mcp.ClientSession, *
 // no update, and both are told when a run joins the list, and not before.
 func TestSubscribedClientsAreToldWhatChanged(t *testing.T) {
 	for _, version := range []string{"2025-11-25", ""} {
-		t.Run(cmpOr(version, "latest"), func(t *testing.T) {
+		t.Run(cmp.Or(version, "latest"), func(t *testing.T) {
 			dir, w, claim := liveFolder(t)
 			runs := newFakeRuns(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})
 			s := New(Options{Version: "test", Dir: t.TempDir(), Home: t.TempDir(), Runs: runs, Log: &syncBuffer{}, DefaultWait: time.Millisecond, CLI: stubCLI})

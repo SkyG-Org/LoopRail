@@ -6,9 +6,9 @@
 # Looprails: Roadmap project (https://github.com/orgs/SkyG-Org/projects/15),
 # so gh needs the project scope.
 [metadata]
-name = "planned_next_simple"
+name = "Planned Next (Simple)"
 description = "Takes every open ticket of the Planned Next (Simple) column of the Looprails: Roadmap project: triages each one against origin/main, retitles those that need scoping [Needs Scoping] and moves those too big for one agent to Planned Next (Complex), each with a comment that says why, then runs ticket-batch on the ready ones, which plans them into waves and runs the waves into main, each ticket on its own pull request into main that closes it."
-spec_version = "1.0.0"
+spec_version = "1.2.4"
 
 [config]
 enable_nix = true
@@ -98,8 +98,38 @@ schema = { type = "array", items = { type = "string" } }
 # Actual Loop
 # ===============
 #
+[[step.pending-ci]]
+kind = "shell"
+description = "Finds the active main-checks run on the branch commit."
+run = ["looprail-dev fix-main pending main > $LOOPRAIL_OUTPUTS"]
+outputs = {
+  run = {
+    description = "The active GitHub Actions run ID, or zero when there is no active run.",
+    schema = { type = "integer", minimum = 0 }
+  }
+}
+
+[[step.ci-finished]]
+kind = "wait"
+description = "Waits for the active GitHub Actions run to finish."
+needs = ["pending-ci"]
+when = "{{ steps.pending-ci.outputs.run != 0 }}"
+until = { signal = true }
+timeout = "2h"
+
+[[step.watch-ci]]
+kind = "shell"
+description = "Watches the GitHub run and signals ci-finished when GitHub reports its result."
+needs = ["pending-ci"]
+when = "{{ steps.pending-ci.outputs.run != 0 }}"
+timeout = "2h"
+run = [
+  "looprail-dev fix-main watch {{ steps.pending-ci.outputs.run }} ci-finished"
+]
+
 [[step.main-green]]
 kind = "shell-gate"
+needs = ["ci-finished", "watch-ci"]
 description = "Passes when main-checks passed on origin/main's commit, which the tickets start from, before any agent starts; on a failed, pending or missing run it fails and asks a person, naming the run and ci-fix, to retry once it is green, skip to start anyway, or stop."
 run = ["looprail-dev fix-main check main"]
 accept_exit = [0]

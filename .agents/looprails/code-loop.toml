@@ -3,7 +3,7 @@
 # ===============
 #
 [metadata]
-name = "code"
+name = "Code Loop"
 description = "Commits the worktree first unless given a base, implements a task, merges origin/main in when asked, reviews the change since that commit, sends what the merge and the review leave for the coder back to implement, and after two rounds on the review hands its must_fix findings back with the optional_fix ones."
 spec_version = "1.0.0"
 
@@ -114,10 +114,10 @@ outputs = {
 
 [[step.round]]
 kind = "shell"
-description = "Hands implement the task and the checkout, with the state's feedback and decisions written out, then empties the state's feedback."
+description = "Hands implement the task and the checkout, with the state's feedback and decisions, then empties the state's feedback."
 needs = ["start"]
 run = [
-  '''jq --arg task {{ inputs.task }} --arg worktree {{ inputs.worktree }} '{items: [{task: $task, worktree: $worktree, feedback: (.feedback | map("## \(.title)\n\n\(.body)") | join("\n\n")), decisions: (.decisions | map("Question: \(.question)\n\nDecision: \(.answer)") | join("\n\n---\n\n"))}]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+  '''jq --arg task {{ inputs.task }} --arg worktree {{ inputs.worktree }} '{items: [{task: $task, worktree: $worktree, feedback: .feedback, decisions: .decisions}]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
   '''echo 'feedback=[]' >> "$LOOPRAIL_STATE_UPDATES"''',
 ]
 outputs = {
@@ -131,8 +131,28 @@ outputs = {
         properties = {
           task = { type = "string" },
           worktree = { type = "string" },
-          feedback = { type = "string" },
-          decisions = { type = "string" }
+          feedback = {
+            type = "array",
+            items = {
+              type = "object",
+              required = ["title", "body"],
+              properties = {
+                title = { type = "string" },
+                body = { type = "string" }
+              }
+            }
+          },
+          decisions = {
+            type = "array",
+            items = {
+              type = "object",
+              required = ["question", "answer"],
+              properties = {
+                question = { type = "string" },
+                answer = { type = "string" }
+              }
+            }
+          }
         }
       }
     }
@@ -169,12 +189,22 @@ description = "Adds the commit to diff from, the remote branch and every decisio
 needs = ["merged"]
 for_each = "{{ steps.implement.outputs }}"
 run = [
-  '''jq --arg base {{ steps.start.outputs.base }} --arg remote {{ inputs.remote }} '{base: $base, remote: $remote, decisions: (.decisions | map("Question: \(.question)\n\nDecision: \(.answer)") | join("\n\n---\n\n"))}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+  '''jq --arg base {{ steps.start.outputs.base }} --arg remote {{ inputs.remote }} '{base: $base, remote: $remote, decisions: .decisions}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
 ]
 outputs = {
   decisions = {
-    description = "What the coder stopped on and the person's answers, from every round so far, written out; empty when there is nothing.",
-    schema = { type = "string" }
+    description = "What the coder stopped on and the person's answers, from every round so far; empty when there is nothing.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["question", "answer"],
+        properties = {
+          question = { type = "string" },
+          answer = { type = "string" }
+        }
+      }
+    }
   },
   base = {
     description = "The commit the review diffs from.",

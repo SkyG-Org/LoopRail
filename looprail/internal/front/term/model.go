@@ -1,7 +1,6 @@
 package term
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -24,48 +23,6 @@ func StepsOf(run *model.Run) []*model.Step {
 		}
 	}
 	return out
-}
-
-// Elapsed says how long a step ran as 1h02m, 3m07s or 12s: until end, or
-// until now while it has not ended. It is "-" for a step that has not
-// started.
-func Elapsed(start, end *time.Time, now time.Time) string {
-	if start == nil {
-		return "-"
-	}
-	to := now
-	if end != nil {
-		to = *end
-	}
-	d := max(to.Sub(*start), 0).Round(time.Second)
-	switch {
-	case d >= time.Hour:
-		return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
-	case d >= time.Minute:
-		return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
-	}
-	return fmt.Sprintf("%ds", int(d.Seconds()))
-}
-
-// Changes is what the run's agents changed and read, as an event carries
-// it, on one line: "+12 -3, 2 files edited, 4 files read", or "-" for
-// nothing.
-func Changes(c *events.Changes) string {
-	if c == nil || *c == (events.Changes{}) {
-		return "-"
-	}
-	edited := ""
-	if c.FilesEdited > 0 {
-		edited = count(c.FilesEdited, "file edited", "files edited") + ", "
-	}
-	return "+" + strconv.Itoa(c.Added) + " -" + strconv.Itoa(c.Removed) + ", " + edited + count(c.FilesRead, "file read", "files read")
-}
-
-func count(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return strconv.Itoa(n) + " " + many
 }
 
 // tokensText is what agents spent as the table shows it: "120.4k in / 6.1k

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 )
 
@@ -97,7 +98,7 @@ func taskMessage(rv runView, state string) string {
 		}
 	}
 	if c := rv.m.Changes; c != nil {
-		return state + ": " + changesText(c)
+		return state + ": " + model.ChangesText(c)
 	}
 	return state
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -161,6 +162,68 @@ func TestTheReadToolsPageAForEachRun(t *testing.T) {
 	}
 	if rest := toolJSON(t, cs, "get_looprail_output", map[string]any{"run_id": "foreach", "step": "rollout", "item": 1, "from": page["next"]}); rest["text"] != "é and on\n" {
 		t.Errorf("the next page is %q", rest["text"])
+	}
+}
+
+// moreArgs are the arguments of the call more names, between the tool's
+// name and the words after them.
+func moreArgs(t *testing.T, more, tool, tail string) map[string]any {
+	t.Helper()
+	_, rest, ok := strings.Cut(more, tool+" ")
+	args, cut := strings.CutSuffix(rest, tail)
+	if !ok || !cut {
+		t.Fatalf("more names no call of %s: %q", tool, more)
+	}
+	return asValue(t, args).(map[string]any)
+}
+
+// The events read from the newest page back, by the call each more names,
+// hold each event once, in the order of one page that holds them all: the
+// last page asks only for the events left, and has no more.
+func TestEventsMoreReadsBackToTheFirst(t *testing.T) {
+	_, cs := resourceSession(t, newFakeRuns(recordedRuns(t)...), 0)
+	whole := toolJSON(t, cs, "get_looprail_events", map[string]any{"run_id": "failure", "after": 0, "limit": maxRecords})
+	all := whole["events"].([]any)
+	if len(all) < 5 || len(all)%2 == 0 || whole["more"] != nil {
+		t.Fatalf("the failure run's events number %d, want an odd number past 5, all on one page with no more: %v", len(all), whole["more"])
+	}
+	page := toolJSON(t, cs, "get_looprail_events", map[string]any{"run_id": "failure", "limit": 2})
+	paged := page["events"].([]any)
+	var last map[string]any
+	for range all {
+		more, _ := page["more"].(string)
+		if more == "" {
+			break
+		}
+		last = moreArgs(t, more, "get_looprail_events", " for the events before these.")
+		page = toolJSON(t, cs, "get_looprail_events", last)
+		paged = append(slices.Clone(page["events"].([]any)), paged...)
+	}
+	if !reflect.DeepEqual(paged, all) {
+		t.Errorf("the events read back a page at a time number %d, want the %d of one page", len(paged), len(all))
+	}
+	if last["after"] != 0.0 || last["limit"] != 1.0 {
+		t.Errorf("the last more asks for %v, want the one event left after 0", last)
+	}
+}
+
+// A step's logs with more records than n say in more which call reads
+// them all, from the start.
+func TestLogsMoreReadsTheWholeLog(t *testing.T) {
+	_, cs := resourceSession(t, newFakeRuns(recordedRuns(t)...), 0)
+	whole := toolJSON(t, cs, "get_looprail_logs", map[string]any{"run_id": "failure", "n": maxRecords})
+	if len(whole["records"].([]any)) < 2 || whole["more"] != nil {
+		t.Fatalf("the failure run's logs are %v", whole)
+	}
+	newest := toolJSON(t, cs, "get_looprail_logs", map[string]any{"run_id": "failure", "n": 1})
+	more, _ := newest["more"].(string)
+	if len(newest["records"].([]any)) != 1 || more == "" {
+		t.Fatalf("the newest record is %v", newest)
+	}
+	args := moreArgs(t, more, "get_looprail_trail", " to read them from the start, a page at a time.")
+	trail := toolJSON(t, cs, "get_looprail_trail", args)
+	if got, want := len(trail["records"].([]any)), len(whole["records"].([]any)); got != want {
+		t.Errorf("the call more names reads %d records, want the %d of the log", got, want)
 	}
 }
 

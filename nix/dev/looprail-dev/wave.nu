@@ -1,25 +1,20 @@
-# Tickets taken in waves, for .agents/looprails/wave-tickets.toml.
+# Tickets taken in waves, for .agents/looprails/ticket-waves.toml.
 use cli.nu [no-command]
 use shared.nu [root]
 
 # Commands for running tickets in waves.
 export def --wrapped "main wave" [...words: string] { no-command wave $words }
 
-# WAVES as lists of issue numbers: commas between tickets, semicolons between
-# waves, as in "16,17;19,20,21". A # before a number is allowed.
-export def parse-waves [waves: string] {
-  let parsed = $waves | split row ";" | each {|w| $w | split row "," | str trim | str trim --left --char "#" | where {|n| $n != "" } | into int }
-  if ($parsed | length) > 50 {
-    error make --unspanned { msg: $"At most 50 waves, got ($parsed | length)." }
-  }
-  $parsed
+# Shell templates expand scalar lists into argv. Read nested arrays whole
+# from the run record, or from an explicit JSON argument outside a run.
+def wave-input [name: string, json: any] {
+  if $json != null { return ($json | from json) }
+  open ($env.LOOPRAIL_CURRENT_RUN_DIR | path join state.json) | get inputs | get $name
 }
 
-# WAVE_ISSUES as a list of issue numbers, one per wave, semicolons between
-# them, as in "538;536". A # before a number is allowed, and an empty string is
-# no wave issue.
-export def parse-wave-issues [wave_issues: string] {
-  $wave_issues | split row ";" | str trim | str trim --left --char "#" | where {|n| $n != "" } | into int
+def checked-waves [waves: list<list<int>>] {
+  if ($waves | length) > 50 { error make --unspanned { msg: "At most 50 waves are allowed." } }
+  $waves
 }
 
 # The issue numbers of HEADS, branches named <type>/<issue>/<slug>.
@@ -93,10 +88,10 @@ export def open-tickets [parsed: list, base: string] {
 # is landed once its issue is closed. For any other branch it is landed once
 # its issue is closed or its pull request into that branch is merged.
 export def "main wave open" [
-  waves: string # issue numbers, commas between tickets and semicolons between waves
+  waves?: string # JSON array of waves of issue numbers, defaults to the run input
   --base: string = "main" # the branch the tickets merge into
 ] {
-  open-tickets (parse-waves $waves) $base | to json --raw
+  open-tickets (checked-waves (wave-input waves $waves)) $base | to json --raw
 }
 
 # Report every wave's tickets and their state to report.md in the run's folder,
@@ -108,10 +103,10 @@ export def "main wave open" [
 # request into that branch is and its issue is still open, as `wave open`
 # says, and OPEN until then.
 export def "main wave report" [
-  waves: string # issue numbers, commas between tickets and semicolons between waves
+  waves?: string # JSON array of waves of issue numbers, defaults to the run input
   --base: string = "main" # the branch the tickets merge into
 ] {
-  let parsed = parse-waves $waves
+  let parsed = checked-waves (wave-input waves $waves)
   let tickets = $parsed | flatten | uniq
   let issues = issues-of $tickets
   let merged = if $base == "main" { [] } else { merged-tickets $base }
@@ -131,7 +126,7 @@ export def "main wave report" [
   let status = if $open > 0 {
     $"INCOMPLETE: ($open) ticket\(s\) are still open, and the waves after the first open one did not run."
   } else if $base == "main" { "COMPLETE: every ticket is closed." } else { $"COMPLETE: every ticket is closed or merged into ($base)." }
-  let report = ["# wave-tickets report" "" $status "" ...$lines] | str join "\n"
+  let report = ["# ticket-waves report" "" $status "" ...$lines] | str join "\n"
   let run = $env.LOOPRAIL_CURRENT_RUN_DIR? | default ""
   let dir = if ($run | is-not-empty) { $run } else { root | path join .tmp waves }
   mkdir $dir
@@ -162,18 +157,17 @@ export def waves-to-close [parsed: list, wave_issues: list, base: string, issues
 # Close each wave issue whose tasks are all landed on --base, as `wave open`
 # says, as completed, with a comment that says so.
 #
-# WAVE_ISSUES holds one wave issue per wave of WAVES, in wave order, as in
-# "538;536". A wave issue already closed is left as it is, and an empty
+# WAVE_ISSUES holds one wave issue per wave of WAVES, in wave order, as an array. A wave issue already closed is left as it is, and an empty
 # WAVE_ISSUES closes nothing. Fails, closing nothing, when there are not as
 # many wave issues as waves. Prints {"closed": [<the wave issues it closed>]}.
 export def "main wave close" [
-  wave_issues: string # the wave issues, one per wave, semicolons between them
-  waves: string # issue numbers, commas between tickets and semicolons between waves
+  wave_issues?: string # JSON array of parent issue numbers, defaults to the run input
+  waves?: string # JSON array of waves of issue numbers, defaults to the run input
   --base: string = "main" # the branch the tickets merge into
 ] {
-  let numbers = parse-wave-issues $wave_issues
+  let numbers: list<int> = wave-input wave_issues $wave_issues
   if ($numbers | is-empty) { return ({ closed: [] } | to json --raw) }
-  let parsed = parse-waves $waves
+  let parsed = checked-waves (wave-input waves $waves)
   let issues = issues-of ($parsed | flatten | append $numbers)
   let merged = if $base == "main" { [] } else { merged-tickets $base }
   let closing = waves-to-close $parsed $numbers $base $issues $merged

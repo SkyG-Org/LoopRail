@@ -38,7 +38,8 @@ const (
 // guide is the guide resource and tool's text: guide.md on finding,
 // starting and following a run, guide-answering.md on answering,
 // controlling, stopping and resuming one, then guide-writing.md on writing
-// and updating one.
+// and updating one. It is three files because the docs check holds each
+// Markdown file to 300 lines.
 var guide = guideRunning + "\n" + guideAnswering + "\n" + guideWriting
 
 var (
@@ -117,6 +118,9 @@ type Options struct {
 	// resourcePage is how many resources a page of resources/list holds;
 	// defaultResourcePage when zero.
 	resourcePage int
+	// maxSubscriptions is how many resources a session may subscribe to;
+	// defaultMaxSubscriptions when zero.
+	maxSubscriptions int
 	// updateEvery is the most often a resource's resources/updated goes
 	// out, and updateSettle how long the first change waits for more;
 	// UpdateEvery and UpdateSettle when zero.

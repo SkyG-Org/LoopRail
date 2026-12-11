@@ -38,6 +38,7 @@ Checks change nothing. To fix what they find (review the result yourself):
 | `conflicts`   | Fails on an unmerged file, or a tracked or untracked line starting with `<<<<<<<` or `>>>>>>>`                                                                                                                                                                                                              |
 | `docs`        | Fails on a Markdown file, tracked or not, that breaks one of the four [docs rules](updating-docs.md#the-rules-every-doc-follows): over 300 lines, a cell over 300 characters, a sentence over 50 words or a line over 600 characters. It names each file, line, rule and size. No file is exempt            |
 | `lrp`         | Fails on a format change with no new LRP in `looprail/lrp/proposals/`, or a change to a released migrator's test data, then runs the `internal/spec/migrate` tests. It reads the load-rule ids from the Go sources, as [the lrp check](#the-lrp-check) says |
+| `naming`      | Fails when a looprail in `.agents/looprails/` has no entry in `looprail_titles` in `nix/dev/looprail-dev/check.nu`, an entry names no file, or a `[metadata] name` differs from its entry, naming the file and the declared and expected titles |
 | `go-format`   | `gofmt -l`                                                                                                                                                                                                                                                                                                  |
 | `nix-format`  | `nixpkgs-fmt --check` on the Nix files                                                                                                                                                                                                                                                                      |
 | `toml-format` | `tombi format --offline --check` using the repository’s `tombi.toml`                                                                                                                                                                                                                                        |
@@ -258,7 +259,7 @@ A `core.hooksPath` that points at this repo's `.githooks` by an absolute path, t
 
 | Hook         | Runs                                                                                                                                                                                                  | On                                                  |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `go-format`, `nix-format`, `toml-format`, `toml-lint`, `vet`, `staticcheck`, `tidy` and `parity`, each with `--staged` | What is staged                                      |
+| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `naming`, `go-format`, `nix-format`, `toml-format`, `toml-lint`, `vet`, `staticcheck`, `tidy` and `parity`, each with `--staged` | What is staged                                      |
 | `pre-push`   | `looprail-dev hook pre-push`: the `push` tier, every other check, then `looprail-dev test affected`                                                                                                   | The checkout as it is, uncommitted changes included |
 
 - Each check in the registry, `registry` in `nix/dev/looprail-dev/check.nu`, names its tier, and the registry is the only list of checks. The `tooling` check fails on a check with no tier or an unknown one, and so does each hook.
@@ -277,8 +278,7 @@ looprail-dev check tidy --staged
 
 - Each check exports the staged files with `git checkout-index` to an emptied folder, `looprail-staged/<checkout hash>/<check>` in `$XDG_CACHE_HOME` or `~/.cache`. Untracked files and unstaged edits cannot make it pass.
 - The folder is the same on every run, because `go vet` and `staticcheck` cache their results by path. Two staged runs of one check in one checkout at once share it.
-- The export changes nothing in your checkout and is removed afterwards.
-- To test work in progress, run `looprail-dev check all`.
+- The export changes nothing in your checkout and is removed afterwards. To test work in progress, run `looprail-dev check all`.
 - Stage new check tooling before you try its staged form. Do not change what is staged while a hook runs.
 - Ignored local caches and config are missing from the export, so checks must not need them.
 - Git submodules are not exported.

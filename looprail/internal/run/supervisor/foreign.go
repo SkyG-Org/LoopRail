@@ -80,7 +80,10 @@ type look struct {
 
 // readLook reads the run folder dir. owned is whether a process held it
 // before the record was read, so a run that ends meanwhile is never taken
-// for one that died.
+// for one that died. The record gives only the server facts no event
+// carries: the run's project, file and checkpoint, when it started and
+// ended, and whether it is resumable. What the run did is read from its
+// events.
 func readLook(dir string, owned bool) (look, bool) {
 	var lk look
 	// The process comes before the record, so a run that ends meanwhile

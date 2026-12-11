@@ -132,7 +132,7 @@ func TestCodeReviewGatePassesOnTheThirdReviewOrWithNoFeedback(t *testing.T) {
 		{"no findings", func(int) bool { return false }, 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			code, s, st := runRepoLooprail(t, "code.toml", map[string]any{"task": "t", "worktree": ".", "merge_main": "", "base": "", "remote": "origin/main"}, map[string]func(int, *engine.Task) engine.Result{
+			code, s, st := runRepoLooprail(t, "code-loop.toml", map[string]any{"task": "t", "worktree": ".", "merge_main": "", "base": "", "remote": "origin/main"}, map[string]func(int, *engine.Task) engine.Result{
 				"start": func(int, *engine.Task) engine.Result {
 					return engine.Result{Outputs: map[string]any{"base": "abc123"}}
 				},
@@ -167,9 +167,9 @@ func TestCodeReviewGatePassesOnTheThirdReviewOrWithNoFeedback(t *testing.T) {
 	}
 }
 
-// approver gives every question the same action, and keeps the questions.
+// approver gives every question the same answer, and keeps the questions.
 type approver struct {
-	action string
+	answer string
 	mu     sync.Mutex
 	asked  []engine.Question
 }
@@ -178,7 +178,7 @@ func (a *approver) Ask(_ context.Context, q engine.Question) (engine.Answer, err
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.asked = append(a.asked, q)
-	return engine.Answer{Action: a.action}, nil
+	return engine.Answer{Text: a.answer}, nil
 }
 
 func TestReleasePublishesOnlyOncePersonApproves(t *testing.T) {
@@ -186,24 +186,24 @@ func TestReleasePublishesOnlyOncePersonApproves(t *testing.T) {
 		return func(int, *engine.Task) engine.Result { return engine.Result{Outputs: o} }
 	}
 	for _, tt := range []struct {
-		action    string
-		code      int
+		answer    string
 		published int
 	}{
-		{"publish", 0, 1},
-		{"stop", 1, 0},
+		{"yes", 1},
+		{"no", 0},
 	} {
-		t.Run(tt.action, func(t *testing.T) {
-			att := &approver{action: tt.action}
+		t.Run(tt.answer, func(t *testing.T) {
+			att := &approver{answer: tt.answer}
 			code, s, _ := runRepoLooprailAsking(t, "release.toml", map[string]any{"since": ""}, map[string]func(int, *engine.Task) engine.Result{
-				"check": outputs(map[string]any{"previous": "looprail-2026.12.1", "base": "abc", "commit": "def", "paths": "looprail"}),
-				"notes": outputs(map[string]any{"notes": "## Features\n\n- New."}),
+				"pending-ci": outputs(map[string]any{"run": 0}),
+				"check":      outputs(map[string]any{"previous": "looprail-2026.12.1", "base": "abc", "commit": "def", "paths": []any{"looprail"}}),
+				"notes":      outputs(map[string]any{"notes": "## Features\n\n- New."}),
 				"build": outputs(map[string]any{"version": "2026.12.2+e67c989", "date": "2026.12.2", "tag": "looprail-2026.12.2", "title": "Looprails 2026.12.2",
 					"commit": "e67c989", "dir": "/nix/store/x", "sums": "0123  looprail-linux-amd64"}),
 				"publish": outputs(map[string]any{"url": "https://github.com/o/r/releases/tag/looprail-2026.12.2", "tag": "looprail-2026.12.2"}),
 			}, att)
-			if code != tt.code {
-				t.Errorf("exit %d, want %d", code, tt.code)
+			if code != 0 {
+				t.Errorf("exit %d, want 0", code)
 			}
 			if len(att.asked) != 1 {
 				t.Fatalf("asked %d questions, want the one approval", len(att.asked))
@@ -214,7 +214,7 @@ func TestReleasePublishesOnlyOncePersonApproves(t *testing.T) {
 				}
 			}
 			if s.calls["publish"] != tt.published {
-				t.Errorf("publish ran %d times on %s, want %d", s.calls["publish"], tt.action, tt.published)
+				t.Errorf("publish ran %d times on %s, want %d", s.calls["publish"], tt.answer, tt.published)
 			}
 		})
 	}

@@ -23,13 +23,3 @@ func Attach(ctx context.Context, command, dir string, front attach.Front, wrap W
 	}
 	return attach.Attach(ctx, dir, front, opts...)
 }
-
-// Read hands front every event of the run in dir written so far, as
-// attach.Read does; command names the one that calls it, and wrap, unless
-// it is nil, wraps front first.
-func Read(ctx context.Context, command, dir string, front attach.Front, wrap Wrap) error {
-	if wrap != nil {
-		front = wrap(command, front)
-	}
-	return attach.Read(ctx, dir, front)
-}

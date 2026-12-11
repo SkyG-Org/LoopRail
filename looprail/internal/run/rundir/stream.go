@@ -291,6 +291,9 @@ type EventsReader struct {
 	// sealed says the next file exists, so the writer is done with this one,
 	// and final that the runner is gone, so every file is complete.
 	sealed, final, ended bool
+	// Idle, unless it is nil, is called each time Next read every line
+	// written so far and waits for the runner's next.
+	Idle func()
 }
 
 // ReadEvents reads the events of the run in dir. alive says whether a
@@ -326,6 +329,9 @@ func (r *EventsReader) Next(ctx context.Context) ([]byte, error) {
 			// What the runner wrote before it went is read once more.
 			r.final = true
 		default:
+			if r.Idle != nil {
+				r.Idle()
+			}
 			if err := r.wake.wait(ctx); err != nil {
 				return nil, err
 			}

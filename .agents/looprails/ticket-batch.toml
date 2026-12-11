@@ -7,9 +7,9 @@
 # Roadmap project (https://github.com/orgs/SkyG-Org/projects/15), so gh needs
 # the project scope.
 [metadata]
-name = "ticket_batch"
+name = "Ticket Batch"
 description = "Takes ready tickets: plans them into waves whose tickets share no file, asks a person, then runs the waves into main, each ticket on its own pull request into main that closes its issue, a wave starting once every ticket of the wave before it is closed; sets every landed ticket to Done, and fails when a ticket is still open."
-spec_version = "1.0.0"
+spec_version = "1.2.4"
 
 [config]
 enable_nix = true
@@ -42,7 +42,7 @@ checkout = {
   schema = { type = "string", minLength = 1 }
 }
 check_main = {
-  description = "Whether wave-tickets first checks that main-checks passed on origin/main's commit, before any ticket starts, passed on to it. planned-next-simple sets it false, as it checked before its first agent.",
+  description = "Whether this batch checks that main-checks passed on origin/main's commit, before any ticket starts. planned-next-simple sets it false, as it checked before its first agent.",
   schema = { type = "boolean" },
   default = true
 }
@@ -121,12 +121,24 @@ schema = {
 description = "What was wrong with the planner's last waves, one line each; empty when they were valid."
 schema = { type = "array", items = { type = "string" } }
 
+[state.checked_waves]
+description = "The issue numbers grouped by wave after validation."
+schema = {
+  type = "array",
+  maxItems = 50,
+  items = {
+    type = "array",
+    minItems = 1,
+    items = { type = "integer", minimum = 1 }
+  }
+}
+
 [state.open_left]
-description = "How many tickets wave-tickets left open, one number; 0 when every wave landed on main."
-schema = { type = "array" }
+description = "How many tickets ticket-waves left open, one number; 0 when every wave landed on main."
+schema = { type = "array", items = { type = "integer", minimum = 0 } }
 
 [state.report]
-description = "The path of wave-tickets' report file, which lists each wave's tickets and their state, one path."
+description = "The path of ticket-waves' report file, which lists each wave's tickets and their state, one path."
 schema = { type = "array", items = { type = "string" } }
 
 # ===============
@@ -162,8 +174,16 @@ on_fail = "planner"
 max_loops = 3
 outputs = {
   waves = {
-    description = "The tickets of the waves, commas between tickets and semicolons between waves, such as 16,17;19; empty when the plan is not valid.",
-    schema = { type = "string" }
+    description = "Issue numbers grouped by wave. Empty when the plan is invalid.",
+    schema = {
+      type = "array",
+      maxItems = 50,
+      items = {
+        type = "array",
+        minItems = 1,
+        items = { type = "integer", minimum = 1 }
+      }
+    }
   },
   summary = {
     description = "The plan as Markdown: the planner's summary, then each wave with its tickets and the files each touches; empty when the plan is not valid.",
@@ -174,32 +194,85 @@ outputs = {
     schema = { type = "array", items = { type = "string" } }
   }
 }
-state_update = { set = { plan_problems = "{{ outputs.problems }}" } }
+state_update = {
+  set = {
+    checked_waves = "{{ outputs.waves }}",
+    plan_problems = "{{ outputs.problems }}"
+  }
+}
 
 [[step.approve]]
 kind = "human"
 description = "Asks a person, with the triage and the waves, whether to run the batch; nothing is branched or coded before the answer."
 needs = ["check-plan"]
-ask = "{{ inputs.triage }}\n\n{{ steps.check-plan.outputs.summary }}\n\nAnswer run to run the waves, each ticket on its own pull request into main, or stop to change nothing."
-choices = ["run", "stop"]
+ask = "{{ inputs.triage }}\n\n{{ steps.check-plan.outputs.summary }}\n\nRun these waves, with a pull request into main for each ticket?"
+input = { kind = "confirm" }
+
+[[step.pending-ci]]
+kind = "shell"
+description = "Finds the active main-checks run on the branch commit."
+needs = ["approve"]
+when = "{{ steps.approve.outputs.answer && inputs.check_main }}"
+run = ["looprail-dev fix-main pending main > $LOOPRAIL_OUTPUTS"]
+outputs = {
+  run = {
+    description = "The active GitHub Actions run ID, or zero when there is no active run.",
+    schema = { type = "integer", minimum = 0 }
+  }
+}
+
+[[step.ci-finished]]
+kind = "wait"
+description = "Waits for the active GitHub Actions run to finish."
+needs = ["pending-ci"]
+when = "{{ steps.approve.outputs.answer && inputs.check_main && steps.pending-ci.outputs.run != 0 }}"
+until = { signal = true }
+timeout = "2h"
+
+[[step.watch-ci]]
+kind = "shell"
+description = "Watches the GitHub run and signals ci-finished when GitHub reports its result."
+needs = ["pending-ci"]
+when = "{{ steps.approve.outputs.answer && inputs.check_main && steps.pending-ci.outputs.run != 0 }}"
+timeout = "2h"
+run = [
+  "looprail-dev fix-main watch {{ steps.pending-ci.outputs.run }} ci-finished"
+]
+
+[[step.main-green]]
+kind = "shell-gate"
+description = "Checks main-checks on origin/main before running the approved waves."
+needs = ["ci-finished", "watch-ci"]
+when = "{{ steps.approve.outputs.answer && inputs.check_main }}"
+run = ["looprail-dev fix-main check main"]
+accept_exit = [0]
 
 [[step.waves-item]]
 kind = "shell"
-description = "Makes the one item wave-tickets takes, once the person answered run: the waves, the worktrees folder and check_main, so the tickets merge into main and each closes its issue; fails, running nothing, on any other answer."
-needs = ["approve"]
+description = "Hands the approved waves and worktrees folder to ticket-waves, with the CI check already handled. A declined batch produces an empty list."
+needs = ["approve", "main-green"]
 run = [
-  '''jq -n --arg answer {{ steps.approve.outputs.answer }} --arg waves {{ steps.check-plan.outputs.waves }} --arg root {{ inputs.worktrees_root }} --argjson check {{ inputs.check_main }} 'if $answer != "run" then error("The answer was \"\($answer)\", not run: nothing is branched or coded.") else {items: [{waves: $waves, worktrees_root: $root, check_main: $check}]} end' > "$LOOPRAIL_OUTPUTS"''',
+  '''jq --argjson approved {{ steps.approve.outputs.answer }} --arg root {{ inputs.worktrees_root }} '{items: [select($approved) | {waves: .checked_waves, worktrees_root: $root, check_main: false}]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
 ]
 outputs = {
   items = {
-    description = "One item with the waves, the worktrees folder and check_main, which wave-tickets takes as inputs.",
+    description = "One item with the waves, the worktrees folder and check_main, which ticket-waves takes as inputs.",
     schema = {
       type = "array",
       items = {
         type = "object",
         required = ["waves", "worktrees_root", "check_main"],
         properties = {
-          waves = { type = "string" },
+          waves = {
+            type = "array",
+            minItems = 1,
+            maxItems = 50,
+            items = {
+              type = "array",
+              minItems = 1,
+              items = { type = "integer", minimum = 1 }
+            }
+          },
           worktrees_root = { type = "string" },
           check_main = { type = "boolean" }
         }
@@ -213,7 +286,7 @@ kind = "looprail"
 description = "Runs each wave of tickets into main, each ticket on its own pull request into main that closes its issue, merges main in and merges, and starts a wave only once every ticket of the wave before it is closed; keeps how many tickets are left in the state's open_left and the report's path in its report."
 needs = ["waves-item"]
 for_each = "{{ steps.waves-item.outputs.items }}"
-looprail = ".agents/looprails/wave-tickets.toml"
+looprail = ".agents/looprails/ticket-waves.toml"
 state_update = {
   append = [
     { open_left = "{{ outputs.open }}" },
@@ -223,12 +296,14 @@ state_update = {
 
 [[step.update-tickets]]
 kind = "shell"
+when = "{{ steps.approve.outputs.answer }}"
 description = "Sets the project Status of every ticket that landed, its issue closed, to Done, with no comment, since each ticket links its own merged pull request."
 needs = ["run-waves"]
 run = ["looprail-dev planned done {{ inputs.tickets }} > /dev/null"]
 
 [[step.landed]]
 kind = "shell-gate"
+when = "{{ steps.approve.outputs.answer }}"
 description = "Gives how many tickets are left open and the report's path, and passes when every ticket has landed on main, its issue closed; fails the run otherwise, after the landed ones were set to Done."
 needs = ["update-tickets"]
 run = [
@@ -242,7 +317,7 @@ outputs = {
     schema = { type = "integer", minimum = 0 }
   },
   report = {
-    description = "The path of wave-tickets' report file.",
+    description = "The path of ticket-waves' report file.",
     schema = { type = "string", minLength = 1 }
   }
 }
@@ -252,5 +327,5 @@ description = "How many tickets are still open, 0 when every ticket landed on ma
 from = "{{ steps.landed.outputs.open }}"
 
 [outputs.report]
-description = "The path of wave-tickets' report file, which lists each wave's tickets and their state."
+description = "The path of ticket-waves' report file, which lists each wave's tickets and their state."
 from = "{{ steps.landed.outputs.report }}"

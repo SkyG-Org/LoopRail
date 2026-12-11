@@ -3,7 +3,7 @@
 # ===============
 #
 [metadata]
-name = "merge_main"
+name = "Merge Main"
 description = "Commits the work and merges origin/main in when main moved, checks a clean merge, and commits it or hands back what the coder must fix; with resolve, has the coder fix it and commits the finished merge instead."
 spec_version = "1.0.0"
 
@@ -160,7 +160,7 @@ kind = "shell"
 description = "With resolve, hands the coder the task, the checkout and what settle left; otherwise, or when settle left nothing, hands it nothing."
 needs = ["settle"]
 run = [
-  '''jq --argjson resolve {{ inputs.resolve }} --arg task {{ inputs.task }} --arg worktree {{ inputs.worktree }} '{items: (if ($resolve | not) or (.feedback | length) == 0 then [] elif $task == "" then error("resolve needs the task.") else [{task: $task, worktree: $worktree, feedback: (.feedback | map("## \(.title)\n\n\(.body)") | join("\n\n"))}] end)}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+  '''jq --argjson resolve {{ inputs.resolve }} --arg task {{ inputs.task }} --arg worktree {{ inputs.worktree }} '{items: (if ($resolve | not) or (.feedback | length) == 0 then [] elif $task == "" then error("resolve needs the task.") else [{task: $task, worktree: $worktree, feedback: .feedback}] end)}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
 ]
 outputs = {
   items = {
@@ -173,7 +173,17 @@ outputs = {
         properties = {
           task = { type = "string" },
           worktree = { type = "string" },
-          feedback = { type = "string" }
+          feedback = {
+            type = "array",
+            items = {
+              type = "object",
+              required = ["title", "body"],
+              properties = {
+                title = { type = "string" },
+                body = { type = "string" }
+              }
+            }
+          }
         }
       }
     }

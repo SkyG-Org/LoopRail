@@ -37,12 +37,12 @@ export def --wrapped "main run" [
 #             and narrow fan-outs under a shell cap, for_each on shell, gate and
 #             looprail steps three levels deep, and a probe that loops back once
 #             (shell steps only, no agent turns)
-#   wave      a dummy single-ticket-wave nested four deep: one ticket, three
+#   wave      a dummy ticket-single-waves nested four deep: one ticket, three
 #             waves of 3, 4 and 2 tasks that more loops back to next for, a
 #             merge conflict, two ci failures and a review that loop back once
 #             (shell steps only, no agent turns)
 #   state     the ship-tickets run, shell steps nested two deep that keep and
-#             change [state]: three tickets, each through single-ticket and
+#             change [state]: three tickets, each through ticket-single and
 #             checks, and one of them goes round fix and clean three times
 #             (shell steps only, no agent turns)
 #

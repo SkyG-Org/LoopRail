@@ -1,4 +1,4 @@
-# A GitHub issue read as the work for single-ticket.
+# A GitHub issue read as the work for ticket-single.
 use cli.nu [no-command]
 use shared.nu [sanitize-branch]
 
@@ -41,7 +41,7 @@ export def ticket-of [issue: record, root: string, base: string = "main", prefix
   }
 }
 
-# Read an open GitHub issue as the work for single-ticket.
+# Read an open GitHub issue as the work for ticket-single.
 #
 # The branch is <type>/<issue>/<slug>: the type comes from the issue type,
 # bug for a Bug, chore for a Task and feature for a Feature or an issue with
@@ -52,7 +52,7 @@ export def ticket-of [issue: record, root: string, base: string = "main", prefix
 # "catch_up"}: start is the ref the worktree's branch starts from,
 # "origin/<base>"; items holds one item with the task, the worktree,
 # merge_main, the title, which commit-message prefixes with the ticket
-# recorded on the branch, base, "origin/<base>", which code.toml reduces to the
+# recorded on the branch, base, "origin/<base>", which code-loop.toml reduces to the
 # worktree's merge base with it, and remote, the same branch, which the merge
 # and the diffs take, for the looprail steps that run on it. --base is the
 # branch the change merges into, main by default, and --prefix replaces the

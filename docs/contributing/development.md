@@ -147,12 +147,12 @@ A version is semver: `YYYY.M.D+<short commit>` for a stable release, such as `20
 
 ### Releasing
 
-`.agents/looprails/release.toml` releases looprail from main. Run it in the main checkout, on a clean main, with `gh` logged in. Its shell steps are `looprail-dev release check|build|publish`.
+`.agents/looprails/release.toml` releases looprail from main. Run it in the main checkout, on a clean main, with `gh` logged in. It waits for active CI as described below, then runs `looprail-dev release check|build|publish`.
 
 1. `check` fast-forwards main and finds the last release, the newest GitHub release tagged `looprail-*`, or the `since` input. It stops the run when nothing under `release_paths` in `release.nu` changed since it, when today or HEAD's date has a release already, since there is one stable release a day, or when `main-checks` did not pass on HEAD.
 2. Once `check` passes, `notes` has an agent write the notes, `## Features` then `## Fixes and small changes`.
 3. Beside `notes`, `build` builds `looprail-release` at HEAD, and fails unless a binary prints a stable version of HEAD.
-4. `approve` shows a person the version, the commit, the checksums and the notes. On stop, nothing is published.
+4. `approve` shows a person the version, the commit, the checksums and the notes. Publishing requires confirmation.
 5. `publish` creates the GitHub release on HEAD, tagged `looprail-<YYYY.M.D>` and titled `Looprails <YYYY.M.D>`, marked latest, with the binaries and `SHA256SUMS`. Its body opens with `assets/favicon.svg` beside the name, then the notes. A test holds that file equal to the pages' favicon.
 
 The release does not sync the docs. `looprail-dev release docs` commits and pushes what a docs-sync run left changed on main, when you run one by hand.
@@ -161,14 +161,15 @@ The run hands back the release's link and its tag. `publish` creates the release
 
 ### The start check of the heavy looprails
 
-`single-ticket-wave`, `wave-tickets` and `planned-next-simple` run for hours and start many coders at once. A red start commit would fail every one of them on the same check. Their first step, the shell-gate `main-green`, runs `looprail-dev fix-main check` before any agent starts.
+The ticket workflows check CI before starting work on the target branch. The release workflow checks CI before building. Each uses the latest `main-checks.yml` run on the commit fetched from origin.
 
-- It fetches the branch, `main` or wave-tickets' `base`, and reads gh's latest `main-checks` run on its commit, as `fix-main status` does. It prints the commit, the run's state and its URL, and passes only when the run passed.
-- `main-checks` runs on pushes to main, so a `base` other than main has a run only once you start one with `gh workflow run main-checks --ref <base>`. Until then the gate fails and says so.
-- A failed fetch, or a branch origin does not have, fails the gate with a message that says so, rather than judging a stale commit.
-- A failed run tells you to run the `ci-fix` looprail first. A run still queued or going says it hasn't finished yet. A cancelled run, or none, says how to start one.
-- On a failure the run asks you, as [Run control](../../site/mds/run-control.md) says: `retry` once main is green, `skip` to start anyway, or `stop`.
-- A looprail these run checks nothing again. single-ticket-wave runs wave-tickets with `check_main` false, and planned-next-simple runs ticket-batch with it false, which ticket-batch passes on to wave-tickets.
+- When a run is active, `watch-ci` watches its GitHub Actions run ID locally and signals the sibling wait step `ci-finished`. The wait and watcher each have a two-hour timeout.
+- After the wait, or immediately when no run is active, the gate checks the branch commit again. A failed, cancelled or missing run reports the commit and what to do next.
+- GitHub starts `main-checks` on pushes to main. For another base, start it with `gh workflow run main-checks.yml --ref <base>`.
+- The ticket gate offers retry, skip and stop. The release check requires successful CI to proceed.
+- A parent that handles CI passes `check_main = false` to its child. A standalone `ticket-batch` checks CI after approval and before starting its waves.
+
+`ticket-waves` takes `waves` as an array of arrays of issue numbers, such as `[[16,17],[19]]`. Its optional `wave_issues` lists one parent issue per wave in the same order. Both planners return the same wave structure for filed or existing tickets.
 
 ## Tests
 

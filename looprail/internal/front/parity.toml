@@ -278,6 +278,10 @@ field = "runs.pending.answer, runs.pending.decline, runs.pending.recommended, ru
 reason = "The calls and the command that answer a request are how this server, or a terminal for a foreign run, takes an answer."
 
 [[server_fact]]
+field = "runs.pending.ask"
+reason = "A question's ask is the model's, but a checkpoint, proceed, migrate or confirm request asks nothing in words: what it asks is this server's text, which says what the call that answers it takes."
+
+[[server_fact]]
 field = "cursor, since, expired, changes, runs.closed"
 reason = "The run's version counts the changes of its model as this server saw them, and the changes since a cursor, with the requests they closed, are this server's log of them: the model drops a request once it closes."
 

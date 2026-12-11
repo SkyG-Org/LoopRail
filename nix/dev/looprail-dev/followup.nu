@@ -187,10 +187,10 @@ export def group-item [group: record, findings: list, sha: string, repo_url: str
 }
 
 # Turn each group in the run state into the inputs file-issue.toml takes,
-# once a person has answered file, and empty the state's filed, filed_urls
+# once a person approves the plan, and empty the state's filed, filed_urls
 # and filed_related.
 #
-# Fails, filing nothing, unless ANSWER is file. Each group becomes a
+# A declined plan produces an empty list. Each group becomes a
 # needs-scoping issue with ask_on_duplicates false, whose body holds the
 # Summary, Why and Where sections, the findings with links to the issues they
 # came from, and a Proposal that says it is not scoped yet. The items keep
@@ -198,12 +198,10 @@ export def group-item [group: record, findings: list, sha: string, repo_url: str
 # file-issue.toml appends to filed, filed_urls and filed_related follow. Prints {"items": [{"key", "title", "body", "type",
 # "ask_on_duplicates"}]}.
 export def "main followup items" [
-  answer: string # the person's answer to the plan, which must be file
+  approved: bool # whether the person approved filing and closing
   --sha: string = "" # the origin/main commit the findings were verified against
 ] {
-  if $answer != "file" {
-    error make --unspanned { msg: $"The answer was \"($answer)\", not file: nothing is filed or closed." }
-  }
+  if not $approved { return ({ items: [] } | to json --raw) }
   let groups = lr-get-state groups
   let findings = lr-get-state findings
   let repo_url = ^gh repo view --json url | from json | get url

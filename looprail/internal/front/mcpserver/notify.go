@@ -203,6 +203,32 @@ func touchOf(m *model.Run, b before, c model.Change) touch {
 	return t
 }
 
+// replaced is what changed when the model was became now, as it does when
+// a replay built afresh caught up: no event names it, so it is every part
+// of the run, each step and state of either, and the requests and turns
+// that differ.
+func replaced(was, now *model.Run) (model.Change, touch) {
+	c := model.Change{Run: true, Design: true, Requests: true, Waits: true, Limits: true, Operator: true, Errors: true}
+	for _, m := range []*model.Run{was, now} {
+		for _, s := range m.Steps {
+			if !slices.Contains(c.Steps, s.Name) {
+				c.Steps = append(c.Steps, s.Name)
+			}
+		}
+		for _, s := range m.Earlier {
+			if !slices.Contains(c.Earlier, s.Name) {
+				c.Earlier = append(c.Earlier, s.Name)
+			}
+		}
+		for _, s := range m.States {
+			if !slices.Contains(c.States, s.Key) {
+				c.States = append(c.States, s.Key)
+			}
+		}
+	}
+	return c, touchOf(now, beforeOf(was), c)
+}
+
 // appendTurn adds the names a turn's resource goes by: the number of its
 // folder, and its id.
 func appendTurn(names []string, x events.Turn) []string {

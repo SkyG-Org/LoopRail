@@ -7,9 +7,9 @@
 # .github/workflows/pages.yml, which deploys the site from the tag to GitHub
 # Pages; a release a GITHUB_TOKEN published would start no workflow.
 [metadata]
-name = "release"
+name = "Release"
 description = "Releases looprail from main when it changed since the last release: checks main is green and has no release today, writes the notes, builds the release package and, once a person approves, publishes the GitHub release looprail-<YYYY.M.D> with the binaries and SHA256SUMS, which the site downloads from and whose publishing deploys the site to GitHub Pages."
-spec_version = "1.0.0"
+spec_version = "1.2.4"
 
 [config]
 enable_nix = true
@@ -63,8 +63,38 @@ agent = { name = "operator" }
 # Actual Loop
 # ===============
 #
+[[step.pending-ci]]
+kind = "shell"
+description = "Finds the active main-checks run on the branch commit."
+run = ["looprail-dev fix-main pending main > $LOOPRAIL_OUTPUTS"]
+outputs = {
+  run = {
+    description = "The active GitHub Actions run ID, or zero when there is no active run.",
+    schema = { type = "integer", minimum = 0 }
+  }
+}
+
+[[step.ci-finished]]
+kind = "wait"
+description = "Waits for the active GitHub Actions run to finish."
+needs = ["pending-ci"]
+when = "{{ steps.pending-ci.outputs.run != 0 }}"
+until = { signal = true }
+timeout = "2h"
+
+[[step.watch-ci]]
+kind = "shell"
+description = "Watches the GitHub run and signals ci-finished when GitHub reports its result."
+needs = ["pending-ci"]
+when = "{{ steps.pending-ci.outputs.run != 0 }}"
+timeout = "2h"
+run = [
+  "looprail-dev fix-main watch {{ steps.pending-ci.outputs.run }} ci-finished"
+]
+
 [[step.check]]
 kind = "shell"
+needs = ["ci-finished", "watch-ci"]
 description = "Fast-forwards a clean main and finds the last looprail release, and fails, stopping the release, when nothing looprail is built or documented from changed since it, when today or HEAD's date has a release already, or when main-checks did not pass on HEAD."
 run = ["looprail-dev release check {{ inputs.since }} > $LOOPRAIL_OUTPUTS"]
 outputs = {
@@ -81,8 +111,8 @@ outputs = {
     schema = { type = "string", minLength = 1 }
   },
   paths = {
-    description = "The paths looprail is built or documented from, separated by spaces.",
-    schema = { type = "string", minLength = 1 }
+    description = "The paths looprail is built or documented from, in repository order.",
+    schema = { type = "array", minItems = 1, items = { type = "string" } }
   }
 }
 
@@ -139,14 +169,14 @@ outputs = {
 kind = "human"
 description = "Shows a person the version, the commit, the notes and the checksums, and asks whether to publish."
 needs = ["notes", "build"]
-ask = "Publish {{ steps.build.outputs.title }}, version {{ steps.build.outputs.version }}, tagged {{ steps.build.outputs.tag }} on {{ steps.build.outputs.commit }}?\n\n{{ steps.build.outputs.sums }}\n\n{{ steps.notes.outputs.notes }}\n\nAnswer publish to create the GitHub release, marked latest, with the binaries and SHA256SUMS, or stop to publish nothing."
-choices = ["publish", "stop"]
+ask = "{{ steps.build.outputs.title }}, version {{ steps.build.outputs.version }}, tag {{ steps.build.outputs.tag }} on {{ steps.build.outputs.commit }}\n\n{{ steps.build.outputs.sums }}\n\n{{ steps.notes.outputs.notes }}\n\nPublish as the latest GitHub release with the binaries and SHA256SUMS?"
+input = { kind = "confirm" }
 
 [[step.publish]]
 kind = "shell"
 description = "Creates the GitHub release on HEAD, tagged looprail-<YYYY.M.D> and titled Looprails <YYYY.M.D>, marked latest, with the binaries and SHA256SUMS attached and the notes under the favicon and the name."
 needs = ["approve"]
-when = "{{ steps.approve.outputs.answer == 'publish' }}"
+when = "{{ steps.approve.outputs.answer }}"
 run = [
   "looprail-dev release publish {{ steps.build.outputs.version }} {{ steps.build.outputs.dir }} {{ steps.notes.outputs.notes }} > $LOOPRAIL_OUTPUTS"
 ]

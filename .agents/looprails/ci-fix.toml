@@ -5,7 +5,7 @@
 # Run it on demand in a checkout of the repo, with gh logged in and a push to
 # main allowed. It never waits for a run of main-checks to finish.
 [metadata]
-name = "ci-fix"
+name = "CI Fix"
 description = "Reads main-checks on the last commit of origin/main, stops when it is green, pending or cancelled, and when it is red has a fixer fix it in a detached checkout of that commit for at most three rounds, each followed by the auto-fixes and every check, then pushes the fix straight to main once every check passes and main has not moved, or reports what each round tried with nothing pushed."
 spec_version = "1.0.0"
 
