@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"reflect"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
@@ -31,10 +33,15 @@ const (
 
 // tracker holds one model.Run per run the server reports, each fed by
 // front/follow from the run's events, with what the server says of the
-// run beside them: its version, which counts the model's changes, the
-// changes a since cursor gives, and the run's last raw events.
+// run beside them: its version, which counts the model's changes from the
+// tracker's epoch, the changes a since cursor gives, and the run's last
+// raw events.
 type tracker struct {
 	runs Runs
+	// epoch is where the versions of the runs it follows start, so a cursor
+	// another tracker gave, as one kept across a restart of the server, is
+	// none of their versions.
+	epoch uint64
 	// wrap wraps the front end of each run the tracker follows, nil for
 	// none: Options.Follow.
 	wrap follow.Wrap
@@ -151,7 +158,26 @@ type answerOutcome struct {
 
 func newTracker(runs Runs) *tracker {
 	ctx, stop := context.WithCancel(context.Background())
-	return &tracker{runs: runs, byID: map[string]*followed{}, changed: make(chan struct{}), ctx: ctx, stop: stop}
+	return &tracker{runs: runs, epoch: newEpoch(), byID: map[string]*followed{}, changed: make(chan struct{}), ctx: ctx, stop: stop}
+}
+
+// epochBits are the bits of a version below its epoch: a run counts up to
+// 2^32 changes in one. Epochs stay below 2^20, so every version stays below
+// 2^52 and a JSON number holds it whole.
+const epochBits = 32
+
+// lastEpoch is the epoch the latest tracker of this process took.
+var lastEpoch atomic.Uint64
+
+// newEpoch is a random epoch, shifted to its place in a version, and never
+// the one the tracker before it in this process took.
+func newEpoch() uint64 {
+	for {
+		e := (1 + rand.Uint64N(1<<20-1)) << epochBits
+		if lastEpoch.Swap(e) != e {
+			return e
+		}
+	}
 }
 
 // watch follows the server facts from now on: each change of them brings
@@ -197,7 +223,7 @@ func (t *tracker) sync(all []Facts) {
 	for _, f := range all {
 		fr := t.byID[f.ID]
 		if fr == nil {
-			fr = &followed{id: f.ID, m: model.New(), facts: f, ready: make(chan struct{}), waits: web2.NewWaits(time.Now())}
+			fr = &followed{id: f.ID, m: model.New(), facts: f, version: t.epoch, logFrom: t.epoch, ready: make(chan struct{}), waits: web2.NewWaits(time.Now())}
 			fr.seen = t.mark(fr)
 			t.byID[f.ID] = fr
 			if f.Live {
@@ -932,7 +958,8 @@ func wakes(ds []Delta, until WaitFor) bool {
 
 // since reports the run id with its changes after the cursor since, a
 // version an earlier status of it gave. ok is false when the run no longer
-// keeps the changes since then, or since is not one of its versions.
+// keeps the changes since then, or since is not one of its versions, as a
+// cursor of another epoch, which the server gave before a restart.
 func (t *tracker) since(id string, since uint64) (runView, []Delta, bool, error) {
 	all, err := t.get(id)
 	if err != nil {

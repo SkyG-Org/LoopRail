@@ -200,7 +200,7 @@ func init() {
 			"agents.llm.model":              {Type: "string", What: "The row's model. Absent when it leaves the model to the harness."},
 			"agents.llm.command":            {Type: "array of string", What: "The row's command. Absent when it names a provider."},
 			"agents.files":                  {Type: "array of string", What: "The absolute paths of the looprail files that define it."},
-			"limits":                        {Type: "object", What: "The max_parallel of each limit key the files set: the looprail's own, else the largest a looprail it runs sets. Absent when none does. No --limit: the limits event has the caps the run counts against."},
+			"limits":                        {Type: "object", What: "The max_parallel of each limit key the files set, the looprail's own or the largest a looprail it runs sets; absent if none does. The caps a run counts against, --limit's too, are the limits event's."},
 		},
 	})
 }
