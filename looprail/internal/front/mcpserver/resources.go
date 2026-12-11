@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -54,6 +55,11 @@ const (
 // defaultResourcePage is how many resources a page of resources/list holds
 // when Options leaves it out.
 const defaultResourcePage = mcp.DefaultPageSize
+
+// defaultMaxSubscriptions is how many resources a session may subscribe to
+// when Options leaves it out. subscribe takes a run's resource before the
+// run exists, so the limit keeps a session from piling up made-up URIs.
+const defaultMaxSubscriptions = 1000
 
 // The parts of a run that have a resource, as the URI below RunURI<id>
 // names them.
@@ -110,10 +116,14 @@ func runsResource() *mcp.Resource {
 	return &mcp.Resource{URI: RunsURI, Name: "looprail-runs", Description: "Every run the server reports, each in short: its state, counts, the steps that run or failed and what it waits for. What get_looprail_status lists with no run_id, with no limit.", MIMEType: jsonMIME}
 }
 
-// notFound is the resource-not-found error of uri, which says what is
-// missing.
+// notFound is the SDK's resource-not-found error of uri, with the code the
+// SDK gives it, whose message says what is missing.
 func notFound(uri, what string) error {
-	return &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "Resource not found: " + what, Data: json.RawMessage(fmt.Sprintf(`{"uri":%q}`, uri))}
+	err := mcp.ResourceNotFoundError(uri)
+	if e, ok := err.(*jsonrpc.Error); ok {
+		e.Message += ": " + what
+	}
+	return err
 }
 
 // runRef is a URI of a run's resource, taken apart: the run's id, the part
@@ -949,9 +959,14 @@ type subscriptions struct {
 	by map[*mcp.ServerSession]map[string]bool
 }
 
-func (s *subscriptions) add(ss *mcp.ServerSession, uri string) {
+// add has the session ss watch uri, and says it does: false when ss
+// already watches limit other resources.
+func (s *subscriptions) add(ss *mcp.ServerSession, uri string, limit int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if uris := s.by[ss]; !uris[uri] && len(uris) >= limit {
+		return false
+	}
 	if s.by == nil {
 		s.by = map[*mcp.ServerSession]map[string]bool{}
 	}
@@ -966,6 +981,7 @@ func (s *subscriptions) add(ss *mcp.ServerSession, uri string) {
 		}()
 	}
 	s.by[ss][uri] = true
+	return true
 }
 
 func (s *subscriptions) remove(ss *mcp.ServerSession, uri string) {
@@ -991,7 +1007,10 @@ func (h *handlers) subscribe(_ context.Context, req *mcp.SubscribeRequest) error
 	if !h.serves(req.Params.URI) {
 		return notFound(req.Params.URI, "the server has no resource "+req.Params.URI)
 	}
-	h.subs.add(req.Session, req.Params.URI)
+	limit := cmp.Or(h.o.maxSubscriptions, defaultMaxSubscriptions)
+	if !h.subs.add(req.Session, req.Params.URI, limit) {
+		return &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: fmt.Sprintf("the session already subscribes to %d resources, the most it may: unsubscribe from one first", limit)}
+	}
 	return nil
 }
 
