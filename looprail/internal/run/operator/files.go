@@ -134,9 +134,12 @@ func plainReferenced(s string) string { return hiddenSecret.ReplaceAllString(s, 
 
 // shellReferenced is plainReferenced for sh text, except that an
 // [env.<NAME>] inside single quotes becomes '"${<NAME>}"', which closes the
-// quote, expands the variable in double quotes and reopens it. Text whose
-// quotes do not balance gets the plain rewrite. Quoted heredocs and $'…'
-// strings are not told apart, so they get the plain rewrite too.
+// quote, expands the variable in double quotes and reopens it. A $'…'
+// string is taken for single quotes, so the same rewrite expands it there.
+// A comment and a heredoc's body get the plain rewrite: an unquoted
+// heredoc expands it, a quoted one (<<'EOF') keeps the text ${<NAME>},
+// which a shell that reads the body, as sh <<'EOF', expands. Text whose
+// quotes do not balance gets the plain rewrite.
 func shellReferenced(s string) string {
 	ms := hiddenSecret.FindAllStringSubmatchIndex(s, -1)
 	if len(ms) == 0 {
@@ -162,7 +165,10 @@ func shellReferenced(s string) string {
 }
 
 // singleQuoted says, for each byte of the sh text s, whether it is inside
-// single quotes, and whether s closes every quote it opens.
+// single quotes, and whether s closes every quote it opens. Outside quotes,
+// a # that starts a word starts a comment to the end of its line, and a
+// heredoc's body runs from the line after its << to its delimiter line, or
+// to the end of s: a quote in either is text and opens nothing.
 func singleQuoted(s string) ([]bool, bool) {
 	const (
 		bare = iota
@@ -170,7 +176,8 @@ func singleQuoted(s string) ([]bool, bool) {
 		double
 	)
 	quoted := make([]bool, len(s))
-	state := bare
+	state, inWord := bare, false
+	var heredocs []heredoc
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		switch state {
@@ -188,17 +195,103 @@ func singleQuoted(s string) ([]bool, bool) {
 				state = bare
 			}
 		default:
-			switch c {
-			case '\\':
-				i++
-			case '\'':
-				state = single
-			case '"':
-				state = double
+			switch {
+			case c == '#' && !inWord:
+				for i+1 < len(s) && s[i+1] != '\n' {
+					i++
+				}
+			case c == '\n' && len(heredocs) > 0:
+				i = heredocBodies(s, i+1, heredocs) - 1
+				heredocs, inWord = nil, false
+			case strings.HasPrefix(s[i:], "<<<"):
+				i, inWord = i+2, false
+			case strings.HasPrefix(s[i:], "<<"):
+				h, end, ok := heredocOperator(s, i+2)
+				if !ok {
+					return quoted, false
+				}
+				heredocs = append(heredocs, h)
+				i, inWord = end-1, false
+			case c == '\\':
+				i, inWord = i+1, true
+			case c == '\'':
+				state, inWord = single, true
+			case c == '"':
+				state, inWord = double, true
+			default:
+				inWord = strings.IndexByte(wordEnds, c) < 0
 			}
 		}
 	}
 	return quoted, state == bare
+}
+
+// wordEnds are the bytes that end an unquoted sh word.
+const wordEnds = " \t\n;&|()<>"
+
+// heredoc is a heredoc's delimiter, and whether its operator was <<-, which
+// strips the tabs that start each line of its body.
+type heredoc struct {
+	delim string
+	tabs  bool
+}
+
+// heredocOperator reads the word that follows a << at s[i:], its quotes
+// removed, and returns the heredoc and the index after the word. It is not
+// ok when there is no word or a quote in it does not close.
+func heredocOperator(s string, i int) (heredoc, int, bool) {
+	var h heredoc
+	if i < len(s) && s[i] == '-' {
+		h.tabs = true
+		i++
+	}
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+		i++
+	}
+	start := i
+	var d strings.Builder
+	for ; i < len(s) && strings.IndexByte(wordEnds, s[i]) < 0; i++ {
+		switch c := s[i]; c {
+		case '\\':
+			if i+1 < len(s) {
+				i++
+				d.WriteByte(s[i])
+			}
+		case '\'', '"':
+			end := strings.IndexByte(s[i+1:], c)
+			if end < 0 {
+				return h, 0, false
+			}
+			d.WriteString(s[i+1 : i+1+end])
+			i += 1 + end
+		default:
+			d.WriteByte(c)
+		}
+	}
+	h.delim = d.String()
+	return h, i, i > start
+}
+
+// heredocBodies skips the bodies of heredocs, in order, from s[i:], the
+// line after their operators, and returns the index after the last one's
+// delimiter line, or len(s) when it has none.
+func heredocBodies(s string, i int, heredocs []heredoc) int {
+	for _, h := range heredocs {
+		for i < len(s) {
+			line, next := s[i:], len(s)
+			if end := strings.IndexByte(line, '\n'); end >= 0 {
+				line, next = line[:end], i+end+1
+			}
+			i = next
+			if h.tabs {
+				line = strings.TrimLeft(line, "\t")
+			}
+			if line == h.delim {
+				break
+			}
+		}
+	}
+	return i
 }
 
 // hideAll is lines with hide applied to each, nil for none.

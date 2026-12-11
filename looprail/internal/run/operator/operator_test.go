@@ -747,13 +747,40 @@ func TestAProposalThatQuotesASecretRunsAsSaved(t *testing.T) {
 	}
 }
 
-// TestASingleQuotedSecretExpands saves a fix command with a secret inside
-// single quotes and runs it with sh, which sees the secret's value as one
-// word.
-func TestASingleQuotedSecretExpands(t *testing.T) {
+// TestAQuotedSecretExpands saves fix scripts with a secret in single
+// quotes, after a comment or a heredoc that holds an apostrophe, and runs
+// each with sh, which prints what the guide says it does: the secret's
+// value, but the text ${TOKEN} from a quoted heredoc's body.
+func TestAQuotedSecretExpands(t *testing.T) {
 	f := open(t)
 	f.HideWith(func(s string) string { return strings.ReplaceAll(s, "s3cret", "[env.TOKEN]") })
-	n, err := f.WriteProposal(Proposal{Kind: ProposalShell, Description: "d", Commands: []string{`printf '<%s>' 'Bearer s3cret'`}})
+	for _, tc := range []struct{ script, want string }{
+		{`printf '<%s>' 'Bearer s3cret'`, "<Bearer the value>"},
+		{"# don't print it twice\nprintf '<%s>' 'tok=[env.TOKEN]'", "<tok=the value>"},
+		{"# it's here\nprintf '<%s>' '[env.TOKEN]' # isn't it", "<the value>"},
+		{"# it's\ncat <<EOF\nit's [env.TOKEN]\nEOF\nprintf '<%s>' '[env.TOKEN]'", "it's the value\n<the value>"},
+		{"cat <<-'EOF' <<\"END\"\n\tit's [env.TOKEN]\n\tEOF\n'[env.TOKEN]'\nEND\nprintf '<%s>' '[env.TOKEN]'", "'${TOKEN}'\n<the value>"},
+		{"sh <<'EOF'\nprintf '<%s>' \"[env.TOKEN]\"\nEOF", "<the value>"},
+		{`printf '<%s>' "$#" 'a#b' "[env.TOKEN]"`, "<0><a#b><the value>"},
+	} {
+		n, err := f.WriteProposal(Proposal{Kind: ProposalShell, Description: "d", Script: tc.script})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := f.ReadProposal(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", "-c", p.Script)
+		cmd.Env = append(os.Environ(), "TOKEN=the value")
+		out, err := cmd.Output()
+		if err != nil || string(out) != tc.want {
+			t.Errorf("%q printed %q, %v, want %q", p.Script, out, err, tc.want)
+		}
+	}
+	// A $'…' string is closed and reopened like single quotes, so the
+	// shell expands the secret in it, whether or not it knows $'…'.
+	n, err := f.WriteProposal(Proposal{Kind: ProposalShell, Description: "d", Commands: []string{`echo $'a [env.TOKEN] b'`}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -763,9 +790,8 @@ func TestASingleQuotedSecretExpands(t *testing.T) {
 	}
 	cmd := exec.Command("sh", "-c", p.Commands[0])
 	cmd.Env = append(os.Environ(), "TOKEN=the value")
-	out, err := cmd.Output()
-	if err != nil || string(out) != "<Bearer the value>" {
-		t.Errorf("%s printed %q, %v", p.Commands[0], out, err)
+	if out, err := cmd.Output(); err != nil || !strings.Contains(string(out), "the value") {
+		t.Errorf("%q printed %q, %v", p.Commands[0], out, err)
 	}
 }
 

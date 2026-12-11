@@ -37,8 +37,10 @@ or change anything on your own.
   as `"[env.NAME]"` but not a raw `r"…"` one, and `script.run` runs it with
   the real value, escaped for the literal. The saved script, its runs and
   the results hide the whole secret only: a part of it or a value computed
-  from it, such as a slice or its characters, is kept as it is, so never
-  print or return one.
+  from it, such as a slice, a prefix or its characters, is kept as it is,
+  so never print or return one. A secret that is empty or unset is put in
+  as an empty string, and `script.run` names it in `empty_secrets`: the
+  script ran without it.
 - The run's title is a few words, drawn from its inputs, on what this run
   is doing, as "Fix flaky trail test". Set it with `notes.title` when the
   run starts; the fronts show it above the looprail's name. Setting it again
@@ -96,8 +98,11 @@ or change anything on your own.
   Its text is run as written: `{{ env.NAME }}` is not filled in. A secret
   you write anyway, and any `[env.NAME]`, is saved as `${NAME}`, so it reads
   the environment variable NAME. Inside single quotes it is saved as
-  `'"${NAME}"'`, so the shell still expands it. A quoted heredoc
-  (`<<'EOF'`) and a `$'…'` string do not expand it: avoid them for a secret.
+  `'"${NAME}"'`, so the shell still expands it, in a `$'…'` string too. A
+  quote in a `#` comment or in a heredoc's body opens nothing. In a heredoc
+  it is saved as `${NAME}`: an unquoted heredoc expands it, but a quoted
+  one (`<<'EOF'`) keeps the text `${NAME}`, which only a shell that reads
+  the body, as `sh <<'EOF'`, expands. Avoid a quoted heredoc for a secret.
 
 ## Instead of a command, use a tool
 

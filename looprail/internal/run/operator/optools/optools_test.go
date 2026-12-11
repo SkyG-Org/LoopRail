@@ -435,6 +435,31 @@ func TestScriptTools(t *testing.T) {
 	c.fails("script.write", map[string]any{"name": "../x", "source": "def main(input):\n    return 1\n"})
 }
 
+// TestScriptRunNamesAnEmptySecret runs a script that uses a secret set to
+// empty twice, and finds it named once with a warning that the script ran
+// without it, and no warning for a script whose secrets all have a value.
+func TestScriptRunNamesAnEmptySecret(t *testing.T) {
+	t.Setenv("OPTOOLS_TOKEN", "s3cret-value")
+	t.Setenv("OPTOOLS_EMPTY", "")
+	t.Setenv(operator.SecretsEnv, "OPTOOLS_TOKEN,OPTOOLS_EMPTY")
+	f := newFixture(t)
+	c := connect(t, f.runDir)
+	startTurn(t, f.runDir, operator.TurnInvestigation)
+
+	src := "def main(input):\n    return len(\"[env.OPTOOLS_EMPTY]\" + '[env.OPTOOLS_EMPTY]' + \"[env.OPTOOLS_TOKEN]\")\n"
+	c.call("script.write", map[string]any{"name": "empty", "source": src}, nil)
+	var ran scriptRunOut
+	c.call("script.run", map[string]any{"name": "empty"}, &ran)
+	if !slices.Equal(ran.EmptySecrets, []string{"OPTOOLS_EMPTY"}) || !strings.Contains(ran.Warning, "ran without") {
+		t.Errorf("script.run with an empty secret = %+v", ran)
+	}
+
+	c.call("script.write", map[string]any{"name": "full", "source": "def main(input):\n    return len(\"[env.OPTOOLS_TOKEN]\")\n"}, nil)
+	if raw, isErr := c.try("script.run", map[string]any{"name": "full"}); isErr || strings.Contains(raw, "empty_secrets") || strings.Contains(raw, "warning") {
+		t.Errorf("script.run with no empty secret = %s", raw)
+	}
+}
+
 func TestProposeTools(t *testing.T) {
 	f := newFixture(t)
 	c := connect(t, f.runDir)
