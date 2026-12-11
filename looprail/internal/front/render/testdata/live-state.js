@@ -150,6 +150,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  const url = S.value('https://github.com/acme/billing/pull/412', S.entry('ticket/', 'pr_url'));
  check(url.tagName === 'A' && url.getAttribute('href') === 'https://github.com/acme/billing/pull/412' && url.getAttribute('rel') === 'noreferrer', 'the URL is ' + url.outerHTML);
  check(S.words([], S.entry('ticket/', 'errors')) === 'empty list' && S.words('', null) === 'empty' && S.words(3, null) === '3', 'the words are wrong');
+ // A secret that is set shows the mask; an empty one says it is not set.
+ const token = { name: 'api_token', schema: { type: 'string' } };
+ check(S.value('abc', token).textContent === '••••' && S.whole('abc', token).textContent === '••••' && S.words('abc', token) === '••••', 'a set secret shows ' + S.value('abc', token).outerHTML);
+ check(['', null].every(v => S.value(v, token).textContent === 'not set' && S.whole(v, token).textContent === 'not set' && S.words(v, token) === 'not set'), 'an empty secret shows ' + S.value('', token).outerHTML + ' and ' + S.whole(null, token).outerHTML);
  box.append(phase, ci, url);
  const traces = [];
  document.addEventListener('looprail-state-trace', e => traces.push(e.detail));

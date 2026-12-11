@@ -89,36 +89,42 @@
 //                         from start. The records of each run are read
 //                         once, at most PAGES pages back from the newest,
 //                         and kept: a later call reads only the records
-//                         newer than those kept. When the first read
-//                         stopped at PAGES and the run's view counts more
-//                         changes of the entry than were read, the
-//                         history is truncated, missing says how many
+//                         newer than those kept. It keeps the newest
+//                         PAGES pages of records of KEPT runs at most, and
+//                         forgets the older ones. When the records kept
+//                         start after the run's first and the run's view
+//                         counts more changes of the entry than they hold,
+//                         the history is truncated, missing says how many
 //                         changes it lacks, and start is unknown. The
 //                         count leaves out the records newer than the
-//                         view's last change of the entry, and while no
-//                         record read is of that change it reads the
-//                         newer records again, RETRIES times at most. A
-//                         first read that stopped at PAGES is truncated
-//                         too when the view has no count of the entry's
-//                         changes, or the records still lag it, with
-//                         missing null, as it may lack some. Each
-//                         change's before (knew) and after (known) are
-//                         unknown up to its first set, which carries the
-//                         whole value. It never throws.
+//                         view's last change of the entry, counts the
+//                         records of the changes that share its tick,
+//                         and while no record read is of that change it
+//                         reads the newer records again, RETRIES times at
+//                         most. An entry the view counts no change of has
+//                         lost none, and its history is whole. Without a
+//                         view of the run, or while the records still lag
+//                         it, a history whose records were cut is
+//                         truncated with missing null, as it may lack
+//                         some. Each change's before (knew) and after
+//                         (known) are unknown up to its first set, which
+//                         carries the whole value. It never throws.
 //   saw(of)               Reads what a run of a step saw of the state at
 //                         its start, from a step view, attempt or item
 //                         with start_state, or the pointer itself, and
 //                         resolves to { status, error, state }. It never
 //                         throws.
 //   words(v, decl)        A value in a few words: a list as its count,
-//                         empty and empty list in words.
+//                         empty and empty list in words, a secret's
+//                         masked, or not set when it is empty.
 //   value(v, decl)        A value drawn by its type: an enum with the
 //                         current value lit, a bool as a switch, a number,
 //                         a URL as a link, and anything else as whole
 //                         draws it.
 //   whole(v, decl)        A value as looprail.json.value draws it: its line,
 //                         or a chip that opens it whole in the value
-//                         viewer, a secret's masked.
+//                         viewer, a secret's masked, or not set when it
+//                         is empty.
 //   chip(c)               A chip of what a step does with an entry, as a
 //                         button: c is { kind, entry, key, label, title },
 //                         kind write, read, file (reads the state file)
@@ -338,6 +344,10 @@ namespace looprail.state {
   // most pages a history reads.
   const PAGE = 1000;
   const PAGES = 50;
+  // WINDOW is the most records kept of one run, and KEPT the most runs
+  // kept: the runs whose history was read last.
+  const WINDOW = PAGE * PAGES;
+  const KEPT = 4;
   // RETRIES is how many more times a history of a cut read reads the newer
   // records while they lag the run's view, first after WAIT ms and twice as
   // long each time after.
@@ -722,10 +732,11 @@ namespace looprail.state {
   }
 
   // Kept is what the search read of the state records of one run, for
-  // every entry of it: records oldest first, newest the id of the newest
-  // ('' while none was read), cut whether the first read stopped at PAGES
-  // with older records left, busy the read under way and next the one that
-  // waits for it.
+  // every entry of it: records oldest first, at most WINDOW + PAGE of them,
+  // newest the id of the newest ('' while none was read), cut whether the
+  // run has older records than those kept, as the first read stopped at
+  // PAGES with older records left or the window forgot some since, busy
+  // the read under way and next the one that waits for it.
   interface Kept {
     records: LooprailRecord[];
     newest: string;
@@ -733,23 +744,27 @@ namespace looprail.state {
     busy: Promise<LooprailReply> | null;
     next: Promise<LooprailReply> | null;
   }
-  // kept holds what was read of each run, by key.
+  // kept holds what was read of each run, by key, at most KEPT of them,
+  // the run whose history was read longest ago first.
   const kept = new Map<string, Kept>();
 
   // read reads the state records of the run key that c lacks and keeps
   // them: at most PAGES pages back from the newest while c holds none,
-  // else each page newer than its newest. It keeps nothing of a read that
-  // failed.
+  // else each page newer than its newest. It adds them to those kept, and
+  // once they pass the window by a page it forgets the oldest down to
+  // WINDOW, so the records kept do not grow with the run, and a change
+  // copies none of them. It keeps nothing of a read that failed.
   function read(key: string, c: Kept): Promise<LooprailReply> {
     const params = { kind: 'state', limit: PAGE, step: key ? key.replace(/\/$/, '') : undefined };
-    // got is what this read found, newest first.
-    let got: LooprailRecord[] = [];
+    // pages are the pages this read found, newest first, the records of
+    // each newest first too.
+    const pages: LooprailRecord[][] = [];
     let cut = false;
     function older(at: string | undefined, n: number): Promise<LooprailReply> {
       return content('search', Object.assign({}, params, { before: at })).then((res) => {
         if (res.status !== 200) return res;
         const body = res.body || {};
-        got = got.concat(body.records || []);
+        pages.push(body.records || []);
         if (body.before && n + 1 >= PAGES) cut = true;
         return body.before && !cut ? older(body.before, n + 1) : res;
       });
@@ -758,7 +773,7 @@ namespace looprail.state {
       return content('search', Object.assign({}, params, { after: at })).then((res) => {
         if (res.status !== 200) return res;
         const body = res.body || {};
-        got = (body.records || []).concat(got);
+        pages.unshift(body.records || []);
         return body.after ? newer(body.after) : res;
       });
     }
@@ -766,9 +781,16 @@ namespace looprail.state {
     return (fresh ? older(undefined, 0) : newer(c.newest))
       .then((res) => {
         if (res.status !== 200) return res;
-        if (got.length) c.newest = got[0].id;
         if (fresh) c.cut = cut;
-        c.records = c.records.concat(got.reverse());
+        for (let p = pages.length - 1; p >= 0; p--) {
+          const page = pages[p];
+          for (let i = page.length - 1; i >= 0; i--) c.records.push(page[i]);
+        }
+        if (c.records.length) c.newest = c.records[c.records.length - 1].id;
+        if (c.records.length > WINDOW + PAGE) {
+          c.records.splice(0, c.records.length - WINDOW);
+          c.cut = true;
+        }
         return res;
       })
       .catch((err: unknown): LooprailReply => ({ status: 0, body: { error: err instanceof Error ? err.message : String(err) } }));
@@ -776,12 +798,16 @@ namespace looprail.state {
 
   // caught brings what is kept of the run key up to date: a call while a
   // read is under way waits for it and reads once more after it, and the
-  // calls that come meanwhile share that one read.
+  // calls that come meanwhile share that one read. Past KEPT runs, it
+  // forgets the one whose history was read longest ago.
   function caught(key: string): Promise<{ c: Kept; res: LooprailReply }> {
     let c = kept.get(key);
-    if (!c) {
-      c = { records: [], newest: '', cut: false, busy: null, next: null };
-      kept.set(key, c);
+    if (c) kept.delete(key);
+    else c = { records: [], newest: '', cut: false, busy: null, next: null };
+    kept.set(key, c);
+    if (kept.size > KEPT) {
+      const old = kept.keys().next().value;
+      if (old !== undefined) kept.delete(old);
     }
     const k: Kept = c;
     function start(): Promise<LooprailReply> {
@@ -809,7 +835,10 @@ namespace looprail.state {
   // counted is how many of mine, the records of an entry oldest first, the
   // view counts, as last, the view's last change of the entry, says: those
   // up to the record of last. A change's record is written after the
-  // change is told, so it is the first record of the entry no older than
+  // change is told, and the changes a step makes at once are all told
+  // before the first of their records is written, so their records share
+  // a tick no older than last: the record of last is the newest of those
+  // that share the tick of the first record of the entry no older than
   // last, and the records after it are of changes the view has not counted
   // yet. With none of mine that new, the records lag the view, and it is
   // null, unless last is older than oldest, the oldest record read, and the
@@ -819,7 +848,11 @@ namespace looprail.state {
     if (isNaN(at)) return null;
     let i = mine.length;
     while (i > 0 && time(mine[i - 1].at) >= at) i--;
-    if (i < mine.length) return i + 1;
+    if (i < mine.length) {
+      const tick = time(mine[i].at);
+      while (i + 1 < mine.length && time(mine[i + 1].at) === tick) i++;
+      return i + 1;
+    }
     return !mine.length && oldest && at < time(oldest.at) ? 0 : null;
   }
 
@@ -849,12 +882,15 @@ namespace looprail.state {
     return settled(key, name, 0).then(({ c, res }): History => {
       if (res.status !== 200) return { status: res.status, error: (res.body && res.body.error) || 'Could not read the history', start: start, changes: [], truncated: false, missing: 0 };
       const mine = own(c, key, name);
-      // A cut read lacks the changes the view counts that it did not read.
-      // How many is unknown (null) when the view counts none of the entry,
-      // or when the records still lag the view.
+      // Cut records lack the changes the view counts that they do not
+      // hold. The view counts every change of the run, so an entry it
+      // counts none of lacks none: each record of it is newer than the
+      // view. How many is unknown (null) with no view of the run, or while
+      // the records still lag the view.
       const e = entryView(key, name);
-      const n = e ? counted(e.last, mine, c.records[0]) : null;
-      const missing = !c.cut ? 0 : e && n !== null && e.changes >= n ? e.changes - n : null;
+      const n = e ? counted(e.last, mine, c.records[0]) : view(key) ? 0 : null;
+      const all = e ? e.changes : 0;
+      const missing = !c.cut ? 0 : n !== null && all >= n ? all - n : null;
       const truncated = missing !== 0;
       // A truncated history knows no value until its first set.
       let sure = !truncated;
@@ -885,16 +921,29 @@ namespace looprail.state {
 
   // ---- drawing ----
 
+  // NOT_SET is what an empty secret says: that it holds none, where the
+  // mask would say it holds one.
+  const NOT_SET = 'not set';
+
+  // unset says v is the value of the entry decl, a secret's, and holds
+  // nothing.
+  function unset(v: unknown, decl?: LooprailDesignState | null): boolean {
+    return !!decl && looprail.values.secret(decl.name) && (!given(v) || v === '');
+  }
+
   // words is a value in words, as looprail.json.words says it. A secret's
-  // value, and the value under each secret key in it, say the mask.
+  // value, and the value under each secret key in it, say the mask, and
+  // an empty secret says it is not set.
   export function words(v: unknown, decl?: LooprailDesignState | null): string {
+    if (unset(v, decl)) return NOT_SET;
     return looprail.json.words(looprail.json.hide(v, decl ? decl.name : undefined), decl ? decl.schema : undefined);
   }
 
   // whole is a value of the entry decl as looprail.json.value draws it:
   // its line, or a chip that opens it whole in the viewer, a secret's
-  // masked.
+  // masked, and an empty secret's line that it is not set.
   export function whole(v: unknown, decl?: LooprailDesignState | null): HTMLElement {
+    if (unset(v, decl)) return el('span', 'jv jv-line lst-none', NOT_SET);
     const o: looprail.json.ValueOpts = {};
     if (decl) {
       o.name = decl.name;
@@ -907,10 +956,12 @@ namespace looprail.state {
   // the one it holds on, a boolean as a switch, a number, and anything
   // else, a list, a text or an object, as looprail.json.value draws it.
   // Without a schema it goes by what the value is. The value of an entry
-  // whose name is a secret's shows masked until a person reveals it.
+  // whose name is a secret's shows masked until a person reveals it, and
+  // says it is not set while it is empty.
   export function value(v: unknown, decl?: LooprailDesignState | null): HTMLElement {
     const name = decl ? decl.name : '';
-    if (looprail.values.secret(name) && given(v) && v !== '') return whole(v, decl);
+    if (unset(v, decl)) return el('span', 'lst-val lst-none', NOT_SET);
+    if (looprail.values.secret(name)) return whole(v, decl);
     const K = looprail.kit.schema;
     const sch = decl ? decl.schema : null;
     const choices = K.choices(sch);
