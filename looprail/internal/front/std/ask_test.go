@@ -305,3 +305,19 @@ func TestTheOperatorsCommandQuestion(t *testing.T) {
 	}
 	inW.Close()
 }
+
+// The actions a reply names that a question's choices need not list are
+// the engine's, which decides what an answer means: a front end that
+// builds a reply from the protocol's names asks for the action it means.
+func TestTheReplyActionsAreTheEngines(t *testing.T) {
+	for _, names := range [][2]string{
+		{events.ActionDecline, engine.ActionDecline},
+		{events.CommandRun, engine.CommandRun},
+		{events.CommandRunEdited, engine.CommandRunEdited},
+		{events.CommandDecline, engine.CommandDecline},
+	} {
+		if names[0] != names[1] {
+			t.Errorf("the protocol names the action %q, the engine %q", names[0], names[1])
+		}
+	}
+}

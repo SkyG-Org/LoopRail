@@ -215,6 +215,13 @@ func TestARunResourceIsTheJSONOfItsTool(t *testing.T) {
 				t.Errorf("the run's resource differs from its status:\n%v\n%v", got, want)
 			}
 			ev := callTool(t, cs, "get_looprail_events", map[string]any{"run_id": f.ID})
+			// The events answer keeps the keys it always had: the looprail's name
+			// as loop, and the raw lines as events.
+			if e := asValue(t, ev.Content[0].(*mcp.TextContent).Text).(map[string]any); e["loop"] != e["looprail"] {
+				t.Errorf("the events answer gives loop %v, want the looprail %v", e["loop"], e["looprail"])
+			} else if _, ok := e["events"].([]any); !ok {
+				t.Errorf("the events answer gives events %T, want its raw lines", e["events"])
+			}
 			if got, want := asValue(t, readText(t, cs, RunURI+f.ID+"/events")), asValue(t, ev.Content[0].(*mcp.TextContent).Text); !reflect.DeepEqual(got, want) {
 				t.Errorf("the events resource differs from get_looprail_events:\n%v\n%v", got, want)
 			}

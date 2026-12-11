@@ -100,6 +100,6 @@ func Waiting(ctx context.Context, dir string) ([]events.Question, error) {
 		case *events.Closed:
 			waiting = slices.DeleteFunc(waiting, func(q events.Question) bool { return q.ID == v.ID })
 		}
-	}, nil)
+	}, nil, nil)
 	return waiting, err
 }

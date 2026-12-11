@@ -500,6 +500,9 @@ type ChangeOutput struct {
 // status shows it, with its static inputs and its events.
 type EventsOutput struct {
 	RunOutput
+	// Loop is the looprail's name, as looprail is, under the key the events
+	// answer and the task's meta always gave it.
+	Loop string `json:"loop,omitempty" jsonschema:"the looprail's name, as looprail"`
 	// Inputs are the run's own static inputs, as its run event gave them,
 	// or before that event the inputs the server started its runner with.
 	// It takes the place of RunOutput's inputs by prefix, which keeps the
@@ -524,6 +527,7 @@ type EventsOutput struct {
 // eventsOutput is the events answer of the run rv with the page p.
 func eventsOutput(rv runView, p eventsPage) EventsOutput {
 	out := EventsOutput{RunOutput: runOutput(rv, view{}, time.Now()), Updated: rv.updated, Events: p.Events, Cursor: p.Cursor, Dropped: p.Dropped}
+	out.Loop = out.Looprail
 	if p.Earlier > 0 && len(p.Events) > 0 {
 		n := min(p.Limit, p.Earlier)
 		first := p.Cursor - len(p.Events) + 1
@@ -654,10 +658,10 @@ func waitOutput(w *model.Wait, now time.Time) WaitOutput {
 		Attempt: w.Attempt, Attempts: w.Attempts, Timeout: w.Timeout, TimeoutAt: w.TimeoutAt, RetryAt: w.RetryAt,
 		TakesSignal: w.TakesSignal, Runs: w.Runs}
 	if w.Since != nil {
-		wo.Waited = elapsed(w.Since, nil, now)
+		wo.Waited = model.Elapsed(w.Since, nil, now)
 	}
 	if w.TimeoutAt != nil {
-		wo.TimeoutLeft = elapsed(&now, w.TimeoutAt, now)
+		wo.TimeoutLeft = model.Elapsed(&now, w.TimeoutAt, now)
 	}
 	if w.API != nil {
 		api := WaitAPI(*w.API)
@@ -688,7 +692,7 @@ func stepOutput(s *model.Step, now time.Time, files bool) StepOutput {
 		out.Files = s.Files
 	}
 	if s.Started != nil {
-		out.Elapsed = elapsed(s.Started, s.Finished, now)
+		out.Elapsed = model.Elapsed(s.Started, s.Finished, now)
 	}
 	if s.Status == model.Passed {
 		out.Accepted = s.Accepted

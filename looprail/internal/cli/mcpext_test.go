@@ -248,7 +248,7 @@ func TestMCPTasksFollowARunThatAsks(t *testing.T) {
 	b, _ := json.Marshal(task.Meta[mcpserver.MetaRun])
 	var d mcpserver.EventsOutput
 	json.Unmarshal(b, &d)
-	if task.Status != "input_required" || task.Meta[mcpserver.MetaState] != "needs_input" || d.Inputs["who"] != "ari" || len(d.Events) == 0 || len(d.Pending) != 1 {
+	if task.Status != "input_required" || task.Meta[mcpserver.MetaState] != "needs_input" || d.Inputs["who"] != "ari" || !strings.Contains(string(b), `"loop":"ask"`) || len(d.Events) == 0 || len(d.Pending) != 1 {
 		t.Fatalf("tasks/get %+v\nrun %s", task, b)
 	}
 	if !strings.Contains(task.StatusMessage, d.Pending[0].ID+" (question)") {
