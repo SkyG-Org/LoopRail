@@ -17,8 +17,8 @@ import (
 const fakeRunner = "fake-runner"
 
 // runFakeRunner holds the folder start as a runner does, and writes there
-// step a running and step b pending, then step a passed once the file go
-// exists in work, and ends once end exists.
+// the design of steps a and b, step a running and step b pending, then
+// step a passed once the file go exists in work, and ends once end exists.
 func runFakeRunner(work, start string) {
 	claim, err := rundir.ClaimRun(start)
 	if err != nil {
@@ -39,6 +39,7 @@ func runFakeRunner(work, start string) {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
+	w.Write([]byte(`{"event":"design","looprail":"wf","path":"wf.toml","steps":[{"step":"a","kind":"agent"},{"step":"b","kind":"shell","needs":["a"]}]}`))
 	w.Write([]byte(`{"event":"step","step":"a","status":"running","model":"sonnet"}`))
 	w.Write([]byte(`{"event":"step","step":"b","status":"pending"}`))
 	wait("go")

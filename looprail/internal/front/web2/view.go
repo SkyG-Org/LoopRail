@@ -285,6 +285,41 @@ func Build(in Input) View {
 	return v
 }
 
+// Text is what the status bar says, as one line of plain words: the Now
+// strip's sentence with its counts and pause, what it says under it, the
+// wait steps it lists and the estimate, in the order the strip shows them.
+// The MCP server's progress notifications say it.
+func (v View) Text() string {
+	n := v.Now
+	sentence := []string{n.Name}
+	for _, s := range []string{n.Verb, n.Counts, n.Pause} {
+		if s != "" {
+			sentence = append(sentence, s)
+		}
+	}
+	parts := []string{strings.Join(sentence, " ")}
+	add := func(s string) {
+		if s != "" {
+			parts = append(parts, s)
+		}
+	}
+	add(n.Sub)
+	if n.Where != "" {
+		add("in " + n.Where)
+	}
+	add(n.Others)
+	add(n.Note)
+	for _, w := range n.Waits {
+		row := w.Name + " " + w.Words
+		if w.Facts != "" {
+			row += " (" + w.Facts + ")"
+		}
+		add(row)
+	}
+	add(v.Time.Head)
+	return strings.Join(parts, " · ")
+}
+
 // endOf is how the run ended, empty while it goes.
 func (b *builder) endOf() string {
 	exit := b.run.Exit

@@ -103,9 +103,11 @@ func taskMessage(rv runView, state string) string {
 }
 
 // watchRuns follows each state a run enters, from now until the
-// connection closes. A client with the Tasks extension gets
-// notifications/tasks/status for each; any other client gets a
-// notifications/message when a run needs a person or fails.
+// connection closes. The tracker logs a state from the model.Change of
+// each event its run's model applies, and from the server facts, as bump
+// does. A client with the Tasks extension gets notifications/tasks/status
+// for each; any other client gets a notifications/message when a run
+// needs a person or fails.
 func (c *extConn) watchRuns() {
 	c.watch.Do(func() {
 		t := c.h.t

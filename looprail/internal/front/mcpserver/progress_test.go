@@ -17,6 +17,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
@@ -206,7 +207,7 @@ func TestProgressNotificationsNeedAToken(t *testing.T) {
 	}()
 	waitfor.WaitFor(t, "a progress notification while step a runs", func() bool {
 		return h.seen(func(n mcp.ProgressNotificationParams) bool {
-			return n.ProgressToken == "p1" && n.Progress == 0 && n.Total == 2 && n.Message == "a running (sonnet)"
+			return n.ProgressToken == "p1" && n.Progress == 0 && n.Total == 2 && strings.HasPrefix(n.Message, "a step 1 of 2")
 		})
 	})
 	h.touch("go")
@@ -215,7 +216,7 @@ func TestProgressNotificationsNeedAToken(t *testing.T) {
 	}
 	waitfor.WaitFor(t, "a progress notification once step a passed", func() bool {
 		return h.seen(func(n mcp.ProgressNotificationParams) bool {
-			return n.ProgressToken == "p1" && n.Progress >= 1 && n.Progress < 2 && n.Total == 2 && n.Message == "running"
+			return n.ProgressToken == "p1" && n.Progress >= 1 && n.Progress < 2 && n.Total == 2 && strings.HasPrefix(n.Message, "Starting")
 		})
 	})
 
@@ -260,32 +261,50 @@ func TestNextSaysWhatToCall(t *testing.T) {
 	}
 }
 
-func TestProgressNamesTheRunningSteps(t *testing.T) {
+// A progress notification says what the status bar says of the same run
+// at the same time: the step that runs, or the wait step and what it
+// waits for, and the estimate; with more than one run, each after its id.
+func TestProgressSaysWhatTheStatusBarSays(t *testing.T) {
 	now := time.Now()
 	began := now.Add(-130 * time.Second)
-	running := fixture(runRunning, supervisor.Run{}, &model.Run{Steps: []*model.Step{
-		{Name: "code", Status: "passed"}, {Name: "plan", Status: "skipped"},
-		{Name: "review", Status: "running", Model: "sonnet", Started: &began}, {Name: "ship", Status: "pending"},
-	}})
+	design := func(steps ...string) *events.Design {
+		d := &events.Design{Looprail: "wf"}
+		for _, s := range steps {
+			d.Steps = append(d.Steps, events.DesignStep{Step: s, Kind: "agent"})
+		}
+		return d
+	}
+	bar := func(rv runView) string {
+		return web2.Build(web2.Input{Run: rv.m, Now: now, Waits: rv.waits}).Text()
+	}
+	m := model.New()
+	for _, ev := range []any{
+		design("code", "plan", "review", "ship"),
+		&events.Step{Step: "code", Status: "passed"}, &events.Step{Step: "plan", Status: "skipped"},
+		&events.Step{Step: "review", Status: "running", Model: "sonnet", Started: &began}, &events.Step{Step: "ship", Status: "pending"},
+	} {
+		m.Apply(ev)
+	}
+	running := fixture(runRunning, supervisor.Run{}, m)
 	done, total, msg := progressOf([]runView{running}, now)
-	if done != 2 || total != 4 || msg != "review running (sonnet) 2m10s" {
-		t.Errorf("progress %d/%d %q", done, total, msg)
+	if done != 2 || total != 4 || msg != bar(running) || !strings.HasPrefix(msg, "review for 2 min") {
+		t.Errorf("progress %d/%d %q, the status bar says %q", done, total, msg, bar(running))
 	}
-	asking := fixture(runNeedsInput, supervisor.Run{}, &model.Run{Requests: []*model.Request{question("q1", "")}})
-	if _, _, msg := progressOf([]runView{asking}, now); msg != "needs_input" {
-		t.Errorf("with nothing running %q", msg)
-	}
-	m := &model.Run{Steps: []*model.Step{{Name: "devqueue", Path: "devqueue", Status: "running", Started: &began}},
-		Waits: []*model.Wait{{ID: "q1", Step: "devqueue", Path: "devqueue", Description: "the device test", Since: &began}}}
-	waiting := []runView{fixture(runWaiting, supervisor.Run{}, m)}
-	if _, _, msg := progressOf(waiting, now); msg != "devqueue waiting for: the device test 2m10s" {
-		t.Errorf("a waiting step %q", msg)
-	}
+
+	w := model.New()
+	w.Apply(design("devqueue"))
+	w.Apply(&events.Step{Step: "devqueue", Status: "running", Started: &began})
 	ends := now.Add(50 * time.Minute)
-	m.Waits[0] = &model.Wait{ID: "q1", Step: "devqueue", Path: "devqueue", Description: "the CI build", Since: &began, Attempt: 2, Attempts: 3, Timeout: "90m", TimeoutAt: &ends,
-		API: &events.WaitAPI{Requests: 9, Status: 503, Unanswered: 3, MaxUnanswered: 5}}
-	if _, _, msg := progressOf(waiting, now); msg != "devqueue waiting for: the CI build 2m10s (attempt 2 of 3, 50m left of its timeout of 90m, 9 requests sent, last status 503, 3 of 5 unanswered in a row)" {
-		t.Errorf("an api wait %q", msg)
+	w.Waits = []*model.Wait{{ID: "q1", Step: "devqueue", Path: "devqueue", Description: "the CI build", Until: "api", Since: &began, Attempt: 2, Attempts: 3, Timeout: "90m", TimeoutAt: &ends,
+		API: &events.WaitAPI{Requests: 9, Status: 503, Unanswered: 3, MaxUnanswered: 5}}}
+	waiting := fixture(runWaiting, supervisor.Run{ID: "r-2"}, w)
+	_, _, msg = progressOf([]runView{waiting}, now)
+	if msg != bar(waiting) || !strings.Contains(msg, "devqueue is waiting for: the CI build") || !strings.Contains(msg, "attempt 2 of 3") {
+		t.Errorf("a waiting step %q, the status bar says %q", msg, bar(waiting))
+	}
+
+	if _, _, msg := progressOf([]runView{running, waiting}, now); msg != "r-1: "+bar(running)+"; r-2: "+bar(waiting) {
+		t.Errorf("two runs %q", msg)
 	}
 }
 

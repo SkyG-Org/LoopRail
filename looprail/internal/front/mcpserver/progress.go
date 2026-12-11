@@ -3,13 +3,13 @@ package mcpserver
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
 )
 
 // wait is tracker.statusUntil with wait. While it waits, a request that
@@ -90,51 +90,35 @@ func (p *progress) send(ctx context.Context, all []runView) {
 }
 
 // progressOf counts the finished steps and the steps of the runs, and says
-// which steps run, with their model and elapsed time, or each run's state
-// when none does. A wait step that waits on its condition says what for,
-// since how long and what it met so far, as model.Wait.Facts says it for
-// every front end, as it is not at work.
+// what the status bar of each says, its run's id first when there are
+// more than one.
 func progressOf(all []runView, now time.Time) (done, total int, msg string) {
 	var parts []string
 	for _, rv := range all {
-		var running []string
 		for _, s := range rv.m.Steps {
 			total++
-			w := rv.m.WaitOf(s.Name, nil)
-			switch {
-			case s.Status == model.Passed || s.Status == model.Skipped:
+			if s.Status == model.Passed || s.Status == model.Skipped {
 				done++
-			case s.Status == model.Running && w != nil:
-				r := s.Name + " waiting for: " + w.Description
-				if w.Since != nil {
-					r += " " + elapsed(w.Since, nil, now)
-				}
-				if f := strings.Join(w.Facts(now), ", "); f != "" {
-					r += " (" + f + ")"
-				}
-				running = append(running, r)
-			case s.Status == model.Running:
-				r := s.Name + " running"
-				if s.Model != "" {
-					r += " (" + s.Model + ")"
-				}
-				if s.Started != nil {
-					r += " " + elapsed(s.Started, nil, now)
-				}
-				running = append(running, r)
 			}
 		}
-		part := rv.state
-		if len(running) > 0 {
-			part = strings.Join(running, ", ")
-		}
-		if c := rv.m.Changes; c != nil {
-			part += " · " + changesText(c)
-		}
+		part := statusText(rv, now)
 		if len(all) > 1 {
-			part = fmt.Sprintf("%s: %s", rv.facts.ID, part)
+			part = rv.facts.ID + ": " + part
 		}
 		parts = append(parts, part)
 	}
 	return done, total, strings.Join(parts, "; ")
+}
+
+// statusText is what the status bar of the run rv says at now, as the
+// Simple page draws it from front/progress and the waits the server saw:
+// the step it is at and what it does, the wait steps waiting on their
+// condition and the estimate. A run whose process is gone with no done
+// event says why it stopped.
+func statusText(rv runView, now time.Time) string {
+	in := web2.Input{Run: rv.m, Now: now, Waits: rv.waits}
+	if !live(rv.state) && rv.m.Exit == nil {
+		in.Over, in.Exit, in.Left = true, rv.facts.Exit, taskMessage(rv, rv.state)
+	}
+	return web2.Build(in).Text()
 }

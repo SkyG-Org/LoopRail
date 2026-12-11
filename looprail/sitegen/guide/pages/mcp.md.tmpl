@@ -179,6 +179,31 @@ Each part of a run has a resource, JSON but for the output log, which is plain t
 
 A kind limit is shared by every run in your home. A looprail's `limits.<key>.max_parallel` belongs to one run, so the summed `in_use` of a key can pass any one run's max. `get_looprail_capacity` gives `kind_limits`, with the steps `running` in your home against `max` for each kind, beside `active_runs`, this server's runs.
 
+### Resource notifications
+
+The server follows each run's events into its model, and each event says what it changed. From that change it sends `notifications/resources/updated` for each URI the event touched that a session subscribed to, whichever front end's reply made the event. A session that subscribed to nothing gets none.
+
+| What the event changed | URIs |
+| --- | --- |
+| The run's own fields, a new session, its errors | `looprail://run/<id>`, `looprail://runs` |
+| The design | `/design`, `looprail://run/<id>` |
+| A step, a step of an earlier loop, or a step that moved to an earlier loop | `/steps`, `/steps/<path>` for each step and its items, `/trail`, `/logs/<path>`, `/output/<path>`, `looprail://run/<id>` |
+| The requests | `/requests`, `/requests/<request>` for each that opened or closed, `looprail://run/<id>` |
+| The waits | `/steps`, `looprail://run/<id>` |
+| The limits | `/limits` |
+| The operator | `/operator`, `/operator/turns/<n>` and `/operator/turns/<turn id>` for each turn that changed |
+| A state | `/state`, `/state/<key>` for each key below the run's own |
+| Any event | `/events` |
+
+- A URI gets at most one update a second for each session. The first change after a quiet spell is sent after 100 ms, and a change while an update waits rides on it, so the last change is always sent and a read after it gives the latest. A loop that settles ten steps in a second sends one update of `/steps`.
+- The trail, a log and an output log grow between the events. Their update comes with a change of a step, for the trail, or of their step: tail them in between with `get_looprail_trail` or `get_looprail_logs` with `after` the last record they gave, or `get_looprail_output` with `from` the `next` of its last answer.
+- What the server says of a run besides its events changes with no event: its process ends, dies or is interrupted, or its exit, its checkpoint or its last output changes. Such a change sends the update of `looprail://run/<id>` and `looprail://runs`.
+- `notifications/resources/list_changed` comes when a run joins or leaves the runs the server reports.
+
+### Progress notifications
+
+A call of `get_looprail_status` or `start_looprail` that waits and carries a `progressToken` gets `notifications/progress` on each change of the runs and every five seconds, and one more with its answer. `progress` counts the steps that passed or were skipped, and grows between them while a step runs; `total` counts the steps. `message` is what the status bar of `run --web` says of the run at that moment, from `front/progress` and the waits the server saw: the step the run is at with its counts and where it is, the wait steps waiting on their condition with their facts, and the estimate, joined by ` · `. With more than one run, each comes after its id, and the runs are joined by `; `.
+
 ## Optional layers
 
 A client gets these layers only if it declares them in its capabilities, in `initialize` or in a request's `_meta`. The server then declares them back. A client that declares neither gets the same tools and text resources, with the same bytes.
@@ -208,7 +233,7 @@ The requests and notifications of tasks:
 - **`tasks/get`** gives the task, with the run in `_meta."looprail/run"`: its status, its static `inputs` and its last 50 `events`, oldest first.
 - **`tasks/cancel`** works like `cancel_looprail` and keeps the checkpoint. A run that has ended is refused.
 - **`tasks/result`** waits until the run ends, then answers what `get_looprail_status` says, with `_meta."io.modelcontextprotocol/related-task"`. A `notifications/cancelled` naming the request ends the wait, and the request gets no answer.
-- **`notifications/tasks/status`** comes once for each state a run enters. For a foreign run, it comes once the server has seen the run, within about a second of each change.
+- **`notifications/tasks/status`** comes once for each state a run enters, which the server tells from the change each event makes to the run's model and from the run's process. For a foreign run, it comes once the server has seen the run, within about a second of each change.
 
 A run still starts with `start_looprail` or a looprail's tool and is answered with `provide_looprail_input`. The server does not take task-augmented `tools/call`.
 

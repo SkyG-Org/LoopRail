@@ -109,6 +109,14 @@ Each part of a run is also a resource, JSON a client can list, read and subscrib
 
 The trail, a log, an output log and the events give their newest part. `more` holds the call that gives the rest: `get_looprail_events` for the events, `get_looprail_trail` for the trail and a log. An output log that is cut says so on its first line, and `get_looprail_output` gives any part of it.
 
+A client that subscribes to a resource gets `notifications/resources/updated` with its URI when the run's events change it, from any front end, or, for `looprail://run/<id>` and `looprail://runs`, when the run's process ends or is interrupted, and reads it again. It gets at most one a second for each URI, and always one after the last change. A client that subscribed to nothing gets none.
+
+- `looprail://run/<id>` changes with the run, its design, steps, requests and waits; `looprail://runs` with the run itself, a new session and its errors.
+- `/steps` changes when a step changes state or a wait step starts or stops waiting, and `/steps/<path>` when that step, or its `for_each` step, changes. An operator's status update changes neither.
+- `/requests` and `/requests/<request>` change when a request opens or closes, `/operator` with the operator and `/operator/turns/<n>` with that turn, `/state` and `/state/<key>` with that state, `/limits` with the limit slots, and `/events` with every event.
+- The trail, a step's log and its output log grow between the events. Their update comes when a step changes, for the trail, or when their step does: tail them in between with `get_looprail_trail` or `get_looprail_logs` with `after` the last record they gave, or `get_looprail_output` with `from` the `next` of its last answer.
+- `notifications/resources/list_changed` comes when a run joins or leaves the runs the server reports.
+
 ### One part of a run
 
 Each part of a run also has a tool, for a client that only uses tools. Each takes `run_id`, answers with the part as JSON, and gives the same JSON as the part's resource when it is asked for what the resource holds.
@@ -152,7 +160,7 @@ Once a session, when a newer looprail release is out, `update` says so, with the
 
 `detail` says how much of that an answer gives. `brief` and a `since` answer give, while the run goes, only the steps that run or failed, with no tokens, changes or operator; once it ended they give every step. `normal` gives every step, and `full` adds what is listed above.
 
-A client that sends a `progressToken` with `get_looprail_status` or `start_looprail` gets `notifications/progress` while the call waits. They come on each change and every few seconds, with the steps finished out of all the steps. Their message names the running steps with their model and elapsed time, such as `review running (claude-agent-acp sonnet) 2m10s`, and they stop when the call answers.
+A client that sends a `progressToken` with `get_looprail_status` or `start_looprail` gets `notifications/progress` while the call waits. They come on each change and every few seconds, with the steps finished out of all the steps. Their message is what the status bar of `run --web` says at that moment, such as `review step 3 of 4 · Can't tell yet · 1 more step`. It names the step the run is at and where, the wait steps waiting on their condition and the estimate, and each run's id when there are more. They stop when the call answers.
 
 A client that does not declare the Tasks extension gets a log message, `notifications/message` with the logger `looprail.run`, each time a run needs a person or fails. Its level is `warning` when the run needs a person, and `error` when it failed or was interrupted. Its data is `run <run_id>: ` and what the run waits for or why it stopped, with the tool to call next: `provide_looprail_input` or `resume_looprail`.
 

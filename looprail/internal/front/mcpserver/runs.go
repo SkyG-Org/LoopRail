@@ -14,6 +14,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/follow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
@@ -70,6 +71,17 @@ type tracker struct {
 	// notifications; seq numbers them.
 	changes []stateChange
 	seq     uint64
+	// listed are the runs the server reported as of the last look at them,
+	// nil before the first full one.
+	listed map[string]bool
+	// onEvent takes each event a run's model applied, with what it changed,
+	// and onFacts each change of a run's facts or follow, which no event
+	// brings, as its process ending or being interrupted, under mu; onList
+	// each time a run joins or leaves the runs the server reports, outside
+	// it. Any may be nil.
+	onEvent func(id string, c model.Change, t touch)
+	onFacts func(id string)
+	onList  func()
 
 	start sync.Once
 	ctx   context.Context
@@ -108,6 +120,9 @@ type followed struct {
 	lastEvent *time.Time
 	// posted is when the operator's latest status update came.
 	posted time.Time
+	// waits is what the server saw of the run's waits, which no event
+	// times, for the words of the status bar.
+	waits *web2.Waits
 	// applied counts the lines of the run folder's events the model took,
 	// across processes, so a follow of the run folder starts after them.
 	applied int
@@ -166,7 +181,9 @@ func (t *tracker) watch() {
 		t.wg.Go(func() {
 			for {
 				ch := t.runs.Changed()
-				t.sync(t.runs.Known())
+				known := t.runs.Known()
+				t.sync(known)
+				t.list(known, true)
 				select {
 				case <-ch:
 				case <-t.ctx.Done():
@@ -200,7 +217,7 @@ func (t *tracker) sync(all []supervisor.Run) {
 	for _, f := range all {
 		fr := t.byID[f.ID]
 		if fr == nil {
-			fr = &followed{id: f.ID, m: model.New(), facts: f, ready: make(chan struct{})}
+			fr = &followed{id: f.ID, m: model.New(), facts: f, ready: make(chan struct{}), waits: web2.NewWaits(time.Now())}
 			fr.seen = t.mark(fr)
 			t.byID[f.ID] = fr
 			if f.Live {
@@ -363,7 +380,12 @@ func (f *followFront) Event(raw []byte, line events.Line, err error) {
 	if fr.m.Operator != nil {
 		status = fr.m.Operator.Status
 	}
+	was := beforeOf(fr.m)
 	c := fr.m.Apply(line.Value)
+	fr.waits.Observe(fr.m, now)
+	if t.onEvent != nil {
+		t.onEvent(fr.id, c, touchOf(fr.m, was, c))
+	}
 	if fr.m.Operator != nil && fr.m.Operator.Status != status {
 		fr.posted = now
 	}
@@ -428,21 +450,64 @@ func (w *answerOutcome) ended() bool {
 	}
 }
 
+// list notes the runs all, which are every run the server reports when
+// full is set, and calls onList when one appeared or, when full, left.
+// The first full look only notes them, since no run joined a list a client
+// saw, and a look that is not full before it notes nothing.
+func (t *tracker) list(all []supervisor.Run, full bool) {
+	t.mu.Lock()
+	first := t.listed == nil
+	if first && !full {
+		t.mu.Unlock()
+		return
+	}
+	if first {
+		t.listed = map[string]bool{}
+	}
+	changed := false
+	now := map[string]bool{}
+	for _, f := range all {
+		now[f.ID] = true
+		if !t.listed[f.ID] {
+			t.listed[f.ID] = true
+			changed = true
+		}
+	}
+	if full {
+		for id := range t.listed {
+			if !now[id] {
+				delete(t.listed, id)
+				changed = true
+			}
+		}
+	}
+	on := t.onList
+	t.mu.Unlock()
+	if on != nil && changed && !first {
+		on()
+	}
+}
+
 // stateOf is fr's state now. It must be called with t.mu held.
 func (t *tracker) stateOf(fr *followed) string {
 	return runState(fr.m, fr.facts, fr.following && fr.facts.Gen == fr.gen && fr.gen > 0)
 }
 
 // changedFacts counts a change of fr's facts that changed what a status
-// shows of its state, and wakes every waiter when the facts or the follow
-// changed at all. Facts that changed nothing wake no one: a waiter takes
+// shows of its state, and wakes every waiter and calls onFacts when the
+// facts or the follow changed at all. Facts that changed nothing wake no one: a waiter takes
 // the wake channel before it reads the run, which syncs it, so a wake on
 // every sync would end its wait at once. It must be called with t.mu held.
 func (t *tracker) changedFacts(fr *followed) {
 	now := factsMark{facts: fr.facts, following: fr.following, read: fr.read, reading: fr.reading, gen: fr.gen}
 	same := reflect.DeepEqual(now, fr.notified)
 	fr.notified = now
-	if cur := t.mark(fr); !sameMark(cur, fr.seen) {
+	cur := t.mark(fr)
+	moved := !sameMark(cur, fr.seen)
+	if (moved || !same) && t.onFacts != nil {
+		t.onFacts(fr.id)
+	}
+	if moved {
 		t.bump(fr)
 		return
 	}
@@ -524,6 +589,9 @@ type runView struct {
 	m       *model.Run
 	state   string
 	version uint64
+	// waits is what the server saw of the run's waits, nil for a view no
+	// tracker made.
+	waits *web2.Waits
 	// lastEvent is when the run's latest event came, posted when its
 	// operator's latest status update did, and updated when the run entered
 	// its state.
@@ -534,7 +602,7 @@ type runView struct {
 
 // view is fr as it is now. It must be called with t.mu held.
 func (t *tracker) view(fr *followed) runView {
-	v := runView{facts: fr.facts, m: fr.m.Clone(), state: t.stateOf(fr), version: fr.version, lastEvent: fr.lastEvent, posted: fr.posted, updated: fr.changed}
+	v := runView{facts: fr.facts, m: fr.m.Clone(), waits: fr.waits.Clone(), state: t.stateOf(fr), version: fr.version, lastEvent: fr.lastEvent, posted: fr.posted, updated: fr.changed}
 	if v.updated.IsZero() {
 		v.updated = fr.facts.Started
 	}
@@ -574,6 +642,7 @@ func (t *tracker) get(id string) ([]runView, error) {
 		return nil, err
 	}
 	t.sync(all)
+	t.list(all, id == "")
 	return t.views(all), nil
 }
 
