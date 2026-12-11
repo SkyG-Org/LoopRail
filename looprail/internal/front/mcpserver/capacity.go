@@ -11,8 +11,8 @@ import "time"
 type CapacityOutput struct {
 	Active int                     `json:"active_runs"`
 	Kinds  map[string]KindCapacity `json:"kind_limits"`
-	Limits map[string]KeyUsage     `json:"limits"`
-	Runs   []RunCapacity           `json:"runs"`
+	Limits map[string]KeyUsage     `json:"limits" std:"limits.limits"`
+	Runs   []RunCapacity           `json:"runs" std:"run"`
 }
 
 // KindCapacity is one kind limit: the steps of that kind running in the
@@ -24,26 +24,26 @@ type KindCapacity struct {
 
 // KeyUsage is one limit key across the runs.
 type KeyUsage struct {
-	InUse   int        `json:"in_use"`
-	Waiting int        `json:"waiting"`
-	Runs    []RunShare `json:"runs"`
+	InUse   int        `json:"in_use" std:"limits.limits.in_use"`
+	Waiting int        `json:"waiting" std:"limits.limits.waiting"`
+	Runs    []RunShare `json:"runs" std:"limits.limits"`
 }
 
 // RunShare is one run's part of a limit key, with that run's own cap.
 type RunShare struct {
 	ID      string `json:"run_id"`
-	InUse   int    `json:"in_use"`
-	Waiting int    `json:"waiting"`
-	Max     int    `json:"max,omitempty"`
+	InUse   int    `json:"in_use" std:"limits.limits.in_use"`
+	Waiting int    `json:"waiting" std:"limits.limits.waiting"`
+	Max     int    `json:"max,omitempty" std:"limits.limits.max"`
 }
 
 // RunCapacity is one run that is active, or stopped at a limit.
 type RunCapacity struct {
 	ID        string     `json:"run_id"`
-	Looprail  string     `json:"loop,omitempty"`
+	Looprail  string     `json:"loop,omitempty" std:"design.looprail"`
 	State     string     `json:"state"`
 	LastEvent *time.Time `json:"last_event,omitempty"`
-	Limited   []string   `json:"limited,omitempty"`
+	Limited   []string   `json:"limited,omitempty" std:"step.outcome"`
 }
 
 // capacityOf is the capacity now: the kind limits from the server, and

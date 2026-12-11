@@ -25,11 +25,11 @@ type signalIn struct {
 
 // signalOut is what became of a signal, beside its text.
 type signalOut struct {
-	Signal  string `json:"signal"`
+	Signal  string `json:"signal" std:"signal.signal"`
 	Fail    bool   `json:"fail"`
-	Outcome string `json:"outcome"`
-	Reason  string `json:"reason,omitempty"`
-	Early   bool   `json:"early,omitempty"`
+	Outcome string `json:"outcome" std:"signal.outcome,error.error"`
+	Reason  string `json:"reason,omitempty" std:"error.message"`
+	Early   bool   `json:"early,omitempty" std:"error.error"`
 }
 
 // signal sends a signal to a run, and answers with what became of it, as

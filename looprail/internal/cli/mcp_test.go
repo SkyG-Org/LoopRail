@@ -43,7 +43,7 @@ func TestLooprailProcess(t *testing.T) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	var code int
 	if args[1] == "mcp" {
-		code = serveMCP(ctx, processEnviron(), args[2:], os.Stdin, os.Stdout, os.Stderr, selfCommand(t))
+		code = serveMCP(ctx, processEnviron(), args[2:], os.Stdin, os.Stdout, os.Stderr, selfCommand(t), nil)
 	} else {
 		code = Run(ctx, args[1:], os.Stdin, os.Stdout, os.Stderr)
 	}
@@ -94,12 +94,19 @@ func startMCP(t *testing.T, dir string, args ...string) *mcpHarness {
 // startMCPIn is startMCP with the server in the environment env.
 func startMCPIn(t *testing.T, env environ, dir string, args ...string) *mcpHarness {
 	t.Helper()
+	return startMCPWith(t, env, nil, dir, args...)
+}
+
+// startMCPWith is startMCPIn with wrap wrapping the front end of each run
+// the server follows.
+func startMCPWith(t *testing.T, env environ, wrap frontWrap, dir string, args ...string) *mcpHarness {
+	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	h := &mcpHarness{t: t, dir: dir, code: make(chan int, 1), stderr: &lockedBuffer{}, stdout: &lockedBuffer{}}
 	self := selfCommand(t)
 	go func() {
-		code := serveMCP(context.Background(), env, append([]string{"--project", dir}, args...), inR, io.MultiWriter(outW, h.stdout), h.stderr, self)
+		code := serveMCP(context.Background(), env, append([]string{"--project", dir}, args...), inR, io.MultiWriter(outW, h.stdout), h.stderr, self, wrap)
 		outW.Close()
 		h.code <- code
 	}()

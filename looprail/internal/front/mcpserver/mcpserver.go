@@ -18,10 +18,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/follow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
@@ -87,6 +85,9 @@ type Options struct {
 	// Runs owns the runs' processes: the supervisor, which cli/mcp.go
 	// wires in.
 	Runs Runs
+	// Follow wraps the front end of each run the server follows through
+	// front/follow, for a test that sees what each receives; nil wraps none.
+	Follow follow.Wrap
 	// CLI is what looprail help --json prints for a command, such as run or
 	// runs resume, and for every command when it is empty. The CLI tool and
 	// resource answer with an error when it is nil.
@@ -141,13 +142,13 @@ func Guide() string { return guide }
 // SpecText is one page of the spec, the index when page is empty, as the
 // spec resources and tool give it: what looprail spec <page> prints.
 func SpecText(page string) (string, error) {
-	b, err := lrinfo.SpecPageText(cmp.Or(page, specdoc.IndexName))
+	b, err := lrinfo.SpecPageText(cmp.Or(page, lrinfo.SpecIndex))
 	return string(b), err
 }
 
 // SpecPageURI is the resource of one page of the spec.
 func SpecPageURI(page string) string {
-	if page == specdoc.IndexName {
+	if page == lrinfo.SpecIndex {
 		return SpecURI
 	}
 	return SpecURI + "/" + page
@@ -160,6 +161,7 @@ func SpecPageURI(page string) string {
 // finished the handshake.
 func New(o Options) *Server {
 	h := &handlers{o: o, t: newTracker(o.Runs)}
+	h.t.wrap = o.Follow
 	a := &aliases{h: h}
 	s := mcp.NewServer(&mcp.Implementation{Name: "looprail", Version: o.Version}, &mcp.ServerOptions{
 		Instructions: instructions,
@@ -301,12 +303,12 @@ type startIn struct {
 const startHint = "The run goes on after this answer. Tell the user it started, show them its steps in the way that suits them, and follow next: call get_looprail_status often with a short wait_seconds, so they see each change soon."
 
 // waitFor is how long a call waits: the default when wait_seconds is left
-// out, never below zero or above supervisor.MaxWait.
+// out, never below zero or above MaxWait.
 func (h *handlers) waitFor(seconds *int) time.Duration {
 	if seconds == nil {
 		return cmp.Or(h.o.DefaultWait, defaultWait)
 	}
-	return min(time.Duration(max(*seconds, 0))*time.Second, supervisor.MaxWait)
+	return min(time.Duration(max(*seconds, 0))*time.Second, MaxWait)
 }
 
 func (h *handlers) start(ctx context.Context, req *mcp.CallToolRequest, in startIn) (*mcp.CallToolResult, *StatusOutput, error) {
@@ -314,11 +316,11 @@ func (h *handlers) start(ctx context.Context, req *mcp.CallToolRequest, in start
 	if err != nil {
 		return nil, nil, err
 	}
-	mode := supervisor.Fresh
+	mode := Fresh
 	switch in.Mode {
-	case "", string(supervisor.Fresh):
-	case string(supervisor.Continue):
-		mode = supervisor.Continue
+	case "", string(Fresh):
+	case string(Continue):
+		mode = Continue
 	default:
 		return nil, nil, fmt.Errorf("mode is fresh or continue, not %q", in.Mode)
 	}
@@ -504,11 +506,11 @@ func (h *handlers) reflect(ctx context.Context, _ *mcp.CallToolRequest, in runIn
 	if err != nil {
 		return nil, nil, err
 	}
-	reflection, path, err := oprun.ReflectRun(ctx, dir, h.o.Runs.Command())
+	reflection, path, note, err := h.o.Runs.Reflect(ctx, dir)
 	if err != nil {
 		return nil, nil, err
 	}
-	return text(reflection, "The reflection is in "+path+". "+oprun.ReflectNote+" Show the user the reflection above."), nil, nil
+	return text(reflection, "The reflection is in "+path+". "+note+" Show the user the reflection above."), nil, nil
 }
 
 // runDir is the folder of the run the server knows by id.

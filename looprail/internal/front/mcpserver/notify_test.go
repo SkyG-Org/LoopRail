@@ -15,7 +15,6 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -243,7 +242,7 @@ func TestSubscribedClientsAreToldWhatChanged(t *testing.T) {
 	for _, version := range []string{"2025-11-25", ""} {
 		t.Run(cmp.Or(version, "latest"), func(t *testing.T) {
 			dir, w, claim := liveFolder(t)
-			runs := newFakeRuns(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})
+			runs := newFakeRuns(Facts{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})
 			s := New(Options{Version: "test", Dir: t.TempDir(), Home: t.TempDir(), Runs: runs, Log: &syncBuffer{}, DefaultWait: time.Millisecond, CLI: stubCLI})
 			t.Cleanup(s.Close)
 			cs, got := notesClient(t, s, version)
@@ -289,7 +288,7 @@ func TestSubscribedClientsAreToldWhatChanged(t *testing.T) {
 			waitfor.WaitFor(t, "the subscription to "+run, func() bool { return s.h.subs.watched(run) })
 			w.Close()
 			claim.Release()
-			runs.set(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Gen: 1, Exit: ptr(1), Checkpoint: true})
+			runs.set(Facts{ID: "r-1", Dir: dir, Events: dir, Gen: 1, Exit: ptr(1), Checkpoint: true})
 			waitfor.WaitFor(t, "an update of the run once its process was gone", func() bool {
 				if got.count(run) == 0 {
 					return false
@@ -304,7 +303,7 @@ func TestSubscribedClientsAreToldWhatChanged(t *testing.T) {
 					t.Errorf("a client heard the list changed %d times before a run joined it", l)
 				}
 			}
-			runs.set(supervisor.Run{ID: "r-2", Dir: t.TempDir()})
+			runs.set(Facts{ID: "r-2", Dir: t.TempDir()})
 			waitfor.WaitFor(t, "both clients to hear the list changed", func() bool {
 				_, a := got.total()
 				_, b := idle.total()

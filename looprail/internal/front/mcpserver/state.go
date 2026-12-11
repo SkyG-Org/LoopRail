@@ -4,7 +4,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 // The states of a run, as the tools report them.
@@ -47,7 +46,7 @@ func going(state string) bool {
 // stopped is cancelled. A run whose process ended with no
 // done event passed when it exited 0, is cancelled when cancel_looprail
 // stopped it, interrupted when it left a checkpoint, and failed otherwise.
-func runState(m *model.Run, f supervisor.Run, following bool) string {
+func runState(m *model.Run, f Facts, following bool) string {
 	// The server's own runner ends just after its done event: its state
 	// is final once it exited, so a change to it is told once, with
 	// what only an ended run has, as whether it can be resumed.

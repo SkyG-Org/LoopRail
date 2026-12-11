@@ -16,40 +16,11 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/follow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
-// Runs is what the server reads of the owner of the runs' processes, the
-// supervisor, which cli/mcp.go wires in: it starts, resumes and
-// interrupts a run's process, knows the runs of the runs folder, and says
-// what only the owner of a process knows, the server facts. Everything
-// else a tool answers comes from the run's events, which the server
-// follows through front/follow into one model.Run per run.
-type Runs interface {
-	Discover()
-	RunsDir() string
-	Command() []string
-	Start(ctx context.Context, file string, inputs map[string]any, mode supervisor.Mode, unattended bool) (supervisor.Run, error)
-	Resume(ctx context.Context, id string, unattended bool) (supervisor.Run, error)
-	Cancel(ctx context.Context, id string) (supervisor.Run, error)
-	// Runs reads the runs folder again and reports the run id, or every
-	// run when id is empty; Known reports every run it knows, and reads
-	// nothing.
-	Runs(id string) ([]supervisor.Run, error)
-	Known() []supervisor.Run
-	// Refresh reads the runs folder again, which a long poll of every run
-	// does every PollEvery while Watching says a foreign run is known.
-	Refresh()
-	Watching() bool
-	PollEvery() time.Duration
-	// Changed closes at the next change of a run's server facts.
-	Changed() <-chan struct{}
-	Capacity() supervisor.Capacity
-}
-
-// followMode names the server to front/follow, and in the replies it
-// appends.
-const followMode = "mcp"
+// FollowMode names the server to front/follow, as the command that
+// follows a run, and in the replies it appends.
+const FollowMode = "mcp"
 
 const (
 	keepEvents  = 500
@@ -64,6 +35,9 @@ const (
 // changes a since cursor gives, and the run's last raw events.
 type tracker struct {
 	runs Runs
+	// wrap wraps the front end of each run the tracker follows, nil for
+	// none: Options.Follow.
+	wrap follow.Wrap
 
 	mu      sync.Mutex
 	byID    map[string]*followed
@@ -106,7 +80,7 @@ type followed struct {
 	// event changes a copy of it.
 	m      *model.Run
 	shared bool
-	facts  supervisor.Run
+	facts  Facts
 	// version counts the model's changes and the changes of the run's
 	// state, and log holds what each changed, back to the version logFrom;
 	// seen is the run as of the last change logged.
@@ -217,7 +191,7 @@ func (t *tracker) notify() {
 // and a live one no follow reads. A run first seen that no process runs is
 // read to the end of what is written before sync returns, so its first
 // status is whole.
-func (t *tracker) sync(all []supervisor.Run) {
+func (t *tracker) sync(all []Facts) {
 	var wait []chan struct{}
 	t.mu.Lock()
 	for _, f := range all {
@@ -259,7 +233,7 @@ func (t *tracker) sync(all []supervisor.Run) {
 
 // spawned says f is a run whose process the server just started, which it
 // follows from the folder that process started in as it goes.
-func spawned(f supervisor.Run) bool {
+func spawned(f Facts) bool {
 	return f.Live && f.Gen > 0 && f.Events != f.Dir
 }
 
@@ -319,7 +293,7 @@ func (t *tracker) restage(fr *followed, stage *model.Run) {
 // folder that process started in, after which the model takes the new
 // session as it goes on; else from the run folder, after the lines the
 // model took. It must be called with t.mu held.
-func (t *tracker) follow(fr *followed, f supervisor.Run) {
+func (t *tracker) follow(fr *followed, f Facts) {
 	skip := 0
 	var stage *model.Run
 	var sent map[string]bool
@@ -347,7 +321,7 @@ func (t *tracker) follow(fr *followed, f supervisor.Run) {
 	front := &followFront{t: t, fr: fr, attempt: fr.attempt, skip: skip, stage: stage, sent: sent}
 	dir := cmp.Or(f.Events, f.Dir)
 	t.wg.Go(func() {
-		follow.Attach(t.ctx, followMode, dir, front, nil, attach.Caught(func() { t.caught(fr, front) }))
+		follow.Attach(t.ctx, FollowMode, dir, front, t.wrap, attach.Caught(func() { t.caught(fr, front) }))
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		if fr.attempt != front.attempt {
@@ -377,7 +351,7 @@ type followFront struct {
 	sent  map[string]bool
 }
 
-func (f *followFront) Mode() string { return followMode }
+func (f *followFront) Mode() string { return FollowMode }
 
 func (f *followFront) Replaying() {
 	f.t.mu.Lock()
@@ -516,7 +490,7 @@ func (w *answerOutcome) ended() bool {
 // full is set, and calls onList when one appeared or, when full, left.
 // The first full look only notes them, since no run joined a list a client
 // saw, and a look that is not full before it notes nothing.
-func (t *tracker) list(all []supervisor.Run, full bool) {
+func (t *tracker) list(all []Facts, full bool) {
 	t.mu.Lock()
 	first := t.listed == nil
 	if first && !full {
@@ -584,7 +558,7 @@ func (t *tracker) changedFacts(fr *followed) {
 // factsMark is what a waiter reads of a run besides its model: the server
 // facts and the state of its follow.
 type factsMark struct {
-	facts                    supervisor.Run
+	facts                    Facts
 	following, read, reading bool
 	gen                      uint64
 }
@@ -650,7 +624,10 @@ func (t *tracker) wake() <-chan struct{} {
 // runView is one run as a status shows it: what its events said, as its
 // model, which no one changes, and what the server says of it.
 type runView struct {
-	facts   supervisor.Run
+	facts Facts
+	// answers words the commands that answer a request of a foreign run,
+	// nil for a view no tracker made.
+	answers answerer
 	m       *model.Run
 	state   string
 	version uint64
@@ -669,7 +646,7 @@ type runView struct {
 // changes a copy of in place of it. It must be called with t.mu held.
 func (t *tracker) view(fr *followed) runView {
 	fr.shared = true
-	v := runView{facts: fr.facts, m: fr.m, waits: fr.waits.Clone(), state: t.stateOf(fr), version: fr.version, lastEvent: fr.lastEvent, posted: fr.posted, updated: fr.changed}
+	v := runView{facts: fr.facts, answers: t.runs, m: fr.m, waits: fr.waits.Clone(), state: t.stateOf(fr), version: fr.version, lastEvent: fr.lastEvent, posted: fr.posted, updated: fr.changed}
 	if v.updated.IsZero() {
 		v.updated = fr.facts.Started
 	}
@@ -678,7 +655,7 @@ func (t *tracker) view(fr *followed) runView {
 
 // views reports the run id, or every run when id is empty, in the order
 // all, the server facts, has them.
-func (t *tracker) views(all []supervisor.Run) []runView {
+func (t *tracker) views(all []Facts) []runView {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	var out []runView
@@ -695,7 +672,7 @@ func (t *tracker) views(all []supervisor.Run) []runView {
 func (t *tracker) viewsOf(id string) []runView {
 	all := t.runs.Known()
 	if id != "" {
-		all = slices.DeleteFunc(all, func(f supervisor.Run) bool { return f.ID != id })
+		all = slices.DeleteFunc(all, func(f Facts) bool { return f.ID != id })
 	}
 	return t.views(all)
 }
@@ -720,7 +697,7 @@ func (t *tracker) one(id string) (runView, error) {
 		return runView{}, err
 	}
 	if len(all) != 1 {
-		return runView{}, fmt.Errorf("%w %q", supervisor.ErrNoRun, id)
+		return runView{}, fmt.Errorf("%w %q", ErrNoRun, id)
 	}
 	return all[0], nil
 }
@@ -739,9 +716,9 @@ func (t *tracker) movedOf(id string) uint64 {
 // settle waits until the run f has moved since since, as movedOf counts
 // it, or no process runs it and its last event was read, or wait has
 // passed, and reports it.
-func (t *tracker) settle(ctx context.Context, f supervisor.Run, since uint64, wait time.Duration) runView {
+func (t *tracker) settle(ctx context.Context, f Facts, since uint64, wait time.Duration) runView {
 	t.watch()
-	t.sync([]supervisor.Run{f})
+	t.sync([]Facts{f})
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	for {
@@ -766,8 +743,8 @@ func (t *tracker) settle(ctx context.Context, f supervisor.Run, since uint64, wa
 
 // drained waits until no process runs the run id and its last event was
 // read, or wait has passed, and reports it.
-func (t *tracker) drained(ctx context.Context, f supervisor.Run, wait time.Duration) runView {
-	t.sync([]supervisor.Run{f})
+func (t *tracker) drained(ctx context.Context, f Facts, wait time.Duration) runView {
+	t.sync([]Facts{f})
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	for {
@@ -813,7 +790,7 @@ func (t *tracker) statusUntil(ctx context.Context, id string, wait time.Duration
 		// A wait follows the run by its id, not by the path of its folder.
 		id = all[0].facts.ID
 	}
-	wait = min(wait, supervisor.MaxWait)
+	wait = min(wait, MaxWait)
 	if wait <= 0 || t.settled(id) {
 		return all, nil
 	}
@@ -962,7 +939,7 @@ func (t *tracker) since(id string, since uint64) (runView, []Delta, bool, error)
 		return runView{}, nil, false, err
 	}
 	if len(all) != 1 {
-		return runView{}, nil, false, fmt.Errorf("%w %q", supervisor.ErrNoRun, id)
+		return runView{}, nil, false, fmt.Errorf("%w %q", ErrNoRun, id)
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -987,7 +964,7 @@ func (t *tracker) sinceUntil(ctx context.Context, id string, cursor uint64, wait
 	if err != nil || !ok || len(ds) > 0 || wait <= 0 || t.settled(v.facts.ID) {
 		return v, ds, ok, err
 	}
-	timer := time.NewTimer(min(wait, supervisor.MaxWait))
+	timer := time.NewTimer(min(wait, MaxWait))
 	defer timer.Stop()
 	for {
 		ch := t.wake()

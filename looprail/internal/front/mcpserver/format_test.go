@@ -8,7 +8,6 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 // fullRun is the run of the full status of rv.
@@ -32,7 +31,7 @@ func TestStatusCarriesWhatTheStepTableShowed(t *testing.T) {
 			Items: []*model.Item{{Index: 0, Label: `"a"`, Status: "passed"}, {Index: 1, Label: `"b"`, Status: "passed"}, {Index: 2, Status: "failed", Error: "x\ny"}}},
 		{Name: "ship", Status: "pending"},
 	}}
-	run := fullRun(fixture(runRunning, supervisor.Run{}, m))
+	run := fullRun(fixture(runRunning, Facts{}, m))
 	code, fix, ship := run.Steps[0], run.Steps[1], run.Steps[2]
 	if code.Started == nil || code.Elapsed != "3m00s" || code.Model != "claude-agent-acp opus" || code.Brief != "/w/briefs/code.md" || code.Input != "brief code.md" || code.Output != "a|b" {
 		t.Errorf("code %+v", code)
@@ -61,13 +60,13 @@ func TestStatusCarriesWhatTheRunEventSays(t *testing.T) {
 	m.Apply(&events.Done{Exit: 1, End: runCancelled})
 	m.Apply(&events.Run{State: events.RunStarting})
 	m.Apply(&events.Run{State: events.RunRunning, Pause: "paused", Controls: true, Operator: true, Inputs: map[string]map[string]any{"": {"slug": "x"}}})
-	run := fullRun(fixture(runRunning, supervisor.Run{}, m))
+	run := fullRun(fixture(runRunning, Facts{}, m))
 	if run.Session != 2 || len(run.Sessions) != 1 || run.Sessions[0].End != runCancelled || run.Pause != "paused" || !run.Controls || !run.Ask || run.Inputs[""]["slug"] != "x" {
 		t.Errorf("run %+v", run)
 	}
 	m.Apply(&events.Run{State: events.RunDone, Resume: "looprail run --continue x", Signals: []events.SignalKeeper{{Step: "gate"}}})
 	m.Apply(&events.Done{Exit: 1, End: runFailed})
-	ended := fullRun(runView{facts: supervisor.Run{ID: "r-1"}, m: m, state: runState(m, supervisor.Run{}, false)})
+	ended := fullRun(runView{facts: Facts{ID: "r-1"}, m: m, state: runState(m, Facts{}, false)})
 	if ended.State != runFailed || ended.End != runFailed || ended.Resume != "looprail run --continue x" || len(ended.Signals) != 1 || ended.Signals[0].Step != "gate" {
 		t.Errorf("ended %+v", ended)
 	}
@@ -90,7 +89,7 @@ func TestLastOutputDropsColourAndHarnessNoise(t *testing.T) {
 }
 
 func TestStatusGivesTheViewCommands(t *testing.T) {
-	run := fullRun(fixture(runRunning, supervisor.Run{ID: "code-1", Dir: "/p/.looprail/runs/code-1"}, nil))
+	run := fullRun(fixture(runRunning, Facts{ID: "code-1", Dir: "/p/.looprail/runs/code-1"}, nil))
 	if f := run.Follow; f == nil || f.Terminal != "looprail runs status --watch '/p/.looprail/runs/code-1'" || f.Browser != "looprail runs status --web '/p/.looprail/runs/code-1'" {
 		t.Errorf("follow %+v", run.Follow)
 	}
@@ -98,7 +97,7 @@ func TestStatusGivesTheViewCommands(t *testing.T) {
 
 func TestStatusForAStepListsItsFilesAndCommands(t *testing.T) {
 	files := &events.Files{Read: []string{"a.go", "b.go"}, ReadDropped: 3, Edited: []string{"a.go"}, Commands: []string{"go test ./..."}}
-	rv := fixture(runRunning, supervisor.Run{ID: "code-1", Dir: "/p/.looprail/runs/code-1"}, &model.Run{Steps: []*model.Step{
+	rv := fixture(runRunning, Facts{ID: "code-1", Dir: "/p/.looprail/runs/code-1"}, &model.Run{Steps: []*model.Step{
 		{Name: "code", Status: "running", Changes: &events.Changes{Added: 2, FilesEdited: 1, FilesRead: 5}, Files: files},
 		{Name: "review", Status: "passed", Files: files},
 	}})
@@ -122,7 +121,7 @@ func TestStatusCarriesAFailureWithItsChoicesAndReply(t *testing.T) {
 	q := question("q1", "gate")
 	q.Choices = []string{"retry", "skip", "stop", "feedback", "ask"}
 	q.Failure = &events.Failure{Error: "rejected", Summary: "could not generate summary", Reply: "The fixture is missing.\n", Output: "\x1b[1mFAIL\x1b[0m\n", Log: "/runs/x/logs/0001/gate~1"}
-	got := fullRun(fixture(runNeedsInput, supervisor.Run{ID: "code-1"}, &model.Run{Requests: []*model.Request{q}})).Pending[0]
+	got := fullRun(fixture(runNeedsInput, Facts{ID: "code-1"}, &model.Run{Requests: []*model.Request{q}})).Pending[0]
 	if got.Ask != "step gate failed: rejected" || got.Failure.Summary != "could not generate summary" || got.Failure.Reply != "The fixture is missing.\n" ||
 		got.Failure.Log != "/runs/x/logs/0001/gate~1" || got.Failure.Output != "FAIL" || len(got.Choices) != 5 {
 		t.Errorf("request %+v, failure %+v", got, got.Failure)
@@ -132,14 +131,14 @@ func TestStatusCarriesAFailureWithItsChoicesAndReply(t *testing.T) {
 	}
 }
 
-func operatorRun() (supervisor.Run, *model.Run) {
+func operatorRun() (Facts, *model.Run) {
 	q := question("q1", "test")
 	q.Choices = []string{"retry", "skip", "stop", "fix"}
 	q.Failure = &events.Failure{Error: "exit 1", Operator: &events.OperatorResponse{Verdict: events.VerdictAnswer,
 		WhatHappened: "TestLogin could not open its fixture.", LikelyCause: "testdata/login.json was never copied.", Confidence: "high",
 		Recommended: &events.Recommendation{Choice: "fix", Evidence: "open .tmp/login.json: no such file"},
 		Fix:         &events.FixProposal{Number: 1, Kind: "shell", Description: "Copy the fixture.", Commands: []string{"cp testdata/login.json .tmp/"}}}}
-	return supervisor.Run{ID: "code-1", Dir: "/r"}, &model.Run{Operator: &model.Operator{State: "running"},
+	return Facts{ID: "code-1", Dir: "/r"}, &model.Run{Operator: &model.Operator{State: "running"},
 		Steps:    []*model.Step{{Name: "test", Status: "failed", Note: "The fixture\nis missing."}},
 		Requests: []*model.Request{q}}
 }
@@ -190,7 +189,7 @@ func TestStatusCarriesAFailedOperatorAndTheQuestionStands(t *testing.T) {
 
 func TestAnEndedRunWithAnOperatorNamesReflect(t *testing.T) {
 	for _, state := range []string{runPassed, runFailed, runCancelled, runInterrupted} {
-		rv := fixture(state, supervisor.Run{ID: "r1"}, &model.Run{Operator: &model.Operator{State: "stopped"}})
+		rv := fixture(state, Facts{ID: "r1"}, &model.Run{Operator: &model.Operator{State: "stopped"}})
 		if next := nextStep(rv); !strings.Contains(next, `call reflect {"run_id":"r1"}`) || strings.Contains(next, "nothing more to call") {
 			t.Errorf("%s: %s", state, next)
 		}
@@ -199,7 +198,7 @@ func TestAnEndedRunWithAnOperatorNamesReflect(t *testing.T) {
 			t.Errorf("%s with no operator: %s", state, next)
 		}
 	}
-	rv := fixture(runRunning, supervisor.Run{ID: "r1"}, &model.Run{Operator: &model.Operator{State: "running"}})
+	rv := fixture(runRunning, Facts{ID: "r1"}, &model.Run{Operator: &model.Operator{State: "running"}})
 	if next := nextStep(rv); strings.Contains(next, "reflect") {
 		t.Errorf("a live run: %s", next)
 	}
@@ -223,7 +222,7 @@ func TestStatusCarriesAnAgentsQuestionAndTheCallsThatAnswerIt(t *testing.T) {
 	form.Schema = json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}`)
 	multi := agentQ("q4", "multi_choice")
 	multi.Options = choice.Options
-	rv := fixture(runNeedsInput, supervisor.Run{ID: "code-1", Dir: "/r"}, &model.Run{Requests: []*model.Request{choice, form, agentQ("q3", "confirm"), multi, agentQ("q5", "")}})
+	rv := fixture(runNeedsInput, Facts{ID: "code-1", Dir: "/r"}, &model.Run{Requests: []*model.Request{choice, form, agentQ("q3", "confirm"), multi, agentQ("q5", "")}})
 	out := runStatus(rv, view{})
 	p := out.Runs[0].Pending
 	if p[0].QuestionKind != "choice" || p[0].Options[0].Label != "The API" || p[0].Attachments[0].Path != "/w/plan.md" || p[0].Proposal.Evidence != "the plan names it" {
@@ -258,17 +257,17 @@ func TestStatusCarriesTheRequestsBeforeTheSteps(t *testing.T) {
 	saved := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
 	m := model.New()
 	m.Apply(&events.Inputs{Fields: []events.Field{{Name: "who"}}})
-	rv := fixture(runAwaitingInputs, supervisor.Run{ID: "r-1"}, m)
+	rv := fixture(runAwaitingInputs, Facts{ID: "r-1"}, m)
 	if p := fullRun(rv).Pending; len(p) != 1 || p[0].Kind != "inputs" || p[0].Answer != `{"run_id":"r-1","inputs":{...}}` || p[0].Schema == nil {
 		t.Errorf("inputs %+v", p)
 	}
 	m.Apply(&events.Checkpoint{Saved: saved, Finished: []string{"plan"}})
-	p := fullRun(fixture(runNeedsInput, supervisor.Run{ID: "r-1"}, m)).Pending
+	p := fullRun(fixture(runNeedsInput, Facts{ID: "r-1"}, m)).Pending
 	if len(p) != 1 || p[0].Kind != "checkpoint" || p[0].ID != "checkpoint" || !strings.Contains(p[0].Ask, "saved 2026-11-02T10:00:00Z, with plan finished") {
 		t.Errorf("checkpoint %+v", p)
 	}
 	m.Apply(&events.Proceed{Why: "the brief changed"})
-	p = fullRun(fixture(runNeedsInput, supervisor.Run{ID: "r-1"}, m)).Pending
+	p = fullRun(fixture(runNeedsInput, Facts{ID: "r-1"}, m)).Pending
 	if len(p) != 1 || p[0].Kind != "checkpoint" || p[0].ID != "proceed" || p[0].Answer != `{"continue":true,"id":"proceed","run_id":"r-1"}` ||
 		!strings.Contains(p[0].Ask, "the brief changed") {
 		t.Errorf("proceed %+v", p)
@@ -278,7 +277,7 @@ func TestStatusCarriesTheRequestsBeforeTheSteps(t *testing.T) {
 func TestStatusOfARunAnotherProcessRunsGivesTheCallAndTheTerminalCommand(t *testing.T) {
 	q := question("q1", "gate")
 	q.Ask, q.Choices = "Go on?", []string{"retry", "stop"}
-	rv := fixture(runNeedsInput, supervisor.Run{ID: "code-1", Dir: "/runs/code-1", Foreign: true, PID: 42, Note: "run by process 42, which this server did not start"},
+	rv := fixture(runNeedsInput, Facts{ID: "code-1", Dir: "/runs/code-1", Foreign: true, PID: 42, Note: "run by process 42, which this server did not start"},
 		&model.Run{Design: &events.Design{Looprail: "code"}, Requests: []*model.Request{q}})
 	out := runStatus(rv, view{})
 	run := out.Runs[0]
@@ -294,7 +293,7 @@ func TestStatusOfARunAnotherProcessRunsGivesTheCallAndTheTerminalCommand(t *test
 // limit in every view, so the user hears why it failed and when to resume.
 func TestAFailedRunGivesItsLastOutputAndWhenToResume(t *testing.T) {
 	var cursor uint64 = 3
-	rv := fixture(runFailed, supervisor.Run{Resumable: true, Output: []string{"\x1b[1mquota\x1b[0m"}},
+	rv := fixture(runFailed, Facts{Resumable: true, Output: []string{"\x1b[1mquota\x1b[0m"}},
 		&model.Run{Steps: []*model.Step{{Name: "code", Status: "failed", Outcome: "limited"}}})
 	for name, v := range map[string]view{"brief": {detail: DetailBrief}, "since": {since: &cursor}, "normal": {detail: DetailNormal}} {
 		out := runStatus(rv, v)
@@ -314,7 +313,7 @@ func TestAFailedRunGivesItsLastOutputAndWhenToResume(t *testing.T) {
 func TestTheOperatorsCommandQuestionSaysRunEditedTakesTheCommand(t *testing.T) {
 	q := &model.Request{ID: "1-3", Kind: model.KindQuestion, About: events.AboutOperatorCommand, Ask: "The operator asks you to run a command.",
 		Choices: []string{"run", "run_edited", "decline"}}
-	out := runStatus(fixture(runNeedsInput, supervisor.Run{ID: "code-1", Dir: "/r"}, &model.Run{Requests: []*model.Request{q}}), view{})
+	out := runStatus(fixture(runNeedsInput, Facts{ID: "code-1", Dir: "/r"}, &model.Run{Requests: []*model.Request{q}}), view{})
 	want := `{"run_id":"code-1","id":"1-3","action":"<run|run_edited|decline>","text":"<with run_edited only: the command to run in its place>"}`
 	if got := out.Runs[0].Pending[0]; got.Answer != want || got.About != events.AboutOperatorCommand {
 		t.Errorf("pending %+v, want answer %s", got, want)
@@ -322,7 +321,7 @@ func TestTheOperatorsCommandQuestionSaysRunEditedTakesTheCommand(t *testing.T) {
 	if !strings.Contains(out.Next, want) {
 		t.Errorf("next %s", out.Next)
 	}
-	foreign := runStatus(fixture(runNeedsInput, supervisor.Run{ID: "code-1", Dir: "/runs/code-1", Foreign: true}, &model.Run{Requests: []*model.Request{q}}), view{})
+	foreign := runStatus(fixture(runNeedsInput, Facts{ID: "code-1", Dir: "/runs/code-1", Foreign: true}, &model.Run{Requests: []*model.Request{q}}), view{})
 	if got := foreign.Runs[0].Pending[0].Terminal; got != "looprail runs answer /runs/code-1 --id 1-3 run. Or, to run your own command in its place: looprail runs answer /runs/code-1 --id 1-3 run_edited --text '<your command>'. Or, to run nothing: looprail runs answer /runs/code-1 --id 1-3 decline" {
 		t.Errorf("terminal %s", got)
 	}
@@ -365,7 +364,7 @@ func TestStatusCarriesAStepsTypedQuestion(t *testing.T) {
 	q.Ask, q.QuestionKind = "Which?", "multi_choice"
 	q.Options = []events.Option{{ID: "1412", Group: "Worth doing", Selected: true}, {ID: "1398"}}
 	m := &model.Run{Requests: []*model.Request{q}}
-	out := runStatus(fixture(runNeedsInput, supervisor.Run{ID: "pick-1", Dir: "/r"}, m), view{})
+	out := runStatus(fixture(runNeedsInput, Facts{ID: "pick-1", Dir: "/r"}, m), view{})
 	p := out.Runs[0].Pending[0]
 	if p.QuestionKind != "multi_choice" || p.Decline != "" || p.Answer != `{"run_id":"pick-1","id":"q1","values":["<1412|1398>", ...]}` || p.Options[0].Group != "Worth doing" {
 		t.Errorf("q1 %+v", p)
@@ -373,7 +372,7 @@ func TestStatusCarriesAStepsTypedQuestion(t *testing.T) {
 	if strings.Contains(out.Next, "leave it to the agent") {
 		t.Errorf("next %s", out.Next)
 	}
-	if got := runStatus(fixture(runNeedsInput, supervisor.Run{ID: "pick-1", Dir: "/r", Foreign: true}, m), view{}).Runs[0].Pending[0].Terminal; got != `looprail runs answer /r --id q1 --value '["<option id>", ...]'` {
+	if got := runStatus(fixture(runNeedsInput, Facts{ID: "pick-1", Dir: "/r", Foreign: true}, m), view{}).Runs[0].Pending[0].Terminal; got != `looprail runs answer /r --id q1 --value '["<option id>", ...]'` {
 		t.Errorf("terminal %s", got)
 	}
 }
@@ -384,7 +383,7 @@ func TestAWaitingRunShowsItsWaitsAndAsksForNoAnswer(t *testing.T) {
 	since := time.Now().Add(-2 * time.Minute)
 	m := &model.Run{Steps: []*model.Step{{Name: "devqueue", Path: "devqueue", Kind: "wait", Status: "running", Started: &since, Input: "waiting for: the device test"}},
 		Waits: []*model.Wait{{ID: "q1", Step: "devqueue", Path: "devqueue", Description: "the device test", Until: "file", Since: &since}}}
-	rv := fixture(runWaiting, supervisor.Run{}, m)
+	rv := fixture(runWaiting, Facts{}, m)
 	out := runStatus(rv, view{})
 	run := out.Runs[0]
 	if len(run.Pending) != 0 || len(run.Waiting) != 1 || run.Waiting[0].Description != "the device test" || run.Waiting[0].Until != "file" || run.Waiting[0].Waited != "2m00s" {
@@ -431,38 +430,38 @@ func TestAWaitShowsWhatItMet(t *testing.T) {
 // interrupted when it left a checkpoint, else failed.
 func TestTheRunStateComesFromItsEventsAndItsProcess(t *testing.T) {
 	m := model.New()
-	if got := runState(m, supervisor.Run{Live: true}, false); got != runRunning {
+	if got := runState(m, Facts{Live: true}, false); got != runRunning {
 		t.Errorf("a live run with no event is %s", got)
 	}
-	if got := runState(m, supervisor.Run{}, true); got != runRunning {
+	if got := runState(m, Facts{}, true); got != runRunning {
 		t.Errorf("a run whose last events are still read is %s", got)
 	}
 	for _, c := range []struct {
-		f    supervisor.Run
+		f    Facts
 		want string
 	}{
-		{supervisor.Run{Exit: ptr(0)}, runPassed},
-		{supervisor.Run{Exit: ptr(1), Cancelled: true, Checkpoint: true}, runCancelled},
-		{supervisor.Run{Exit: ptr(1), Checkpoint: true}, runInterrupted},
-		{supervisor.Run{Exit: ptr(1)}, runFailed},
-		{supervisor.Run{StartErr: "no runner"}, runFailed},
+		{Facts{Exit: ptr(0)}, runPassed},
+		{Facts{Exit: ptr(1), Cancelled: true, Checkpoint: true}, runCancelled},
+		{Facts{Exit: ptr(1), Checkpoint: true}, runInterrupted},
+		{Facts{Exit: ptr(1)}, runFailed},
+		{Facts{StartErr: "no runner"}, runFailed},
 	} {
 		if got := runState(m, c.f, false); got != c.want {
 			t.Errorf("%+v: %s, want %s", c.f, got, c.want)
 		}
 	}
 	m.Apply(&events.Done{Exit: 1, End: runFailed})
-	if got := runState(m, supervisor.Run{Cancelled: true}, false); got != runCancelled {
+	if got := runState(m, Facts{Cancelled: true}, false); got != runCancelled {
 		t.Errorf("a cancelled run whose done event says failed is %s", got)
 	}
-	if got := runState(m, supervisor.Run{Live: true}, false); got != runRunning {
+	if got := runState(m, Facts{Live: true}, false); got != runRunning {
 		t.Errorf("a run whose done event came while the server's runner of it ends is %s", got)
 	}
-	if got := runState(m, supervisor.Run{Live: true, Foreign: true}, false); got != runFailed {
+	if got := runState(m, Facts{Live: true, Foreign: true}, false); got != runFailed {
 		t.Errorf("a run whose done event came while another process ends is %s", got)
 	}
 	m.Apply(&events.Done{Exit: 1, End: runInterrupted})
-	if got := runState(m, supervisor.Run{}, false); got != runInterrupted {
+	if got := runState(m, Facts{}, false); got != runInterrupted {
 		t.Errorf("a run whose done event says interrupted is %s", got)
 	}
 }

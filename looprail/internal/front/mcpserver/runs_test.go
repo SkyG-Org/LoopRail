@@ -16,27 +16,27 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // fakeRuns is a supervisor that runs nothing: it reports the server facts
 // a test sets.
 type fakeRuns struct {
+	owner
 	mu      sync.Mutex
-	runs    []supervisor.Run
+	runs    []Facts
 	changed chan struct{}
 }
 
-func newFakeRuns(runs ...supervisor.Run) *fakeRuns {
+func newFakeRuns(runs ...Facts) *fakeRuns {
 	return &fakeRuns{runs: runs, changed: make(chan struct{})}
 }
 
 // set puts f in place of the run of its id, or adds it, and says so.
-func (r *fakeRuns) set(f supervisor.Run) {
+func (r *fakeRuns) set(f Facts) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if i := slices.IndexFunc(r.runs, func(o supervisor.Run) bool { return o.ID == f.ID }); i >= 0 {
+	if i := slices.IndexFunc(r.runs, func(o Facts) bool { return o.ID == f.ID }); i >= 0 {
 		r.runs[i] = f
 	} else {
 		r.runs = append(r.runs, f)
@@ -45,39 +45,38 @@ func (r *fakeRuns) set(f supervisor.Run) {
 	r.changed = make(chan struct{})
 }
 
-func (r *fakeRuns) Discover()         {}
-func (r *fakeRuns) RunsDir() string   { return "" }
-func (r *fakeRuns) Command() []string { return nil }
-func (r *fakeRuns) Start(context.Context, string, map[string]any, supervisor.Mode, bool) (supervisor.Run, error) {
-	return supervisor.Run{}, errors.New("no runner")
+func (r *fakeRuns) Discover()       {}
+func (r *fakeRuns) RunsDir() string { return "" }
+func (r *fakeRuns) Start(context.Context, string, map[string]any, Mode, bool) (Facts, error) {
+	return Facts{}, errors.New("no runner")
 }
-func (r *fakeRuns) Resume(context.Context, string, bool) (supervisor.Run, error) {
-	return supervisor.Run{}, errors.New("no runner")
+func (r *fakeRuns) Resume(context.Context, string, bool) (Facts, error) {
+	return Facts{}, errors.New("no runner")
 }
-func (r *fakeRuns) Cancel(context.Context, string) (supervisor.Run, error) {
-	return supervisor.Run{}, errors.New("no runner")
+func (r *fakeRuns) Cancel(context.Context, string) (Facts, error) {
+	return Facts{}, errors.New("no runner")
 }
-func (r *fakeRuns) Refresh()                      {}
-func (r *fakeRuns) Watching() bool                { return false }
-func (r *fakeRuns) PollEvery() time.Duration      { return time.Second }
-func (r *fakeRuns) Capacity() supervisor.Capacity { return supervisor.Capacity{} }
-func (r *fakeRuns) Known() []supervisor.Run {
+func (r *fakeRuns) Refresh()                 {}
+func (r *fakeRuns) Watching() bool           { return false }
+func (r *fakeRuns) PollEvery() time.Duration { return time.Second }
+func (r *fakeRuns) Capacity() Capacity       { return Capacity{} }
+func (r *fakeRuns) Known() []Facts {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.Clone(r.runs)
 }
 func (r *fakeRuns) Changed() <-chan struct{} { r.mu.Lock(); defer r.mu.Unlock(); return r.changed }
-func (r *fakeRuns) Runs(id string) ([]supervisor.Run, error) {
+func (r *fakeRuns) Runs(id string) ([]Facts, error) {
 	all := r.Known()
 	if id == "" {
 		return all, nil
 	}
 	for _, f := range all {
 		if f.ID == id {
-			return []supervisor.Run{f}, nil
+			return []Facts{f}, nil
 		}
 	}
-	return nil, fmt.Errorf("%w %q", supervisor.ErrNoRun, id)
+	return nil, fmt.Errorf("%w %q", ErrNoRun, id)
 }
 
 // liveFolder is a run folder the test holds as a runner does, and the
@@ -122,7 +121,7 @@ func startTracker(t *testing.T, runs Runs) *tracker {
 // between two calls.
 func TestTheServerFollowsARunAndItsCursorCountsItsChanges(t *testing.T) {
 	dir, w, _ := liveFolder(t)
-	runs := newFakeRuns(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})
+	runs := newFakeRuns(Facts{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})
 	tr := startTracker(t, runs)
 	write(t, w, `{"event":"run","state":"running"}`, `{"event":"step","step":"a","status":"running","loops":1}`, `{"event":"step","step":"b","status":"pending","loops":0}`)
 	var rv runView
@@ -171,7 +170,7 @@ func TestTheServerFollowsARunAndItsCursorCountsItsChanges(t *testing.T) {
 // next one goes on with the same model.
 func TestEventsAreNumberedAcrossProcesses(t *testing.T) {
 	first, w1, claim := liveFolder(t)
-	runs := newFakeRuns(supervisor.Run{ID: "r-1", Dir: first, Events: first, Live: true, Gen: 1})
+	runs := newFakeRuns(Facts{ID: "r-1", Dir: first, Events: first, Live: true, Gen: 1})
 	tr := startTracker(t, runs)
 	line := func(i int) string { return `{"event":"step","step":"s` + string(rune('0'+i)) + `","status":"running"}` }
 	write(t, w1, line(1), line(2), line(3))
@@ -196,7 +195,7 @@ func TestEventsAreNumberedAcrossProcesses(t *testing.T) {
 	})
 	second, w2, _ := liveFolder(t)
 	write(t, w2, line(4))
-	runs.set(supervisor.Run{ID: "r-1", Dir: first, Events: second, Live: true, Gen: 2})
+	runs.set(Facts{ID: "r-1", Dir: first, Events: second, Live: true, Gen: 2})
 	after = 3
 	waitfor.WaitFor(t, "the second process's event", func() bool {
 		_, p, _ = tr.events("r-1", &after, 10)
@@ -218,7 +217,7 @@ func TestEachStateARunEntersIsLoggedOnce(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(stopped, rundir.EventsFile), []byte(`{"event":"run","state":"running"}`+"\n"+`{"event":"done","exit":1,"end":"failed"}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	runs := newFakeRuns(supervisor.Run{ID: "old", Dir: stopped, Events: stopped}, supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})
+	runs := newFakeRuns(Facts{ID: "old", Dir: stopped, Events: stopped}, Facts{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})
 	tr := startTracker(t, runs)
 	if all, err := tr.get(""); err != nil || len(all) != 2 || all[0].state != runFailed {
 		t.Fatalf("listing %+v, %v", all, err)
@@ -252,7 +251,7 @@ func TestEachStateARunEntersIsLoggedOnce(t *testing.T) {
 // never goes out.
 func TestProvideAnswersAQuestionThroughAReply(t *testing.T) {
 	dir, w, _ := liveFolder(t)
-	runs := newFakeRuns(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})
+	runs := newFakeRuns(Facts{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})
 	tr := startTracker(t, runs)
 	write(t, w, `{"event":"run","state":"running"}`,
 		`{"event":"question","id":"q2","step":"a","ask":"Which?","source":"agent","kind":"multi_choice","options":[{"id":"x","label":"X"},{"id":"y"}]}`,
@@ -308,7 +307,7 @@ func TestProvideAnswersAQuestionThroughAReply(t *testing.T) {
 		t.Errorf("a taken answer: %v, %+v", err, rv.m.Requests)
 	}
 	// A run another process runs takes the answer through its replies too.
-	runs.set(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: true, Foreign: true, PID: 42, Gen: 1})
+	runs.set(Facts{ID: "r-1", Dir: dir, Events: dir, Live: true, Foreign: true, PID: 42, Gen: 1})
 	if rv, err := tr.provide(ctx, "r-1", "q4", answer{Action: ptr("retry")}); err != nil || rv.m.Request("q4") != nil {
 		t.Errorf("an answer to a run another process runs: %v, %+v", err, rv.m.Requests)
 	}
@@ -319,7 +318,7 @@ func TestProvideAnswersAQuestionThroughAReply(t *testing.T) {
 func TestARunReadFromItsFolderShowsAsItsLiveFollowDid(t *testing.T) {
 	lines := eventLines(t, filepath.Join(parityData, "failure"))
 	dir, w, claim := liveFolder(t)
-	live := startTracker(t, newFakeRuns(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1}))
+	live := startTracker(t, newFakeRuns(Facts{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1}))
 	if _, err := live.get("r-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +327,7 @@ func TestARunReadFromItsFolderShowsAsItsLiveFollowDid(t *testing.T) {
 	}
 	w.Close()
 	claim.Release()
-	facts := supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Exit: ptr(1)}
+	facts := Facts{ID: "r-1", Dir: dir, Events: dir, Exit: ptr(1)}
 	live.runs.(*fakeRuns).set(facts)
 	var a runView
 	waitfor.WaitFor(t, "the live follow to end", func() bool {
@@ -337,7 +336,7 @@ func TestARunReadFromItsFolderShowsAsItsLiveFollowDid(t *testing.T) {
 		defer live.mu.Unlock()
 		return !live.byID["r-1"].following
 	})
-	b, err := startTracker(t, newFakeRuns(supervisor.Run{ID: "r-1", Dir: dir, Events: dir})).one("r-1")
+	b, err := startTracker(t, newFakeRuns(Facts{ID: "r-1", Dir: dir, Events: dir})).one("r-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +348,7 @@ func TestARunReadFromItsFolderShowsAsItsLiveFollowDid(t *testing.T) {
 
 // statusJSON is the full status of rv without its server facts.
 func statusJSON(rv runView) string {
-	rv.facts, rv.version, rv.lastEvent, rv.posted = supervisor.Run{ID: rv.facts.ID}, 0, nil, time.Time{}
+	rv.facts, rv.version, rv.lastEvent, rv.posted = Facts{ID: rv.facts.ID}, 0, nil, time.Time{}
 	rv.state = runState(rv.m, rv.facts, false)
 	b, _ := json.MarshalIndent(runOutput(rv, view{}, time.Time{}), "", " ")
 	return string(b)
@@ -378,7 +377,7 @@ func eventLines(t *testing.T, dir string) [][]byte {
 // and does not spin; a change of the server facts still wakes it.
 func TestAReadThatChangesNothingWakesNoWaiter(t *testing.T) {
 	dir, w, _ := liveFolder(t)
-	runs := newFakeRuns(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})
+	runs := newFakeRuns(Facts{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})
 	tr := startTracker(t, runs)
 	write(t, w, `{"event":"run","state":"running"}`, `{"event":"step","step":"a","status":"running","loops":1}`)
 	waitfor.WaitFor(t, "the step, with the follow attached", func() bool {
@@ -398,7 +397,7 @@ func TestAReadThatChangesNothingWakesNoWaiter(t *testing.T) {
 		t.Fatal("a read that changed nothing woke the waiters")
 	default:
 	}
-	runs.set(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1, Output: []string{"warning"}})
+	runs.set(Facts{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1, Output: []string{"warning"}})
 	if _, err := tr.one("r-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +424,7 @@ func TestALiveRunWithNoEventsIsReplayedOnce(t *testing.T) {
 		{Name: "test", Kind: "shell", Status: engine.Running, Loops: 1},
 	}
 	rec.Changed(engine.Event{Step: "test", Status: engine.Running, Loops: 1}, running)
-	f := supervisor.Run{ID: "old-1", Dir: dir, Live: true, Foreign: true, Started: time.Now()}
+	f := Facts{ID: "old-1", Dir: dir, Live: true, Foreign: true, Started: time.Now()}
 	runs := newFakeRuns(f)
 	tr := startTracker(t, runs)
 	once := func(what string) runView {

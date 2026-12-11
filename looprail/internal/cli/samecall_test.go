@@ -135,10 +135,12 @@ needs = ["approve"]
 run = ["echo shipped"]
 `
 
-// run --web follows the runner it started, and status --web and status
-// --watch follow the run by its id, while it waits and to its end: each
-// hands its front end to the one call, attachFront, and each front end
-// gets the run's events from it byte for byte the same. A command that
+// run --web follows the runner it started, status --web and status
+// --watch follow the run by its id, while it waits and to its end, and
+// looprail mcp follows it once a status names it: each hands its front
+// end to the one call, front/follow's, through attachFront or the
+// server's tracker, and each front end gets the run's events from it byte
+// for byte the same. A command that
 // reaches its front end with another function gets none from it, and one
 // given another front function gets other bytes: the comparison says
 // where.
@@ -189,6 +191,18 @@ func TestRunAndStatusReachTheirFrontEndsThroughTheSameCall(t *testing.T) {
 		if d := sameBytes(ran, rec.of(command)); d != "" {
 			t.Errorf("%s's front end got other events than run --web's: %s", command, d)
 		}
+	}
+
+	// looprail mcp follows each run it reports through the same call: a
+	// status of the run has it follow the run, whose events it gets as run
+	// --web did.
+	srv := startMCPWith(t, processEnviron(), wrap, project)
+	if res := srv.call("get_looprail_status", map[string]any{"run_id": id, "wait_seconds": 0}); res.IsError {
+		t.Fatalf("get_looprail_status: %s", resultText(res, 0))
+	}
+	waitfor.WaitFor(t, "looprail mcp to follow the run to its end", func() bool { return bytes.Contains(rec.of(followMCP), []byte(`"event":"done"`)) })
+	if d := sameBytes(ran, rec.of(followMCP)); d != "" {
+		t.Errorf("%s's front end got other events than run --web's: %s", followMCP, d)
 	}
 
 	other := newReceived()

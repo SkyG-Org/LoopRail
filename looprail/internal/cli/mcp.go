@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -70,7 +73,7 @@ func mcpCmd(ctx context.Context, env environ, args []string, stdin io.Reader, st
 		ui.New(stderr, env.get).Error(err.Error())
 		return 2
 	}
-	return serveMCP(ctx, env, args, stdin, stdout, stderr, []string{self})
+	return serveMCP(ctx, env, args, stdin, stdout, stderr, []string{self}, nil)
 }
 
 type nopWriteCloser struct{ io.Writer }
@@ -109,7 +112,9 @@ func serveTools(ctx context.Context, cmd, name string, register func(*mcp.Server
 // it owns.
 // self is the command that starts looprail, for the runs' children. env is
 // the environment and working directory the server and its runs read.
-func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer, self []string) int {
+// wrap, unless it is nil, wraps the front end of each run the server
+// follows, as attachFront's does.
+func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer, self []string, wrap frontWrap) int {
 	errs := ui.New(stderr, env.get)
 	fs := newFlags("mcp", stderr)
 	o := mcpFlags(fs)
@@ -146,7 +151,7 @@ func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	update.Start()
 	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: withKindLimits(cfg.KindLimits(), o.kinds), SlotsDir: rundir.SlotsDir(home), Runs: env.runsDir(), Env: env.vars, Log: stderr})
 	notice := startMCPNotice(ctx, env, project)
-	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: o.global, Runs: sup, CLI: cliSchema, Log: stderr, UpdateNotice: notice.text})
+	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: o.global, Runs: mcpRuns{sup}, Follow: wrap, CLI: cliSchema, Log: stderr, UpdateNotice: notice.text})
 	err = server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})
 	notice.stop(mcpNoticeWait)
 	telemetry.Flush()
@@ -158,3 +163,100 @@ func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	}
 	return 0
 }
+
+// mcpRuns is the supervisor as the MCP server reads it, through
+// mcpserver.Runs: the server imports nothing of run/supervisor, run/rundir
+// or run/operator, so this is where the three meet it.
+type mcpRuns struct{ sup *supervisor.Supervisor }
+
+func (r mcpRuns) Discover()                { r.sup.Discover() }
+func (r mcpRuns) RunsDir() string          { return r.sup.RunsDir() }
+func (r mcpRuns) Refresh()                 { r.sup.Refresh() }
+func (r mcpRuns) Watching() bool           { return r.sup.Watching() }
+func (r mcpRuns) PollEvery() time.Duration { return r.sup.PollEvery() }
+func (r mcpRuns) Changed() <-chan struct{} { return r.sup.Changed() }
+
+func (r mcpRuns) Start(ctx context.Context, file string, inputs map[string]any, mode mcpserver.Mode, unattended bool) (mcpserver.Facts, error) {
+	f, err := r.sup.Start(ctx, file, inputs, supervisor.Mode(mode), unattended)
+	return mcpserver.Facts(f), mcpErr(err)
+}
+
+func (r mcpRuns) Resume(ctx context.Context, id string, unattended bool) (mcpserver.Facts, error) {
+	f, err := r.sup.Resume(ctx, id, unattended)
+	return mcpserver.Facts(f), mcpErr(err)
+}
+
+func (r mcpRuns) Cancel(ctx context.Context, id string) (mcpserver.Facts, error) {
+	f, err := r.sup.Cancel(ctx, id)
+	return mcpserver.Facts(f), mcpErr(err)
+}
+
+func (r mcpRuns) Runs(id string) ([]mcpserver.Facts, error) {
+	all, err := r.sup.Runs(id)
+	return mcpFacts(all), mcpErr(err)
+}
+
+func (r mcpRuns) Known() []mcpserver.Facts { return mcpFacts(r.sup.Known()) }
+
+func (r mcpRuns) Capacity() mcpserver.Capacity {
+	c := r.sup.Capacity()
+	out := mcpserver.Capacity{Active: c.Active, Kinds: map[string]mcpserver.KindCapacity{}}
+	for kind, k := range c.Kinds {
+		out.Kinds[kind] = mcpserver.KindCapacity(k)
+	}
+	return out
+}
+
+func (r mcpRuns) AskLive(ctx context.Context, dir, question string, send mcpserver.Sender) (string, string, bool, error) {
+	return oprun.AskLive(ctx, dir, question, send)
+}
+
+func (r mcpRuns) AskRun(ctx context.Context, dir, question string) (string, string, error) {
+	return oprun.AskRun(ctx, dir, question, r.sup.Command())
+}
+
+func (r mcpRuns) Reflect(ctx context.Context, dir string) (string, string, string, error) {
+	reflection, path, err := oprun.ReflectRun(ctx, dir, r.sup.Command())
+	return reflection, path, oprun.ReflectNote, err
+}
+
+func (mcpRuns) CleanTitle(title string) string { return operator.CleanTitle(title) }
+
+func (mcpRuns) AnswerCommand(dir, id, kind string, choices []string) string {
+	return rundir.AnswerCommand(dir, id, kind, choices)
+}
+
+func (mcpRuns) StepAnswerCommand(dir, id, kind string, choices []string) string {
+	return rundir.StepAnswerCommand(dir, id, kind, choices)
+}
+
+func (mcpRuns) CommandAnswers(dir, id string) (string, string, string) {
+	return rundir.CommandAnswers(dir, id)
+}
+
+func (mcpRuns) DeclineCommand(dir, id string) string { return rundir.DeclineCommand(dir, id) }
+
+func mcpFacts(all []supervisor.Run) []mcpserver.Facts {
+	out := make([]mcpserver.Facts, len(all))
+	for i, f := range all {
+		out[i] = mcpserver.Facts(f)
+	}
+	return out
+}
+
+// mcpErr is err as the MCP server tells it: one that wraps the
+// supervisor's ErrNoRun or ErrNotRunning wraps the server's too, with the
+// same words.
+func mcpErr(err error) error {
+	for from, to := range map[error]error{supervisor.ErrNoRun: mcpserver.ErrNoRun, supervisor.ErrNotRunning: mcpserver.ErrNotRunning} {
+		if errors.Is(err, from) {
+			return mcpError{err: err, is: to}
+		}
+	}
+	return err
+}
+
+type mcpError struct{ err, is error }
+
+func (e mcpError) Error() string   { return e.err.Error() }
+func (e mcpError) Unwrap() []error { return []error{e.err, e.is} }

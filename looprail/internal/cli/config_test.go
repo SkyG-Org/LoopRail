@@ -405,7 +405,7 @@ func TestABadConfigStopsTheCommandsThatLoadSettings(t *testing.T) {
 			}
 			var out, errOut bytes.Buffer
 			env := environ{vars: []string{"HOME=" + home}, wd: t.TempDir()}
-			if code := serveMCP(context.Background(), env, nil, strings.NewReader(""), &out, &errOut, []string{"looprail"}); code != 2 || !strings.Contains(errOut.String(), c.want) {
+			if code := serveMCP(context.Background(), env, nil, strings.NewReader(""), &out, &errOut, []string{"looprail"}, nil); code != 2 || !strings.Contains(errOut.String(), c.want) {
 				t.Errorf("mcp: exit %d, %q", code, errOut.String())
 			}
 			if code, _, errOut := runCLI(t, "validate", wf); code != 0 {

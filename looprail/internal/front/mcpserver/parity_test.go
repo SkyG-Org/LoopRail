@@ -16,7 +16,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 // screen is the TUI's front end of a replay: the model the TUI draws, fed
@@ -98,7 +97,7 @@ func eachStop(t *testing.T, check func(t *testing.T, rv runView, tui *model.Run)
 					t.Fatal(err)
 				}
 				// At a stop the run is live, as its process still ran then.
-				rv, err := startTracker(t, newFakeRuns(supervisor.Run{ID: "r-1", Dir: dir, Events: dir, Live: tui.run.Exit == nil})).one("r-1")
+				rv, err := startTracker(t, newFakeRuns(Facts{ID: "r-1", Dir: dir, Events: dir, Live: tui.run.Exit == nil})).one("r-1")
 				if err != nil {
 					t.Fatal(err)
 				}

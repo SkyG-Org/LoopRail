@@ -15,7 +15,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -106,14 +106,14 @@ func (v Validation) ErrorText() string {
 // name field when that can be read, or else its file name, so it keeps the
 // name from a file of another scope.
 type Listed struct {
-	Name        string      `json:"name,omitempty"`
-	Description string      `json:"description,omitempty"`
-	Scope       string      `json:"scope"`
-	File        string      `json:"file"`
-	Inputs      []std.Field `json:"inputs,omitempty"`
-	Steps       []Step      `json:"steps,omitempty"`
-	Clash       bool        `json:"clash,omitempty"`
-	Errors      []LoadError `json:"errors,omitempty"`
+	Name        string         `json:"name,omitempty"`
+	Description string         `json:"description,omitempty"`
+	Scope       string         `json:"scope"`
+	File        string         `json:"file"`
+	Inputs      []events.Field `json:"inputs,omitempty"`
+	Steps       []Step         `json:"steps,omitempty"`
+	Clash       bool           `json:"clash,omitempty"`
+	Errors      []LoadError    `json:"errors,omitempty"`
 
 	decls []spec.Input
 }
@@ -192,7 +192,7 @@ func scan(dir, scope, base string) ([]Listed, error) {
 		if errs != nil {
 			l.Name, l.Errors = NameOf(path), loadErrors(errs)
 		} else {
-			l.Name, l.Description, l.Inputs, l.Steps, l.decls = f.Name, f.Description, std.Fields(f.Static), steps(f), f.Static
+			l.Name, l.Description, l.Inputs, l.Steps, l.decls = f.Name, f.Description, events.Fields(f.Static), steps(f), f.Static
 		}
 		out = append(out, l)
 	}

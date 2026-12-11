@@ -1,0 +1,63 @@
+# Front-end parity
+
+This page covers the checks that hold the front ends to the `--std` protocol: the web page, the TUI and the MCP server. Each shows only what `front/model` holds and does only what a reply can say. Anything else is a named server fact with a reason. [Repository checks](checks.md) lists every other check.
+
+## The checks
+
+| Part                     | Where, under `looprail/internal/`                                                                                                  | Runs                                                                                                                                                                               |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Event coverage           | `front/parity/coverage_test.go`, with `tui_consumer_test.go` and `page_consumer_test.go`                                           | In `check parity`: every event and field of `--std` is consumed or ignored, with a reason, by each consumer on its own: `front/model`, the page, the TUI and the MCP server        |
+| Field provenance         | `front/parity/provenance_test.go`                                                                                                  | In `check parity`: every JSON field of every MCP tool's answer and resource's payload names its `--std` names in a `std` tag, or is a server fact of `front/parity.toml`            |
+| Replies                  | `front/parity/replies_test.go`                                                                                                     | In `check parity`: every reply of `--std` is sent by an MCP tool or ignored with a reason, and the MCP server writes to a run by no other way than a reply or the `Runs` interface |
+| Answers                  | `front/mcpserver/answers_test.go`, and `TestEachReplyGoesToALiveRunAsItsType` in `front/mcpserver/reply_test.go`                   | In `check mcp`: `mcpserver.Answers()` names every tool the server lists and every resource of runs it lists or has a template of, and each tool sends the replies its `Answer` names |
+| Import rules             | `front/parity/layering_test.go`                                                                                                    | In `check parity`: the front ends reach no package of the runner, as below                                                                                                       |
+| Element coverage         | `front/parity/elements_test.go` and `mcp_elements_test.go`                                                                         | In `check parity`: each element of `front/parity.toml` against the page's `data-el` attributes, the TUI's panes, and the MCP tools, resources and app views                       |
+| Same facts, page and TUI | `TestTheSameRunShowsTheSameFacts` in `front/parity/replay_test.go`                                                                  | With the tests, in headless Chromium: each recorded run of `front/parity/testdata`, replayed into the page and into the TUI                                                       |
+| Same facts, MCP and TUI  | `TestMCPShowsTheSameFactsAsTheTUI` in `front/parity/mcp_replay_test.go`                                                            | In `check parity`, with no browser: each recorded run, replayed into the MCP server and read through its tools, and into the TUI                                                  |
+| Same call                | `TestRunAndStatusReachTheirFrontEndsThroughTheSameCall` in `cli/samecall_test.go`                                                   | With the tests: `run --web`, `runs status --web`, `runs status --watch` and `looprail mcp` follow one run, and each front end gets the same events, byte for byte                  |
+| Goldens of MCP           | `TestEachRecordedRunKeepsItsGolden` in `front/mcpserver/golden_test.go`                                                            | In `check mcp`: each recorded run, replayed to its first stop, keeps its full status and the answers of the tools that read a part of it, in `front/mcpserver/testdata/runs/`      |
+
+## What each checks
+
+- Event coverage: one consumer reading a name covers it for none but itself. The MCP server consumes what its answers' `std` tags name, so only its ignores are written by hand. Each field of the `design` event the page says it consumes is read by one named script: `state/live-design.ts`, or the script `designReaders` in `front/parity` names for it, such as `state/live-state.ts` for the state and `detail/live-detail.ts` for a wait step's settings. Another script reading a field does not count.
+- Field provenance: the test walks the answer types of `mcpserver.Answers()` by reflection. A field of a `front/events` type shows its names and every name under them. A server fact is not walked into, and one no answer has fails too.
+- Answers: field provenance, element coverage and the replies read `mcpserver.Answers()`, so a tool or resource it leaves out would pass all three. `TestAnswersAreEveryToolAndRunResource` holds it to the tools the server lists, which are `Catalog()`'s, and to its resources of runs: every template, and every resource listed under `looprail://runs` or `looprail://run/`.
+- Replies: each tool says the replies it sends in its `Answer.Replies`. `TestEachReplyGoesToALiveRunAsItsType` calls every write tool against a run the test runs, and fails on a tool that sends a reply its `Answer` does not name, or names one it does not send. A call in `front/mcpserver` that writes a file, removes one, or starts or signals a process fails, unless `mcpWrites` in `replies_test.go` allows it with its reason.
+- Import rules: `front/web`, `front/web2`, `front/tui`, `front/term` and `front/mcpserver` reach none of `run/engine`, `run/flow`, `run/operator`, `run/supervisor` and `run/rundir`. They may reach one only through a package `exempt` in `layering_test.go` names with its reason: `front/attach`, `front/content` and `lrinfo`.
+- A hit of the import rules names its chain, as `front/tui -> front/term -> run/engine`, and an exemption no longer needed fails. The MCP server reaches the supervisor only through the `Runs` interface of `front/mcpserver`, which `cli/mcp.go` wires in.
+- Element coverage: every `data-el` of the page's assets has an entry in `parity.toml`, with the TUI's pane that shows it or an exemption with a reason. Every registered pane is in an entry.
+- Each element, an exempt one too, names in `mcp` the tools and resources that show it, or says in `mcp_exempt` why MCP has none. Each view of the MCP App names the resources it draws a run from, and what it leaves out is an `app_exempt`. A tool or resource of runs that nothing names fails.
+- The Simple page (`front/web2`) keeps its exemption, since its header is the Expert page's own. It has its own replay tests in `front/web2`.
+- The replays stop while the offer to update the files waits, once it was taken, while each question waits, and at the end, with the logs as they stood then.
+- At each stop, for each element with `facts` in `parity.toml`, the replays compare what the page, the TUI's pane and MCP show. That is the run's state, the steps and their states, the run and retry each is on, the items and the open requests. It is also a typed question's kind and options, the offer to update the files, the failure's choices and the step runs of the trail.
+- The MCP replay reads `get_looprail_status`, `get_looprail_design` and `get_looprail_trail`, and says each fact in the TUI's words. At each stop, each tool that reads a run answers what its resource gives, but for the times that say how long ago. The run in the `_meta` of `tasks/get` is `looprail://run/<id>`.
+- A recorded run is the folder of any run: copy its `events.jsonl` and its `logs/` into a folder of its own under `front/parity/testdata/`, and the replays pick it up. Replace the paths of the machine it ran on, such as `/home/<you>/...`, with `/w`.
+- `parity.toml` lists under `left_out` each field of `model.Run` that no MCP answer gives, with why. `TestEachLeftOutFieldHasItsReason` fails on an entry with no reason, or that names no field of `model.Run`.
+- The live prelude fakes the server's search of a run's records for every live page scenario. `TestTheLivePreludeSearchesAsTheServerDoes` in `front/web/fakesearch_test.go` asks it and the server's search the same queries, so the page tests cannot pass against a search the server does not have.
+
+## What a failure says
+
+| Check                   | A failure                                                                                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Event coverage          | `front/mcpserver neither consumes nor ignores step.new_field`                                                                                   |
+| Field provenance        | `RunOutput.colour is neither a --std name, in a std tag, nor a server fact of ../parity.toml`                                                   |
+| Replies                 | `no MCP tool sends the reply title: send it from the tool that does what it says, or ignore it with a reason in mcpReplyIgnores`               |
+| Answers                 | `the tool get_looprail_trail has no Answer: add it to Answers in answers.go, with what it answers with and the replies it sends`               |
+| A tool's replies        | `set_looprail_title sent the reply control, which its Answer does not name`                                                                     |
+| Writes to a run         | `front/mcpserver/probe.go: os.WriteFile at line [10] writes to a run, or starts or signals a process, by a way other than a reply or the Runs interface` |
+| Import rules            | `front/mcpserver reaches run/supervisor: front/mcpserver -> run/supervisor; read the --std events of front/events instead`                     |
+| Element coverage        | `the MCP tool get_looprail_probe, of runs, is named by no element and no view of the app in ../parity.toml`                                     |
+| Same facts, MCP and TUI | `data-el="line", as MCP's get_looprail_steps shows it, and the TUI's steps pane differ on steps at row 2: MCP shows "test passed", the TUI "test failed"` |
+| Same call               | `mcp's front end got other events than run --web's: line 3: ...`, or a wait for `looprail mcp` to follow the run that times out                 |
+
+## When you change a front end
+
+Start at `front/events`: a front end shows what the protocol carries, so a change to what one shows begins as a change to the protocol.
+
+- A new event or field: add it to `front/events` and run `looprail-dev gen`, which the `std` check holds. Then have `front/model` consume or ignore it, and the page, the TUI and the MCP server each consume or ignore it with a reason. The MCP server consumes it by a `std` tag on the answer field that shows it.
+- A new reply: add it to `front/events`, and send it from the MCP tool that does what it says, listed in its `Answer.Replies` and called in `TestEachReplyGoesToALiveRunAsItsType`, or ignore it in `mcpReplyIgnores` with a reason.
+- A new field of an MCP answer: name the `--std` events and fields it shows in its `std` tag. A field no event carries is a `server_fact` of `parity.toml`, as `<answer type>.<JSON name>`, with why only the server knows it.
+- A new tool or resource: add it to `mcpserver.Answers()`, and name it in the `mcp` of the element that shows it, or of a view of the app. A tool that reads a part of a run answers what its resource gives.
+- A new element of the page or pane of the TUI: give it its entry in `parity.toml`, with its pane and its `mcp`, or exemptions with their reasons.
+- A command or server that follows a run calls `front/follow`, through `attachFront` in `cli/follow.go` for a command. The same-call test fails on one that follows it some other way.
+- A change to an MCP answer's format: run `go test -run TestEachRecordedRunKeepsItsGolden -update ./internal/front/mcpserver/` from `looprail/`, and read the diff of `testdata/runs/` before you keep it.

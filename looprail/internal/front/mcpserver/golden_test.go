@@ -1,51 +1,129 @@
 package mcpserver
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
-// goldenRun is a run with every part a full status shows, at fixed
-// times, so its full status never changes unless the format does.
-func goldenRun() runView {
-	at := func(m int) *time.Time {
-		t := time.Date(2026, 11, 2, 10, m, 0, 0, time.UTC)
-		return &t
+// goldenNow is the moment the goldens are read at, a day after the
+// recorded runs, so a step that still runs at its stop has run as long in
+// each.
+var goldenNow = time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC)
+
+// goldens are the folder of the goldens, one file a recorded run.
+const goldens = "testdata/runs"
+
+// recordedNames are the recorded runs of front/parity/testdata, by the
+// names of their folders.
+func recordedNames(t *testing.T) []string {
+	t.Helper()
+	entries, err := os.ReadDir(parityData)
+	if err != nil {
+		t.Fatal(err)
 	}
-	f := supervisor.Run{ID: "release-3f9a01c2", Dir: "/p/.looprail/runs/release-3f9a01c2", Note: "found when the server started", Started: *at(0),
-		Exit: ptr(1), Errors: []string{"a warning"}, Output: []string{"\x1b[1mbuilding\x1b[0m", "[session/create] sessionId=1 x", "done"}}
-	failure := question("q1", "test")
-	failure.Choices = []string{"retry", "skip", "stop"}
-	failure.Failure = &events.Failure{Error: "exit 1", Summary: "a test failed", Output: "FAIL TestLogin\n", Log: "/p/.looprail/runs/release-3f9a01c2/logs/0003"}
-	// A human step's typed question, with its options under groups and one
-	// selected.
-	pick := question("q2", "ship")
-	pick.Ask, pick.QuestionKind, pick.Default = "Which tickets next?", "multi_choice", []any{"1412"}
-	pick.Options = []events.Option{{ID: "none", Label: "None of them"}, {ID: "1412", Label: "Fix login", Group: "Worth doing", Selected: true},
-		{ID: "1398", Group: "Worth doing"}, {ID: "1300", Group: "Later"}}
-	m := &model.Run{State: events.RunRunning, Session: 1, Title: "Ship 1.4", TitleBy: events.TitleByPerson, Design: &events.Design{Looprail: "release"},
-		Inputs: map[string]map[string]any{"": {"version": "1.4.0"}}, Controls: true, Logs: "logs", Checkpoint: "checkpoint.json",
-		States:  []*model.State{{Session: 1, Values: map[string]any{"tickets": []any{"1412"}}, Changes: 2}},
-		Earlier: []*model.Step{{Name: "fix@1/check", Path: "fix/check", LoopPath: "fix@1/check", Status: "failed", Started: at(3), Finished: at(4), Error: "exit 2"}},
-		Steps: []*model.Step{
-			{Name: "plan", Path: "plan", Status: "passed", Started: at(0), Finished: at(2), Model: "sonnet", Accepted: ptr(true), Tokens: &events.Tokens{In: 1200, Out: 300}},
-			{Name: "code", Path: "code", Status: "passed", Outcome: "limited", Started: at(2), Finished: at(7), Brief: "/p/briefs/code.md", Input: "brief code.md", Output: "a|b",
-				Changes: &events.Changes{Added: 4, Removed: 1, FilesEdited: 1, FilesRead: 3}, Files: &events.Files{Read: []string{"a.go"}, Edited: []string{"a.go"}, Commands: []string{"go test ./..."}},
-				Log: "logs/0002/code~1"},
-			{Name: "test", Path: "test", Status: "failed", Started: at(7), Finished: at(8), Error: "exit 1\nmore", Note: "flaky"},
-			{Name: "ship", Path: "ship", Status: "pending"},
-		},
-		Changes: &events.Changes{Added: 4, Removed: 1, FilesEdited: 1, FilesRead: 3},
-		Outputs: map[string]any{"version": "1.4.0"},
-		Operator: &model.Operator{State: "running", Note: "watching the tests", Status: &events.Operator{Kind: "status", Headline: "The tests fail on a fixture",
-			Detail: "The test step failed twice on the same missing file.", Worries: []string{"the fixture may be gone for good"}, Confidence: "medium",
-			ETA: &events.ETA{From: *at(12), To: *at(20), Basis: "2 steps left, each about 4 min"}}},
-		Requests: []*model.Request{failure, pick},
+	var out []string
+	for _, e := range entries {
+		if _, err := os.Stat(filepath.Join(parityData, e.Name(), rundir.EventsFile)); err == nil {
+			out = append(out, e.Name())
+		}
 	}
-	rv := fixture(runNeedsInput, f, m)
-	rv.lastEvent, rv.posted = at(9), *at(8)
+	if len(out) < 3 {
+		t.Fatalf("%s holds %d recorded runs, want at least 3", parityData, len(out))
+	}
+	return out
+}
+
+// goldenStop is the recorded run fixture of front/parity/testdata,
+// replayed through the model the server follows to its first stop: while
+// its first question waits, or at its end. Its server facts, its version
+// and the times the server read it are fixed, so its answers change only
+// when their format, or the recording, does.
+func goldenStop(t *testing.T, fixture string) runView {
+	t.Helper()
+	lines := eventLines(t, filepath.Join(parityData, fixture))
+	stop := stops(t, lines)[0]
+	dir := t.TempDir()
+	var b strings.Builder
+	live := true
+	for _, l := range lines[:stop] {
+		b.Write(l)
+		b.WriteByte('\n')
+		if ev, err := events.Decode(l); err == nil && ev.Name == "done" {
+			live = false
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, rundir.EventsFile), []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC)
+	rv, err := startTracker(t, newFakeRuns(Facts{ID: fixture, Dir: dir, Events: dir, Started: started, Live: live})).one(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rv.facts.Dir, rv.facts.Events = "/p/.looprail/runs/"+fixture, "/p/.looprail/runs/"+fixture
+	last := goldenNow.Add(-time.Hour)
+	rv.lastEvent, rv.posted, rv.updated, rv.version = &last, last, last, 7
 	return rv
+}
+
+// goldenParts are the tools whose answers each golden keeps, and the part
+// of the run each reads.
+var goldenParts = map[string]runRef{
+	"get_looprail_design": {part: partDesign}, "get_looprail_steps": {part: partSteps}, "get_looprail_requests": {part: partRequests},
+	"get_looprail_state": {part: partState}, "get_looprail_operator": {part: partOperator}, "get_looprail_limits": {part: partLimits},
+}
+
+// golden is what the golden of a recorded run keeps: the full status and
+// the answer of each tool of goldenParts, or its error.
+func golden(t *testing.T, rv runView) string {
+	t.Helper()
+	out := map[string]any{"get_looprail_status": runStatusAt(rv, view{detail: DetailFull}, goldenNow)}
+	for tool, ref := range goldenParts {
+		v, err := partValue(rv, ref, goldenNow)
+		if err != nil {
+			v = map[string]string{"error": err.Error()}
+		}
+		out[tool] = v
+	}
+	b, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b) + "\n"
+}
+
+// Each recorded run of front/parity/testdata, replayed to its first stop,
+// keeps the full status and the answers of the tools that read a part of
+// it that testdata/runs/<run>.json holds, unless the format changes:
+// go test -run TestEachRecordedRunKeepsItsGolden -update rewrites them.
+func TestEachRecordedRunKeepsItsGolden(t *testing.T) {
+	if *updateGolden {
+		if err := os.MkdirAll(goldens, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, fixture := range recordedNames(t) {
+		t.Run(fixture, func(t *testing.T) {
+			got, file := golden(t, goldenStop(t, fixture)), filepath.Join(goldens, fixture+".json")
+			if *updateGolden {
+				if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != string(want) {
+				t.Errorf("the answers of %s changed:\n%s", fixture, got)
+			}
+		})
+	}
 }

@@ -1,0 +1,169 @@
+{
+  "get_looprail_design": {
+    "event": "design",
+    "looprail": "deploy",
+    "description": "Stages the release, then waits for a person to open the window.",
+    "path": "/w/003/deploy.toml",
+    "steps": [
+      {
+        "step": "stage",
+        "kind": "shell",
+        "description": "Stages the release."
+      },
+      {
+        "step": "window",
+        "kind": "wait",
+        "description": "The release window to open",
+        "needs": [
+          "stage"
+        ],
+        "wait": {
+          "until": "signal",
+          "timeout": "4h"
+        }
+      },
+      {
+        "step": "ship",
+        "kind": "shell",
+        "description": "Ships the release.",
+        "needs": [
+          "window"
+        ]
+      }
+    ]
+  },
+  "get_looprail_limits": {
+    "run_id": "wait-signal",
+    "limits": {
+      "shell": {
+        "in_use": 0
+      }
+    }
+  },
+  "get_looprail_operator": {
+    "error": "run wait-signal has no operator"
+  },
+  "get_looprail_requests": {
+    "run_id": "wait-signal",
+    "requests": []
+  },
+  "get_looprail_state": {
+    "error": "run wait-signal has no [state]"
+  },
+  "get_looprail_status": {
+    "runs": [
+      {
+        "run_id": "wait-signal",
+        "looprail": "deploy",
+        "state": "waiting",
+        "started": "2026-11-24T00:00:00Z",
+        "session": 1,
+        "controls": true,
+        "inputs": {
+          "": {}
+        },
+        "line": "looprail-run: wait-signal waiting 1/3",
+        "done": 1,
+        "total": 3,
+        "steps": [
+          {
+            "name": "stage",
+            "kind": "shell",
+            "status": "passed",
+            "started": "2026-12-10T05:32:40.388681993Z",
+            "finished": "2026-12-10T05:32:41.409203917Z",
+            "elapsed": "1s",
+            "input": "Stages the release.",
+            "loops": 1,
+            "log": "logs/0001/stage~1",
+            "output_log": "steps/stage/1/output.log"
+          },
+          {
+            "name": "window",
+            "kind": "wait",
+            "status": "running",
+            "started": "2026-12-10T05:32:41.419646377Z",
+            "elapsed": "0s",
+            "input": "waiting for: The release window to open [needs stage]",
+            "loops": 1,
+            "waiting": "The release window to open",
+            "log": "logs/0001/window~1"
+          },
+          {
+            "name": "ship",
+            "kind": "shell",
+            "status": "pending",
+            "input": "Ships the release. [needs window]"
+          }
+        ],
+        "pending": [],
+        "waiting": [
+          {
+            "id": "q1",
+            "step": "window",
+            "description": "The release window to open",
+            "until": "signal",
+            "since": "2026-12-10T05:32:41.423032525Z",
+            "waited": "0s",
+            "attempt": 1,
+            "attempts": 1,
+            "timeout": "4h",
+            "timeout_at": "2026-12-10T09:32:41.423032525Z",
+            "timeout_left": "369h32m",
+            "takes_signal": true
+          }
+        ],
+        "limits": {
+          "shell": {
+            "in_use": 0
+          }
+        },
+        "last_event": "2026-11-24T23:00:00Z",
+        "follow": {
+          "terminal": "looprail runs status --watch '/p/.looprail/runs/wait-signal'",
+          "browser": "looprail runs status --web '/p/.looprail/runs/wait-signal'"
+        },
+        "resumable": false,
+        "dir": "/p/.looprail/runs/wait-signal",
+        "logs": "logs",
+        "checkpoint": "checkpoint.json"
+      }
+    ],
+    "cursor": 7,
+    "next": "The run waits on its wait steps' conditions, under waiting: tell the user what each waits for, since when, its attempt, the time left of its timeout and what its condition met. No answer ends a wait, so there is nothing to ask the user; only a wait that takes_signal can be released or failed, with signal_looprail, and only when the user asks. Call get_looprail_status {\"run_id\":\"wait-signal\",\"since\":7,\"wait_for\":\"step\",\"wait_seconds\":10} now, then tell the user what changed."
+  },
+  "get_looprail_steps": {
+    "run_id": "wait-signal",
+    "steps": [
+      {
+        "name": "stage",
+        "kind": "shell",
+        "status": "passed",
+        "started": "2026-12-10T05:32:40.388681993Z",
+        "finished": "2026-12-10T05:32:41.409203917Z",
+        "elapsed": "1s",
+        "input": "Stages the release.",
+        "loops": 1,
+        "log": "logs/0001/stage~1",
+        "output_log": "steps/stage/1/output.log"
+      },
+      {
+        "name": "window",
+        "kind": "wait",
+        "status": "running",
+        "started": "2026-12-10T05:32:41.419646377Z",
+        "elapsed": "0s",
+        "input": "waiting for: The release window to open [needs stage]",
+        "loops": 1,
+        "waiting": "The release window to open",
+        "log": "logs/0001/window~1"
+      },
+      {
+        "name": "ship",
+        "kind": "shell",
+        "status": "pending",
+        "input": "Ships the release. [needs window]"
+      }
+    ]
+  }
+}

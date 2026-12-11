@@ -1,0 +1,188 @@
+{
+  "get_looprail_design": {
+    "event": "design",
+    "looprail": "pr",
+    "description": "Opens the pull request, then waits for its CI build.",
+    "path": "/w/003/pr.toml",
+    "steps": [
+      {
+        "step": "open",
+        "kind": "shell",
+        "description": "Opens the pull request."
+      },
+      {
+        "step": "build",
+        "kind": "wait",
+        "description": "The CI build of the pull request",
+        "needs": [
+          "open"
+        ],
+        "wait": {
+          "until": "api",
+          "timeout": "90m",
+          "api": {
+            "url": "http://127.0.0.1:18431/builds/{{ env.CI_TOKEN }}",
+            "method": "GET",
+            "poll": "1s",
+            "wait_status": [
+              404,
+              503
+            ],
+            "fail_status": [
+              401
+            ],
+            "max_unanswered": 5
+          }
+        }
+      },
+      {
+        "step": "merge",
+        "kind": "shell",
+        "description": "Merges it.",
+        "needs": [
+          "build"
+        ]
+      }
+    ]
+  },
+  "get_looprail_limits": {
+    "run_id": "wait-api",
+    "limits": {
+      "shell": {
+        "in_use": 0
+      }
+    }
+  },
+  "get_looprail_operator": {
+    "error": "run wait-api has no operator"
+  },
+  "get_looprail_requests": {
+    "run_id": "wait-api",
+    "requests": []
+  },
+  "get_looprail_state": {
+    "error": "run wait-api has no [state]"
+  },
+  "get_looprail_status": {
+    "runs": [
+      {
+        "run_id": "wait-api",
+        "looprail": "pr",
+        "state": "waiting",
+        "started": "2026-11-24T00:00:00Z",
+        "session": 1,
+        "controls": true,
+        "inputs": {
+          "": {}
+        },
+        "line": "looprail-run: wait-api waiting 1/3",
+        "done": 1,
+        "total": 3,
+        "steps": [
+          {
+            "name": "open",
+            "kind": "shell",
+            "status": "passed",
+            "started": "2026-12-10T15:28:28.51169922Z",
+            "finished": "2026-12-10T15:28:29.519091007Z",
+            "elapsed": "1s",
+            "input": "Opens the pull request.",
+            "loops": 1,
+            "log": "logs/0001/open~1",
+            "output_log": "steps/open/1/output.log"
+          },
+          {
+            "name": "build",
+            "kind": "wait",
+            "status": "running",
+            "started": "2026-12-10T15:28:29.519286495Z",
+            "elapsed": "0s",
+            "input": "waiting for: The CI build of the pull request [needs open]",
+            "loops": 1,
+            "waiting": "The CI build of the pull request",
+            "log": "logs/0001/build~1"
+          },
+          {
+            "name": "merge",
+            "kind": "shell",
+            "status": "pending",
+            "input": "Merges it. [needs build]"
+          }
+        ],
+        "pending": [],
+        "waiting": [
+          {
+            "id": "q1",
+            "step": "build",
+            "description": "The CI build of the pull request",
+            "until": "api",
+            "since": "2026-12-10T15:28:29.519432369Z",
+            "waited": "0s",
+            "attempt": 1,
+            "attempts": 1,
+            "timeout": "90m",
+            "timeout_at": "2026-12-10T16:58:29.519432369Z",
+            "timeout_left": "376h58m",
+            "api": {
+              "requests": 7,
+              "status": 404,
+              "unanswered": 0,
+              "max_unanswered": 5,
+              "next_at": "2026-12-10T15:28:36.528610119Z"
+            }
+          }
+        ],
+        "limits": {
+          "shell": {
+            "in_use": 0
+          }
+        },
+        "last_event": "2026-11-24T23:00:00Z",
+        "follow": {
+          "terminal": "looprail runs status --watch '/p/.looprail/runs/wait-api'",
+          "browser": "looprail runs status --web '/p/.looprail/runs/wait-api'"
+        },
+        "resumable": false,
+        "dir": "/p/.looprail/runs/wait-api",
+        "logs": "logs",
+        "checkpoint": "checkpoint.json"
+      }
+    ],
+    "cursor": 7,
+    "next": "The run waits on its wait steps' conditions, under waiting: tell the user what each waits for, since when, its attempt, the time left of its timeout and what its condition met. No answer ends a wait, so there is nothing to ask the user; only a wait that takes_signal can be released or failed, with signal_looprail, and only when the user asks. Call get_looprail_status {\"run_id\":\"wait-api\",\"since\":7,\"wait_for\":\"step\",\"wait_seconds\":10} now, then tell the user what changed."
+  },
+  "get_looprail_steps": {
+    "run_id": "wait-api",
+    "steps": [
+      {
+        "name": "open",
+        "kind": "shell",
+        "status": "passed",
+        "started": "2026-12-10T15:28:28.51169922Z",
+        "finished": "2026-12-10T15:28:29.519091007Z",
+        "elapsed": "1s",
+        "input": "Opens the pull request.",
+        "loops": 1,
+        "log": "logs/0001/open~1",
+        "output_log": "steps/open/1/output.log"
+      },
+      {
+        "name": "build",
+        "kind": "wait",
+        "status": "running",
+        "started": "2026-12-10T15:28:29.519286495Z",
+        "elapsed": "0s",
+        "input": "waiting for: The CI build of the pull request [needs open]",
+        "loops": 1,
+        "waiting": "The CI build of the pull request",
+        "log": "logs/0001/build~1"
+      },
+      {
+        "name": "merge",
+        "kind": "shell",
+        "status": "pending",
+        "input": "Merges it. [needs build]"
+      }
+    ]
+  }
+}

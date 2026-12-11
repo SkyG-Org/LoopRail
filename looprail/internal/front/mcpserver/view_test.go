@@ -3,7 +3,6 @@ package mcpserver
 import (
 	"flag"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -13,10 +12,9 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
-var updateGolden = flag.Bool("update", false, "rewrite testdata/full-status.json")
+var updateGolden = flag.Bool("update", false, "rewrite the goldens of testdata/runs")
 
 func blocks(res *mcp.CallToolResult) []string {
 	var out []string
@@ -41,36 +39,24 @@ func noRendering(t *testing.T, name string, res *mcp.CallToolResult) {
 
 // The full status is its data, as JSON in the first block, the same as its
 // structured content, with the machine line and the cursor in a block of
-// their own after it.
+// their own after it. The run is the recorded failure, while its failure
+// waits.
 func TestFullStatusIsItsData(t *testing.T) {
-	rv := goldenRun()
-	rv.version = 7
-	res, out := runResult(rv, view{detail: DetailFull, step: "code"})
+	rv := goldenStop(t, "failure")
+	res, out := runResult(rv, view{detail: DetailFull})
 	got := blocks(res)
-	if *updateGolden {
-		if err := os.WriteFile("testdata/full-status.json", []byte(got[0]), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	if len(got) != 2 || got[0] != asJSON(out) {
+		t.Fatalf("the JSON block is not the structured content:\n%q", got)
 	}
-	want, err := os.ReadFile("testdata/full-status.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 2 || got[0] != string(want) {
-		t.Fatalf("the full status changed:\n%s", got[0])
-	}
-	if got[0] != asJSON(out) {
-		t.Error("the JSON block is not the structured content")
-	}
-	if got[1] != "looprail-run: release-3f9a01c2 needs_input 2/4\ncursor: 7\n" {
-		t.Errorf("trailer %q", got[1])
+	run := out.Runs[0]
+	if got[1] != run.Line+"\ncursor: 7\n" || run.Line != "looprail-run: failure needs_input 1/3" {
+		t.Errorf("trailer %q, line %q", got[1], run.Line)
 	}
 	noRendering(t, "full", res)
-	run := out.Runs[0]
-	if *out.Cursor != 7 || run.Line != "looprail-run: release-3f9a01c2 needs_input 2/4" || run.Pending[0].Answer == "" || out.Next != nextStep(rv) {
+	if *out.Cursor != 7 || len(run.Pending) != 1 || run.Pending[0].Answer == "" || run.Pending[0].Failure == nil || out.Next != nextStep(rv) {
 		t.Errorf("structured %+v", out)
 	}
-	if len(run.Steps) != 4 || run.LastOutput == nil || run.Follow == nil || run.Exit == nil || run.LastEvent == nil || run.Outputs["version"] != "1.4.0" || run.Steps[1].Files == nil {
+	if len(run.Steps) != 3 || run.Follow == nil || run.LastEvent == nil {
 		t.Errorf("the full status lacks a part: %+v", run)
 	}
 }
@@ -89,7 +75,7 @@ func runningRun(now time.Time) runView {
 		s.Path = s.Name
 		m.Steps = append(m.Steps, s)
 	}
-	rv := fixture(runRunning, supervisor.Run{ID: "r-1", Dir: "/r", Output: []string{"a line"}}, m)
+	rv := fixture(runRunning, Facts{ID: "r-1", Dir: "/r", Output: []string{"a line"}}, m)
 	rv.version = 12
 	return rv
 }
@@ -121,13 +107,14 @@ func TestShortAnswersCarryNoWholeStatus(t *testing.T) {
 }
 
 func TestNormalStatusLeavesOutTheDetails(t *testing.T) {
-	res, out := runResult(goldenRun(), view{detail: DetailNormal})
+	rv := goldenStop(t, "failure")
+	res, out := runResult(rv, view{detail: DetailNormal})
 	noRendering(t, "normal", res)
-	run := out.Runs[0]
+	run, full := out.Runs[0], runStatus(rv, view{detail: DetailFull}).Runs[0]
 	if run.LastOutput != nil || run.Follow != nil || run.Exit != nil || run.LastEvent != nil {
 		t.Errorf("normal carries the details: %+v", run)
 	}
-	if len(run.Steps) != 4 || run.Steps[0].Accepted == nil || run.Operator == nil || run.Tokens == nil || run.Changes == nil || len(run.Pending) != 2 || run.Steps[1].Files != nil {
+	if len(run.Steps) != len(full.Steps) || len(run.Pending) != len(full.Pending) || (run.Operator == nil) != (full.Operator == nil) {
 		t.Errorf("normal lacks a part: %+v", run)
 	}
 }

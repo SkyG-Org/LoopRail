@@ -1,7 +1,9 @@
 package parity
 
 import (
+	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -10,32 +12,24 @@ import (
 )
 
 // Consumers are the front ends that read the --std events, each with what
-// it reads and what it ignores, and why.
-var Consumers = []Consumer{modelConsumer, pageConsumer}
+// it reads and what it ignores, and why. Each covers every event and field
+// on its own: one consumer reading a name covers it for no other.
+var Consumers = []Consumer{modelConsumer, pageConsumer, tuiConsumer, mcpConsumer}
 
-// pageScript is the TypeScript source of the script of the live page that
-// reads the design event itself, from the server's design message, which
-// carries it as it came.
-const pageScript = "../ts/expert/state/live-design.ts"
-
-// pageConsumer is the live page's JavaScript. It draws the looprail from
-// the design event as the runner sent it. Every other event it reads from
-// the server's messages, which front/web builds from front/model, so the
-// model's declaration covers them.
-var pageConsumer = Consumer{
-	Name: "page",
-	Consumes: []string{
-		"design.looprail", "design.description", "design.path", "design.limits",
-		"design.steps", "design.steps.step", "design.steps.kind", "design.steps.description", "design.steps.needs",
-		"design.steps.on_fail", "design.steps.for_each", "design.steps.brief", "design.steps.agents",
-		"design.steps.max_loops",
-		"design.steps.runs", "design.steps.runs.looprail", "design.steps.runs.path",
-		"design.agents", "design.agents.name", "design.agents.lifetime", "design.agents.files",
-		"design.agents.llm", "design.agents.llm.provider", "design.agents.llm.model", "design.agents.llm.command",
-	},
+// mcpConsumer is the MCP server of front/mcpserver. It consumes what a
+// tool or a resource shows, as the std tags of its answers' fields say,
+// which the field provenance check walks, so only what it ignores is
+// written here.
+var mcpConsumer = Consumer{
+	Name:     "front/mcpserver",
+	Consumes: mcpShows(),
 	Ignores: map[string]string{
-		"design.event":                  "the server's message names the design by its type",
-		"design.steps.runs.description": "the card of a looprail step names the looprail it runs and its file, and the Line shows its own steps",
+		"run.dir":               "RunOutput.dir, a server fact, gives the run folder from the moment the server knows it, before the run event names the same folder",
+		"checkpoint.dir":        "the checkpoint request's ask says in words what the checkpoint holds, and the run folder is RunOutput.dir",
+		"proceed.dir":           "the proceed request's ask says why the checkpoint no longer matches, and the run folder is RunOutput.dir",
+		"closed.reply":          "which reply closed a question matters only to the process that sent it; the request leaves pending, and a since answer lists its id under closed",
+		"signal.reply":          "the id of the reply a signal came in, which signal_looprail matches to its own reply: its answer says what became of the signal",
+		"operator_work.current": "current is the oldest of running, for a reader that shows one turn: get_looprail_operator gives every running turn whole",
 	},
 }
 
@@ -170,9 +164,18 @@ var modelConsumer = Consumer{
 // section of the site's /guide/ page lists them: step, step.tokens, step.tokens.in, ...
 func manifest(t *testing.T) []string {
 	t.Helper()
-	msgs, err := events.Protocol()
+	names, err := manifestNames()
 	if err != nil {
 		t.Fatal(err)
+	}
+	return names
+}
+
+// manifestNames is manifest, or why the protocol cannot be read.
+func manifestNames() ([]string, error) {
+	msgs, err := events.Protocol()
+	if err != nil {
+		return nil, err
 	}
 	var names []string
 	for _, m := range msgs {
@@ -184,7 +187,7 @@ func manifest(t *testing.T) []string {
 			names = append(names, m.Name+"."+f.Name)
 		}
 	}
-	return names
+	return names, nil
 }
 
 // covers says whether ignoring or consuming decl covers name. Consuming
@@ -193,23 +196,17 @@ func covers(decl, name string, ignored bool) bool {
 	return decl == name || ignored && strings.HasPrefix(name, decl+".")
 }
 
-// uncovered is each name of the manifest no consumer consumes or ignores.
+// uncovered is each name of the manifest that a consumer neither consumes
+// nor ignores, consumer by consumer: another consumer reading the name
+// covers it for none but itself.
 func uncovered(names []string, consumers []Consumer) []string {
 	var out []string
-	for _, name := range names {
-		found := slices.ContainsFunc(consumers, func(c Consumer) bool {
-			if slices.ContainsFunc(c.Consumes, func(d string) bool { return covers(d, name, false) }) {
-				return true
+	for _, c := range consumers {
+		for _, name := range names {
+			if slices.Contains(c.Consumes, name) || slices.ContainsFunc(slices.Collect(maps.Keys(c.Ignores)), func(d string) bool { return covers(d, name, true) }) {
+				continue
 			}
-			for d := range c.Ignores {
-				if covers(d, name, true) {
-					return true
-				}
-			}
-			return false
-		})
-		if !found {
-			out = append(out, name)
+			out = append(out, c.Name+" neither consumes nor ignores "+name)
 		}
 	}
 	return out
@@ -243,29 +240,75 @@ func TestEveryEventAndFieldIsConsumedOrIgnored(t *testing.T) {
 	for _, p := range declarationProblems(names, Consumers) {
 		t.Error(p)
 	}
-	for _, name := range uncovered(names, Consumers) {
-		t.Errorf("no consumer consumes or ignores %s", name)
+	for _, gap := range uncovered(names, Consumers) {
+		t.Error(gap)
 	}
 }
 
-// Each field of the design the page consumes is read by the script that
-// draws the looprail, as its last name.
+// Each field of the design the page consumes is read, as its last name, by
+// the one script designReaders names for it, or else by pageScript, and the
+// script that draws the looprail reads none of a looprail step's runs the
+// page ignores.
 func TestThePageReadsWhatItConsumesOfTheDesign(t *testing.T) {
-	b, err := os.ReadFile(pageScript)
-	if err != nil {
-		t.Fatal(err)
+	scripts := map[string]string{}
+	read := func(path string) string {
+		if s, ok := scripts[path]; ok {
+			return s
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scripts[path] = string(b)
+		return scripts[path]
 	}
-	script := string(b)
 	for _, name := range pageConsumer.Consumes {
+		if !strings.HasPrefix(name, "design.") {
+			continue
+		}
+		path, ok := designReaders[name]
+		if !ok {
+			path = pageScript
+		}
 		field := name[strings.LastIndex(name, ".")+1:]
-		if !strings.Contains(script, "."+field) {
-			t.Errorf("%s consumes %s, which it never reads as .%s", pageScript, name, field)
+		if !readsField(read(path), field) {
+			t.Errorf("the page consumes %s, which %s never reads as .%s", name, path, field)
 		}
 	}
+	for name := range designReaders {
+		if !slices.Contains(pageConsumer.Consumes, name) {
+			t.Errorf("designReaders names a script for %s, which the page does not consume", name)
+		}
+	}
+	script := read(pageScript)
 	for name := range pageConsumer.Ignores {
 		if field, ok := strings.CutPrefix(name, "design.steps.runs."); ok && strings.Contains(script, "runs."+field) {
 			t.Errorf("%s reads %s, which the page declares it ignores", pageScript, name)
 		}
+	}
+}
+
+// readsField reports whether script reads field as a property, .field with
+// no more of a name after it, so .step is not read by .steps.
+func readsField(script, field string) bool {
+	return regexp.MustCompile(`\.` + regexp.QuoteMeta(field) + `\b`).MatchString(script)
+}
+
+// A design field the page consumes passes only when the script named for
+// it reads it: another script, or a longer name, reading it does not count.
+func TestTheDesignCheckReadsTheNamedScript(t *testing.T) {
+	if readsField("s.steps.map(f)", "step") {
+		t.Error(".steps reads .step")
+	}
+	if !readsField("w.api.url", "url") || !readsField("row(w.until)", "until") {
+		t.Error("a property read is missed")
+	}
+	detail, err := os.ReadFile(detailScript)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if readsField(strings.ReplaceAll(string(detail), ".max_unanswered", ".gone"), "max_unanswered") {
+		t.Errorf("%s reads .max_unanswered after it is removed", detailScript)
 	}
 }
 
@@ -286,23 +329,42 @@ func TestTheManifestHoldsEveryEventAndItsFields(t *testing.T) {
 func TestCoverageNamesWhatNoConsumerReads(t *testing.T) {
 	names := []string{"trail", "trail.step", "trail.text", "step", "step.tokens", "step.tokens.in", "step.tokens.out"}
 	consumers := []Consumer{
-		{Name: "page", Consumes: []string{"step", "step.tokens", "step.tokens.in"}, Ignores: map[string]string{"trail": "it shows no trail"}},
-		{Name: "tui", Consumes: []string{"trail.nope"}, Ignores: map[string]string{"step.gone": ""}},
+		{Name: "page", Consumes: []string{"step", "step.tokens", "step.tokens.in", "step.tokens.out"}, Ignores: map[string]string{"trail": "it shows no trail"}},
+		{Name: "tui", Consumes: []string{"trail.nope", "step", "step.tokens"}, Ignores: map[string]string{"step.gone": "", "trail": "it shows no trail"}},
 	}
-	if got := uncovered(names, consumers); !slices.Equal(got, []string{"step.tokens.out"}) {
-		t.Errorf("uncovered %q", got)
+	// The page reads step.tokens.in and step.tokens.out, which covers them
+	// for the page alone.
+	want := []string{"tui neither consumes nor ignores step.tokens.in", "tui neither consumes nor ignores step.tokens.out"}
+	if got := uncovered(names, consumers); !slices.Equal(got, want) {
+		t.Errorf("uncovered %q, want %q", got, want)
 	}
-	want := []string{"tui consumes trail.nope, which is no event or field", "tui ignores step.gone with no reason", "tui ignores step.gone, which is no event or field"}
+	want = []string{"tui consumes trail.nope, which is no event or field", "tui ignores step.gone with no reason", "tui ignores step.gone, which is no event or field"}
 	if got := declarationProblems(names, consumers); !slices.Equal(got, want) {
 		t.Errorf("problems %q, want %q", got, want)
 	}
 }
 
-// A field added to an event fails the check until the model consumes or
-// ignores it.
-func TestANewFieldIsUncoveredUntilTheModelReadsIt(t *testing.T) {
+// A field added to an event fails the check, naming the field and each
+// consumer, until every consumer consumes or ignores it: the model, the
+// page and the TUI deciding on it leaves MCP, which still fails.
+func TestANewFieldIsUncoveredUntilEachConsumerDecides(t *testing.T) {
 	names := append(manifest(t), "step.new_field")
-	if got := uncovered(names, Consumers); !slices.Equal(got, []string{"step.new_field"}) {
-		t.Errorf("uncovered %q", got)
+	var want []string
+	for _, c := range Consumers {
+		want = append(want, c.Name+" neither consumes nor ignores step.new_field")
+	}
+	if got := uncovered(names, Consumers); !slices.Equal(got, want) {
+		t.Errorf("uncovered %q, want %q", got, want)
+	}
+	var decided []Consumer
+	for _, c := range Consumers {
+		if c.Name != mcpConsumer.Name {
+			c.Consumes = append(slices.Clone(c.Consumes), "step.new_field")
+		}
+		decided = append(decided, c)
+	}
+	want = []string{"front/mcpserver neither consumes nor ignores step.new_field"}
+	if got := uncovered(names, decided); !slices.Equal(got, want) {
+		t.Errorf("with every consumer but MCP deciding, uncovered %q, want %q", got, want)
 	}
 }

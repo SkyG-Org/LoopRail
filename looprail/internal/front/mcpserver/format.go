@@ -15,7 +15,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
 func statusResult(rv runView) *mcp.CallToolResult {
@@ -179,25 +178,25 @@ func call(args map[string]any) string {
 }
 
 // foreignAnswer is the looprail runs answer command that answers req of the run
-// in the folder dir, which another process runs.
-func foreignAnswer(dir string, req *model.Request) string {
+// in the folder dir, which another process runs, as a words them.
+func foreignAnswer(a answerer, dir string, req *model.Request) string {
 	if req.Kind != model.KindQuestion {
 		return "looprail runs answer '" + strings.ReplaceAll(dir, "'", `'\''`) + "' <action> [text]"
 	}
 	if req.About == events.AboutOperatorCommand {
-		asked, edited, decline := rundir.CommandAnswers(dir, req.ID)
+		asked, edited, decline := a.CommandAnswers(dir, req.ID)
 		return asked + ". Or, to run your own command in its place: " + edited + ". Or, to run nothing: " + decline
 	}
 	kind := ""
 	if typed(req) {
 		kind = kindName(req)
 	}
-	cmd := rundir.AnswerCommand(dir, req.ID, kind, req.Choices)
+	cmd := a.AnswerCommand(dir, req.ID, kind, req.Choices)
 	if typed(req) && !agent(req) {
-		cmd = rundir.StepAnswerCommand(dir, req.ID, kind, req.Choices)
+		cmd = a.StepAnswerCommand(dir, req.ID, kind, req.Choices)
 	}
 	if agent(req) {
-		cmd += ". Or, to leave it to the agent: " + rundir.DeclineCommand(dir, req.ID)
+		cmd += ". Or, to leave it to the agent: " + a.DeclineCommand(dir, req.ID)
 	}
 	return cmd
 }

@@ -1,0 +1,145 @@
+{
+  "get_looprail_design": {
+    "event": "design",
+    "looprail": "plan",
+    "description": "Plans a change, asking a person on the way.",
+    "path": "/w/002/plan.toml",
+    "steps": [
+      {
+        "step": "plan",
+        "kind": "agent",
+        "description": "Plans the change."
+      },
+      {
+        "step": "ship",
+        "kind": "shell",
+        "description": "Ships it.",
+        "needs": [
+          "plan"
+        ]
+      }
+    ]
+  },
+  "get_looprail_limits": {
+    "run_id": "agent-questions",
+    "limits": {}
+  },
+  "get_looprail_operator": {
+    "run_id": "agent-questions",
+    "state": "running",
+    "running": [],
+    "queue": [],
+    "turns": []
+  },
+  "get_looprail_requests": {
+    "run_id": "agent-questions",
+    "requests": [
+      {
+        "id": "q1",
+        "kind": "question",
+        "step": "plan",
+        "ask": "Open a pull request when the plan is done?",
+        "source": "agent",
+        "question_kind": "confirm",
+        "default": true,
+        "proposal": {
+          "value": true,
+          "evidence": "Every earlier run of this looprail opened one."
+        },
+        "answer": "{\"run_id\":\"agent-questions\",\"id\":\"q1\",\"values\":\u003ctrue|false\u003e}",
+        "decline": "{\"action\":\"decline\",\"id\":\"q1\",\"run_id\":\"agent-questions\"}",
+        "proposed": "{\"id\":\"q1\",\"run_id\":\"agent-questions\",\"values\":true}"
+      }
+    ]
+  },
+  "get_looprail_state": {
+    "error": "run agent-questions has no [state]"
+  },
+  "get_looprail_status": {
+    "runs": [
+      {
+        "run_id": "agent-questions",
+        "looprail": "plan",
+        "state": "needs_input",
+        "started": "2026-11-24T00:00:00Z",
+        "session": 1,
+        "ask": true,
+        "inputs": {
+          "": {}
+        },
+        "line": "looprail-run: agent-questions needs_input 0/2",
+        "done": 0,
+        "total": 2,
+        "steps": [
+          {
+            "name": "plan",
+            "kind": "agent",
+            "status": "running",
+            "started": "2026-11-24T23:42:26.007663777Z",
+            "elapsed": "17m34s",
+            "input": "Plans the change.",
+            "loops": 1
+          },
+          {
+            "name": "ship",
+            "kind": "shell",
+            "status": "pending",
+            "input": "Ships it. [needs plan]"
+          }
+        ],
+        "pending": [
+          {
+            "id": "q1",
+            "kind": "question",
+            "step": "plan",
+            "ask": "Open a pull request when the plan is done?",
+            "source": "agent",
+            "question_kind": "confirm",
+            "default": true,
+            "proposal": {
+              "value": true,
+              "evidence": "Every earlier run of this looprail opened one."
+            },
+            "answer": "{\"run_id\":\"agent-questions\",\"id\":\"q1\",\"values\":\u003ctrue|false\u003e}",
+            "decline": "{\"action\":\"decline\",\"id\":\"q1\",\"run_id\":\"agent-questions\"}",
+            "proposed": "{\"id\":\"q1\",\"run_id\":\"agent-questions\",\"values\":true}"
+          }
+        ],
+        "operator": {
+          "state": "running"
+        },
+        "last_event": "2026-11-24T23:00:00Z",
+        "follow": {
+          "terminal": "looprail runs status --watch '/p/.looprail/runs/agent-questions'",
+          "browser": "looprail runs status --web '/p/.looprail/runs/agent-questions'"
+        },
+        "resumable": false,
+        "dir": "/p/.looprail/runs/agent-questions",
+        "logs": "logs",
+        "checkpoint": "checkpoint.json"
+      }
+    ],
+    "cursor": 7,
+    "next": "Ask the user what the run's pending request q1 asks, unless they already answered it, then call provide_looprail_input {\"run_id\":\"agent-questions\",\"id\":\"q1\",\"values\":\u003ctrue|false\u003e} with their answer. If they would rather leave it to the agent, call provide_looprail_input {\"action\":\"decline\",\"id\":\"q1\",\"run_id\":\"agent-questions\"}. The operator proposes an answer; it never answers on its own, and only the user decides to give it. If the user takes its proposal, call provide_looprail_input {\"id\":\"q1\",\"run_id\":\"agent-questions\",\"values\":true}."
+  },
+  "get_looprail_steps": {
+    "run_id": "agent-questions",
+    "steps": [
+      {
+        "name": "plan",
+        "kind": "agent",
+        "status": "running",
+        "started": "2026-11-24T23:42:26.007663777Z",
+        "elapsed": "17m34s",
+        "input": "Plans the change.",
+        "loops": 1
+      },
+      {
+        "name": "ship",
+        "kind": "shell",
+        "status": "pending",
+        "input": "Ships it. [needs plan]"
+      }
+    ]
+  }
+}

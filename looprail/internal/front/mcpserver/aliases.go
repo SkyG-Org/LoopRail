@@ -18,7 +18,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 )
 
@@ -138,7 +138,7 @@ func (a *aliases) sync() {
 		if slices.Contains(toolNames, name) {
 			continue
 		}
-		if slices.ContainsFunc(l.Inputs, func(f std.Field) bool { return f.Name == "run_id" }) {
+		if slices.ContainsFunc(l.Inputs, func(f events.Field) bool { return f.Name == "run_id" }) {
 			a.h.logf("looprail: mcp: %s has an input called run_id, which its tool keeps for resuming, so it has no tool\n", l.File)
 			continue
 		}
@@ -228,7 +228,7 @@ func newAlias(name string, l catalog.Listed) alias {
 // inputSchema is the JSON Schema of a looprail's static inputs, each as its
 // schema is written with the input's description and default beside it, and
 // the alias's own run_id.
-func inputSchema(fields []std.Field) map[string]any {
+func inputSchema(fields []events.Field) map[string]any {
 	props := map[string]any{
 		"run_id": map[string]any{"type": "string", "description": "resume this stopped run of the looprail from its checkpoint instead of starting one; leave the inputs out"},
 	}

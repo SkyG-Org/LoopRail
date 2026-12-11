@@ -74,6 +74,9 @@ type SpecPage struct {
 	Summary string
 }
 
+// SpecIndex names the index of the looprail file format among its pages.
+const SpecIndex = specdoc.IndexName
+
 // Spec is the index of the looprail file format, byte for byte what
 // `looprail spec` prints. It names every page.
 func Spec() ([]byte, error) { return SpecPageText(specdoc.IndexName) }
@@ -87,6 +90,10 @@ func SpecPages() []SpecPage {
 	}
 	return out
 }
+
+// SpecPageName is the page s names: the name of a page, or its path in
+// docs/LRPS, with or without .md, and the index for none.
+func SpecPageName(s string) string { return specdoc.PageName(s) }
 
 // SpecPageText is one page, byte for byte what `looprail spec <name>`
 // prints. A name the format has no page for is an error that lists them.
