@@ -166,6 +166,36 @@ func TestTheServerFollowsARunAndItsCursorCountsItsChanges(t *testing.T) {
 	}
 }
 
+// A cursor a server gave before a restart is none of the restarted
+// server's versions, however far the run went since, so a since answer to
+// it is the full status rather than the changes after a version it never
+// had.
+func TestACursorFromBeforeARestartIsUnknown(t *testing.T) {
+	dir, w, _ := liveFolder(t)
+	runs := newFakeRuns(Facts{ID: "r-1", Dir: dir, Events: dir, Live: true, Gen: 1})
+	before := startTracker(t, runs)
+	write(t, w, `{"event":"run","state":"running"}`, `{"event":"step","step":"a","status":"running","loops":1}`)
+	var rv runView
+	waitfor.WaitFor(t, "the first step", func() bool {
+		rv, _ = before.one("r-1")
+		return len(rv.m.Steps) == 1
+	})
+	cursor := rv.version
+	before.close()
+	after := startTracker(t, runs)
+	write(t, w, `{"event":"step","step":"b","status":"running","loops":1}`)
+	waitfor.WaitFor(t, "both steps", func() bool {
+		rv, _ = after.one("r-1")
+		return len(rv.m.Steps) == 2
+	})
+	if _, ds, ok, err := after.since("r-1", cursor); err != nil || ok || ds != nil {
+		t.Errorf("a cursor from before the restart: %+v, %v, %v", ds, ok, err)
+	}
+	if _, _, ok, err := after.since("r-1", rv.version); err != nil || !ok {
+		t.Errorf("the restarted server's own cursor: %v, %v", ok, err)
+	}
+}
+
 // A run's events are numbered across its processes: the follow of the
 // next one goes on with the same model.
 func TestEventsAreNumberedAcrossProcesses(t *testing.T) {

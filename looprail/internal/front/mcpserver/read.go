@@ -87,7 +87,7 @@ func (h *handlers) design(_ context.Context, _ *mcp.CallToolRequest, in designIn
 type stepsIn struct {
 	RunID string `json:"run_id" jsonschema:"the run's id, as start_looprail or get_looprail_status gave it"`
 	Step  string `json:"step,omitempty" jsonschema:"one step, by its name as single[0]/review or loop path as w@1[0]/probe, or an item as rollout[1], with its attempts and files; every step when left out"`
-	Since *int   `json:"since,omitempty" jsonschema:"the cursor a status or an earlier answer gave: only the steps that changed since, with the new cursor; a cursor the run no longer knows gives every step"`
+	Since *int   `json:"since,omitempty" jsonschema:"the cursor a status or an earlier answer gave: only the steps that changed since, with the new cursor; a cursor the server does not know, as one from before it restarted, gives every step"`
 }
 
 func (h *handlers) steps(_ context.Context, _ *mcp.CallToolRequest, in stepsIn) (*mcp.CallToolResult, any, error) {

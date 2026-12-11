@@ -225,7 +225,7 @@ A run that ends on its own while the operator still has turns queued asks a pers
 
 - The question says how many turns wait and of which kind, such as "15 turns queued: 14 notes and 1 investigation". While it is open, no queued turn starts, and the turns running finish. No answer in 30 seconds, an answer that is not `finish`, and no front end to ask, as `run --std` with its stdin closed, all close.
 - A run with an empty queue, and a run killed or cancelled, asks nothing. A killed or cancelled run gets no final note.
-- The question and its answer are `operator` events of kinds `queued` and `queue_answer`. The answer's text says `finish` or `close` and who gave it: a person, the timeout, or no front end.
+- The question and its answer are `operator` events of kinds `queued` and `queue_answer`. The answer's text says `finish` or `close` and who gave it: a person, the timeout, no front end, or the run was killed, which is `close`.
 
 ## What it can read and write
 
