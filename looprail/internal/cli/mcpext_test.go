@@ -245,14 +245,18 @@ func TestMCPTasksFollowARunThatAsks(t *testing.T) {
 
 	var task mcpserver.Task
 	c.ok("tasks/get", `{"taskId":"`+st.ID+`"}`, &task)
+	// The run in _meta is the run resource, at its URI.
 	b, _ := json.Marshal(task.Meta[mcpserver.MetaRun])
-	var d mcpserver.EventsOutput
-	json.Unmarshal(b, &d)
-	if task.Status != "input_required" || task.Meta[mcpserver.MetaState] != "needs_input" || d.Inputs["who"] != "ari" || !strings.Contains(string(b), `"loop":"ask"`) || len(d.Events) == 0 || len(d.Pending) != 1 {
+	var s mcpserver.StatusOutput
+	json.Unmarshal(b, &s)
+	if task.Status != "input_required" || task.Meta[mcpserver.MetaState] != "needs_input" || task.Meta[mcpserver.MetaURI] != mcpserver.RunURI+st.ID || len(s.Runs) != 1 {
 		t.Fatalf("tasks/get %+v\nrun %s", task, b)
 	}
-	if !strings.Contains(task.StatusMessage, d.Pending[0].ID+" (question)") {
-		t.Errorf("status message %q", task.StatusMessage)
+	if d := s.Runs[0]; d.ID != st.ID || d.Inputs[""]["who"] != "ari" || d.Looprail != "ask" || len(d.Pending) != 1 {
+		t.Fatalf("tasks/get run %s", b)
+	}
+	if want := "waits for question " + s.Runs[0].Pending[0].ID + " about step approve: call provide_looprail_input "; !strings.HasPrefix(task.StatusMessage, want) {
+		t.Errorf("status message %q, want it to start %q", task.StatusMessage, want)
 	}
 	var list struct{ Tasks []mcpserver.Task }
 	c.ok("tasks/list", `{}`, &list)
@@ -338,6 +342,13 @@ func TestMCPTasksCancelKeepsTheCheckpoint(t *testing.T) {
 	}
 	if !rundir.HasCheckpoint(st.Dir) {
 		t.Error("the cancelled task left no checkpoint")
+	}
+	// The run takes controls, so the kill ended it with its own done event.
+	c.ok("tasks/get", `{"taskId":"`+st.ID+`"}`, &task)
+	b, _ := json.Marshal(task.Meta[mcpserver.MetaRun])
+	var s mcpserver.StatusOutput
+	if json.Unmarshal(b, &s) != nil || len(s.Runs) != 1 || s.Runs[0].End != "cancelled" || task.Status != "cancelled" {
+		t.Errorf("after tasks/cancel %+v\nrun %s", task, b)
 	}
 	if msg := c.fails("tasks/cancel", `{"taskId":"`+st.ID+`"}`); !strings.Contains(msg, "already cancelled") {
 		t.Errorf("a second cancel: %s", msg)

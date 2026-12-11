@@ -33,6 +33,43 @@ func (s *screen) Changed(run *model.Run, _ model.Change)       { s.run = run.Clo
 // step with its state, its loop and its retry, each for_each item with its
 // label and state, and each open request with the step it is about.
 func TestAStatusReportsWhatTheTUIShowsOfARecordedRun(t *testing.T) {
+	eachStop(t, func(t *testing.T, rv runView, tui *model.Run) {
+		out := runOutput(rv, view{}, time.Now())
+		compare(t, "the run's state", []string{pill(out.State, tui)}, []string{tuiPill(tui)})
+		compare(t, "the steps", statusSteps(out), tuiSteps(tui))
+		compare(t, "the items", statusItems(out), tuiItems(tui))
+		compare(t, "the requests", statusRequests(out), tuiRequests(tui))
+	})
+}
+
+// For each recorded run of front/parity/testdata, at each stop of its
+// replay, the run in the _meta of tasks/get is resources/read of its
+// looprail://run/<id>, and the task needs input while a request is open.
+func TestATaskCarriesTheRunResourceOfARecordedRun(t *testing.T) {
+	eachStop(t, func(t *testing.T, rv runView, tui *model.Run) {
+		now := time.Now()
+		task := taskGet(rv, now)
+		body, _, err := runPart(rv, runRef{id: rv.facts.ID}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := asJSON(task.Meta[MetaRun]); got != body {
+			t.Errorf("tasks/get carries\n%s\nresources/read gives\n%s", got, body)
+		}
+		if task.Meta[MetaURI] != RunURI+rv.facts.ID {
+			t.Errorf("the task's URI %v", task.Meta[MetaURI])
+		}
+		if open := len(tui.Requests) > 0 && tui.Exit == nil; open != (task.Status == "input_required") {
+			t.Errorf("with %d open requests the task is %s", len(tui.Requests), task.Status)
+		}
+	})
+}
+
+// eachStop replays each recorded run of front/parity/testdata to each of
+// its stops, and calls check, in a subtest, with the run as a tracker
+// reports it and as the TUI draws it.
+func eachStop(t *testing.T, check func(t *testing.T, rv runView, tui *model.Run)) {
+	t.Helper()
 	entries, err := os.ReadDir(parityData)
 	if err != nil {
 		t.Fatal(err)
@@ -65,11 +102,7 @@ func TestAStatusReportsWhatTheTUIShowsOfARecordedRun(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				out := runOutput(rv, view{}, time.Now())
-				compare(t, "the run's state", []string{pill(out.State, tui.run)}, []string{tuiPill(tui.run)})
-				compare(t, "the steps", statusSteps(out), tuiSteps(tui.run))
-				compare(t, "the items", statusItems(out), tuiItems(tui.run))
-				compare(t, "the requests", statusRequests(out), tuiRequests(tui.run))
+				check(t, rv, tui.run)
 			})
 		}
 	}

@@ -231,6 +231,13 @@ func missing(format string, args ...any) error {
 	return &missingError{what: fmt.Sprintf(format, args...)}
 }
 
+// runResource is the run rv at now as RunURI<id> gives it: the same JSON
+// as get_looprail_status with its run_id. tasks/get carries it in its
+// _meta, so the task and the resource are one projection of the run.
+func runResource(rv runView, now time.Time) *StatusOutput {
+	return runStatusAt(rv, view{}, now)
+}
+
 // runPart is the payload of the part ref names of the run rv, at now, and
 // its MIME type.
 func runPart(rv runView, ref runRef, now time.Time) (string, string, error) {
@@ -238,7 +245,7 @@ func runPart(rv runView, ref runRef, now time.Time) (string, string, error) {
 	var err error
 	switch ref.part {
 	case "":
-		v = runStatus(rv, view{})
+		v = runResource(rv, now)
 	case partDesign:
 		v = rv.m.Design
 	case partSteps:
