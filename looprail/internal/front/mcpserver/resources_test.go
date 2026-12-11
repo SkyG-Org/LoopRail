@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -237,23 +238,23 @@ func TestARunResourceIsTheJSONOfItsTool(t *testing.T) {
 // have is a resource-not-found error that names it.
 func TestEachPartOfARecordedRunReads(t *testing.T) {
 	// The foreach run, with a [state] and an output log of its own.
-	foreach := t.TempDir()
-	src := filepath.Join(parityData, "foreach")
-	if err := os.CopyFS(foreach, os.DirFS(src)); err != nil {
-		t.Fatal(err)
-	}
-	f, err := os.OpenFile(filepath.Join(foreach, rundir.EventsFile), os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fmt.Fprintln(f, `{"event":"state","run":"","values":{"n":1},"change":{"step":"plan","loop":1,"op":"set","name":"n","at":"2026-11-24T23:42:26Z"}}`)
-	f.Close()
+	foreach := appendedRun(t, "foreach", `{"event":"state","run":"","values":{"n":1},"change":{"step":"plan","loop":1,"op":"set","name":"n","at":"2026-11-24T23:42:26Z"}}`)
+	// The passed run, with a looprail step w on its second loop, whose
+	// first loop's run had a [state].
+	looped := appendedRun(t, "passed",
+		`{"event":"step","step":"w","status":"running","loops":1}`,
+		`{"event":"step","step":"w[0]/probe","loop_path":"w@1[0]/probe","status":"passed","loops":1}`,
+		`{"event":"state","run":"w[0]/","loop_path":"w@1[0]","values":{"seen":2},"change":{"step":"w[0]/probe","loop":1,"op":"set","name":"seen","at":"2026-11-24T23:42:26Z"}}`,
+		`{"event":"step","step":"w","status":"running","loops":2}`,
+		`{"event":"step","step":"w[0]/probe","loop_path":"w@2[0]/probe","status":"running","loops":1}`,
+	)
 	runs := recordedRuns(t)
 	for i := range runs {
 		if runs[i].ID == "foreach" {
 			runs[i].Dir, runs[i].Events = foreach, foreach
 		}
 	}
+	runs = append(runs, supervisor.Run{ID: "looped", Dir: looped, Events: looped, Started: time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC)})
 	_, cs := resourceSession(t, newFakeRuns(runs...), 0)
 	run := func(id, part string) string { return RunURI + id + part }
 	item := readJSON(t, cs, run("foreach", "/steps/rollout[1]"))
@@ -286,6 +287,15 @@ func TestEachPartOfARecordedRunReads(t *testing.T) {
 		t.Errorf("the state is %v", st)
 	}
 	wantNotFound(t, cs, run("foreach", "/state/w@1[0]"), `"w@1[0]"`)
+	if st := readJSON(t, cs, run("looped", "/state/w@1[0]")); st["key"] != "w@1[0]" || st["values"].(map[string]any)["seen"] != 2.0 ||
+		!reflect.DeepEqual(st["entries"].(map[string]any)["seen"].(map[string]any)["writers"], []any{"w[0]/probe"}) {
+		t.Errorf("the state of w's first loop is %v", st)
+	}
+	for path, status := range map[string]string{"w@1[0]/probe": "passed", "w[0]/probe": "running"} {
+		if s := readJSON(t, cs, run("looped", "/steps/"+path))["step"].(map[string]any); s["name"] != path || s["status"] != status {
+			t.Errorf("the step %s is %v, want it %s", path, s, status)
+		}
+	}
 	wantNotFound(t, cs, run("passed", "/state"), "[state]")
 
 	if trail := readJSON(t, cs, run("foreach", "/trail")); len(trail["records"].([]any)) == 0 {
@@ -325,6 +335,27 @@ func TestEachPartOfARecordedRunReads(t *testing.T) {
 
 	wantNotFound(t, cs, run("gone", ""), `"gone"`)
 	wantNotFound(t, cs, run("passed", "/bogus"), "bogus")
+}
+
+// appendedRun is a copy of the recorded run from, in a folder of its own,
+// with lines added to its events.
+func appendedRun(t *testing.T, from string, lines ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join(parityData, from))); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(filepath.Join(dir, rundir.EventsFile), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	for _, l := range lines {
+		if _, err := fmt.Fprintln(f, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
 }
 
 // resources/list pages the runs with a cursor, and following it lists each
@@ -394,7 +425,7 @@ func TestAClientSubscribesToEachResource(t *testing.T) {
 	}
 	ctx := context.Background()
 	for _, version := range []string{"2025-11-25", ""} {
-		t.Run(cmpOr(version, "latest"), func(t *testing.T) {
+		t.Run(cmp.Or(version, "latest"), func(t *testing.T) {
 			s, cs := resourceSessionAt(t, newFakeRuns(recordedRuns(t)...), 0, version)
 			for _, u := range uris {
 				if err := cs.Subscribe(ctx, &mcp.SubscribeParams{URI: u}); err != nil {
@@ -409,18 +440,28 @@ func TestAClientSubscribesToEachResource(t *testing.T) {
 			if version == "" {
 				return
 			}
+			// A session subscribes to at most maxSubscriptions resources,
+			// made-up runs too, and may subscribe again to one it watches.
+			s.h.o.maxSubscriptions = 2
+			for _, u := range []string{RunURI + "made-up-1", RunURI + "made-up-2", RunURI + "made-up-2"} {
+				if err := cs.Subscribe(ctx, &mcp.SubscribeParams{URI: u}); err != nil {
+					t.Errorf("subscribe %s: %v", u, err)
+				}
+			}
+			if err := cs.Subscribe(ctx, &mcp.SubscribeParams{URI: RunURI + "made-up-3"}); err == nil || !strings.Contains(err.Error(), "2 resources") {
+				t.Errorf("a third subscription: %v, want it refused", err)
+			}
+			if err := cs.Unsubscribe(ctx, &mcp.UnsubscribeParams{URI: RunURI + "made-up-1"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := cs.Subscribe(ctx, &mcp.SubscribeParams{URI: RunURI + "made-up-3"}); err != nil {
+				t.Errorf("a subscription after an unsubscribe: %v", err)
+			}
 			if err := cs.Subscribe(ctx, &mcp.SubscribeParams{URI: "looprail://nothing"}); err == nil {
 				t.Errorf("a subscription to a resource the server does not have was taken")
 			}
 		})
 	}
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // brokenRuns is fakeRuns whose runs folder cannot be read for one run.

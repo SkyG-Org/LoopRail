@@ -641,8 +641,10 @@ func TestMCPCancelThenResume(t *testing.T) {
 	if !rundir.HasCheckpoint(st.Dir) {
 		t.Fatal("the cancelled run has no checkpoint")
 	}
-	if !waitfor.Gone(pid) || !waitfor.Gone(shell) {
-		t.Errorf("after the cancel: looprail run gone %v, its shell gone %v", waitfor.Gone(pid), waitfor.Gone(shell))
+	// The server reaps the run's process; the shell is its child, which init
+	// reaps once the run's process went before it did, so it may be a zombie.
+	if !waitfor.Gone(pid) || !waitfor.Exited(shell) {
+		t.Errorf("after the cancel: looprail run gone %v, its shell exited %v", waitfor.Gone(pid), waitfor.Exited(shell))
 	}
 	h.fails("cancel_looprail", map[string]any{"run_id": st.ID})
 	h.fails("cancel_looprail", map[string]any{"run_id": "nope"})

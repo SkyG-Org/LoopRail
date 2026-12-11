@@ -9,7 +9,7 @@
 # The issue field and project ids are those of SkyG-Org/Looprail and its Looprails: Roadmap
 # project (https://github.com/orgs/SkyG-Org/projects/15).
 [metadata]
-name = "file_issue"
+name = "File Issue"
 description = "Files one GitHub issue: looks for open duplicates, rates its effort, priority and readiness with the jev decision model, creates it with its issue type and label, sets its Priority and Effort issue fields, and puts it on the Looprails: Roadmap project with the Status Community, Follow Up, Needs Scoping or Ready for Work."
 spec_version = "1.2.1"
 

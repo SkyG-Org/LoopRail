@@ -183,8 +183,10 @@ func TestEachReplyGoesToALiveRunAsItsType(t *testing.T) {
 			r.write(`{"event":"run","state":"running","controls":true,"operator":true,"title":"` + v.Title + `","title_by":"person"}`)
 		case *events.OperatorReply:
 			if v.Operator == events.OperatorStop {
-				r.write(`{"event":"operator_turn","turn":{"id":"`+v.Turn+`","kind":"note",`+queued+`,"ended":"2026-12-01T10:01:00Z","outcome":"stopped"}}`,
-					`{"event":"operator_work"}`)
+				// The stop's answer comes once the turn's event is read: the
+				// emptied queue comes before it, so that answer shows it.
+				r.write(`{"event":"operator_work"}`,
+					`{"event":"operator_turn","turn":{"id":"`+v.Turn+`","kind":"note",`+queued+`,"ended":"2026-12-01T10:01:00Z","outcome":"stopped"}}`)
 				return
 			}
 			folder, _ := operator.Open(r.dir)

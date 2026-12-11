@@ -3,7 +3,7 @@
 # ===============
 #
 [metadata]
-name = "plan_waves"
+name = "Plan Waves"
 description = "Scopes a task, given as text or as a GitHub issue, into tasks and waves of tasks that can be worked on at the same time, prints the plan, returns the ordered wave objects and, when asked, files it as a parent issue, or under the open issue it was given, with a sub-issue per wave and per task."
 spec_version = "1.0.0"
 

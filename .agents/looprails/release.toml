@@ -7,7 +7,7 @@
 # .github/workflows/pages.yml, which deploys the site from the tag to GitHub
 # Pages; a release a GITHUB_TOKEN published would start no workflow.
 [metadata]
-name = "release"
+name = "Release"
 description = "Releases looprail from main when it changed since the last release: checks main is green and has no release today, writes the notes, builds the release package and, once a person approves, publishes the GitHub release looprail-<YYYY.M.D> with the binaries and SHA256SUMS, which the site downloads from and whose publishing deploys the site to GitHub Pages."
 spec_version = "1.2.4"
 

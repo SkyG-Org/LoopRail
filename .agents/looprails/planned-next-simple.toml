@@ -6,7 +6,7 @@
 # Looprails: Roadmap project (https://github.com/orgs/SkyG-Org/projects/15),
 # so gh needs the project scope.
 [metadata]
-name = "planned_next_simple"
+name = "Planned Next (Simple)"
 description = "Takes every open ticket of the Planned Next (Simple) column of the Looprails: Roadmap project: triages each one against origin/main, retitles those that need scoping [Needs Scoping] and moves those too big for one agent to Planned Next (Complex), each with a comment that says why, then runs ticket-batch on the ready ones, which plans them into waves and runs the waves into main, each ticket on its own pull request into main that closes it."
 spec_version = "1.2.4"
 

@@ -1,5 +1,5 @@
 [metadata]
-name = "auto_fixes"
+name = "Auto Fix"
 description = "Runs every auto-fix group at once: formats the code, tidies go.mod and regenerates the generated files."
 spec_version = "1.0.0"
 

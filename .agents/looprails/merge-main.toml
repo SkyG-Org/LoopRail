@@ -3,7 +3,7 @@
 # ===============
 #
 [metadata]
-name = "merge_main"
+name = "Merge Main"
 description = "Commits the work and merges origin/main in when main moved, checks a clean merge, and commits it or hands back what the coder must fix; with resolve, has the coder fix it and commits the finished merge instead."
 spec_version = "1.0.0"
 

@@ -3,7 +3,7 @@
 # ===============
 #
 [metadata]
-name = "docs_sync"
+name = "Docs Sync"
 description = "Checks a checkout's change since it left main against the docs, updates the ones it makes out of date and regenerates the generated ones."
 spec_version = "1.1.0"
 
