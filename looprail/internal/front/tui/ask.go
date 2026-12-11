@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -639,14 +640,22 @@ func (p *requestsPane) agentBody(r *runmodel.Request, width int, focused bool) [
 		}
 		lines = append(lines, faint.Render("  "+keyProposal+" answers with it"))
 	}
+	// A refusal of a form's field values.<name> shows under that field; one
+	// that names no field of the form, or no field at all, shows at the
+	// question's own lines, so no reason is dropped.
 	runErrs := map[string]string{}
 	var refused []string
 	for _, e := range r.Errors {
-		if name, ok := strings.CutPrefix(e.Field, "values."); ok && a.kind() == askhuman.KindForm {
-			runErrs[name] = e.Message
-			continue
+		why := cmp.Or(e.Message, e.Error)
+		name, ok := strings.CutPrefix(e.Field, "values.")
+		if ok && a.kind() == askhuman.KindForm {
+			if slices.ContainsFunc(a.inputs(), func(in *inputField) bool { return in.f.Name == name }) {
+				runErrs[name] = why
+				continue
+			}
+			why = name + ": " + why
 		}
-		refused = append(refused, "The run refused the answer: "+cmp.Or(e.Message, e.Error))
+		refused = append(refused, "The run refused the answer: "+why)
 	}
 	lines = append(lines, "", labelStyle.Render(cmp.Or(kindHeads[a.kind()], kindHeads[askhuman.KindText])))
 	above := lineCount(lines)

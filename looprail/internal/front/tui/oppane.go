@@ -601,19 +601,21 @@ func statusSection(w *opWriter, op *runmodel.Operator, now time.Time) {
 	}
 	s := *op.Status
 	w.head("Status update")
-	w.add(opMark + " " + titleStyle.Render(cmp.Or(s.Headline, "an update")))
+	// The operator's own text is cleaned as the status line cleans it, so
+	// it draws no control character and no escape.
+	w.add(opMark + " " + titleStyle.Render(cmp.Or(term.Clean(s.Headline), "an update")))
 	if s.Detail != "" {
-		w.wrap(s.Detail, "", lipgloss.NewStyle())
+		w.wrap(term.CleanLines(s.Detail), "", lipgloss.NewStyle())
 	}
 	if len(s.Worries) > 0 {
 		w.add(faint.Render("Worries:"))
 		for _, worry := range s.Worries {
-			w.wrap("- "+worry, "  ", lipgloss.NewStyle())
+			w.wrap("- "+term.CleanLines(worry), "  ", lipgloss.NewStyle())
 		}
 	}
 	w.add("Estimate: " + term.Estimate(s, now))
 	if eta := runmodel.LiveETA(s.ETA, now); eta != nil && eta.Basis != "" {
-		w.wrap(eta.Basis, "  ", faint)
+		w.wrap(term.CleanLines(eta.Basis), "  ", faint)
 	}
 	if len(op.Statuses) == 0 {
 		return

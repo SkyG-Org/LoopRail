@@ -16,6 +16,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // signalled is a looprail whose wait steps on until.signal, ok and bad,
@@ -54,6 +55,29 @@ func signalUntilTaken(t *testing.T, args ...string) (code int, stdout, stderr st
 		return code != earlyExit
 	})
 	return code, stdout, stderr
+}
+
+// mcpSignalUntilTaken calls signal_looprail with args again while it is
+// refused as early, as signalUntilTaken does on the command line, and
+// answers what the call that was taken says. The run waits once either of
+// two wait steps does, so the other may not wait yet.
+func mcpSignalUntilTaken(h *mcpHarness, args map[string]any) string {
+	h.t.Helper()
+	var res *mcp.CallToolResult
+	waitfor.WaitFor(h.t, "the signal to be taken", func() bool {
+		res = h.call("signal_looprail", args)
+		var out struct {
+			Early bool `json:"early"`
+		}
+		return !res.IsError || json.Unmarshal([]byte(resultText(res, 1)), &out) != nil || !out.Early
+	})
+	if res.IsError {
+		h.t.Fatalf("signal_looprail %v: %s\nstderr: %s", args, resultText(res, 0), h.stderr)
+	}
+	if res.StructuredContent != nil {
+		return statusData(res)
+	}
+	return resultText(res, 0)
 }
 
 // stepOf is the step name of the run in dir, as its record holds it.
@@ -220,13 +244,13 @@ func TestMCPSignalsAWaitStep(t *testing.T) {
 
 	writeFile(t, filepath.Join(work, "go"), "")
 	h.waitState(st.ID, "waiting")
-	if got := h.ok("signal_looprail", map[string]any{"run_id": st.ID, "step": "ok"}, nil); got != "step ok took the release" {
+	if got := mcpSignalUntilTaken(h, map[string]any{"run_id": st.ID, "step": "ok"}); got != "step ok took the release" {
 		t.Errorf("a release: %s", got)
 	}
 	if msg := h.fails("signal_looprail", map[string]any{"run_id": st.ID, "step": "ok", "fail": true}); !strings.Contains(msg, "step ok is not waiting: it has settled") {
 		t.Errorf("a second signal: %s", msg)
 	}
-	if got := h.ok("signal_looprail", map[string]any{"run_id": st.ID, "step": "bad", "fail": true, "message": "The tests failed."}, nil); got != "step bad took the failure" {
+	if got := mcpSignalUntilTaken(h, map[string]any{"run_id": st.ID, "step": "bad", "fail": true, "message": "The tests failed."}); got != "step bad took the failure" {
 		t.Errorf("a failure: %s", got)
 	}
 	st = h.waitState(st.ID, "needs_input")

@@ -448,8 +448,8 @@ func (p *requestsPane) formKey(k tea.KeyMsg, r *runmodel.Request, st *State) (te
 }
 
 // settle forgets what was typed and sent for each request that closed,
-// keeps the refusal of the latest reply to each that is open, but for an
-// typed question that draws the refusal itself, and moves the keys of
+// keeps each refusal of the latest reply to each that is open that the
+// request does not draw itself, and moves the keys of
 // the inputs form, or of a form question, to the first field the run's
 // answer to it found wrong.
 func (p *requestsPane) settle(run *runmodel.Run) {
@@ -472,13 +472,18 @@ func (p *requestsPane) settle(run *runmodel.Run) {
 			delete(p.said, id)
 		}
 	}
+	// The run's own errors are those the model put on no request, as a
+	// refusal that names no field: a typed question draws only the errors
+	// on it, so each of these shows here, beside any it draws.
 	for req, id := range p.sent {
-		r := run.Request(req)
+		var why []string
 		for _, e := range run.Errors {
-			if e.Reply != id || e.Error == events.BadInput && isTyped(r) && p.answered(r) {
-				continue
+			if e.Reply == id {
+				why = append(why, requestRefusal(e))
 			}
-			p.said[req] = requestRefusal(e)
+		}
+		if len(why) > 0 {
+			p.said[req] = strings.Join(why, "\n")
 		}
 	}
 	for _, r := range run.Requests {
@@ -613,7 +618,11 @@ func (p *requestsPane) body(st *State, r *runmodel.Request, width, height int) [
 	focused := st.Focus == "requests"
 	var tail []string
 	if said := p.said[r.ID]; said != "" {
-		tail = append(tail, "", errStyle.Render(said))
+		// One line of the tail for each reason, so the height counts them.
+		tail = append(tail, "")
+		for _, why := range strings.Split(said, "\n") {
+			tail = append(tail, errStyle.Render(why))
+		}
 	} else if _, sent := p.sent[r.ID]; sent && !p.answered(r) {
 		tail = append(tail, "", faint.Render("Sent."))
 	}

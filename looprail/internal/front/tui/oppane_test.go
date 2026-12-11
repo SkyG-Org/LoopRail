@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/exp/teatest"
@@ -404,6 +406,38 @@ func TestTheOperatorViewShowsTheLatestStatusUpdateAndTheEarlierOnes(t *testing.T
 	}
 	if strings.Index(got, "Review is next.") > strings.Index(got, "Coding the parser.") {
 		t.Errorf("the earlier update is above the latest:\n%s", got)
+	}
+}
+
+// The operator's headline, detail, worries and basis reach the screen
+// cleaned, as the status line cleans them: no control character and no
+// escape of theirs is drawn, in the Operator view or in the status pane.
+func TestOperatorTextIsDrawnCleaned(t *testing.T) {
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	run := runmodel.New()
+	run.Apply(&events.Operator{Event: "operator", Kind: "status", Headline: "Review\x1b]0;owned\x07 is\r next.",
+		Detail: "Built.\x1b[2J\nTwo lines.", Worries: []string{"flaky\x1b[1A"},
+		ETA:        &events.ETA{From: now.Add(12 * time.Minute), To: now.Add(20 * time.Minute), Basis: "two\u009b2J reviews"},
+		Confidence: "medium"})
+	sgr := regexp.MustCompile(`\x1b\[[0-9;]*m`)
+	st := &State{Run: run, Now: now}
+	for name, view := range map[string]string{
+		"the Operator view": newOpPane().View(st, 120, 0),
+		"the status pane":   statusPane{}.View(st, 120, 0),
+	} {
+		got := sgr.ReplaceAllString(view, "")
+		if i := strings.IndexFunc(got, func(r rune) bool { return r != '\n' && unicode.IsControl(r) }); i >= 0 {
+			t.Errorf("%s draws the control character %q:\n%q", name, got[i:i+1], got)
+		}
+		if !strings.Contains(got, "Review]0;owned is next.") {
+			t.Errorf("%s shows no cleaned headline:\n%s", name, got)
+		}
+	}
+	got := sgr.ReplaceAllString(newOpPane().View(st, 120, 0), "")
+	for _, want := range []string{"Built.[2J\n", "Two lines.", "- flaky[1A", "two2J reviews"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the Operator view shows no %q:\n%s", want, got)
+		}
 	}
 }
 

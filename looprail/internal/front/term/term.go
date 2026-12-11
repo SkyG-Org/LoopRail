@@ -59,16 +59,27 @@ func stepLabel(s *model.Step) string {
 
 // Cut is s on one line, cut to a fixed width.
 func Cut(s string) string {
-	s = clean(s)
+	s = Clean(s)
 	if len(s) > lineWidth {
 		return s[:lineWidth] + "..."
 	}
 	return s
 }
 
-// clean turns tabs and newlines into spaces and drops other control
-// characters, so s stays on one line.
-func clean(s string) string {
+// CleanLines is text with each of its lines cleaned as Clean cleans s: it
+// keeps its newlines and draws no escape.
+func CleanLines(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		lines[i] = Clean(l)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// Clean turns tabs and newlines into spaces and drops other control
+// characters, the escape among them, so text an agent wrote stays on one
+// line and cannot move the cursor or repaint the terminal.
+func Clean(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r == '\t' || r == '\n' {
 			return ' '
