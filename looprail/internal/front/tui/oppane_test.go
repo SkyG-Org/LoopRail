@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/exp/teatest"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -435,6 +436,28 @@ func TestOperatorTextIsDrawnCleaned(t *testing.T) {
 	}
 	got := sgr.ReplaceAllString(newOpPane().View(st, 120, 0), "")
 	for _, want := range []string{"Built.[2J\n", "Two lines.", "- flaky[1A", "two2J reviews"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the Operator view shows no %q:\n%s", want, got)
+		}
+	}
+}
+
+// The operator's note on the run, its note on a step, the whole note with
+// its issues, and its error reach the Operator view cleaned too.
+func TestOperatorNotesAndErrorAreDrawnCleaned(t *testing.T) {
+	run := runmodel.New()
+	run.Apply(&events.Operator{Event: "operator", Kind: "note", Text: "goes\x1b[2J well"})
+	run.Apply(&events.Operator{Event: "operator", Kind: "note", Step: "code", Text: "code\x1b[1A passed"})
+	run.Apply(&events.Operator{Event: "operator", Kind: "failed", Text: "the harness\x1b]0;owned\x07 died"})
+	st := &State{Run: run, Now: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}
+	p := newOpPane().(*opPane)
+	p.unfolded["n:code"] = true
+	p.read["n:code"] = &opened{note: &content.Note{Step: "code", Text: "all\x1b[H of it", Issues: []string{"one\u009b2J issue"}}}
+	got := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(p.View(st, 120, 0), "")
+	if i := strings.IndexFunc(got, func(r rune) bool { return r != '\n' && unicode.IsControl(r) }); i >= 0 {
+		t.Errorf("the Operator view draws the control character %q:\n%q", got[i:i+1], got)
+	}
+	for _, want := range []string{"failed: the harness]0;owned died", "goes[2J well", "code: code[1A passed", "all[H of it", "- one2J issue"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the Operator view shows no %q:\n%s", want, got)
 		}
