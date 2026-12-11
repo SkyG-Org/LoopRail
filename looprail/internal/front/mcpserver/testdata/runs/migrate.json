@@ -1,0 +1,206 @@
+{
+  "get_looprail_design": {
+    "error": "run migrate has no design yet: its design event has not come"
+  },
+  "get_looprail_limits": {
+    "run_id": "migrate",
+    "limits": {}
+  },
+  "get_looprail_operator": {
+    "error": "run migrate has no operator"
+  },
+  "get_looprail_requests": {
+    "run_id": "migrate",
+    "requests": [
+      {
+        "id": "migrate",
+        "kind": "migrate",
+        "ask": "The looprail files are of an older spec major: update them before the run starts, or stop?",
+        "migrate": {
+          "event": "migrate",
+          "file": "ship.toml",
+          "from_version": "0.10.0",
+          "to_version": "1.0.0",
+          "files": [
+            {
+              "path": "ship.toml",
+              "version": "0.10.0",
+              "automatic": 14,
+              "by_hand": 0,
+              "diff": "--- ship.toml\n+++ ship.toml\n@@ -1 +1 @@\n-spec_version = \"0.10.0\"\n+spec_version = \"1.0.0\"\n",
+              "tracked": true,
+              "dirty": false,
+              "writable": true
+            },
+            {
+              "path": "review.toml",
+              "version": "0.10.0",
+              "step": "review",
+              "automatic": 6,
+              "by_hand": 0,
+              "diff": "--- review.toml\n+++ review.toml\n@@ -1 +1 @@\n-spec_version = \"0.10.0\"\n+spec_version = \"1.0.0\"\n",
+              "tracked": true,
+              "dirty": false,
+              "writable": true
+            },
+            {
+              "path": "deploy.toml",
+              "version": "0.10.0",
+              "step": "deploy",
+              "automatic": 5,
+              "by_hand": 1,
+              "diff": "--- deploy.toml\n+++ deploy.toml\n@@ -1 +1 @@\n-spec_version = \"0.10.0\"\n+spec_version = \"1.0.0\"\n",
+              "tracked": true,
+              "dirty": false,
+              "writable": true,
+              "places": [
+                {
+                  "fix": "llm-removed-provider",
+                  "text": "Replace an llm row of a removed provider.",
+                  "field": "agents.deployer.llm[0].provider",
+                  "line": 12
+                }
+              ]
+            }
+          ]
+        },
+        "answer": "{\"run_id\":\"migrate\",\"id\":\"migrate\",\"action\":\"\u003cupdate|cancel\u003e\"}"
+      }
+    ]
+  },
+  "get_looprail_state": {
+    "error": "run migrate has no [state]"
+  },
+  "get_looprail_status": {
+    "runs": [
+      {
+        "run_id": "migrate",
+        "state": "needs_input",
+        "starting": true,
+        "started": "2026-11-24T00:00:00Z",
+        "session": 1,
+        "line": "looprail-run: migrate needs_input 0/0",
+        "done": 0,
+        "total": 0,
+        "steps": [],
+        "pending": [
+          {
+            "id": "migrate",
+            "kind": "migrate",
+            "ask": "The looprail files are of an older spec major: update them before the run starts, or stop?",
+            "migrate": {
+              "event": "migrate",
+              "file": "ship.toml",
+              "from_version": "0.10.0",
+              "to_version": "1.0.0",
+              "files": [
+                {
+                  "path": "ship.toml",
+                  "version": "0.10.0",
+                  "automatic": 14,
+                  "by_hand": 0,
+                  "diff": "--- ship.toml\n+++ ship.toml\n@@ -1 +1 @@\n-spec_version = \"0.10.0\"\n+spec_version = \"1.0.0\"\n",
+                  "tracked": true,
+                  "dirty": false,
+                  "writable": true
+                },
+                {
+                  "path": "review.toml",
+                  "version": "0.10.0",
+                  "step": "review",
+                  "automatic": 6,
+                  "by_hand": 0,
+                  "diff": "--- review.toml\n+++ review.toml\n@@ -1 +1 @@\n-spec_version = \"0.10.0\"\n+spec_version = \"1.0.0\"\n",
+                  "tracked": true,
+                  "dirty": false,
+                  "writable": true
+                },
+                {
+                  "path": "deploy.toml",
+                  "version": "0.10.0",
+                  "step": "deploy",
+                  "automatic": 5,
+                  "by_hand": 1,
+                  "diff": "--- deploy.toml\n+++ deploy.toml\n@@ -1 +1 @@\n-spec_version = \"0.10.0\"\n+spec_version = \"1.0.0\"\n",
+                  "tracked": true,
+                  "dirty": false,
+                  "writable": true,
+                  "places": [
+                    {
+                      "fix": "llm-removed-provider",
+                      "text": "Replace an llm row of a removed provider.",
+                      "field": "agents.deployer.llm[0].provider",
+                      "line": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            "answer": "{\"run_id\":\"migrate\",\"id\":\"migrate\",\"action\":\"\u003cupdate|cancel\u003e\"}"
+          }
+        ],
+        "offered": {
+          "event": "migrate",
+          "file": "ship.toml",
+          "from_version": "0.10.0",
+          "to_version": "1.0.0",
+          "files": [
+            {
+              "path": "ship.toml",
+              "version": "0.10.0",
+              "automatic": 14,
+              "by_hand": 0,
+              "diff": "--- ship.toml\n+++ ship.toml\n@@ -1 +1 @@\n-spec_version = \"0.10.0\"\n+spec_version = \"1.0.0\"\n",
+              "tracked": true,
+              "dirty": false,
+              "writable": true
+            },
+            {
+              "path": "review.toml",
+              "version": "0.10.0",
+              "step": "review",
+              "automatic": 6,
+              "by_hand": 0,
+              "diff": "--- review.toml\n+++ review.toml\n@@ -1 +1 @@\n-spec_version = \"0.10.0\"\n+spec_version = \"1.0.0\"\n",
+              "tracked": true,
+              "dirty": false,
+              "writable": true
+            },
+            {
+              "path": "deploy.toml",
+              "version": "0.10.0",
+              "step": "deploy",
+              "automatic": 5,
+              "by_hand": 1,
+              "diff": "--- deploy.toml\n+++ deploy.toml\n@@ -1 +1 @@\n-spec_version = \"0.10.0\"\n+spec_version = \"1.0.0\"\n",
+              "tracked": true,
+              "dirty": false,
+              "writable": true,
+              "places": [
+                {
+                  "fix": "llm-removed-provider",
+                  "text": "Replace an llm row of a removed provider.",
+                  "field": "agents.deployer.llm[0].provider",
+                  "line": 12
+                }
+              ]
+            }
+          ]
+        },
+        "last_event": "2026-11-24T23:00:00Z",
+        "follow": {
+          "terminal": "looprail runs status --watch '/p/.looprail/runs/migrate'",
+          "browser": "looprail runs status --web '/p/.looprail/runs/migrate'"
+        },
+        "resumable": false,
+        "dir": "/p/.looprail/runs/migrate"
+      }
+    ],
+    "cursor": 7,
+    "next": "Ask the user what the run's pending request migrate asks, unless they already answered it, then call provide_looprail_input {\"run_id\":\"migrate\",\"id\":\"migrate\",\"action\":\"\u003cupdate|cancel\u003e\"} with their answer."
+  },
+  "get_looprail_steps": {
+    "run_id": "migrate",
+    "steps": []
+  }
+}

@@ -274,6 +274,7 @@ type RunOutput struct {
 	Title      string                    `json:"title,omitempty" std:"run.title" jsonschema:"the run's title, a person's over the one its operator set"`
 	TitleBy    string                    `json:"title_by,omitempty" std:"run.title_by" jsonschema:"who set the title: operator or person"`
 	State      string                    `json:"state"`
+	Starting   bool                      `json:"starting,omitempty" std:"run.state" jsonschema:"the run is live and has not started its first step yet: it reviews its files, its inputs or its checkpoint first"`
 	Note       string                    `json:"note,omitempty" jsonschema:"what the server says about the run, such as where it found it"`
 	Started    time.Time                 `json:"started"`
 	Finished   *time.Time                `json:"finished,omitempty"`
@@ -295,7 +296,7 @@ type RunOutput struct {
 	Changes    *events.Changes           `json:"changes,omitempty" std:"done.changes,step.run_changes" jsonschema:"the lines the run's agents added and removed, and the files they edited and read"`
 	Outputs    map[string]any            `json:"outputs,omitempty" std:"done.outputs" jsonschema:"the looprail's outputs by name, each value whole, once the run ended"`
 	Pending    []RequestOutput           `json:"pending" std:"question,inputs,confirm,migrate,checkpoint,proceed" jsonschema:"what the run waits for a person to answer, each with the call that answers it"`
-	Closed     []string                  `json:"closed,omitempty" jsonschema:"in a since answer, the ids of the requests answered or closed after the cursor"`
+	Closed     []string                  `json:"closed,omitempty" std:"closed.id" jsonschema:"in a since answer, the ids of the requests answered or closed after the cursor"`
 	Waiting    []WaitOutput              `json:"waiting,omitempty" std:"question.waiting_on" jsonschema:"the wait steps waiting on their condition, apart from pending: show each as waiting for its description, never as a question; no answer ends one, and only signal_looprail ends one that takes_signal"`
 	Signals    []events.SignalKeeper     `json:"signals,omitempty" std:"run.signals" jsonschema:"on a stopped run, the steps on until.signal that keep a signal signal_looprail sends now, and the signal each keeps"`
 	Offered    *events.Migrate           `json:"offered,omitempty" std:"migrate" jsonschema:"in a full answer, the offer to update the files of an older spec major, kept once it closed"`
@@ -322,7 +323,7 @@ type RunOutput struct {
 // StateOutput is one run's [state] in a RunOutput.
 type StateOutput struct {
 	Key     string         `json:"key,omitempty" std:"state.loop_path" jsonschema:"the loop path of a looprail step's run, as w@3[0], empty for the run's own state"`
-	Prefix  string         `json:"prefix,omitempty" std:"state.loop_path" jsonschema:"the prefix that run's steps show under, as the keys of inputs"`
+	Prefix  string         `json:"prefix,omitempty" std:"state.run" jsonschema:"the prefix that run's steps show under, as the keys of inputs"`
 	Session int            `json:"session,omitempty" std:"run.state" jsonschema:"the session of the run that last started it"`
 	Values  map[string]any `json:"values,omitempty" std:"state.values" jsonschema:"the whole state now"`
 	Changes int            `json:"changes,omitempty" std:"state.change" jsonschema:"how many changes it had since the run started"`
@@ -398,12 +399,12 @@ type RequestOutput struct {
 	Kind         string              `json:"kind" std:"question,inputs,confirm,migrate,checkpoint,proceed"`
 	Step         string              `json:"step,omitempty" std:"question.step"`
 	Item         *int                `json:"item,omitempty" std:"question.item"`
-	Ask          string              `json:"ask,omitempty" std:"question.ask"`
+	Ask          string              `json:"ask,omitempty" std:"question.ask,checkpoint.saved,checkpoint.finished,proceed.why"`
 	About        string              `json:"about,omitempty" std:"question.about"`
 	Command      *events.CommandAsk  `json:"command,omitempty" std:"question.command" jsonschema:"for a question about the operator's command, the command it asks to run and where"`
 	Confirm      *events.Confirm     `json:"confirm,omitempty" std:"confirm" jsonschema:"for the confirm request, the run's inputs, agents and limits to review"`
 	Migrate      *events.Migrate     `json:"migrate,omitempty" std:"migrate" jsonschema:"for the migrate request, the files it would update, each with its diff and the places it leaves by hand"`
-	Schema       any                 `json:"schema,omitempty" std:"inputs.fields,question.schema" jsonschema:"the input form's fields, or an agent's form question's schema"`
+	Schema       any                 `json:"schema,omitempty" std:"inputs.fields,inputs.fields.name,inputs.fields.description,inputs.fields.default,inputs.fields.schema,question.schema" jsonschema:"the input form's fields, or an agent's form question's schema"`
 	Errors       []events.Error      `json:"errors,omitempty" std:"error" jsonschema:"what is still wrong with the inputs or the last answer, one per field"`
 	Choices      []string            `json:"choices,omitempty" std:"question.choices"`
 	Failure      *events.Failure     `json:"failure,omitempty" std:"question.failure" jsonschema:"what failed: the error, the end of its output, its log folder, and the operator's response"`
@@ -554,6 +555,7 @@ func runOutput(rv runView, v view, now time.Time) RunOutput {
 		Resumable: f.Resumable && rv.state != runPassed, Foreign: f.Foreign, PID: f.PID, Dir: f.Dir,
 		Session: m.Session, Pause: m.Pause, Controls: m.Controls, Ask: m.Ask, Resume: m.Resume, Inputs: m.Inputs, End: m.End, Signals: m.Signals,
 		Logs: m.Logs, Checkpoint: m.Checkpoint, Migrated: m.Migrated}
+	out.Starting = live(rv.state) && (m.State == "" || m.State == events.RunStarting)
 	if m.Design != nil {
 		out.Looprail = m.Design.Looprail
 	}

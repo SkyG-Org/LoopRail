@@ -1,0 +1,172 @@
+{
+  "get_looprail_design": {
+    "event": "design",
+    "looprail": "devqueue",
+    "description": "Builds the firmware, then waits for the device lab's result.",
+    "path": "/w/003/devqueue.toml",
+    "steps": [
+      {
+        "step": "build",
+        "kind": "shell",
+        "description": "Builds the firmware."
+      },
+      {
+        "step": "device",
+        "kind": "wait",
+        "description": "The next batch device test",
+        "needs": [
+          "build"
+        ],
+        "wait": {
+          "until": "file",
+          "timeout": "12h",
+          "path": "device_result.json",
+          "delete_file": [
+            "on_success"
+          ]
+        }
+      },
+      {
+        "step": "report",
+        "kind": "shell",
+        "description": "Reports the result.",
+        "needs": [
+          "device"
+        ]
+      }
+    ]
+  },
+  "get_looprail_limits": {
+    "run_id": "wait-file",
+    "limits": {
+      "shell": {
+        "in_use": 0
+      }
+    }
+  },
+  "get_looprail_operator": {
+    "error": "run wait-file has no operator"
+  },
+  "get_looprail_requests": {
+    "run_id": "wait-file",
+    "requests": []
+  },
+  "get_looprail_state": {
+    "error": "run wait-file has no [state]"
+  },
+  "get_looprail_status": {
+    "runs": [
+      {
+        "run_id": "wait-file",
+        "looprail": "devqueue",
+        "state": "waiting",
+        "started": "2026-11-24T00:00:00Z",
+        "session": 1,
+        "controls": true,
+        "inputs": {
+          "": {}
+        },
+        "line": "looprail-run: wait-file waiting 1/3",
+        "done": 1,
+        "total": 3,
+        "steps": [
+          {
+            "name": "build",
+            "kind": "shell",
+            "status": "passed",
+            "started": "2026-12-10T05:32:03.292930002Z",
+            "finished": "2026-12-10T05:32:04.313153499Z",
+            "elapsed": "1s",
+            "input": "Builds the firmware.",
+            "loops": 1,
+            "log": "logs/0001/build~1",
+            "output_log": "steps/build/1/output.log"
+          },
+          {
+            "name": "device",
+            "kind": "wait",
+            "status": "running",
+            "started": "2026-12-10T05:32:04.323406661Z",
+            "elapsed": "0s",
+            "input": "waiting for: The next batch device test [needs build]",
+            "loops": 1,
+            "waiting": "The next batch device test",
+            "log": "logs/0001/device~1"
+          },
+          {
+            "name": "report",
+            "kind": "shell",
+            "status": "pending",
+            "input": "Reports the result. [needs device]"
+          }
+        ],
+        "pending": [],
+        "waiting": [
+          {
+            "id": "q1",
+            "step": "device",
+            "description": "The next batch device test",
+            "until": "file",
+            "since": "2026-12-10T05:32:04.326663096Z",
+            "waited": "0s",
+            "attempt": 1,
+            "attempts": 1,
+            "timeout": "12h",
+            "timeout_at": "2026-12-10T17:32:04.326663096Z",
+            "timeout_left": "377h32m"
+          }
+        ],
+        "limits": {
+          "shell": {
+            "in_use": 0
+          }
+        },
+        "last_event": "2026-11-24T23:00:00Z",
+        "follow": {
+          "terminal": "looprail runs status --watch '/p/.looprail/runs/wait-file'",
+          "browser": "looprail runs status --web '/p/.looprail/runs/wait-file'"
+        },
+        "resumable": false,
+        "dir": "/p/.looprail/runs/wait-file",
+        "logs": "logs",
+        "checkpoint": "checkpoint.json"
+      }
+    ],
+    "cursor": 7,
+    "next": "The run waits on its wait steps' conditions, under waiting: tell the user what each waits for, since when, its attempt, the time left of its timeout and what its condition met. No answer ends a wait, so there is nothing to ask the user; only a wait that takes_signal can be released or failed, with signal_looprail, and only when the user asks. Call get_looprail_status {\"run_id\":\"wait-file\",\"since\":7,\"wait_for\":\"step\",\"wait_seconds\":10} now, then tell the user what changed."
+  },
+  "get_looprail_steps": {
+    "run_id": "wait-file",
+    "steps": [
+      {
+        "name": "build",
+        "kind": "shell",
+        "status": "passed",
+        "started": "2026-12-10T05:32:03.292930002Z",
+        "finished": "2026-12-10T05:32:04.313153499Z",
+        "elapsed": "1s",
+        "input": "Builds the firmware.",
+        "loops": 1,
+        "log": "logs/0001/build~1",
+        "output_log": "steps/build/1/output.log"
+      },
+      {
+        "name": "device",
+        "kind": "wait",
+        "status": "running",
+        "started": "2026-12-10T05:32:04.323406661Z",
+        "elapsed": "0s",
+        "input": "waiting for: The next batch device test [needs build]",
+        "loops": 1,
+        "waiting": "The next batch device test",
+        "log": "logs/0001/device~1"
+      },
+      {
+        "name": "report",
+        "kind": "shell",
+        "status": "pending",
+        "input": "Reports the result. [needs device]"
+      }
+    ]
+  }
+}

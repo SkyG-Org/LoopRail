@@ -32,8 +32,7 @@ func (h *handlers) readPart(id string, ref runRef) (*mcp.CallToolResult, any, er
 	return text(asJSON(v)), nil, nil
 }
 
-// partValue is the value runPart gives as JSON, but for the design of a run
-// that has none yet, which is an error.
+// partValue is the value runPart gives as JSON.
 func partValue(rv runView, ref runRef, now time.Time) (any, error) {
 	switch ref.part {
 	case partDesign:

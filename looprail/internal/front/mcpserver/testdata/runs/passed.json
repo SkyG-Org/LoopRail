@@ -1,0 +1,192 @@
+{
+  "get_looprail_design": {
+    "event": "design",
+    "looprail": "ship",
+    "description": "Builds, tests and ships.",
+    "path": "/w/002/ship.toml",
+    "steps": [
+      {
+        "step": "build",
+        "kind": "shell",
+        "description": "Builds the binary."
+      },
+      {
+        "step": "test",
+        "kind": "shell-gate",
+        "description": "Runs the tests.",
+        "needs": [
+          "build"
+        ]
+      },
+      {
+        "step": "lint",
+        "kind": "shell",
+        "description": "Lints the code.",
+        "needs": [
+          "build"
+        ]
+      },
+      {
+        "step": "ship",
+        "kind": "shell",
+        "description": "Ships it.",
+        "needs": [
+          "test",
+          "lint"
+        ]
+      }
+    ]
+  },
+  "get_looprail_limits": {
+    "run_id": "passed",
+    "limits": {}
+  },
+  "get_looprail_operator": {
+    "error": "run passed has no operator"
+  },
+  "get_looprail_requests": {
+    "run_id": "passed",
+    "requests": []
+  },
+  "get_looprail_state": {
+    "error": "run passed has no [state]"
+  },
+  "get_looprail_status": {
+    "runs": [
+      {
+        "run_id": "passed",
+        "looprail": "ship",
+        "state": "passed",
+        "started": "2026-11-24T00:00:00Z",
+        "session": 1,
+        "inputs": {
+          "": {}
+        },
+        "end": "passed",
+        "line": "looprail-run: passed passed 4/4",
+        "done": 4,
+        "total": 4,
+        "steps": [
+          {
+            "name": "build",
+            "kind": "shell",
+            "status": "passed",
+            "started": "2026-11-24T23:42:26.007663777Z",
+            "finished": "2026-11-24T23:42:26.032903523Z",
+            "elapsed": "0s",
+            "input": "Builds the binary.",
+            "loops": 1,
+            "log": "logs/0001/build~1",
+            "output_log": "steps/build/1/output.log"
+          },
+          {
+            "name": "test",
+            "kind": "shell-gate",
+            "status": "passed",
+            "started": "2026-11-24T23:42:26.041976492Z",
+            "finished": "2026-11-24T23:42:26.072002249Z",
+            "elapsed": "0s",
+            "input": "Runs the tests. [needs build]",
+            "loops": 1,
+            "accepted": true,
+            "decision": "accepted",
+            "log": "logs/0001/test~1",
+            "output_log": "steps/test/1/output.log"
+          },
+          {
+            "name": "lint",
+            "kind": "shell",
+            "status": "passed",
+            "started": "2026-11-24T23:42:26.039199288Z",
+            "finished": "2026-11-24T23:42:26.054908309Z",
+            "elapsed": "0s",
+            "input": "Lints the code. [needs build]",
+            "loops": 1,
+            "log": "logs/0001/lint~1",
+            "output_log": "steps/lint/1/output.log"
+          },
+          {
+            "name": "ship",
+            "kind": "shell",
+            "status": "passed",
+            "started": "2026-11-24T23:42:26.078989498Z",
+            "finished": "2026-11-24T23:42:26.096965528Z",
+            "elapsed": "0s",
+            "input": "Ships it. [needs test, lint]",
+            "loops": 1,
+            "log": "logs/0001/ship~1",
+            "output_log": "steps/ship/1/output.log"
+          }
+        ],
+        "pending": [],
+        "last_event": "2026-11-24T23:00:00Z",
+        "exit": 0,
+        "follow": {
+          "terminal": "looprail runs status --watch '/p/.looprail/runs/passed'",
+          "browser": "looprail runs status --web '/p/.looprail/runs/passed'"
+        },
+        "resumable": false,
+        "dir": "/p/.looprail/runs/passed",
+        "logs": "logs",
+        "checkpoint": "checkpoint.json"
+      }
+    ],
+    "cursor": 7,
+    "next": "The run passed. Show the user its steps once more, with the tokens spent and the changes. There is nothing more to call."
+  },
+  "get_looprail_steps": {
+    "run_id": "passed",
+    "steps": [
+      {
+        "name": "build",
+        "kind": "shell",
+        "status": "passed",
+        "started": "2026-11-24T23:42:26.007663777Z",
+        "finished": "2026-11-24T23:42:26.032903523Z",
+        "elapsed": "0s",
+        "input": "Builds the binary.",
+        "loops": 1,
+        "log": "logs/0001/build~1",
+        "output_log": "steps/build/1/output.log"
+      },
+      {
+        "name": "test",
+        "kind": "shell-gate",
+        "status": "passed",
+        "started": "2026-11-24T23:42:26.041976492Z",
+        "finished": "2026-11-24T23:42:26.072002249Z",
+        "elapsed": "0s",
+        "input": "Runs the tests. [needs build]",
+        "loops": 1,
+        "accepted": true,
+        "decision": "accepted",
+        "log": "logs/0001/test~1",
+        "output_log": "steps/test/1/output.log"
+      },
+      {
+        "name": "lint",
+        "kind": "shell",
+        "status": "passed",
+        "started": "2026-11-24T23:42:26.039199288Z",
+        "finished": "2026-11-24T23:42:26.054908309Z",
+        "elapsed": "0s",
+        "input": "Lints the code. [needs build]",
+        "loops": 1,
+        "log": "logs/0001/lint~1",
+        "output_log": "steps/lint/1/output.log"
+      },
+      {
+        "name": "ship",
+        "kind": "shell",
+        "status": "passed",
+        "started": "2026-11-24T23:42:26.078989498Z",
+        "finished": "2026-11-24T23:42:26.096965528Z",
+        "elapsed": "0s",
+        "input": "Ships it. [needs test, lint]",
+        "loops": 1,
+        "log": "logs/0001/ship~1",
+        "output_log": "steps/ship/1/output.log"
+      }
+    ]
+  }
+}

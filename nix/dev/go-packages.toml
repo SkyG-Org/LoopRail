@@ -138,7 +138,10 @@ web = [
   "looprail/internal/front/render"
 ]
 "looprail/internal/front/parity.toml" = ["looprail/internal/front/parity"]
-"looprail/internal/front/parity/testdata/" = ["looprail/internal/notify"]
+"looprail/internal/front/parity/testdata/" = [
+  "looprail/internal/front/mcpserver",
+  "looprail/internal/notify"
+]
 "looprail/internal/front/web2/testdata/" = [
   "looprail/internal/run/operator/optools"
 ]

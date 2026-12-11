@@ -2,9 +2,17 @@
 # that shows it, or an exemption with the reason the TUI has none. The
 # parity check (front/parity/elements_test.go) fails on a data-el of
 # front/render/assets with no entry here, on an entry whose pane the TUI
-# does not register, and on a registered pane no entry names. facts are
-# what the replay (front/parity/replay_test.go) reads off the element and
-# the pane, for each recorded run in front/parity/testdata, and compares:
+# does not register, and on a registered pane no entry names.
+#
+# Each element, an exempt one too, also names in mcp the MCP tools and
+# resources that show it, by their names in mcpserver.Answers(), or says
+# in mcp_exempt why MCP has none. The check fails on an element with
+# neither, on a name no tool or resource has, and on a tool or resource of
+# runs that no element and no view of the app below names.
+#
+# facts are what the replay (front/parity/replay_test.go) reads off the
+# element, the pane and the MCP answers, for each recorded run in
+# front/parity/testdata, and compares:
 #
 #   run       the run's state, as the run bar's pill says it
 #   steps     each step's path and the words of its state
@@ -44,97 +52,119 @@
 [[element]]
 web = "version"
 pane = "status"
+mcp_exempt = "The version of looprail the server runs is its serverInfo, which initialize gives every client: no answer of a run repeats it."
 
 [[element]]
 web = "header"
 pane = "status"
+mcp = "get_looprail_status, looprail-run, set_looprail_title"
 
 [[element]]
 web = "run-bar"
 pane = "status"
 facts = ["run"]
+mcp = "get_looprail_status, looprail-run, get_looprail_limits, looprail-run-limits, get_looprail_capacity"
 
 [[element]]
 web = "status-bar"
 pane = "status"
+mcp = "get_looprail_status, looprail-run"
 
 [[element]]
 web = "controls"
 pane = "controls"
+mcp = "control_looprail_run, cancel_looprail, resume_looprail"
 
 [[element]]
 web = "line"
 pane = "steps"
 facts = ["steps", "counts"]
+mcp = "get_looprail_steps, looprail-run-steps"
 
 [[element]]
 web = "rows"
 pane = "steps"
 facts = ["items"]
+mcp = "get_looprail_steps, looprail-run-steps, looprail-run-step"
 
 [[element]]
 web = "loops"
 pane = "steps"
+mcp = "get_looprail_steps, looprail-run-steps"
 
 [[element]]
 web = "outline"
 pane = "steps"
+mcp = "get_looprail_steps, looprail-run-steps"
 
 [[element]]
 web = "margin-notes"
 pane = "steps"
+mcp = "get_looprail_steps, looprail-run-steps"
 
 [[element]]
 web = "run-switcher"
 pane = "detail"
+mcp = "get_looprail_status, looprail-runs"
 
 [[element]]
 web = "detail"
 pane = "detail"
+mcp = "looprail-run-step, get_looprail_logs, looprail-run-step-logs, get_looprail_output, looprail-run-step-output, looprail-run-step-state"
 
 [[element]]
 web = "requests"
 pane = "requests"
 facts = ["requests", "asks", "migrate"]
+mcp = "get_looprail_requests, looprail-run-requests, looprail-run-request, provide_looprail_input"
 
 [[element]]
 web = "failure"
 pane = "failure"
 facts = ["choices"]
+mcp = "get_looprail_requests, looprail-run-requests, provide_looprail_input"
 
 [[element]]
 web = "operator-status"
 pane = "failure"
+mcp = "get_looprail_operator, looprail-run-operator"
 
 [[element]]
 web = "operator"
 pane = "operator"
+mcp = "ask_operator, reflect, get_looprail_operator, looprail-run-operator-turn, stop_operator_turn"
 
 [[element]]
 web = "operator-update"
 pane = "operator"
+mcp = "get_looprail_operator, looprail-run-operator"
 
 [[element]]
 web = "notes"
 pane = "operator"
+mcp = "get_looprail_operator, looprail-run-operator"
 
 [[element]]
 web = "trail"
 pane = "trail"
 facts = ["trail"]
+mcp = "get_looprail_trail, looprail-run-trail"
 
 [[element]]
 web = "setup"
 pane = "setup"
+mcp = "get_looprail_design, looprail-run-design"
 
 [[element]]
 web = "signal"
 pane = "detail"
+mcp = "signal_looprail"
 
 [[exempt]]
 web = "trail-grip"
 what = "drag to resize"
 reason = "A terminal has no pointer to drag: the TUI lays its views out to the terminal's size, and the Trail is a view of its own."
+mcp_exempt = "A client lays out what it shows of a run itself: the answers carry no layout."
 
 [[exempt]]
 what = "hover highlights"
@@ -144,6 +174,7 @@ reason = "A terminal has no hover: the selected row is the one the TUI marks."
 web = "trail-sheet"
 what = "the phone sheet"
 reason = "The sheet is how the trail fits a phone's screen; a terminal has no phone layout."
+mcp_exempt = "A client lays out what it shows of a run itself, on a phone too: the answers carry no layout."
 
 [[exempt]]
 what = "URL hashes"
@@ -153,21 +184,25 @@ reason = "The hash names the page's view and step so a link opens them; a termin
 web = "theme-toggle"
 what = "the theme toggle"
 reason = "The terminal's own colours are the TUI's theme."
+mcp_exempt = "A client draws the answers in its own colours."
 
 [[exempt]]
 web = "simple-switch"
 what = "the switch to the Simple page"
 reason = "It switches to the Simple page run --web serves beside this one, which is exempt; the TUI has no Simple page to switch to."
+mcp_exempt = "The Simple page is a second view of the same run; a client that wants a summary makes it from the same answers."
 
 [[exempt]]
 web = "chooser"
 what = "the chooser of looprails"
 reason = "It picks a looprail on the page of a folder of looprail files, which shows no run; the TUI shows one run."
+mcp = "start_looprail"
 
 [[exempt]]
 web = "state-view"
 what = "the State view"
 reason = "The TUI shows no state yet: the runs that keep a state, their entries, values and histories are the page's alone for now."
+mcp = "get_looprail_state, looprail-run-state"
 
 [[exempt]]
 what = "the state chips, pips and trace on the Line"
@@ -181,10 +216,29 @@ reason = "The TUI shows no state yet, so its detail of a step says nothing of th
 web = "run-outputs"
 what = "the run's outputs, once the run is over"
 reason = "The TUI's screen closes with the run, and its end summary prints the outputs below it; the page, which stays up, shows them in a modal, opened by itself when the run ends and from a button of the run bar."
+mcp = "get_looprail_status, looprail-run"
 
 [[exempt]]
 what = "JSON values as a line or a chip that opens the value viewer"
 reason = "The page draws every value as one component (ts/common/json.ts): a line of at most 80 characters, and a chip for a value the line does not hold, which opens the whole value in a dialog of its own, as a tree of folds with Expand all and Copy. The TUI shows such a value as compact JSON on one line, which a terminal pane scrolls, as it has no pointer to fold a tree with and no clipboard to copy one to."
+
+# The views of the MCP App, by their ui:// resource, and the tools and
+# resources each draws a run from. Element coverage fails on a view of
+# mcpserver.Apps() with no entry, on one that names no resource, and on a
+# name no tool or resource has. What the views leave out of the page is
+# an app_exempt, with its reason.
+
+[[app]]
+uri = "ui://looprail/runs"
+mcp = "looprail-runs, start_looprail"
+
+[[app]]
+uri = "ui://looprail/run"
+mcp = "looprail-run, looprail-run-events, get_looprail_events, provide_looprail_input, cancel_looprail, resume_looprail"
+
+[[app_exempt]]
+what = "the Line, the trail, the operator and the setup"
+reason = "The app is the run in short inside a chat: its state, its steps, what it asks and its last events, with the calls that answer and stop it. The client's model reads the rest through the tools and resources the elements above name, and a person opens the page for it."
 
 # The server facts: every field of an MCP answer that no --std event or
 # field carries, as <answer type>.<JSON name>, such as RunOutput.pid, or a

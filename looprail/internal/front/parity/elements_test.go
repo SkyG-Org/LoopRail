@@ -30,6 +30,8 @@ const assets = "../render/assets"
 type elements struct {
 	Element    []element    `toml:"element"`
 	Exempt     []exemption  `toml:"exempt"`
+	App        []appView    `toml:"app"`
+	AppExempt  []exemption  `toml:"app_exempt"`
 	ServerFact []serverFact `toml:"server_fact"`
 	LeftOut    []serverFact `toml:"left_out"`
 }
@@ -47,6 +49,21 @@ type element struct {
 	Web   string   `toml:"web"`
 	Pane  string   `toml:"pane"`
 	Facts []string `toml:"facts"`
+	shownBy
+}
+
+// shownBy is what of MCP shows an element: the tools and resources, by their
+// names in mcpserver.Answers(), comma-separated, or why none does.
+type shownBy struct {
+	MCP       string `toml:"mcp"`
+	MCPExempt string `toml:"mcp_exempt"`
+}
+
+// appView is a view of the MCP App, by its ui:// resource, and the tools
+// and resources it draws a run from.
+type appView struct {
+	URI string `toml:"uri"`
+	MCP string `toml:"mcp"`
 }
 
 // exemption is what the page has and the TUI does not, with the reason: an
@@ -55,19 +72,29 @@ type exemption struct {
 	Web    string `toml:"web"`
 	What   string `toml:"what"`
 	Reason string `toml:"reason"`
+	shownBy
 }
 
 func readElements(t *testing.T) elements {
 	t.Helper()
-	var e elements
-	md, err := toml.DecodeFile(manifestFile, &e)
+	e, err := decodeElements()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if extra := md.Undecoded(); len(extra) > 0 {
-		t.Fatalf("%s: unknown keys %v", manifestFile, extra)
-	}
 	return e
+}
+
+// decodeElements is parity.toml, or what is wrong with it.
+func decodeElements() (elements, error) {
+	var e elements
+	md, err := toml.DecodeFile(manifestFile, &e)
+	if err != nil {
+		return e, err
+	}
+	if extra := md.Undecoded(); len(extra) > 0 {
+		return e, fmt.Errorf("%s: unknown keys %v", manifestFile, extra)
+	}
+	return e, nil
 }
 
 // dataEl finds a data-el in the template, in markup a script writes, set

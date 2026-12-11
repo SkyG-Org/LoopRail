@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -224,38 +223,5 @@ func TestLogsMoreReadsTheWholeLog(t *testing.T) {
 	trail := toolJSON(t, cs, "get_looprail_trail", args)
 	if got, want := len(trail["records"].([]any)), len(whole["records"].([]any)); got != want {
 		t.Errorf("the call more names reads %d records, want the %d of the log", got, want)
-	}
-}
-
-// Each tool that reads a part of a run from its model keeps the answer it
-// gives of the golden run, testdata/<tool>.json, unless the format changes:
-// go test -run TestEachReadToolKeepsItsGolden -update rewrites them.
-func TestEachReadToolKeepsItsGolden(t *testing.T) {
-	rv := goldenRun()
-	// The tracker serves a clone of a run's model, which indexes it.
-	rv.m = rv.m.Clone()
-	now := time.Date(2026, 11, 2, 11, 0, 0, 0, time.UTC)
-	for tool, ref := range map[string]runRef{
-		"get_looprail_design": {part: partDesign}, "get_looprail_steps": {part: partSteps}, "get_looprail_requests": {part: partRequests},
-		"get_looprail_state": {part: partState}, "get_looprail_operator": {part: partOperator}, "get_looprail_limits": {part: partLimits},
-	} {
-		v, err := partValue(rv, ref, now)
-		if err != nil {
-			t.Errorf("%s: %v", tool, err)
-			continue
-		}
-		got, file := asJSON(v)+"\n", filepath.Join("testdata", tool+".json")
-		if *updateGolden {
-			if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		want, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got != string(want) {
-			t.Errorf("%s changed:\n%s", tool, got)
-		}
 	}
 }

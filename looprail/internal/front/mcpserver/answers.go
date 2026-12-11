@@ -23,13 +23,17 @@ type Answer struct {
 	// Std is the --std event an Out of front/events is, as the run sent
 	// it, as get_looprail_design gives the design event.
 	Std string
-	// Replies are the --std replies the tool sends a run.
+	// Replies are the --std replies the tool sends a run, itself or through
+	// the process calls of Runs, as reflect does.
 	Replies []string
 }
 
 // Answers are every tool of Catalog and every resource of runs, with what
-// each answers with. A tool's test fails on one of either that Answers
-// leaves out.
+// each answers with. TestAnswersAreEveryToolAndRunResource fails on a tool
+// the server lists, or a resource of runs it lists or has a template of,
+// that Answers leaves out, and on a name of Answers the server has not;
+// TestEachReplyGoesToALiveRunAsItsType fails on a tool that sends a reply
+// its Replies do not name, or names one it does not send.
 func Answers() []Answer {
 	status := []any{StatusOutput{}}
 	tool := func(name string, run bool, out ...any) Answer { return Answer{Name: name, Run: run, Out: out} }

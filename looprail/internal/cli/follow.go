@@ -5,10 +5,12 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	followfront "github.com/SkyG-Org/Looprail/looprail/internal/front/follow"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 )
 
-// The commands that follow a run through attachFront, as they name
-// themselves to a frontWrap.
+// The commands that follow a run through attachFront, and looprail mcp,
+// which follows each run it reports through the same front/follow call,
+// as they name themselves to a frontWrap.
 const (
 	followRunTUI      = "run"
 	followRunStd      = "run --std"
@@ -16,6 +18,7 @@ const (
 	followStatus      = "status"
 	followStatusWeb   = "status --web"
 	followStatusWatch = "status --watch"
+	followMCP         = mcpserver.FollowMode
 )
 
 // frontWrap wraps the front end of the command that follows a run, for a

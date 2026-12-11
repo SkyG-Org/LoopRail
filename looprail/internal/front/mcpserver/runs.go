@@ -18,9 +18,9 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
 )
 
-// followMode names the server to front/follow, and in the replies it
-// appends.
-const followMode = "mcp"
+// FollowMode names the server to front/follow, as the command that
+// follows a run, and in the replies it appends.
+const FollowMode = "mcp"
 
 const (
 	keepEvents  = 500
@@ -35,6 +35,9 @@ const (
 // changes a since cursor gives, and the run's last raw events.
 type tracker struct {
 	runs Runs
+	// wrap wraps the front end of each run the tracker follows, nil for
+	// none: Options.Follow.
+	wrap follow.Wrap
 
 	mu      sync.Mutex
 	byID    map[string]*followed
@@ -318,7 +321,7 @@ func (t *tracker) follow(fr *followed, f Facts) {
 	front := &followFront{t: t, fr: fr, attempt: fr.attempt, skip: skip, stage: stage, sent: sent}
 	dir := cmp.Or(f.Events, f.Dir)
 	t.wg.Go(func() {
-		follow.Attach(t.ctx, followMode, dir, front, nil, attach.Caught(func() { t.caught(fr, front) }))
+		follow.Attach(t.ctx, FollowMode, dir, front, t.wrap, attach.Caught(func() { t.caught(fr, front) }))
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		if fr.attempt != front.attempt {
@@ -348,7 +351,7 @@ type followFront struct {
 	sent  map[string]bool
 }
 
-func (f *followFront) Mode() string { return followMode }
+func (f *followFront) Mode() string { return FollowMode }
 
 func (f *followFront) Replaying() {
 	f.t.mu.Lock()

@@ -1,0 +1,290 @@
+{
+  "get_looprail_design": {
+    "event": "design",
+    "looprail": "regions",
+    "description": "Rolls out to each region.",
+    "path": "/w/002/regions.toml",
+    "steps": [
+      {
+        "step": "plan",
+        "kind": "shell",
+        "description": "Lists the regions."
+      },
+      {
+        "step": "rollout",
+        "kind": "shell",
+        "description": "Rolls out to one region; us fails the first time.",
+        "needs": [
+          "plan"
+        ],
+        "for_each": "{{ steps.plan.outputs.regions }}"
+      },
+      {
+        "step": "verify",
+        "kind": "shell-gate",
+        "description": "Checks the rollout.",
+        "needs": [
+          "rollout"
+        ]
+      }
+    ]
+  },
+  "get_looprail_limits": {
+    "run_id": "foreach",
+    "limits": {
+      "shell": {
+        "in_use": 1
+      }
+    }
+  },
+  "get_looprail_operator": {
+    "error": "run foreach has no operator"
+  },
+  "get_looprail_requests": {
+    "run_id": "foreach",
+    "requests": [
+      {
+        "id": "q1",
+        "kind": "question",
+        "step": "rollout",
+        "ask": "Step rollout failed: item 1: run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}) exited 1\nus is down\nlog: /w/001/regions-1/logs/0001/rollout~1~1. Continue, or stop?",
+        "choices": [
+          "retry",
+          "skip",
+          "stop"
+        ],
+        "failure": {
+          "error": "item 1: run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}) exited 1",
+          "output": "us is down",
+          "log": "/w/001/regions-1/logs/0001/rollout~1~1"
+        },
+        "answer": "{\"run_id\":\"foreach\",\"id\":\"q1\",\"action\":\"\u003cretry|skip|stop\u003e\"}"
+      }
+    ]
+  },
+  "get_looprail_state": {
+    "error": "run foreach has no [state]"
+  },
+  "get_looprail_status": {
+    "runs": [
+      {
+        "run_id": "foreach",
+        "looprail": "regions",
+        "state": "needs_input",
+        "started": "2026-11-24T00:00:00Z",
+        "session": 1,
+        "controls": true,
+        "inputs": {
+          "": {}
+        },
+        "line": "looprail-run: foreach needs_input 1/3",
+        "done": 1,
+        "total": 3,
+        "steps": [
+          {
+            "name": "plan",
+            "kind": "shell",
+            "status": "passed",
+            "started": "2026-11-24T23:42:26.185671505Z",
+            "finished": "2026-11-24T23:42:26.210041915Z",
+            "elapsed": "0s",
+            "input": "Lists the regions.",
+            "output": "regions=[eu us ap]",
+            "outputs": {
+              "regions": [
+                "eu",
+                "us",
+                "ap"
+              ]
+            },
+            "loops": 1,
+            "log": "logs/0001/plan~1",
+            "output_log": "steps/plan/1/output.log"
+          },
+          {
+            "name": "rollout",
+            "kind": "shell",
+            "status": "failed",
+            "started": "2026-11-24T23:42:26.216174685Z",
+            "finished": "2026-11-24T23:42:26.242071851Z",
+            "elapsed": "0s",
+            "input": "Rolls out to one region; us fails the first time. [needs plan]",
+            "output": "3 items",
+            "outputs": {
+              "entries": [
+                {
+                  "item": "eu"
+                },
+                {
+                  "item": "us"
+                },
+                {
+                  "item": "ap"
+                }
+              ]
+            },
+            "loops": 1,
+            "items": [
+              {
+                "index": 0,
+                "label": "\"eu\"",
+                "status": "failed",
+                "error": "run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}): context canceled",
+                "started": "2026-11-24T23:42:26.216174685Z",
+                "log": "logs/0001/rollout~1~0",
+                "output_log": "steps/rollout/1/items/0/output.log"
+              },
+              {
+                "index": 1,
+                "label": "\"us\"",
+                "status": "failed",
+                "error": "run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}) exited 1",
+                "started": "2026-11-24T23:42:26.216174685Z",
+                "log": "logs/0001/rollout~1~1",
+                "output_log": "steps/rollout/1/items/1/output.log"
+              },
+              {
+                "index": 2,
+                "label": "\"ap\"",
+                "status": "failed",
+                "error": "run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}): context canceled",
+                "started": "2026-11-24T23:42:26.216174685Z",
+                "log": "logs/0001/rollout~1~2",
+                "output_log": "steps/rollout/1/items/2/output.log"
+              }
+            ],
+            "decision": "failed: item 1: run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}) exited 1",
+            "error": "item 1: run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}) exited 1"
+          },
+          {
+            "name": "verify",
+            "kind": "shell-gate",
+            "status": "pending",
+            "input": "Checks the rollout. [needs rollout]"
+          }
+        ],
+        "pending": [
+          {
+            "id": "q1",
+            "kind": "question",
+            "step": "rollout",
+            "ask": "Step rollout failed: item 1: run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}) exited 1\nus is down\nlog: /w/001/regions-1/logs/0001/rollout~1~1. Continue, or stop?",
+            "choices": [
+              "retry",
+              "skip",
+              "stop"
+            ],
+            "failure": {
+              "error": "item 1: run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}) exited 1",
+              "output": "us is down",
+              "log": "/w/001/regions-1/logs/0001/rollout~1~1"
+            },
+            "answer": "{\"run_id\":\"foreach\",\"id\":\"q1\",\"action\":\"\u003cretry|skip|stop\u003e\"}"
+          }
+        ],
+        "limits": {
+          "shell": {
+            "in_use": 1
+          }
+        },
+        "last_event": "2026-11-24T23:00:00Z",
+        "follow": {
+          "terminal": "looprail runs status --watch '/p/.looprail/runs/foreach'",
+          "browser": "looprail runs status --web '/p/.looprail/runs/foreach'"
+        },
+        "resumable": false,
+        "dir": "/p/.looprail/runs/foreach",
+        "logs": "logs",
+        "checkpoint": "checkpoint.json"
+      }
+    ],
+    "cursor": 7,
+    "next": "Ask the user what the run's pending request q1 asks, unless they already answered it, then call provide_looprail_input {\"run_id\":\"foreach\",\"id\":\"q1\",\"action\":\"\u003cretry|skip|stop\u003e\"} with their answer."
+  },
+  "get_looprail_steps": {
+    "run_id": "foreach",
+    "steps": [
+      {
+        "name": "plan",
+        "kind": "shell",
+        "status": "passed",
+        "started": "2026-11-24T23:42:26.185671505Z",
+        "finished": "2026-11-24T23:42:26.210041915Z",
+        "elapsed": "0s",
+        "input": "Lists the regions.",
+        "output": "regions=[eu us ap]",
+        "outputs": {
+          "regions": [
+            "eu",
+            "us",
+            "ap"
+          ]
+        },
+        "loops": 1,
+        "log": "logs/0001/plan~1",
+        "output_log": "steps/plan/1/output.log"
+      },
+      {
+        "name": "rollout",
+        "kind": "shell",
+        "status": "failed",
+        "started": "2026-11-24T23:42:26.216174685Z",
+        "finished": "2026-11-24T23:42:26.242071851Z",
+        "elapsed": "0s",
+        "input": "Rolls out to one region; us fails the first time. [needs plan]",
+        "output": "3 items",
+        "outputs": {
+          "entries": [
+            {
+              "item": "eu"
+            },
+            {
+              "item": "us"
+            },
+            {
+              "item": "ap"
+            }
+          ]
+        },
+        "loops": 1,
+        "items": [
+          {
+            "index": 0,
+            "label": "\"eu\"",
+            "status": "failed",
+            "error": "run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}): context canceled",
+            "started": "2026-11-24T23:42:26.216174685Z",
+            "log": "logs/0001/rollout~1~0",
+            "output_log": "steps/rollout/1/items/0/output.log"
+          },
+          {
+            "index": 1,
+            "label": "\"us\"",
+            "status": "failed",
+            "error": "run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}) exited 1",
+            "started": "2026-11-24T23:42:26.216174685Z",
+            "log": "logs/0001/rollout~1~1",
+            "output_log": "steps/rollout/1/items/1/output.log"
+          },
+          {
+            "index": 2,
+            "label": "\"ap\"",
+            "status": "failed",
+            "error": "run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}): context canceled",
+            "started": "2026-11-24T23:42:26.216174685Z",
+            "log": "logs/0001/rollout~1~2",
+            "output_log": "steps/rollout/1/items/2/output.log"
+          }
+        ],
+        "decision": "failed: item 1: run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}) exited 1",
+        "error": "item 1: run[0] (if [ {{ each }} = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out {{ each }}) exited 1"
+      },
+      {
+        "name": "verify",
+        "kind": "shell-gate",
+        "status": "pending",
+        "input": "Checks the rollout. [needs rollout]"
+      }
+    ]
+  }
+}

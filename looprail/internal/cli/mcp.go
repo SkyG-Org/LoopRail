@@ -73,7 +73,7 @@ func mcpCmd(ctx context.Context, env environ, args []string, stdin io.Reader, st
 		ui.New(stderr, env.get).Error(err.Error())
 		return 2
 	}
-	return serveMCP(ctx, env, args, stdin, stdout, stderr, []string{self})
+	return serveMCP(ctx, env, args, stdin, stdout, stderr, []string{self}, nil)
 }
 
 type nopWriteCloser struct{ io.Writer }
@@ -112,7 +112,9 @@ func serveTools(ctx context.Context, cmd, name string, register func(*mcp.Server
 // it owns.
 // self is the command that starts looprail, for the runs' children. env is
 // the environment and working directory the server and its runs read.
-func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer, self []string) int {
+// wrap, unless it is nil, wraps the front end of each run the server
+// follows, as attachFront's does.
+func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer, self []string, wrap frontWrap) int {
 	errs := ui.New(stderr, env.get)
 	fs := newFlags("mcp", stderr)
 	o := mcpFlags(fs)
@@ -149,7 +151,7 @@ func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	update.Start()
 	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: withKindLimits(cfg.KindLimits(), o.kinds), SlotsDir: rundir.SlotsDir(home), Runs: env.runsDir(), Env: env.vars, Log: stderr})
 	notice := startMCPNotice(ctx, env, project)
-	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: o.global, Runs: mcpRuns{sup}, CLI: cliSchema, Log: stderr, UpdateNotice: notice.text})
+	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: o.global, Runs: mcpRuns{sup}, Follow: wrap, CLI: cliSchema, Log: stderr, UpdateNotice: notice.text})
 	err = server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})
 	notice.stop(mcpNoticeWait)
 	telemetry.Flush()

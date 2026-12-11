@@ -19,6 +19,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/follow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
@@ -84,6 +85,9 @@ type Options struct {
 	// Runs owns the runs' processes: the supervisor, which cli/mcp.go
 	// wires in.
 	Runs Runs
+	// Follow wraps the front end of each run the server follows through
+	// front/follow, for a test that sees what each receives; nil wraps none.
+	Follow follow.Wrap
 	// CLI is what looprail help --json prints for a command, such as run or
 	// runs resume, and for every command when it is empty. The CLI tool and
 	// resource answer with an error when it is nil.
@@ -157,6 +161,7 @@ func SpecPageURI(page string) string {
 // finished the handshake.
 func New(o Options) *Server {
 	h := &handlers{o: o, t: newTracker(o.Runs)}
+	h.t.wrap = o.Follow
 	a := &aliases{h: h}
 	s := mcp.NewServer(&mcp.Implementation{Name: "looprail", Version: o.Version}, &mcp.ServerOptions{
 		Instructions: instructions,

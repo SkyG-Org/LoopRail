@@ -92,7 +92,7 @@ func RunResources() []RunResource {
 	}
 	return []RunResource{
 		r("", "looprail-run", "The run: its state, session, title, counts, steps in short, open requests, waits, limits, operator in short, resume and outputs. The same JSON as get_looprail_status with its run_id.", jsonMIME),
-		r("/"+partDesign, "looprail-run-design", "The run's design, as its design event gave it: the looprail's steps with their kinds, needs and loops, and its agents. null before the event.", jsonMIME),
+		r("/"+partDesign, "looprail-run-design", "The run's design, as its design event gave it: the looprail's steps with their kinds, needs and loops, and its agents. Before the event it is not found, as get_looprail_design errors then.", jsonMIME),
 		r("/"+partSteps, "looprail-run-steps", "Every step of the run, in the order its events named them, and the steps of each looprail step's earlier loops by their loop paths.", jsonMIME),
 		r("/"+partSteps+"/{+path}", "looprail-run-step", "One step, by its name as single[0]/review or its loop path as w@1[0]/probe, with its attempts, items and files; or one item of a for_each step, as rollout[1], with its attempts.", jsonMIME),
 		r("/"+partRequests, "looprail-run-requests", "Every request the run waits for a person to answer, each with the provide_looprail_input call that answers it.", jsonMIME),
@@ -246,6 +246,9 @@ func runPart(rv runView, ref runRef, now time.Time) (string, string, error) {
 	case "":
 		v = runResource(rv, now)
 	case partDesign:
+		if rv.m.Design == nil {
+			return "", "", missing("run %s has no design yet: its design event has not come", rv.facts.ID)
+		}
 		v = rv.m.Design
 	case partSteps:
 		if ref.arg == "" {
