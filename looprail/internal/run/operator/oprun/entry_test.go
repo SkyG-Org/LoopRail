@@ -14,9 +14,11 @@ import (
 // An ended run's ask and reflect load its looprail with the @<agent> sets
 // it started with, which only its state.json holds, so a set-only model or
 // command reaches the operator's agent. A run an older looprail recorded
-// has no sets, and a set the file no longer takes names the run.
+// has no sets. A set of an agent the file no longer defines is left out, so
+// the operator still opens, and a set the file's agent no longer takes
+// names the run.
 func TestAnEndedRunsOperatorTakesTheSetsTheRunStartedWith(t *testing.T) {
-	model, command := "big", []string{"my-acp", "--fast"}
+	model, command, row := "big", []string{"my-acp", "--fast"}, 3
 	for _, tc := range []struct {
 		name string
 		sets spec.Sets
@@ -24,7 +26,8 @@ func TestAnEndedRunsOperatorTakesTheSetsTheRunStartedWith(t *testing.T) {
 	}{
 		{"with sets", spec.Sets{"@ops": {Model: &model, Command: command}}, ""},
 		{"recorded before sets", nil, ""},
-		{"a set the file no longer takes", spec.Sets{"@gone": {Model: &model}}, "applying the sets the run in"},
+		{"an agent edited out", spec.Sets{"@ops": {Model: &model, Command: command}, "@gone": {Model: &model}}, ""},
+		{"a set the agent no longer takes", spec.Sets{"@ops": {LLM: &row}}, "applying the sets the run in"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			work, dir := t.TempDir(), t.TempDir()

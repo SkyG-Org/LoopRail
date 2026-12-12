@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
 // run with no mode flag at a terminal offers to update a file of an older
@@ -328,6 +330,41 @@ func TestStdOfferMigrate(t *testing.T) {
 	}
 	if !strings.Contains(readText(t, main), "spec_version = \""+spec.Version+"\"") {
 		t.Errorf("the automatic steps were not written:\n%s", readText(t, main))
+	}
+}
+
+// run --std --offer-migrate offers nothing when nobody can answer: in a run
+// an MCP server started, whose stdin no person reads, nor for a looprail on
+// stdin, which cannot be rewritten. Each fails as a run with nobody to ask
+// does, with no migrate event, and the file keeps its bytes.
+func TestStdOfferMigrateWithNobodyToAsk(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hello.toml")
+	writeFile(t, path, oldHello)
+	for _, c := range []struct {
+		name, stdin, path, want string
+		mcp                     bool
+	}{
+		{"an MCP server's run", "", path, "looprail migrate --write", true},
+		{"a looprail on stdin", oldHello, "-", "the looprail on stdin cannot be rewritten", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if c.mcp {
+				t.Setenv(telemetry.EnvVia, string(telemetry.ViaMCP))
+			}
+			code, out, errOut := typed(t, c.stdin, "run", "--std", "--offer-migrate", "--dir", filepath.Join(t.TempDir(), "run"), c.path, "{}")
+			if code != 2 || !strings.Contains(errOut, c.want) {
+				t.Errorf("exit %d, stderr %q", code, errOut)
+			}
+			for line := range strings.Lines(out) {
+				var ev map[string]any
+				if json.Unmarshal([]byte(line), &ev) == nil && ev["event"] == "migrate" {
+					t.Errorf("the run offered to update: %s", line)
+				}
+			}
+			if readText(t, path) != oldHello {
+				t.Fatal("the file was rewritten")
+			}
+		})
 	}
 }
 

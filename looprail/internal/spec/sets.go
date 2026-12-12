@@ -387,6 +387,26 @@ func (f *File) ApplySets(sets Sets) error {
 	return nil
 }
 
+// Defined returns those of sets that name a named agent or a decision
+// model the file, or a looprail it runs, still defines, nil for none. A
+// run's record keeps the @<agent> sets the run started with, and the
+// looprail may have lost one of those since.
+func (f *File) Defined(sets Sets) Sets {
+	boxes, models := f.allNamedAgents(), f.allDecisionModels()
+	var out Sets
+	for name, set := range sets {
+		box, ok := strings.CutPrefix(name, AgentPrefix)
+		if !ok || (len(boxes[box]) == 0 && len(models[box]) == 0) {
+			continue
+		}
+		if out == nil {
+			out = Sets{}
+		}
+		out[name] = set
+	}
+	return out
+}
+
 func checkAgentSet(key string, set AgentSet, found []*NamedAgent, boxes map[string][]*NamedAgent, models map[string][]*DecisionModel) []string {
 	if len(found) == 0 {
 		names := "the looprail has none"

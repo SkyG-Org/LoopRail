@@ -249,6 +249,27 @@ func TestOfferWritableMatchesRunner(t *testing.T) {
 			t.Errorf("no %q in\n%s", want, out.String())
 		}
 	}
+
+	// A file that can be written is writable in the text offer, and the
+	// runner's own offer of it, in a run, says so too and writes it.
+	free := filepath.Join(t.TempDir(), "free.toml")
+	writeFile(t, free, oldHello)
+	if ev := offerEvent(planAll([]string{free}), free); len(ev.Files) != 1 || ev.Files[0].Writable == nil || !*ev.Files[0].Writable {
+		t.Fatalf("the text offer of %s: %+v", free, ev.Files)
+	}
+	s := start(t, nil, "run", "--std", "--offer-migrate", "--dir", filepath.Join(t.TempDir(), "run"), free, "{}")
+	ev := s.next()
+	files, _ := ev["files"].([]any)
+	if ev["event"] != "migrate" || len(files) != 1 {
+		t.Fatalf("the first event is not the offer of one file: %v", ev)
+	}
+	if f, _ := files[0].(map[string]any); f["writable"] != true {
+		t.Errorf("the runner's offer of %s: %v", free, f)
+	}
+	s.send(`{"migrate": {"update": true}}`)
+	if code := s.exit(); code != 0 || !strings.Contains(readText(t, free), "spec_version = \""+spec.Version+"\"") {
+		t.Errorf("the runner did not write %s: exit %d\n%s", free, code, s.stderr)
+	}
 }
 
 // The backup the text offer's event names is the copy the update makes.

@@ -36,7 +36,7 @@ Set it to an absolute path and every project shares the folder, and `runs` and `
 
 `state.json` holds:
 
-- the looprail, the folder it started in, its hash, the inputs, and `sets`: the run's [`--set @<agent>`](run-control.md) sets as given, which `runs ask` and `runs reflect` apply again once the run ended. A continue keeps them, its own `--set @<agent>` sets winning setting by setting. No step's `env.*` set is kept, but a secret put in a `command=` or `config.*` value is;
+- the looprail, the folder it started in, its hash, the inputs, and `sets`: the run's [`--set @<agent>`](run-control.md) sets as given, which `runs ask` and `runs reflect` apply again once the run ended. A continue records only the sets it ran with, its own, and none of the previous record's; a continue given no `--set` records none, so the record names no model the run did not use. No step's `env.*` set is kept, but a secret put in a `command=` or `config.*` value is;
 - every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, and `wait_ms`: how long the session's [`wait` steps](../../docs/LRPS/kinds/wait.md) waited on their condition, in milliseconds, summed over the steps, as of the last wait that ended;
 - the [limits](glossary.md#limits) in use;
 - `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause);

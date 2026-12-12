@@ -312,7 +312,9 @@ func ReflectRun(ctx context.Context, dir string, self []string) (reflection, pat
 }
 
 // runFile reads the record of the run in dir and loads its looprail, with
-// the @<agent> sets the run started with, which must enable an operator.
+// the @<agent> sets the run started with, which must enable an operator. A
+// set of an agent the looprail no longer defines is left out, so an edit
+// that removed it does not keep the operator from opening.
 func runFile(dir string) (rundir.State, *spec.File, error) {
 	st, err := rundir.Read(dir)
 	if err != nil {
@@ -329,7 +331,7 @@ func runFile(dir string) (rundir.State, *spec.File, error) {
 	if err != nil {
 		return st, nil, fmt.Errorf("loading the run's looprail: %w", err)
 	}
-	if err := f.ApplySets(st.Sets); err != nil {
+	if err := f.ApplySets(f.Defined(st.Sets)); err != nil {
 		return st, nil, fmt.Errorf("applying the sets the run in %s started with: %w", dir, err)
 	}
 	if !f.OperatorEnabled() {
