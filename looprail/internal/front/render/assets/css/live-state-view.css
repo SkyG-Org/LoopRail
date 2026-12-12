@@ -1,11 +1,7 @@
-/* The State view of the live page and its link in the header's switch:
-   the runs that keep a state on the left, and the entries of the one
-   chosen on the right. The values themselves are live-state.css's. The
-   theme's variables carry light and dark. */
-.modes a.stmode { gap: .4rem }
-.stcount { font: 600 .72rem/1.5 var(--mono); padding: 0 .4rem; border-radius: 3px; background: var(--code); color: var(--muted) }
-.modes a.stmode[aria-current] .stcount { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor }
-
+/* The State view of the live page: the runs that keep a state on the
+   left, and the entries of the one chosen on the right. The values
+   themselves are live-state.css's, and the count in the selector of the
+   views pageswitch.css's. The theme's variables carry light and dark. */
 .stview { display: none }
 .js body[data-mode="state"] > .stview:not([hidden]) { display: grid; grid-template-columns: minmax(14rem, 19rem) minmax(0, 1fr); flex: 1 1 auto; min-height: 0 }
 .js body[data-mode="state"] > .view { display: none !important }

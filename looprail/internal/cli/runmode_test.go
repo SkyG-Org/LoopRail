@@ -272,7 +272,7 @@ func TestThePickedModeRuns(t *testing.T) {
 		if code := runMode(t.Context(), opts, strings.NewReader(""), io.Discard, &stderr, h); code != 0 {
 			t.Fatalf("exit %d: %s", code, stderr.String())
 		}
-		if body := <-page; !strings.Contains(body, `data-part="now"`) || !strings.Contains(body, `href="expert"`) {
+		if body := <-page; !strings.Contains(body, `data-part="now"`) || !strings.Contains(body, `href="expert#overview~line"`) {
 			t.Errorf("web served no Simple page first: %.400s", body)
 		}
 	})

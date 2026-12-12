@@ -2,14 +2,15 @@
 // state.toml draws its [state] as the live page draws a run's that changed
 // none of it yet. It runs after live-prelude.js, for its helpers, on:
 //
-//   - the live page of state.toml given only the run's design, with no
-//     state view yet;
+//   - the Expert page run --web serves for state.toml, given only the
+//     run's design, with no state view yet, and the views part the
+//     Simple page's changes draw for it;
 //   - the page looprail render writes for state.toml, or with ?page=folder
 //     for a folder that holds it, the looprails it runs and ship.toml.
 //
 // Both show the same chips on the stops of the Line and of the line inside
 // ticket, an Its state button on each looprail stop whose looprail keeps
-// state, the State link after Setup, the State view of the run with each
+// state, the State entry of the selector after Setup, the State view of the run with each
 // entry at its default and never changed, a History that holds the
 // default alone, and Show on the line tracing an entry no step wrote. The
 // render page also lists the looprails ticket and checks run with their
@@ -22,7 +23,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const stop = path => $(`.railhost .rl-item[data-path="${path}"]`);
  const chips = path => $$(':scope > .rl-row .lsl-chips .lst-chip', stop(path)).map(b => b.dataset.kind + ':' + b.textContent);
  const said = path => chips(path).join();
- const link = () => $$('.modes[data-view]').filter(n => n.dataset.view === id).map(n => $('a[data-to="state"]', n))[0];
+ const link = () => live ? $('header.top .pageswitch a[data-to="state"]') : $$('.top > .pageswitch[data-view]').filter(n => n.dataset.view === id).map(n => $('a[data-to="state"]', n))[0];
  const row = name => $('.stv-row[data-entry="' + name + '"]');
  const title = () => ($('.stv-title') || { textContent: '' }).textContent;
  const names = () => $$('.stv-line').map(b => b.querySelector('.stv-line-n').textContent);
@@ -33,7 +34,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   location.hash = '#ship~line';
   await until(() => document.body.dataset.rail === 'on' && $('.railhost .rl-item'), 'the Line of ship');
   check(!S.any() && !$('.lsl-chips, .lsl-open'), 'ship shows state');
-  check(!$$('.modes[data-view="ship"] a[data-to="state"]').length, 'ship has a State link');
+  check(!$$('.pageswitch[data-view="ship"] a[data-to="state"]').length, 'ship has a State entry');
   location.hash = '#ship~state';
   await until(() => location.hash === '#ship~state' && document.body.dataset.mode === 'line', 'the Line, for a looprail with no state');
   location.hash = '#state~line';
@@ -79,7 +80,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => stop('plan'), 'the main line again');
 
  // The State view of the run: each entry at its default, never changed.
- check(link() && link().previousElementSibling.dataset.to === 'setup' && link().textContent === 'State0', 'the State link is ' + (link() || {}).outerHTML);
+ if (live) await sendParts({ views: window.testViews.split('987654').join('0') });
+ check(link() && link().previousElementSibling.dataset.to === 'setup' && link().textContent === 'State0', 'the State entry is ' + (link() || {}).outerHTML);
  click(link());
  await until(() => document.body.dataset.mode === 'state' && title() === 'State of ship-tickets', 'the State view of the run');
  check(link().getAttribute('aria-current') === 'page' && link().getAttribute('aria-label') === 'State, 0 changes', 'the link says ' + link().getAttribute('aria-label'));

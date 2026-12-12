@@ -18,4 +18,6 @@ interface Window {
   searchRecords: any;
   searchCap: number;
   statusFed: any;
+  testViews: string;
+  stayed: boolean;
 }

@@ -33,9 +33,10 @@
 // new to this browser, which the view, once shown, counts as seen. While
 // the view shows, the control reads Close Operator, which returns to the
 // mode the view was opened from as looprail.opctl.closeTo says, and the
-// page switch's Simple shows the run and its Expert opens the Expert page.
+// selector's Simple shows the run and its Expert, Setup and State open
+// the Expert page at those views.
 
-type PartName = 'head' | 'ident' | 'state' | 'slots' | 'runclock' | 'inputs' | 'now' | 'op' | 'time' | 'stack' | 'detail' | 'details' | 'end';
+type PartName = 'head' | 'ident' | 'state' | 'slots' | 'runclock' | 'inputs' | 'now' | 'op' | 'views' | 'time' | 'stack' | 'detail' | 'details' | 'end';
 
 // Update is one change of the page, as web2.Update sends it.
 interface Update {
@@ -158,7 +159,8 @@ function attr(name: string, value: string): string {
 }
 
 // markOf is the mark of el in root: by what names it, its id, its chip,
-// its log button, its link or its fold, else by its tag and first class.
+// its log button, its entry of the selector of the views, its link or its
+// fold, else by its tag and first class.
 function markOf(el: HTMLElement, root: HTMLElement): Mark {
   const tag = el.tagName.toLowerCase();
   const keep = el.parentElement instanceof HTMLDetailsElement ? el.parentElement.dataset.keep : undefined;
@@ -166,6 +168,7 @@ function markOf(el: HTMLElement, root: HTMLElement): Mark {
   if (el.id) sel = tag + attr('id', el.id);
   else if (el.dataset.chip) sel = tag + attr('data-chip', el.dataset.chip);
   else if (el.dataset.log !== undefined) sel = tag + '[data-log]' + attr('data-step', el.dataset.step ?? '') + attr('data-item', el.dataset.item ?? '');
+  else if (el.dataset.to) sel = tag + attr('data-to', el.dataset.to);
   else if (el instanceof HTMLAnchorElement && el.getAttribute('href')) sel = tag + attr('href', el.getAttribute('href') ?? '');
   else if (tag === 'summary' && keep) sel = 'details' + attr('data-keep', keep) + ' > summary';
   return { sel, i: Array.from(root.querySelectorAll(sel)).indexOf(el) };
@@ -277,6 +280,8 @@ function swap(name: PartName, html: string): void {
   }
   tree(el);
   if (name === 'op') paintOperator();
+  // The selector's entries carry the open sections, and the one current.
+  if (name === 'views') looprail.header.paint();
   // The server leaves a running clock's time out of a part: write it now.
   tick();
 }
@@ -529,11 +534,11 @@ function operatorShown(): boolean {
   return document.body.dataset.mode === 'operator';
 }
 
-// paintOperator says on the operator's control and the page switch
+// paintOperator says on the operator's control and the selector of the views
 // whether the view shows, and counts on the control's badge the updates
 // new to this browser, of which what the view shows is seen.
 function paintOperator(): void {
-  looprail.opctl.paint(operatorShown(), 'simple');
+  looprail.opctl.paint(operatorShown());
 }
 
 // ranHere says the page showed its run since it loaded, so Close Operator
@@ -622,9 +627,9 @@ function start(): void {
       if (operatorShown()) closeOperator();
       else showOperator(true, true);
     }
-    // The page switch's Simple is this page: from the Operator view it
-    // shows the run, and else it stays as it is.
-    if (t?.closest('.pageswitch a[data-switch="simple"]') && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+    // The selector's Simple is this page: from the Operator view it shows
+    // the run, and else it stays as it is.
+    if (t?.closest('header.top .pageswitch a[data-to="simple"]') && looprail.header.plain(e)) {
       e.preventDefault();
       showOperator(false, true);
     }

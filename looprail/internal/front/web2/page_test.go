@@ -148,13 +148,23 @@ func TestReleaseOnThePageAsksAndPostsTheSignal(t *testing.T) {
 // whole and readable, the folded status bar holds its progress bar on a
 // row of its own across its width, the button rows are centred, Pause and
 // Stop… alike wide, and the status bar takes at most a third of the
-// window. Scrolled down, only the title row and the
-// status bar under it are left at the top.
+// window. The title row holds Ask Operator, the selector of the views
+// with its four entries, State with a count of three digits, in one row,
+// each at least 44px high and none cut, and the theme button, none over
+// another. Scrolled down, only the title row and the status bar under it
+// are left at the top.
 func TestTheHeaderAtAPhonesWidthAndADesktops(t *testing.T) {
 	browsertest.Chromium(t)
 	r := replayRun(t, "wave_tickets", atQuestion("q1")).named("/home/a/proj/.looprail/runs/20261206-0123456789ab", "checkpoint.json",
 		"Ship the header of the simple page with its chips", "/home/a/proj/.looprail/wave_tickets.toml")
-	page, err := Page(r.view(Input{Root: "/home/a/proj"}))
+	r.run.Apply(&events.Operator{Event: "operator", Kind: "started", Text: "the operator started"})
+	r.run.Apply(status("Watching the tickets", nil, "medium"))
+	d := *r.run.Design
+	d.State = []events.DesignState{{Name: "phase", Default: "plan"}}
+	r.run.Apply(&d)
+	v := r.view(Input{Root: "/home/a/proj"})
+	v.Changes = 123
+	page, err := Page(v)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,6 +199,11 @@ document.addEventListener('DOMContentLoaded', function () { var tries = 0; (func
   else if (box('.top .lead').height <= 30 || box('.top .lead').right > innerWidth + 0.5 || sum.scrollWidth > sum.clientWidth + 1 || sum.scrollHeight > sum.clientHeight + 1) fail('the open description is ' + box('.top .lead').height + 'px high, ' + sum.scrollWidth + 'px wide in ' + sum.clientWidth + ', ' + sum.scrollHeight + 'px of ' + sum.clientHeight);
   sum.click();
   if (document.querySelectorAll('.pathchip').length !== 3) fail('the header has ' + document.querySelectorAll('.pathchip').length + ' chips');
+  var nav = $('.hdr-right .pageswitch'), entries = [].slice.call(nav.querySelectorAll('a')), boxes = entries.map(function (a) { return a.getBoundingClientRect(); });
+  if (entries.map(function (a) { return a.firstChild.textContent; }).join() !== 'Simple,Expert,Setup,State' || $('.stcount', nav).textContent !== '123') fail('the selector is ' + nav.outerHTML);
+  boxes.forEach(function (b, i) { if (Math.abs(b.top - boxes[0].top) > 1 || b.height < 44 || b.right > innerWidth + 0.5 || entries[i].scrollWidth > entries[i].clientWidth + 1) fail(entries[i].textContent + ' is at ' + b.left + '..' + b.right + ', ' + b.top + '+' + b.height + ', ' + entries[i].scrollWidth + 'px wide in ' + entries[i].clientWidth); });
+  var row = ['.hdr-right .opctl', '.hdr-right .pageswitch', '.hdr-right .theme-toggle'].map(box);
+  row.forEach(function (b, i) { if (b.height === 0 || (i && b.left < row[i - 1].right - 0.5) || Math.abs((b.top + b.bottom) / 2 - (row[0].top + row[0].bottom) / 2) > 2) fail('Ask Operator, the selector and the theme are ' + row.map(function (r) { return r.left + '..' + r.right + '@' + r.top; }).join(' ')); });
   if (box('.nowbox').height > innerHeight / 3 + 1) fail('the status bar is ' + box('.nowbox').height + 'px of ' + innerHeight);
   var segs = box('.nowmini .segs'), step = box('.nowmini .nowstep'), body = box('.nowbody');
   if (segs.width < body.width - 2 || segs.top < step.bottom - 1) fail('the folded progress bar is ' + segs.width + 'px of ' + body.width + ', at ' + segs.top + ' under ' + step.bottom);

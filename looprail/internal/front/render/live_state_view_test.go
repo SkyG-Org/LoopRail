@@ -5,13 +5,14 @@ import (
 	"testing"
 )
 
-// stateViewScenario draws the live page of fixture with each of scripts
-// from testdata, as liveFile does, and runs it in headless Chromium at a
-// phone's size, at 820px, where the State view stacks, and at a
-// desktop's.
+// stateViewScenario draws the Expert page run --web serves for fixture,
+// whose selector of the views the Simple page's changes draw, with each
+// of scripts from testdata, as liveFile does, and runs it in headless
+// Chromium at a phone's size, at 820px, where the State view stacks, and
+// at a desktop's.
 func stateViewScenario(t *testing.T, fixture string, scripts ...string) {
 	t.Helper()
-	file := liveFile(t, fixture, scripts...)
+	file := servedFile(t, fixture, scripts...)
 	for _, size := range []string{"390,844", "820,1000", "1440,1000"} {
 		t.Run(size, func(t *testing.T) {
 			t.Parallel()
@@ -52,15 +53,15 @@ func TestLiveStateViewOfALooprailWithNone(t *testing.T) {
 	stateViewScenario(t, "ship.toml", "live-state-view.js")
 }
 
-// The page carries the State view's script and styles, and the header's
-// State link is drawn only from the design.
+// The page carries the State view's script and styles, and its selector
+// has no State entry before the run's design says the run keeps state.
 func TestLivePageCarriesTheStateView(t *testing.T) {
 	for _, want := range []string{"live-state-view.js draws the State view", ".stview", "data-to=\"state\""} {
 		if !strings.Contains(pageAssets.LiveJS+pageAssets.LiveCSS, want) {
 			t.Errorf("the live assets have no %q", want)
 		}
 	}
-	if page := livePage(t); strings.Contains(body(page), `class="stmode"`) {
+	if page := livePage(t); strings.Contains(body(page), `data-to="state"`) {
 		t.Error("the live page draws a State link before the design came")
 	}
 }

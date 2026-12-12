@@ -606,8 +606,7 @@ namespace looprail.opView {
   // Simple page shows it at.
   export function link(): string {
     if (simple()) return '#operator';
-    const modes = document.querySelector<HTMLElement>('.modes[data-view]');
-    return '#' + (modes?.dataset.view || 'overview') + '~operator';
+    return '#' + viewId() + '~operator';
   }
 
   // showing says this page shows this view.
@@ -618,11 +617,12 @@ namespace looprail.opView {
   // paintControl readies the header's Ask Operator control, which the
   // server draws as it draws the Simple page's, and draws again as the run
   // goes, as looprail.opctl.paint says: while this view shows, it reads
-  // Close Operator and is the page current, and the page switch's Expert
-  // is not; what the view shows of the operator's updates is seen.
+  // Close Operator and is the page current, and no entry of the selector
+  // of the views is; what the view shows of the operator's updates is
+  // seen.
   function paintControl(): void {
     if (simple()) return;
-    looprail.opctl.paint(showing(), 'expert');
+    looprail.opctl.paint(showing());
   }
 
   // back is the address of the view this page showed last other than this
@@ -639,10 +639,16 @@ namespace looprail.opView {
     looprail.opctl.used('expert');
   }
 
+  // viewId is the id of the view shown, as looprail.state.here says, on a
+  // page that carries it.
+  function viewId(): string {
+    const st = (looprail as { state?: { here(): string } }).state;
+    return (st && st.here()) || 'overview';
+  }
+
   // line is the address of the Line of the view shown.
   function line(): string {
-    const modes = document.querySelector<HTMLElement>('.modes[data-view]');
-    return '#' + (modes?.dataset.view || 'overview') + '~line';
+    return '#' + viewId() + '~line';
   }
 
   // close leaves this view for the mode it was opened from, as
@@ -667,14 +673,7 @@ namespace looprail.opView {
         }
         noted();
         location.hash = link();
-        return;
       }
-      // The page switch's Expert is this page: from this view it shows
-      // the view shown before, or the Line, and else it stays as it is.
-      const me = e.target.closest('.pageswitch a[data-switch="expert"]');
-      if (!me || !(e instanceof MouseEvent) || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      if (showing()) location.hash = back || line();
     });
     document.addEventListener('looprail-navigation', () => {
       noted();

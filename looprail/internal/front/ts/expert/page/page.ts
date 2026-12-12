@@ -101,7 +101,9 @@ namespace looprail.page {
     // there rather than add an entry; 0 when it was not opened from the line.
     let depth = 0;
     let routed = false;
-    const titles = $$('.top .title, .top .modes');
+    // The titles, and the selectors of the views a page looprail render
+    // wrote holds one of per view, which show for their view alone.
+    const titles = $$('.top .title, .top > .pageswitch[data-view]');
     const narrow = window.matchMedia('(max-width: 899px)');
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
     // Every lookup by an id from the page or the address is a Map, so an id
@@ -235,19 +237,23 @@ namespace looprail.page {
 
     // The modes an address can name. Graph, and Steps before it folded into
     // Graph, were views of their own, and Overview came before the Line view:
-    // an address that names one of them opens the Line. Setup opens the
-    // agents, decision models and limits the looprail runs with, State, where
-    // the view offers it, the state the run keeps or the looprail declares,
-    // and, on a live page that offers it, Operator the Ask Operator view.
+    // an address that names one of them opens the Line, as the selector's
+    // Expert does. Setup opens the agents, decision models and limits the
+    // looprail runs with, State, where the view offers it, the state the run
+    // keeps or the looprail declares, and, on a live page that offers it,
+    // Operator the Ask Operator view.
     const modes = ['line', 'setup', 'state', 'operator', 'graph', 'steps', 'overview'];
 
     // offers is whether the view v has a view of mode: Operator on the live
-    // page, whose header's Ask Operator control opens it; else whether the
-    // header of v has a link to it, shown or not yet: on a live page, or on
-    // a page looprail render wrote, State for a looprail that keeps state.
+    // page, whose header's Ask Operator control opens it; State for a run
+    // or a looprail that keeps state, as looprail.state.any says on a live
+    // page before the selector's State arrives, else as the selector of v
+    // on a page looprail render wrote says.
     function offers(v: View, mode: string): boolean {
       if (mode === 'operator') return !!(looprail as { live?: unknown }).live;
-      return $$('.modes[data-view]').some((n) => n.dataset.view === v.id && !!$('[data-to="' + mode + '"]', n));
+      const st = (looprail as { state?: { any(): boolean } }).state;
+      if (mode === 'state' && (looprail as { live?: unknown }).live && st) return st.any();
+      return $$('.top .pageswitch[data-view]').some((n) => n.dataset.view === v.id && !!$('[data-to="' + mode + '"]', n));
     }
 
     function route(user: boolean): void {
@@ -325,12 +331,21 @@ namespace looprail.page {
         }
       }
       paintTab();
-      $$('.modes a').forEach((a) => {
-        if (a.dataset.to === mode) a.setAttribute('aria-current', 'page');
-        else a.removeAttribute('aria-current');
-      });
+      markSelector();
       mark(v);
       if (id) reveal(v, id, user ? motion() : 'auto');
+    }
+
+    // markSelector makes the entry of the mode current in the selectors of
+    // a page looprail render wrote: Expert for the Line and a step's
+    // detail, Setup and State for theirs. A live page's selector is in its
+    // title row, which live-header.js marks.
+    function markSelector(): void {
+      const to = mode === 'line' || mode === 'detail' ? 'expert' : mode;
+      $$('.top > .pageswitch a[data-to]').forEach((a) => {
+        if (a.dataset.to === to) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
+      });
     }
 
     // paintTab sets the tab's text: the step, Setup, State or Ask Operator,

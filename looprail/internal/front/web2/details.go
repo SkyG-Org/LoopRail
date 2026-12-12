@@ -362,6 +362,29 @@ func (b *builder) stateOf(f *progress.Frame) *model.State {
 	return nil
 }
 
+// keepsState says the run's looprail, or one a step of it runs, declares
+// state, as looprail.state.any does on the Expert page.
+func (b *builder) keepsState() bool {
+	d := b.run.Design
+	if d == nil {
+		return false
+	}
+	if len(d.State) > 0 {
+		return true
+	}
+	return slices.ContainsFunc(d.Steps, func(s events.DesignStep) bool { return s.Runs != nil && len(s.Runs.State) > 0 })
+}
+
+// changes counts the changes the run made to its states, its own and
+// those of the looprails it runs.
+func (b *builder) changes() int {
+	n := 0
+	for _, st := range b.run.States {
+		n += st.Changes
+	}
+	return n
+}
+
 // declsOf is the [state] of the looprail the run f runs.
 func (b *builder) declsOf(f *progress.Frame) []events.DesignState {
 	if b.run.Design == nil {

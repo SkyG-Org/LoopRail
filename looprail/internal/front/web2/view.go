@@ -82,6 +82,11 @@ type View struct {
 	Steps *StepDetail
 	// Operator is the run's operator, nil when the run has none.
 	Operator *Presence
+	// KeepsState says the run's looprail, or one it runs, declares state,
+	// and Changes counts the changes the run made to it: the selector of
+	// the views offers State then, with the count.
+	KeepsState bool
+	Changes    int
 	// Auto is the address that releases a pin, empty while none is.
 	Auto               string
 	Version, UpdateURL string
@@ -267,6 +272,7 @@ func Build(in Input) View {
 	v.Now.Waits = b.waitRows(v.End)
 	v.RunBar = b.runBar(&v)
 	v.Operator = b.presence(&v)
+	v.KeepsState, v.Changes = b.keepsState(), b.changes()
 	v.Bar = b.bar()
 	v.Layers = b.layers()
 	v.Details = b.details()

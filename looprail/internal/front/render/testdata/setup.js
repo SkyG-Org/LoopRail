@@ -18,7 +18,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  const mode = () => document.body.dataset.mode;
  try {
   await until(() => mode() === 'line' && document.body.dataset.rail === 'on', 'the Line view');
-  const setup = $('.setup'), lineTab = $('.modes a[data-to="line"]'), setupTab = $('.modes a[data-to="setup"]');
+  const setup = $('.setup'), lineTab = $('.pageswitch a[data-to="expert"]'), setupTab = $('.pageswitch a[data-to="setup"]');
+  check(lineTab.textContent === 'Expert' && !$$('.top a').some(a => a.textContent === 'Line'), 'the selector names the Line Line');
   check(!shown(setup), 'the Setup shows on the Line');
   check(shown(setupTab) && lineTab.getAttribute('aria-current') === 'page', 'the header does not mark the Line');
 

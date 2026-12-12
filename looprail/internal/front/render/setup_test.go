@@ -137,8 +137,9 @@ func TestSetupShowsTheLimits(t *testing.T) {
 	}
 }
 
-// Every link of the Setup view lands on the page, and the header switches
-// between the Line and the Setup of each looprail.
+// Every link of the Setup view lands on the page, and the header's
+// selector of the views of each looprail leads to its Line, as Expert,
+// and to its Setup.
 func TestSetupLinksLand(t *testing.T) {
 	page := body(setupPage(t, nil))
 	ids := map[string]bool{}
@@ -150,8 +151,8 @@ func TestSetupLinksLand(t *testing.T) {
 			t.Errorf("the link #%s%s lands nowhere", m[1], m[2])
 		}
 	}
-	wantAll(t, "the page", page, `<nav class="modes js-only" data-view="overview" aria-label="Views of setup"><a href="#overview~line" data-to="line">Line</a><a href="#overview~setup" data-to="setup">Setup</a></nav>`)
-	wantAll(t, "the folder page", body(folderPage(t)), `<a href="#ship~setup" data-to="setup">Setup</a>`, `<a href="#docs~setup" data-to="setup">Setup</a>`)
+	wantAll(t, "the page", page, `<nav class="pageswitch js-only" data-el="view-selector" aria-label="Views of setup" data-view="overview"><a href="#overview~line" data-to="expert"`, `>Expert</a><a href="#overview~setup" data-to="setup"`)
+	wantAll(t, "the folder page", body(folderPage(t)), `<a href="#ship~setup" data-to="setup"`, `<a href="#docs~setup" data-to="setup"`)
 }
 
 // A folder's step named setup takes another id, so #<looprail>~setup

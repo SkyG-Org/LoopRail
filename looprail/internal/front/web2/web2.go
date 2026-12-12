@@ -123,7 +123,7 @@ func pageScript() string {
 var (
 	pageCSS = template.CSS(read("page.css"))
 	pageJS  = template.JS(pageScript())
-	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"plain": plain, "md": md, "mdInline": mdInline, "tag": lineTag, "fold": foldOf}).Parse(read("page.html.tmpl")))
+	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"plain": plain, "md": md, "mdInline": mdInline, "tag": lineTag, "fold": foldOf, "selector": render.ViewSelector}).Parse(read("page.html.tmpl")))
 )
 
 // doc is what the page's template draws.
@@ -144,9 +144,18 @@ func Page(v View) ([]byte, error) {
 	return b.Bytes(), err
 }
 
+// Selector is the selector of the run's views, the views part, which the
+// Expert page draws from the Simple page's changes too: Simple, marked
+// current, Expert, Setup, and State with its count once the run's design
+// says it keeps state. Its addresses are relative to the one token both
+// pages are served under.
+func (v View) Selector() render.Selector {
+	return render.Selector{Simple: "simple", Expert: "expert", View: "overview", Label: "Views of the run", State: v.KeepsState, Changes: v.Changes, Here: "simple"}
+}
+
 // Parts are the parts of the page a change redraws, by the data-part that
 // holds each.
-var Parts = []string{"head", "ident", "state", "slots", "runclock", "inputs", "now", "op", "time", "stack", "detail", "details", "end"}
+var Parts = []string{"head", "ident", "state", "slots", "runclock", "inputs", "now", "op", "views", "time", "stack", "detail", "details", "end"}
 
 // Update is one change of the page, as the server sends it to the page's
 // script: the HTML of each part, and what the page shows beside them.

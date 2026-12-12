@@ -11,9 +11,9 @@
 // The control works the same on both pages. Ask Operator opens the
 // Operator view: the Simple page shows it at #operator, in place of the
 // run, and the Expert page as a view of its own. While the view shows,
-// the control reads Close Operator and is the page current, and the page
-// switch's link to the page itself is no longer current, so both of its
-// links lead out of the view, each to its mode. Close Operator returns to
+// the control reads Close Operator and is the page current, and no entry
+// of the selector of the views is, so each leads out of the view, to its
+// own. Close Operator returns to
 // the mode the view was opened from: the page's own, once the page showed
 // its run since it loaded; else the mode last used in this browser, which
 // can be the other page's.
@@ -55,16 +55,17 @@ namespace looprail.opctl {
     return stored(modeKey);
   }
 
-  // switchLink is the page switch's link to mode.
+  // switchLink is the selector's entry that leads to mode: Simple, or
+  // Expert, which opens the Expert page's Line.
   export function switchLink(mode: Mode): HTMLAnchorElement | null {
-    return document.querySelector<HTMLAnchorElement>('.pageswitch a[data-switch="' + mode + '"]');
+    return document.querySelector<HTMLAnchorElement>('header.top .pageswitch a[data-to="' + mode + '"]');
   }
 
-  // paint says, on the page of mode here, whether the Operator view
-  // shows: the control's label, the control current while it shows, and
-  // the page switch's link to here current only while it does not. What
-  // the view shows is seen.
-  export function paint(showing: boolean, here: Mode): void {
+  // paint says whether the Operator view shows: the control's label, the
+  // control current while it shows, and the selector's entries, of which
+  // looprail.header.mark makes none current while it does. What the view
+  // shows is seen.
+  export function paint(showing: boolean): void {
     const ctl = control();
     if (ctl) {
       const cta = ctl.querySelector<HTMLElement>('.opcta');
@@ -72,12 +73,7 @@ namespace looprail.opctl {
       if (showing) ctl.setAttribute('aria-current', 'page');
       else ctl.removeAttribute('aria-current');
     }
-    const self = switchLink(here);
-    if (self) {
-      self.classList.toggle('on', !showing);
-      if (showing) self.removeAttribute('aria-current');
-      else self.setAttribute('aria-current', 'page');
-    }
+    looprail.header.mark();
     fresh(showing);
   }
 
