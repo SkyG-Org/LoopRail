@@ -714,6 +714,36 @@ func TestTheRunDetailsCard(t *testing.T) {
 	}
 }
 
+// A page that attaches once the confirmation and the inputs form were
+// answered, and so never saw them open, marks the inputs as one that
+// followed the run from its start: the input left at its default, the
+// one given in place of its default with that default, and the one the
+// confirmation says takes a null default, which its event leaves out.
+func TestAPageThatAttachesLateMarksTheDefaults(t *testing.T) {
+	run := model.New()
+	for _, ev := range []any{demoDesign(),
+		&events.Confirm{Event: "confirm", Inputs: []events.ConfirmInput{{Name: "slug", Source: "required"}, {Name: "issue", Default: 1.0, Value: 1.0, Source: "default"},
+			{Name: "draft", Default: false, Value: false, Source: "default"}, {Name: "note", Source: "default"}}},
+		&events.Inputs{Event: "inputs", Fields: []events.Field{{Name: "slug"}}},
+		running(map[string]map[string]any{"": {"slug": "a", "issue": 1.0, "draft": true, "note": nil}}),
+	} {
+		run.Apply(ev)
+	}
+	if len(run.Requests) > 0 {
+		t.Fatalf("the confirmation or the form is still open: %+v", run.Requests)
+	}
+	w := NewWaits(time.Now())
+	w.Observe(run, time.Now())
+	d := Build(Input{Run: run, Now: time.Now(), Waits: w}).Details
+	if d == nil {
+		t.Fatal("no card")
+	}
+	want := []string{"slug=a", "issue=1 (default)", "draft=true (view default: false)", "note=empty (default)"}
+	if got := rowsOf(d.Groups[0]); !slices.Equal(got, want) {
+		t.Errorf("rows %q, want %q", got, want)
+	}
+}
+
 // withInputs is an edit that gives each run event of a replay, once it
 // runs, the inputs inputs, as the engine's do, and adds evs after line n.
 func withInputs(inputs map[string]map[string]any, n int, evs ...any) edit {

@@ -66,6 +66,9 @@ func TestMarkdownLetsNoHTMLThrough(t *testing.T) {
 	if got := string(md("[x](relative/path)")); strings.Contains(got, "<a") {
 		t.Errorf("a relative link is kept: %q", got)
 	}
+	if got := string(md("one\ntwo")); got != "<p>one<br>\ntwo</p>\n" {
+		t.Errorf("a line break is not kept as one: %q", got)
+	}
 }
 
 // The triage question of Planned Next (Simple) is one clean line wherever

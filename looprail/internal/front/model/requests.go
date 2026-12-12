@@ -145,12 +145,16 @@ func (m *Run) migrated(ev *events.Migrated, c *Change) {
 }
 
 // confirm opens the confirmation, which comes once the offer to update the
-// files was taken.
+// files was taken. The run keeps the confirmation once it closes.
 func (m *Run) confirm(ev *events.Confirm, c *Change) {
+	m.Confirmed = ev
 	m.startup(&Request{ID: KindConfirm, Kind: KindConfirm, Confirm: ev}, c)
 }
 
+// inputs opens the inputs form. The run keeps the form's fields once it
+// closes.
 func (m *Run) inputs(ev *events.Inputs, c *Change) {
+	m.Asked = ev.Fields
 	m.startup(&Request{ID: KindInputs, Kind: KindInputs, Fields: ev.Fields}, c)
 }
 

@@ -44,8 +44,8 @@
 //	step     tokens, added up across the run's steps
 //	design   state[].{name, schema, default}, steps[].runs.state
 //	state    run, loop_path, values, change.{step, op, name} (counted per entry)
-//	confirm  inputs[].{name, default, source}, while it is open
-//	inputs   fields[].{name, default}, while it is open
+//	confirm  inputs[].{name, default, source}, kept once it closes
+//	inputs   fields[].{name, default}, kept once it closes
 //	done     exit, end
 //	run      operator (whether the run has one)
 //	operator kind (failed, note on the run, status), and a status's
@@ -55,9 +55,7 @@
 //
 // What the page itself sees while it follows the run, which no event
 // times: when each question opened and closed, when an item of a step that
-// runs no looprail settled, and when the run ended; and which inputs the
-// confirmation or the inputs form asked for, with their defaults, which
-// the model keeps no more once they were answered (Waits). What the server
+// runs no looprail settled, and when the run ended (Waits). What the server
 // knows of the run beside its events: the folder it started in, which the
 // header's paths are relative to, a title set or cleared once it ended
 // (Input.Root, Input.Title), and for a page with a stop pinned the last
@@ -125,7 +123,7 @@ func pageScript() string {
 var (
 	pageCSS = template.CSS(read("page.css"))
 	pageJS  = template.JS(pageScript())
-	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"clip": clip, "plain": plain, "md": md, "mdInline": mdInline, "tag": lineTag, "fold": foldOf}).Parse(read("page.html.tmpl")))
+	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"plain": plain, "md": md, "mdInline": mdInline, "tag": lineTag, "fold": foldOf}).Parse(read("page.html.tmpl")))
 )
 
 // doc is what the page's template draws.

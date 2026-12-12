@@ -154,7 +154,7 @@ func (b *builder) details() *Details {
 // first, in the order it asked, then the rest by name.
 func (b *builder) inputOrder(inputs map[string]any) []string {
 	var names []string
-	for _, a := range b.waits.asked {
+	for _, a := range askedOf(b.run) {
 		if _, ok := inputs[a.name]; ok {
 			names = append(names, a.name)
 		}
@@ -176,20 +176,58 @@ func (b *builder) inputRow(group, name string, v any) Row {
 	return r
 }
 
+// asked is one input as the run asked a person for it, in the confirmation
+// or the inputs form: its default, when it has one, and its source as the
+// confirmation says it, given, default or required; required for the
+// inputs form, which asks only for what is missing.
+type asked struct {
+	name       string
+	def        any
+	hasDefault bool
+	source     string
+}
+
+// askedOf is each input run asked a person for, in the order it asked:
+// the confirmation's, then the inputs form's, which take the place of the
+// confirmation's of the same name. The model keeps both once they were
+// answered, so a page that attached after them reads them all the same.
+// An input the confirmation says takes its default has one, though the
+// event leaves out a null default.
+func askedOf(run *model.Run) []asked {
+	var out []asked
+	add := func(a asked) {
+		if i := slices.IndexFunc(out, func(x asked) bool { return x.name == a.name }); i >= 0 {
+			out[i] = a
+			return
+		}
+		out = append(out, a)
+	}
+	if c := run.Confirmed; c != nil {
+		for _, in := range c.Inputs {
+			add(asked{name: in.Name, def: in.Default, hasDefault: in.Default != nil || in.Source == events.SourceDefault, source: in.Source})
+		}
+	}
+	for _, f := range run.Asked {
+		add(asked{name: f.Name, def: f.Default, hasDefault: f.Default != nil, source: events.SourceRequired})
+	}
+	return out
+}
+
 // markDefault marks the row r of the run's input name, its value v, by
-// the confirmation or the inputs form the page saw ask for it, when it
-// saw one: at its default when the person left it there, else with the
-// default when the input has one that v differs from. It marks nothing
-// when the page did not see it asked, and shows no secret's default.
+// the confirmation or the inputs form that asked for it, when one did: at
+// its default when the person left it there, else with the default when
+// the input has one that v differs from. It marks nothing when neither
+// asked for it, and shows no secret's default.
 func (b *builder) markDefault(r *Row, name string, v any) {
-	i := slices.IndexFunc(b.waits.asked, func(a asked) bool { return a.name == name })
+	all := askedOf(b.run)
+	i := slices.IndexFunc(all, func(a asked) bool { return a.name == name })
 	if i < 0 {
 		return
 	}
-	switch a := b.waits.asked[i]; {
+	switch a := all[i]; {
 	case !a.hasDefault:
 	case jsonText(a.def) == jsonText(v):
-		r.AtDefault = a.source != "given"
+		r.AtDefault = a.source != events.SourceGiven
 	case !secretName.MatchString(name):
 		r.Default = render.Value(a.def, render.ValueOpts{Label: "the default of " + name})
 	}
