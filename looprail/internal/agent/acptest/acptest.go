@@ -90,6 +90,7 @@ type options struct {
 	config        string
 	hang          bool
 	play          string
+	sessions      string
 }
 
 type agent struct {
@@ -287,10 +288,11 @@ func serve(args []string) int {
 	fs.StringVar(&opt.before, "before", "", "send these updates, a Script, just before the final message")
 	fs.StringVar(&opt.between, "between", "", "send these updates, a Script, between the two chunks of the final message")
 	fs.StringVar(&opt.after, "after", "", "send these updates, a Script, once the prompt's response went out")
-	fs.StringVar(&opt.log, "log", "", "append a line to this file for each session/new, session/prompt and session/set_config_option, as Calls reads them")
+	fs.StringVar(&opt.log, "log", "", "append a line to this file for each session/new, session/load, session/prompt and session/set_config_option, as Calls reads them")
 	fs.StringVar(&opt.config, "config", "", "comma-separated config options offered besides the model: <id>=<value>|<value>... for a select, <id>=bool for a boolean")
 	fs.BoolVar(&opt.hang, "hang", false, "hang in the prompt, ignoring session/cancel and the end of stdin, until killed")
 	fs.StringVar(&opt.play, "play", "", "play the prompts as the Plays in this JSON file say, ignoring the other prompt flags")
+	fs.StringVar(&opt.sessions, "sessions", "", "advertise loadSession, give each session/new an id of its own and append it to this file, and load only a session it holds, replaying -reply as its history")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -395,8 +397,8 @@ func (a *agent) record(line string) error {
 	return err
 }
 
-// Calls reads the lines of a -log file: "session/new", "session/prompt", and
-// "session/set_config_option <id>=<value>".
+// Calls reads the lines of a -log file: "session/new", "session/load <id>",
+// "session/prompt", and "session/set_config_option <id>=<value>".
 func Calls(t testing.TB, path string) []string {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -411,6 +413,7 @@ func Calls(t testing.TB, path string) []string {
 
 func (a *agent) Initialize(_ context.Context, p acp.InitializeRequest) (acp.InitializeResponse, error) {
 	resp := acp.InitializeResponse{ProtocolVersion: acp.ProtocolVersionNumber, AgentInfo: &acp.Implementation{Name: "fake", Version: "1"}, AuthMethods: []acp.AuthMethod{}}
+	resp.AgentCapabilities.LoadSession = a.opt.sessions != ""
 	if a.opt.air && bgtask.Advertised(p.ClientCapabilities.Meta) {
 		resp.Meta = bgtask.ClientMeta(nil)
 		a.mu.Lock()
@@ -440,7 +443,38 @@ func (a *agent) NewSession(_ context.Context, p acp.NewSessionRequest) (acp.NewS
 	if a.opt.authRequired {
 		return acp.NewSessionResponse{}, acp.NewAuthRequired(nil)
 	}
-	return acp.NewSessionResponse{SessionId: "s-1", ConfigOptions: a.configOptions()}, nil
+	id := acp.SessionId("s-1")
+	if a.opt.sessions != "" {
+		id = acp.SessionId(fmt.Sprintf("s-%d", os.Getpid()))
+		f, err := os.OpenFile(a.opt.sessions, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			return acp.NewSessionResponse{}, err
+		}
+		_, err = fmt.Fprintln(f, id)
+		if err := errors.Join(err, f.Close()); err != nil {
+			return acp.NewSessionResponse{}, err
+		}
+	}
+	return acp.NewSessionResponse{SessionId: id, ConfigOptions: a.configOptions()}, nil
+}
+
+// LoadSession continues a session of the -sessions file, replaying -reply
+// as its history first, as a harness replays the earlier turns.
+func (a *agent) LoadSession(ctx context.Context, p acp.LoadSessionRequest) (acp.LoadSessionResponse, error) {
+	if err := a.record("session/load " + string(p.SessionId)); err != nil {
+		return acp.LoadSessionResponse{}, err
+	}
+	b, err := os.ReadFile(a.opt.sessions)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return acp.LoadSessionResponse{}, err
+	}
+	if !slices.Contains(strings.Fields(string(b)), string(p.SessionId)) {
+		return acp.LoadSessionResponse{}, &acp.RequestError{Code: -32002, Message: "Resource not found: " + string(p.SessionId)}
+	}
+	if err := a.say(ctx, p.SessionId, "replayed: "+a.opt.reply); err != nil {
+		return acp.LoadSessionResponse{}, err
+	}
+	return acp.LoadSessionResponse{ConfigOptions: a.configOptions()}, nil
 }
 
 func (a *agent) SetSessionConfigOption(_ context.Context, p acp.SetSessionConfigOptionRequest) (acp.SetSessionConfigOptionResponse, error) {
