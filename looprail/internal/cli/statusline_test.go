@@ -318,12 +318,17 @@ func TestStatusShowsTheOperatorsUpdate(t *testing.T) {
 	}
 
 	now := time.Now()
+	// A run that ended has no estimate, though its update's end lies ahead.
+	ended := updateRun(&now)
+	exit := 1
+	ended.Exit, ended.Finished = &exit, &now
 	for id, c := range map[string]struct {
 		st   rundir.State
 		want string
 	}{
 		"with-eta":    {updateRun(&now), "\n" + want},
 		"without-eta": {updateRun(nil), "\noperator's update: The review runs; the code passed; unknown\n"},
+		"ended":       {ended, "\noperator's update: The review runs; the code passed; finished\n"},
 		"no-update":   {ticketRun(), ""},
 	} {
 		writeLiveRun(t, project, id, c.st, false)
@@ -333,6 +338,39 @@ func TestStatusShowsTheOperatorsUpdate(t *testing.T) {
 		}
 		if c.want == "" && strings.Contains(out.String(), "operator's update") || !strings.Contains(out.String(), c.want) {
 			t.Errorf("%s: status lacks %q:\n%s", id, c.want, out.String())
+		}
+	}
+}
+
+// looprail runs status says a paused run is paused while its process owns
+// the folder, and not once the process died or the run ended.
+func TestStatusOfAPausedRun(t *testing.T) {
+	project := t.TempDir()
+	paused := func() rundir.State {
+		st := ticketRun()
+		st.Pause = engine.Paused
+		return st
+	}
+	ended := paused()
+	exit := 1
+	ended.Exit, ended.Finished = &exit, ago(0)
+	for _, c := range []struct {
+		id   string
+		st   rundir.State
+		live bool
+		want string
+	}{
+		{"paused", paused(), true, "single-ticket: paused (a person paused it: no step runs until they resume it)\n"},
+		{"died-paused", paused(), false, "single-ticket: not finished (still running, or its process died)\n"},
+		{"ended-paused", ended, true, "single-ticket: finished, exit 1\n"},
+	} {
+		writeLiveRun(t, project, c.id, c.st, c.live)
+		var out, errOut strings.Builder
+		if code := Run(t.Context(), []string{"status", "--project", project, c.id}, nil, &out, &errOut); code != 0 {
+			t.Fatalf("%s: exit %d: %s", c.id, code, errOut.String())
+		}
+		if !strings.HasPrefix(out.String(), c.want) {
+			t.Errorf("%s: status starts %q, want %q", c.id, strings.SplitAfter(out.String(), "\n")[0], c.want)
 		}
 	}
 }

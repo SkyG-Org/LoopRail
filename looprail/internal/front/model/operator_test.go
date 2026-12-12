@@ -50,8 +50,16 @@ func TestETAWords(t *testing.T) {
 		{eta(90*time.Minute, 3*time.Hour+20*time.Minute), "about 90 min to 3.5 h more"},
 		{eta(2*time.Hour, 3*time.Hour), "about 2 to 3 h more"},
 	} {
-		if got := ETAWords(c.status, now); got != c.want {
+		if got := ETAWords(c.status, false, now); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.status.ETA, got, c.want)
 		}
+	}
+	// A run that ended has no estimate, however far its latest end lies.
+	ahead := eta(12*time.Minute, 20*time.Minute)
+	if got := ETAWords(ahead, true, now); got != EstimateEnded {
+		t.Errorf("an ended run's estimate is %q, want %q", got, EstimateEnded)
+	}
+	if LiveETA(ahead.ETA, true, now) != nil {
+		t.Error("an ended run keeps a live estimate")
 	}
 }

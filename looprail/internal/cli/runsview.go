@@ -66,7 +66,7 @@ func readDetail(info runInfo) (runDetail, error) {
 	if err != nil {
 		return runDetail{}, err
 	}
-	return runDetail{info: info, st: st, live: st.Finished == nil && rundir.Owned(info.Dir)}, nil
+	return runDetail{info: info, st: st, live: rundir.Live(info.Dir, st.Exit)}, nil
 }
 
 // why says why the action cannot be taken on the run, or "" when it can.

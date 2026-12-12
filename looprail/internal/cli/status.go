@@ -153,10 +153,10 @@ func (s statusCall) run(ctx context.Context, args []string, stdin io.Reader, std
 		return statusJSON(found, st, waiting, stdout, errs)
 	}
 	var b bytes.Buffer
-	st.Pause = rundir.ShownPause(found, st)
+	st.Pause = rundir.ShownPause(found, st.Exit, st.Pause)
 	rundir.Format(&b, st)
 	if u, ok := recordedUpdate(st); ok {
-		fmt.Fprintf(&b, "\n%s\n", updateLine(u, time.Now()))
+		fmt.Fprintf(&b, "\n%s\n", updateLine(u, st.Exit != nil, time.Now()))
 	}
 	rundir.Waiting(&b, found, waiting)
 	stdout.Write(b.Bytes())
@@ -237,9 +237,9 @@ func statusJSON(dir string, st rundir.State, waiting []rundir.Question, stdout i
 
 // updateLine is the operator's status update u in one line, marked as its
 // own: its headline, then its estimate in words from now with its
-// confidence, or unknown.
-func updateLine(u events.Operator, now time.Time) string {
-	return "operator's update: " + u.Headline + "; " + term.Estimate(u, now)
+// confidence, unknown, or finished once the run ended, as ended says.
+func updateLine(u events.Operator, ended bool, now time.Time) string {
+	return "operator's update: " + u.Headline + "; " + term.Estimate(u, ended, now)
 }
 
 // recordedUpdate is the operator's latest status update in the record st,

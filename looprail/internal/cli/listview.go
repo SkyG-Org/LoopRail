@@ -10,7 +10,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 )
@@ -52,7 +51,7 @@ func loadLooprails(project, home string, global bool) ([]listEntry, []catalog.Cl
 	live := map[string]int{}
 	runs, _ := listRuns(project)
 	for _, r := range runs {
-		if r.State == "passed" || strings.HasPrefix(r.State, "failed") || r.File == "" || !rundir.Owned(r.Dir) {
+		if !r.live || r.File == "" {
 			continue
 		}
 		live[absPath(r.File)]++

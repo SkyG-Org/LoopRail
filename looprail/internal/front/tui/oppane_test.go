@@ -488,6 +488,13 @@ func TestTheStatusPaneShowsTheLatestHeadlineAndEstimate(t *testing.T) {
 	if want := "operator Review is next. · about 12 to 20 min more (medium confidence)"; !strings.HasSuffix(got, "\n"+want) {
 		t.Errorf("the status pane does not end with %q:\n%s", want, got)
 	}
+	// A run that ended has no estimate, though the update's end lies ahead.
+	ended := statusRun(now)
+	ended.Apply(&events.Done{Event: "done", Exit: 1})
+	got = escapes.ReplaceAllString(statusPane{}.View(&State{Run: ended, Now: now}, 120, 0), "")
+	if want := "operator Review is next. · finished"; !strings.HasSuffix(got, "\n"+want) {
+		t.Errorf("the status pane of a run that ended does not end with %q:\n%s", want, got)
+	}
 	run := runmodel.New()
 	run.Apply(&events.Operator{Event: "operator", Kind: "note", Text: "All good."})
 	if got := escapes.ReplaceAllString(statusPane{}.View(&State{Run: run, Now: now}, 120, 0), ""); strings.Contains(got, "operator") {

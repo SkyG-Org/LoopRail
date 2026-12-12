@@ -125,10 +125,10 @@ func TestCutDropsTabsAndControlCharacters(t *testing.T) {
 func TestOperatorTextDrawsNoEscape(t *testing.T) {
 	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	s := events.Operator{Kind: "status", Headline: "Review\x1b[2K\ris\x07 next.\x1b]0;owned\x07"}
-	if got, want := StatusLine(s, now, 0, Painter(false)), "operator: Review[2Kis next.]0;owned · unknown"; got != want {
+	if got, want := StatusLine(s, false, now, 0, Painter(false)), "operator: Review[2Kis next.]0;owned · unknown"; got != want {
 		t.Errorf("the status line is %q, want %q", got, want)
 	}
-	if got, want := StatusLine(s, now, 0, Painter(true)), Cyan+"operator: Review[2Kis next.]0;owned · unknown"+reset; got != want {
+	if got, want := StatusLine(s, false, now, 0, Painter(true)), Cyan+"operator: Review[2Kis next.]0;owned · unknown"+reset; got != want {
 		t.Errorf("the painted status line is %q, want %q", got, want)
 	}
 	if got, want := CleanLines("one\x1b[31m\ttwo\nthree\u009b2J\r"), "one[31m two\nthree2J"; got != want {
@@ -171,24 +171,24 @@ func TestAStatusLineIsTheOperatorsCutToTheWidth(t *testing.T) {
 	s := events.Operator{Kind: "status", Headline: "Review is next.", Confidence: "high",
 		ETA: &events.ETA{From: now.Add(12 * time.Minute), To: now.Add(20 * time.Minute)}}
 	plain := Painter(false)
-	if got, want := StatusLine(s, now, 0, plain), "operator: Review is next. · about 12 to 20 min more (high confidence)"; got != want {
+	if got, want := StatusLine(s, false, now, 0, plain), "operator: Review is next. · about 12 to 20 min more (high confidence)"; got != want {
 		t.Errorf("the line is %q, want %q", got, want)
 	}
-	if got := StatusLine(s, now, 30, plain); got != "operator: Review is next. ·..." {
+	if got := StatusLine(s, false, now, 30, plain); got != "operator: Review is next. ·..." {
 		t.Errorf("cut to 30 the line is %q", got)
 	}
 	for source, by := range map[string]string{events.ETAOperator: "operator's own", events.ETAComputed: "computed"} {
 		s.ETA.Source = source
-		if got, want := Estimate(s, now), "about 12 to 20 min more (high confidence, "+by+")"; got != want {
+		if got, want := Estimate(s, false, now), "about 12 to 20 min more (high confidence, "+by+")"; got != want {
 			t.Errorf("the %s estimate is %q, want %q", source, got, want)
 		}
 	}
 	s.ETA = &events.ETA{From: now.Add(-20 * time.Minute), To: now, Source: events.ETAOperator}
-	if got := StatusLine(s, now, 0, plain); got != "operator: Review is next. · unknown" {
+	if got := StatusLine(s, false, now, 0, plain); got != "operator: Review is next. · unknown" {
 		t.Errorf("with an estimate whose latest end passed the line is %q", got)
 	}
 	s.ETA = nil
-	if got := StatusLine(s, now, 0, plain); got != "operator: Review is next. · unknown" {
+	if got := StatusLine(s, false, now, 0, plain); got != "operator: Review is next. · unknown" {
 		t.Errorf("with no estimate the line is %q", got)
 	}
 	lines := RenderTable(nil, now, TableOpts{Status: &s})

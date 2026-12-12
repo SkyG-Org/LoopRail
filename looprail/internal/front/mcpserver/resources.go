@@ -514,7 +514,7 @@ func operatorPartOutput(rv runView, now time.Time) (OperatorPartOutput, error) {
 	if op == nil {
 		return OperatorPartOutput{}, missing("run %s has no operator", rv.facts.ID)
 	}
-	return OperatorPartOutput{RunID: rv.facts.ID, OperatorOutput: OperatorOutput{State: op.State, Error: op.Error, Note: op.Note, Status: statusUpdateOutput(op.Status, rv.posted, now)},
+	return OperatorPartOutput{RunID: rv.facts.ID, OperatorOutput: OperatorOutput{State: op.State, Error: op.Error, Note: op.Note, Status: statusUpdateOutput(op.Status, rv.m.Exit != nil, rv.posted, now)},
 		Running: nonNil(op.Running), Queue: nonNil(op.Queue), Turns: nonNil(op.Turns), Statuses: op.Statuses}, nil
 }
 

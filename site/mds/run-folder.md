@@ -242,7 +242,7 @@ A brief is hashed by its absolute path with its symlinks resolved, so a project 
 | Call | Does |
 | ---- | ---- |
 | `runs status` | At a terminal, attaches the terminal UI. Away from one, prints the step list from `state.json` once, then its operator's latest status update when it posted one, then the question an unattended run stopped at with the command that continues it, then the run's outputs. A set title heads it. |
-| `runs status --json` | Prints the record, `state.json`, and the checkpoint. The record's `pause` counts only while a process owns the folder: a run whose process died paused keeps it, and never resumes. `waiting` lists the open questions and waits, `signals` the [signals kept](run-control.md#signalling-a-wait-step). |
+| `runs status --json` | Prints the record, `state.json`, and the checkpoint. Its `pause` holds only while the run goes; [`runs resume`](#listing-and-resuming-runs) continues a run that died paused. `waiting` lists the open questions and waits, `signals` the [signals kept](run-control.md#signalling-a-wait-step). |
 | `runs status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too. |
 | `runs status --web` | Serves [the Simple and Expert pages](running.md#the-simple-and-expert-pages) in the browser, for a run started by any front end, such as `looprail mcp`. `--web2` is its old name. |
 

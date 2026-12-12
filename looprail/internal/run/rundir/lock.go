@@ -127,14 +127,24 @@ func Owned(dir string) bool {
 	return held(dir, RunLock) || held(dir, ServerLock)
 }
 
-// ShownPause is the pause in the record of the run in dir while a process
-// owns the folder, and none once nothing does: a run whose process died
-// while paused never resumes.
-func ShownPause(dir string, st State) string {
-	if st.Exit != nil || st.Pause == "" || !Owned(dir) {
+// Live says the run in dir is still live: its record holds no exit code,
+// and a process owns its folder. A run whose process died is not live,
+// whatever its record says; `looprail runs resume` continues it from its
+// checkpoint.
+func Live(dir string, exit *int) bool {
+	return exit == nil && Owned(dir)
+}
+
+// ShownPause is the pause a run shows, from the exit code and the pause in
+// the record of the run in dir: its pause while it is Live, and none once
+// it ended or its process died. A run whose process died while paused
+// sent no done event to clear its pause, and stays stopped until `looprail
+// runs resume` continues it.
+func ShownPause(dir string, exit *int, pause string) string {
+	if pause == "" || !Live(dir, exit) {
 		return ""
 	}
-	return st.Pause
+	return pause
 }
 
 // Dead says the record never finished and no process holds it any more, so

@@ -106,7 +106,7 @@ func (b *builder) presence(v *View) *Presence {
 	if !over {
 		p.Left = "unknown"
 		if op.Status != nil {
-			p.Left = model.ETAWords(*op.Status, b.now)
+			p.Left = model.ETAWords(*op.Status, b.run.Exit != nil, b.now)
 		}
 		p.Ring = b.ring(op.Status)
 	}
@@ -143,7 +143,7 @@ func (b *builder) operatorNeeds() bool {
 // latest end it estimates, and the span from its earliest end; plain once
 // that end passed, as model.LiveETA says.
 func (b *builder) ring(s *events.Operator) Ring {
-	if s == nil || model.LiveETA(s.ETA, b.now) == nil {
+	if s == nil || model.LiveETA(s.ETA, b.run.Exit != nil, b.now) == nil {
 		return Ring{}
 	}
 	elapsed := b.elapsed
