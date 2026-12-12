@@ -535,7 +535,7 @@ func (p *opPane) View(st *State, width, height int) string {
 		w.wrap(term.CleanLines(op.Note), "", faint)
 	}
 	rows := p.rows(st)
-	statusSection(w, op, stateNow(st))
+	statusSection(w, op, st.Run.Exit != nil, stateNow(st))
 	p.now(w, st, op)
 	p.stopFailed(w, st)
 	if len(op.Queue) > 0 {
@@ -597,7 +597,7 @@ func (p *opPane) row(w *opWriter, st *State, r opRow, line string) {
 // statusSection adds the operator's latest status update, marked as its,
 // with its detail, worries and estimate, then the earlier ones, newest
 // first, one line each.
-func statusSection(w *opWriter, op *runmodel.Operator, now time.Time) {
+func statusSection(w *opWriter, op *runmodel.Operator, ended bool, now time.Time) {
 	if op.Status == nil {
 		return
 	}
@@ -615,8 +615,8 @@ func statusSection(w *opWriter, op *runmodel.Operator, now time.Time) {
 			w.wrap("- "+term.CleanLines(worry), "  ", lipgloss.NewStyle())
 		}
 	}
-	w.add("Estimate: " + term.Estimate(s, now))
-	if eta := runmodel.LiveETA(s.ETA, now); eta != nil && eta.Basis != "" {
+	w.add("Estimate: " + term.Estimate(s, ended, now))
+	if eta := runmodel.LiveETA(s.ETA, ended, now); eta != nil && eta.Basis != "" {
 		w.wrap(term.CleanLines(eta.Basis), "  ", faint)
 	}
 	if len(op.Statuses) == 0 {
@@ -624,7 +624,7 @@ func statusSection(w *opWriter, op *runmodel.Operator, now time.Time) {
 	}
 	w.add("", faint.Render("Earlier updates:"))
 	for _, e := range slices.Backward(op.Statuses) {
-		w.add(faint.Render("  " + term.StatusText(e, now)))
+		w.add(faint.Render("  " + term.StatusText(e, ended, now)))
 	}
 }
 

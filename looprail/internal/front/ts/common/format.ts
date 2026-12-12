@@ -60,12 +60,16 @@ namespace looprail.format {
     return Math.round(ms / 1800e3) / 2 + ' h';
   }
 
+  // etaEnded is what every front says in place of an estimate once the run
+  // ended, as model.EstimateEnded is in Go.
+  export const etaEnded = 'finished';
+
   // etaLive says the estimate of an operator's status update still says
   // when the work ends at now, as model.LiveETA does in Go: false with no
-  // estimate, and once its latest time passed, so every front treats an
-  // estimate that ran out as none.
-  export function etaLive(eta: { from: string; to: string } | null | undefined, now?: number | Date): boolean {
-    if (!eta) return false;
+  // estimate, once the run ended, as ended says, and once its latest time
+  // passed, so every front treats an estimate that ran out as none.
+  export function etaLive(eta: { from: string; to: string } | null | undefined, ended: boolean, now?: number | Date): boolean {
+    if (!eta || ended) return false;
     const at = now === undefined ? Date.now() : new Date(now).getTime();
     const to = new Date(eta.to).getTime();
     return !Number.isNaN(to) && at < to;
@@ -74,10 +78,12 @@ namespace looprail.format {
   // etaWords says the estimate of an operator's status update in words,
   // relative to now, as model.ETAWords does in Go, so every front says it
   // the same way: "about 12 to 20 min more", "about 2 to 3.5 h more", "up
-  // to 20 min more" once its earliest time passed, and "unknown" with no
-  // estimate or once its latest time passed, as etaLive says.
-  export function etaWords(eta: { from: string; to: string } | null | undefined, now?: number | Date): string {
-    if (!eta || !etaLive(eta, now)) return 'unknown';
+  // to 20 min more" once its earliest time passed, etaEnded once the run
+  // ended, as ended says, and "unknown" with no estimate or once its latest
+  // time passed, as etaLive says.
+  export function etaWords(eta: { from: string; to: string } | null | undefined, ended: boolean, now?: number | Date): string {
+    if (ended) return etaEnded;
+    if (!eta || !etaLive(eta, false, now)) return 'unknown';
     const at = now === undefined ? Date.now() : new Date(now).getTime();
     const from = new Date(eta.from).getTime() - at;
     const to = new Date(eta.to).getTime() - at;

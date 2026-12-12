@@ -470,8 +470,8 @@ type OperatorStatusOutput struct {
 	Headline   string     `json:"headline" std:"operator.headline" jsonschema:"one line on how the run goes"`
 	Detail     string     `json:"detail,omitempty" std:"operator.detail" jsonschema:"a paragraph on what the run does and why"`
 	Worries    []string   `json:"worries,omitempty" std:"operator.worries" jsonschema:"what worries the operator, one short line each"`
-	Estimate   string     `json:"estimate" std:"operator.eta" jsonschema:"when the work ends, in words, from the time of the answer: such as about 12 to 20 min more, or unknown when the update has no eta or its latest time passed"`
-	ETA        *ETAOutput `json:"eta,omitempty" std:"operator.eta" jsonschema:"the earliest and the latest time the update gave for the work's end, absent when it gave none; once the latest passed, the estimate says unknown"`
+	Estimate   string     `json:"estimate" std:"operator.eta" jsonschema:"when the work ends, in words, from the time of the answer: such as about 12 to 20 min more, or unknown when the update has no eta or its latest time passed, or finished once the run ended"`
+	ETA        *ETAOutput `json:"eta,omitempty" std:"operator.eta" jsonschema:"the earliest and the latest time the update gave for the work's end, absent when it gave none; once the latest passed the estimate says unknown, and once the run ended it says finished"`
 	Confidence string     `json:"confidence" std:"operator.confidence" jsonschema:"how confident the operator is of the estimate: high, medium or low"`
 }
 
@@ -569,7 +569,7 @@ func runOutput(rv runView, v view, now time.Time) RunOutput {
 		out.WaitMs = m.WaitMs
 	}
 	if op := m.Operator; op != nil && !v.listed && v.since == nil && v.detail != DetailBrief {
-		out.Operator = &OperatorOutput{State: op.State, Error: op.Error, Note: op.Note, Status: statusUpdateOutput(op.Status, rv.posted, now)}
+		out.Operator = &OperatorOutput{State: op.State, Error: op.Error, Note: op.Note, Status: statusUpdateOutput(op.Status, m.Exit != nil, rv.posted, now)}
 	}
 	if v.full() {
 		out.LastEvent, out.Exit = rv.lastEvent, runExit(rv)

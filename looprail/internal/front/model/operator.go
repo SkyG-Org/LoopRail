@@ -130,13 +130,19 @@ func (m *Run) operatorTurn(ev *events.OperatorTurn, c *Change) {
 	c.Operator = true
 }
 
+// EstimateEnded is what every front says in place of an estimate once the
+// run ended: a run that ended does no more work, whatever its latest status
+// update estimated.
+const EstimateEnded = "finished"
+
 // LiveETA is the estimate of a status update at now: nil when it has none,
-// and once its latest end passed, since it then no longer says when the
-// work ends, and a status turn that runs out or fails posts no newer one.
-// Every front treats an estimate that ran out as it treats none: it says
-// unknown, or shows its own estimate where it has one.
-func LiveETA(eta *events.ETA, now time.Time) *events.ETA {
-	if eta == nil || !now.Before(eta.To) {
+// once the run ended, as ended says, and once its latest end passed, since
+// it then no longer says when the work ends, and a status turn that runs
+// out or fails posts no newer one. Every front treats an estimate that ran
+// out as it treats none: it says unknown, or shows its own estimate where
+// it has one. A run ended once it records its exit code.
+func LiveETA(eta *events.ETA, ended bool, now time.Time) *events.ETA {
+	if eta == nil || ended || !now.Before(eta.To) {
 		return nil
 	}
 	return eta
@@ -144,11 +150,14 @@ func LiveETA(eta *events.ETA, now time.Time) *events.ETA {
 
 // ETAWords says the estimate of a status update in words, relative to now,
 // so every front says it the same way: "about 12 to 20 min more", "about
-// 2 to 3.5 h more", "up to 20 min more" once its earliest time passed, and
-// "unknown" with no estimate or once its latest time passed, as LiveETA
-// says.
-func ETAWords(status events.Operator, now time.Time) string {
-	eta := LiveETA(status.ETA, now)
+// 2 to 3.5 h more", "up to 20 min more" once its earliest time passed,
+// EstimateEnded once the run ended, as ended says, and "unknown" with no
+// estimate or once its latest time passed, as LiveETA says.
+func ETAWords(status events.Operator, ended bool, now time.Time) string {
+	if ended {
+		return EstimateEnded
+	}
+	eta := LiveETA(status.ETA, false, now)
 	if eta == nil {
 		return "unknown"
 	}

@@ -149,14 +149,14 @@ func (s statusCall) run(ctx context.Context, args []string, stdin io.Reader, std
 		errs.Error(err.Error())
 		return 2
 	}
+	st.Pause = rundir.ShownPause(found, st.Exit, st.Pause)
 	if o.asJSON {
 		return statusJSON(found, st, waiting, stdout, errs)
 	}
 	var b bytes.Buffer
-	st.Pause = rundir.ShownPause(found, st)
 	rundir.Format(&b, st)
 	if u, ok := recordedUpdate(st); ok {
-		fmt.Fprintf(&b, "\n%s\n", updateLine(u, time.Now()))
+		fmt.Fprintf(&b, "\n%s\n", updateLine(u, st.Exit != nil, time.Now()))
 	}
 	rundir.Waiting(&b, found, waiting)
 	stdout.Write(b.Bytes())
@@ -189,7 +189,8 @@ func moreThanOne(flags ...bool) bool {
 }
 
 // statusReport is what status --json prints: the record as state.json holds
-// it, the checkpoint, null when the folder has none, the questions and the
+// it, with its pause only while the run is live, as rundir.ShownPause says,
+// the checkpoint, null when the folder has none, the questions and the
 // wait steps' waits the run waits on while a looprail process runs it,
 // and, once it stopped, the steps on until.signal that keep a signal.
 type statusReport struct {
@@ -237,9 +238,9 @@ func statusJSON(dir string, st rundir.State, waiting []rundir.Question, stdout i
 
 // updateLine is the operator's status update u in one line, marked as its
 // own: its headline, then its estimate in words from now with its
-// confidence, or unknown.
-func updateLine(u events.Operator, now time.Time) string {
-	return "operator's update: " + u.Headline + "; " + term.Estimate(u, now)
+// confidence, unknown, or finished once the run ended, as ended says.
+func updateLine(u events.Operator, ended bool, now time.Time) string {
+	return "operator's update: " + u.Headline + "; " + term.Estimate(u, ended, now)
 }
 
 // recordedUpdate is the operator's latest status update in the record st,

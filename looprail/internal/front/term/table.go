@@ -114,6 +114,8 @@ type TableOpts struct {
 	// Status is the operator's latest status update, shown on a line under
 	// the table, or nil for none.
 	Status *events.Operator
+	// Ended says the run ended, so the status update shows no estimate.
+	Ended bool
 	// Waits are the open waits of the wait steps waiting on their
 	// condition, by the step's name: each shows as waiting for its
 	// description, not as running.
@@ -153,7 +155,7 @@ func RenderTable(steps []*model.Step, now time.Time, o TableOpts) []string {
 		lines, wide := buildTable(steps, now, o, clipTo)
 		if o.Width == 0 || wide <= o.Width || clipTo <= 10 {
 			if o.Status != nil {
-				lines = append(lines, "  "+StatusLine(*o.Status, now, max(o.Width-2, 0), Painter(o.Color)))
+				lines = append(lines, "  "+StatusLine(*o.Status, o.Ended, now, max(o.Width-2, 0), Painter(o.Color)))
 			}
 			return lines
 		}
@@ -246,11 +248,11 @@ func noteLine(note string, width int, paint func(code, s string) string) string 
 
 // Estimate is a status update's estimate in words with its confidence and
 // who made it: "about 12 to 20 min more (medium confidence, operator's
-// own)", or "unknown" with no estimate or one that ran out, as
-// model.LiveETA says.
-func Estimate(status events.Operator, now time.Time) string {
-	words := model.ETAWords(status, now)
-	if model.LiveETA(status.ETA, now) == nil || status.Confidence == "" {
+// own)", "finished" once the run ended, as ended says, or "unknown" with no
+// estimate or one that ran out, as model.LiveETA says.
+func Estimate(status events.Operator, ended bool, now time.Time) string {
+	words := model.ETAWords(status, ended, now)
+	if model.LiveETA(status.ETA, ended, now) == nil || status.Confidence == "" {
 		return words
 	}
 	if by := model.ETASource(status.ETA); by != "" {
@@ -260,18 +262,18 @@ func Estimate(status events.Operator, now time.Time) string {
 }
 
 // StatusText is a status update on one line: its headline and its
-// estimate.
-func StatusText(status events.Operator, now time.Time) string {
+// estimate, which is none once the run ended, as ended says.
+func StatusText(status events.Operator, ended bool, now time.Time) string {
 	if status.Headline == "" {
-		return Estimate(status, now)
+		return Estimate(status, ended, now)
 	}
-	return noteText(status.Headline) + " · " + Estimate(status, now)
+	return noteText(status.Headline) + " · " + Estimate(status, ended, now)
 }
 
 // StatusLine is the operator's status update as a line: marked as the
 // operator's, and cut to width when width is above 0.
-func StatusLine(status events.Operator, now time.Time, width int, paint func(code, s string) string) string {
-	return paint(Cyan, fit("operator: "+StatusText(status, now), width))
+func StatusLine(status events.Operator, ended bool, now time.Time, width int, paint func(code, s string) string) string {
+	return paint(Cyan, fit("operator: "+StatusText(status, ended, now), width))
 }
 
 // Grid lays rows out in columns two spaces apart, each line indented by two,

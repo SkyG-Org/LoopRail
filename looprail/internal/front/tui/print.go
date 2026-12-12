@@ -74,7 +74,7 @@ func (p *printer) Changed(run *runmodel.Run, change runmodel.Change) {
 	if op := run.Operator; change.Operator && op != nil && op.Status != nil {
 		s := op.Status
 		if p.differs("\x00status", fmt.Sprint(s.Headline, "\x00", s.Detail, "\x00", s.ETA, "\x00", s.Confidence)) {
-			line("%s", term.StatusLine(*s, p.now(), 0, term.Painter(false)))
+			line("%s", term.StatusLine(*s, run.Exit != nil, p.now(), 0, term.Painter(false)))
 		}
 	}
 	if change.Requests {

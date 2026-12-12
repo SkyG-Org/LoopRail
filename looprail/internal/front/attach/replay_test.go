@@ -502,8 +502,15 @@ func TestAReplayHoldsTheEndUntilTheOperatorStopped(t *testing.T) {
 	if st.Exit == nil || st.Operator == nil || st.Operator.State != rundir.OperatorRunning {
 		t.Fatalf("the record after the run ended: exit %v, operator %+v", st.Exit, st.Operator)
 	}
+	// A pause the record still holds does not show on a run that ended.
+	st.Pause = engine.Paused
 	if r.poll(st, true) || hasDone(front.lines()) {
 		t.Fatal("the replay ended before the operator stopped")
+	}
+	for _, l := range front.lines() {
+		if run, ok := l.Value.(*events.Run); ok && run.Pause != "" {
+			t.Errorf("a run that ended shows the pause %q", run.Pause)
+		}
 	}
 	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Text: "The run passed."})
 	if err := finish(0, rundir.EndPassed); err != nil {

@@ -200,7 +200,7 @@ func (w *watcher) changes(run *model.Run) {
 		}
 	}
 	// The pause has a key no step name can be.
-	if pause, was := shownPause(w.dir, run), w.seen["\x00pause"]; run.Exit == nil && pause != was {
+	if pause, was := rundir.ShownPause(w.dir, run.Exit, run.Pause), w.seen["\x00pause"]; run.Exit == nil && pause != was {
 		w.seen["\x00pause"] = pause
 		w.line(run, "the run is %s", cmp.Or(pause, "resumed"))
 	}
@@ -274,7 +274,7 @@ func (w *watcher) operatorChanges(run *model.Run) {
 		key, _ := json.Marshal(op.Status)
 		if w.seen["\x00update"] != string(key) {
 			w.seen["\x00update"] = string(key)
-			w.line(run, "run  %s", updateLine(*op.Status, time.Now()))
+			w.line(run, "run  %s", updateLine(*op.Status, run.Exit != nil, time.Now()))
 		}
 	}
 	if op := run.Operator; op != nil && op.State == model.OperatorFailed && w.seen["\x00operator"] != op.Error {
@@ -312,7 +312,7 @@ func (w *watcher) draw(run *model.Run) {
 	var b strings.Builder
 	b.WriteString(watchHeader(w.dir, run, now))
 	b.WriteString("\n\n")
-	b.WriteString(term.TableWith(term.StepsOf(run), now, term.TableOpts{Notes: stepNotes(run), Status: operatorStatus(run), Waits: waitsByStep(run)}))
+	b.WriteString(term.TableWith(term.StepsOf(run), now, term.TableOpts{Notes: stepNotes(run), Status: operatorStatus(run), Ended: run.Exit != nil, Waits: waitsByStep(run)}))
 	if op := run.Operator; op != nil && op.Note != "" {
 		fmt.Fprintf(&b, "  operator: %s\n", op.Note)
 	}
@@ -430,7 +430,7 @@ func watchHeader(dir string, run *model.Run, now time.Time) string {
 		state = "passed"
 	case run.Exit != nil:
 		state = fmt.Sprintf("failed (exit %d)", *run.Exit)
-	case shownPause(dir, run) != "":
+	case rundir.ShownPause(dir, run.Exit, run.Pause) != "":
 		state = run.Pause
 	case len(waitingQuestions(run)) > 0:
 		state = "waiting for an answer"
@@ -445,16 +445,6 @@ func watchHeader(dir string, run *model.Run, now time.Time) string {
 		line += "  changes " + model.ChangesText(run.Changes)
 	}
 	return line
-}
-
-// shownPause is the run's pause while a process owns its run folder, and
-// none once nothing does: a run whose process died while paused sent no
-// done event to clear it, and never resumes.
-func shownPause(dir string, run *model.Run) string {
-	if run.Exit != nil || run.Pause == "" || !rundir.Owned(dir) {
-		return ""
-	}
-	return run.Pause
 }
 
 // looprailOf is the name of the looprail the run runs, as its design has

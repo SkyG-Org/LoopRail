@@ -327,9 +327,9 @@ func TestTheOperatorsCommandQuestionSaysRunEditedTakesTheCommand(t *testing.T) {
 	}
 }
 
-// The operator's latest status update carries its estimate in words, and
-// unknown with no estimate or once its latest end passed, which keeps the
-// times it gave.
+// The operator's latest status update carries its estimate in words,
+// finished once the run ended, and unknown with no estimate or once its
+// latest end passed, which keeps the times it gave.
 func TestStatusCarriesTheOperatorsStatusUpdate(t *testing.T) {
 	now := time.Now()
 	f, m := operatorRun()
@@ -341,6 +341,13 @@ func TestStatusCarriesTheOperatorsStatusUpdate(t *testing.T) {
 	if u := op.Status; u == nil || u.Headline != "Fixing the fixture" || u.Estimate != "about 12 to 20 min more" || u.Confidence != "medium" || u.ETA.Basis != "2 steps left" || !u.Posted.Equal(now) {
 		t.Errorf("status update %+v", op.Status)
 	}
+	// A run that ended has no estimate, though the update's end lies ahead.
+	exit := 1
+	m.Exit = &exit
+	if u := runOutput(rv, view{}, now).Operator.Status; u.Estimate != model.EstimateEnded {
+		t.Errorf("the update of a run that ended says %q", u.Estimate)
+	}
+	m.Exit = nil
 	m.Operator.Status = &events.Operator{Kind: "status", Headline: "Fixing the fixture", Confidence: "medium",
 		ETA: &events.ETA{From: now.Add(-30 * time.Minute), To: now.Add(-time.Minute), Basis: "2 steps left", Source: events.ETAOperator}}
 	if u := runOutput(rv, view{}, now).Operator.Status; u.Estimate != "unknown" || u.ETA == nil || u.ETA.Source != events.ETAOperator {

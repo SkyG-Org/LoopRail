@@ -31,6 +31,8 @@ type runInfo struct {
 	Steps      string         `json:"steps"`
 	Resumable  bool           `json:"resumable"`
 	Checkpoint string         `json:"checkpoint_saved,omitempty"`
+	// live is rundir.Live of the run; the JSON leaves it out.
+	live bool
 }
 
 // listRuns reads the run folders under rundir.RunsDir, newest first.
@@ -57,13 +59,13 @@ func listRuns(project string) ([]runInfo, error) {
 			}
 		}
 		info := runInfo{Run: e.Name(), Dir: dir, Looprail: st.Looprail, File: st.File, Project: st.Project, Inputs: st.Inputs, Started: st.Started,
-			State: "unfinished", Steps: fmt.Sprintf("%d/%d", done, len(st.Steps))}
+			State: "unfinished", Steps: fmt.Sprintf("%d/%d", done, len(st.Steps)), live: rundir.Live(dir, st.Exit)}
 		switch {
 		case st.Exit != nil && *st.Exit == 0:
 			info.State = "passed"
 		case st.Exit != nil:
 			info.State = "failed (exit " + strconv.Itoa(*st.Exit) + ")"
-		case rundir.ShownPause(dir, st) != "":
+		case rundir.ShownPause(dir, st.Exit, st.Pause) != "":
 			info.State = st.Pause
 		}
 		if cp, err := rundir.ReadCheckpoint(dir); err == nil {

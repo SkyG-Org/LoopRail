@@ -415,7 +415,7 @@ func TestWatchShowsAPausedRun(t *testing.T) {
 
 // A run whose process died while paused shows as any other run nobody
 // owns: status says it is not finished, and the watch shows no pause and
-// says it was interrupted. status --json still prints the record's pause.
+// says it was interrupted. status --json prints no pause either.
 func TestARunThatDiedPausedIsNotShownAsPaused(t *testing.T) {
 	noPause := func(t *testing.T, what, out string) {
 		t.Helper()
@@ -449,8 +449,8 @@ func TestARunThatDiedPausedIsNotShownAsPaused(t *testing.T) {
 		if code := Run(context.Background(), []string{"status", "--json", "--project", project, "wf-abc"}, nil, &out, &errOut); code != 0 {
 			t.Fatalf("exit %d: %s", code, errOut.String())
 		}
-		if !strings.Contains(out.String(), `"pause":"paused"`) {
-			t.Errorf("status --json dropped the record's pause:\n%s", out.String())
+		if strings.Contains(out.String(), `"pause"`) {
+			t.Errorf("status --json shows the pause of a run that died:\n%s", out.String())
 		}
 
 		w := startWatch(t, "--project", project, "wf-abc")

@@ -265,9 +265,10 @@ func (h *handlers) showUpdate(out *StatusOutput) {
 
 // statusUpdateOutput is the operator's status update u, posted when the
 // server read it, as an answer gives it, with its estimate in words from
-// now, as every front says it: unknown once its latest time passed, as
-// model.ETAWords says. nil for no update.
-func statusUpdateOutput(u *events.Operator, posted, now time.Time) *OperatorStatusOutput {
+// now, as every front says it: unknown once its latest time passed, and
+// finished once the run ended, as ended says, as model.ETAWords says. nil
+// for no update.
+func statusUpdateOutput(u *events.Operator, ended bool, posted, now time.Time) *OperatorStatusOutput {
 	if u == nil {
 		return nil
 	}
@@ -275,6 +276,6 @@ func statusUpdateOutput(u *events.Operator, posted, now time.Time) *OperatorStat
 	if u.ETA != nil {
 		out.ETA = &ETAOutput{From: u.ETA.From, To: u.ETA.To, Basis: u.ETA.Basis, Source: u.ETA.Source, Check: u.ETA.Check}
 	}
-	out.Estimate = model.ETAWords(*u, now)
+	out.Estimate = model.ETAWords(*u, ended, now)
 	return out
 }

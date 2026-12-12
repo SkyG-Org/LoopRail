@@ -169,11 +169,11 @@ func (b *builder) operatorEstimate(tl *TimeLine) bool {
 	if op == nil || op.Status == nil {
 		return false
 	}
-	if eta := model.LiveETA(op.Status.ETA, b.now); eta == nil || eta.Source != events.ETAOperator {
+	if eta := model.LiveETA(op.Status.ETA, b.run.Exit != nil, b.now); eta == nil || eta.Source != events.ETAOperator {
 		return false
 	}
 	s := op.Status
-	words := model.ETAWords(*s, b.now)
+	words := model.ETAWords(*s, b.run.Exit != nil, b.now)
 	tl.Head, tl.Kind = strings.ToUpper(words[:1])+words[1:], "Operator"
 	if s.Confidence != "" {
 		tl.Confidence = s.Confidence + " confidence"

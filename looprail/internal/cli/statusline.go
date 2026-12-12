@@ -297,7 +297,7 @@ func hookMessage(in claudeInput, home string, now time.Time) string {
 		head += ", " + st.Changes.String()
 	}
 	if u, ok := recordedUpdate(st); ok {
-		head += "\n" + updateLine(u, now)
+		head += "\n" + updateLine(u, st.Exit != nil, now)
 	}
 	if len(st.Steps) == 0 {
 		return head

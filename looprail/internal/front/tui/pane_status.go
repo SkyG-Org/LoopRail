@@ -52,7 +52,7 @@ func (statusPane) View(st *State, width, _ int) string {
 	}
 	lines = append(lines, bar)
 	if op := st.Run.Operator; op != nil && op.Status != nil {
-		line := opMark + " " + term.StatusText(*op.Status, stateNow(st))
+		line := opMark + " " + term.StatusText(*op.Status, st.Run.Exit != nil, stateNow(st))
 		lines = append(lines, lipgloss.NewStyle().MaxWidth(width).Render(line))
 	}
 	return strings.Join(lines, "\n")
