@@ -37,8 +37,8 @@ func addNode(t *testing.T, n *node) {
 
 // deprecatedTree registers zz-group zz-new, which prints its arguments and
 // exits 3, with the alias zz-old and the removed alias zz-gone;
-// zz-retired, replaced by zz-group zz-new; and the quiet zz-quiet, with
-// the alias zz-hush.
+// zz-retired, replaced by zz-group zz-new, and zz-moved, replaced by it
+// until a date; and the quiet zz-quiet, with the alias zz-hush.
 func deprecatedTree(t *testing.T) {
 	addNode(t, &node{name: "zz-group", summary: "A test group."})
 	addNode(t, &node{
@@ -50,6 +50,7 @@ func deprecatedTree(t *testing.T) {
 		aliases: []alias{{path: "zz-old", until: "2027-03-01"}, {path: "zz-gone", removed: true}},
 	})
 	addNode(t, &node{name: "zz-retired", summary: "A replaced test command.", replacedBy: "zz-group zz-new", run: func(*call) int { return 0 }})
+	addNode(t, &node{name: "zz-moved", summary: "A replaced test command with a date.", replacedBy: "zz-group zz-new", until: "2027-03-01", run: func(*call) int { return 0 }})
 	addNode(t, &node{name: "zz-quiet", summary: "A quiet test command.", quiet: true, run: func(*call) int { return 0 }, aliases: []alias{{path: "zz-hush", until: "2027-03-01"}}})
 }
 
@@ -86,6 +87,10 @@ func TestAliasHintsOnceADayAtATerminal(t *testing.T) {
 	code, _, errOut, _ = deprecationRun(t, home, true, "zz-retired")
 	if want := `looprail: "zz-retired" is now "zz-group zz-new".` + "\n"; code != 0 || errOut != want {
 		t.Errorf("replaced command: exit %d, stderr %q, want %q", code, errOut, want)
+	}
+	code, _, errOut, _ = deprecationRun(t, home, true, "zz-moved")
+	if want := `looprail: "zz-moved" is now "zz-group zz-new"; the old name works until 2027-03-01.` + "\n"; code != 0 || errOut != want {
+		t.Errorf("replaced command with a date: exit %d, stderr %q, want %q", code, errOut, want)
 	}
 }
 

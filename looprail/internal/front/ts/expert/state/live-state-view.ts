@@ -457,7 +457,7 @@ namespace looprail.stateView {
       // With no count of the entry's changes, it cannot say how many.
       const say = S().el('td', '', res.missing === null ? 'Older changes may not be shown' : plural(res.missing, 'older change') + ' not shown');
       say.colSpan = 4;
-      cut.title = 'The page reads at most the newest records of the run, so the values before the first set it read are unknown';
+      cut.title = 'The page keeps at most the newest records of the run, so the values before the first set it keeps are unknown';
       cut.append(say);
       tb.append(cut);
     } else {

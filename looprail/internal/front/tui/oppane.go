@@ -525,12 +525,14 @@ func (p *opPane) View(st *State, width, height int) string {
 	if state == "" {
 		state = op.State
 	}
+	// The operator's error and note are cleaned as its status is, so they
+	// draw no control character and no escape.
 	if op.State == runmodel.OperatorFailed && op.Error != "" {
-		state += ": " + op.Error
+		state += ": " + term.Clean(op.Error)
 	}
 	w.add(opMark + " " + state)
 	if op.Note != "" {
-		w.wrap(op.Note, "", faint)
+		w.wrap(term.CleanLines(op.Note), "", faint)
 	}
 	rows := p.rows(st)
 	statusSection(w, op, stateNow(st))
@@ -601,19 +603,21 @@ func statusSection(w *opWriter, op *runmodel.Operator, now time.Time) {
 	}
 	s := *op.Status
 	w.head("Status update")
-	w.add(opMark + " " + titleStyle.Render(cmp.Or(s.Headline, "an update")))
+	// The operator's own text is cleaned as the status line cleans it, so
+	// it draws no control character and no escape.
+	w.add(opMark + " " + titleStyle.Render(cmp.Or(term.Clean(s.Headline), "an update")))
 	if s.Detail != "" {
-		w.wrap(s.Detail, "", lipgloss.NewStyle())
+		w.wrap(term.CleanLines(s.Detail), "", lipgloss.NewStyle())
 	}
 	if len(s.Worries) > 0 {
 		w.add(faint.Render("Worries:"))
 		for _, worry := range s.Worries {
-			w.wrap("- "+worry, "  ", lipgloss.NewStyle())
+			w.wrap("- "+term.CleanLines(worry), "  ", lipgloss.NewStyle())
 		}
 	}
 	w.add("Estimate: " + term.Estimate(s, now))
 	if eta := runmodel.LiveETA(s.ETA, now); eta != nil && eta.Basis != "" {
-		w.wrap(eta.Basis, "  ", faint)
+		w.wrap(term.CleanLines(eta.Basis), "  ", faint)
 	}
 	if len(op.Statuses) == 0 {
 		return
@@ -793,7 +797,7 @@ func (p *opPane) done(w *opWriter, st *State, r opRow) {
 		mark = "▾ "
 	}
 	if r.part == partNotes {
-		p.row(w, st, r, mark+r.step+": "+faint.Render(r.note))
+		p.row(w, st, r, mark+r.step+": "+faint.Render(term.Clean(r.note)))
 		if p.unfolded[r.key] {
 			p.note(w, r)
 		}
@@ -833,7 +837,8 @@ func (p *opPane) note(w *opWriter, r opRow) {
 	if o.err == nil && o.note != nil {
 		text, issues = o.note.Text, o.note.Issues
 	}
-	w.wrap(text, "  ", lipgloss.NewStyle())
+	// The note is the operator's own text: it is cleaned as its status is.
+	w.wrap(term.CleanLines(text), "  ", lipgloss.NewStyle())
 	switch {
 	case o.err != nil:
 		w.add(faint.Render("  The screen has only this much of it: " + o.err.Error()))
@@ -842,7 +847,7 @@ func (p *opPane) note(w *opWriter, r opRow) {
 	default:
 		w.add(faint.Render("  Issues seen:"))
 		for _, i := range issues {
-			w.wrap("- "+i, "  ", lipgloss.NewStyle())
+			w.wrap("- "+term.CleanLines(i), "  ", lipgloss.NewStyle())
 		}
 	}
 }

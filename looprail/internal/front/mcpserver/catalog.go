@@ -211,11 +211,11 @@ func toolSpecs() []toolSpec {
 		{"Answer a run's pending request of any kind: the migrate offer, the confirmation, the input form, a question, a checkpoint or a proceed.",
 			[]string{
 				"Each kind takes its own arguments, and an argument another kind takes is refused, naming the request's kind. The migrate request takes action update, or cancel.",
-				"It answers a waiting run and changes no file itself; migrate_looprail is what rewrites files on disk.",
+				"It answers a waiting run, one another process runs too, and changes no file itself: migrate_looprail is what rewrites files on disk.",
 				"An answer the run refuses, such as values of the wrong shape, is an error that says why. One another front end gave first is refused as closed.",
-				"A client that sends only text or action still answers a text, confirm or choice question.",
+				"A client that sends only text or action still answers a text, confirm or choice question, and the action decline leaves an agent its question.",
 				"A question the operator responded to carries its recommended answer, and an agent's question its proposal, each with its call: only a person decides to make it.",
-				"It answers any run the server reports, one another process runs too.",
+				"On a failure, retry reruns the step, skip passes it, stop ends the run, feedback tells the gate's agent text and reruns the gate, ask asks that agent text, and fix runs the operator's fix step.",
 			},
 			`{"run_id":"release-3f9a01c2","id":"q2","action":"skip"}`, provideIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {

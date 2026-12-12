@@ -29,7 +29,7 @@ func deprecationOf(n *node, typed *alias) (deprecation, bool) {
 	case typed != nil:
 		return deprecation{old: typed.path, now: n.path, until: typed.until, removed: typed.removed}, true
 	case n.replacedBy != "":
-		return deprecation{old: n.path, now: n.replacedBy}, true
+		return deprecation{old: n.path, now: n.replacedBy, until: n.until}, true
 	}
 	return deprecation{}, false
 }

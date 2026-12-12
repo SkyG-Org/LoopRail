@@ -123,8 +123,8 @@ Some commands and flags were renamed. The old names still work for a time, and p
 | `looprail answer` | `looprail runs answer` | 2027-06-04 |
 | `looprail ask` | `looprail runs ask` | 2027-03-06 |
 | `looprail reflect` | `looprail runs reflect` | 2027-03-06 |
-| `notify detail on\|off` | `config set notify.detail true\|false` | no date |
-| `notify command set\|clear\|show` | `config set\|unset\|get notify.command` | no date |
+| `notify detail on\|off` | `config set notify.detail true\|false` | 2027-03-06 |
+| `notify command set\|clear\|show` | `config set\|unset\|get notify.command` | 2027-03-06 |
 | `--dir <path>` on `runs`, `runs resume`, `list`, `install` and `mcp` | `--project <path>` | no date |
 | `--web2` on `run`, `runs resume` and `runs status` | `--web` | no date |
 

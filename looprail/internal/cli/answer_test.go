@@ -292,6 +292,17 @@ run = ["exit 1"]
 	}
 }
 
+// answer with no answer, by its name or its old one, prints a usage line
+// that names every way to give one: an action, --text, --value and --file.
+func TestAnswerUsageNamesTextAndFile(t *testing.T) {
+	want := "looprail: usage: looprail runs answer [flags] <run folder | run id> (<action> [text] | --text <text> | --value <json>) [--file <path>]...\n"
+	for _, args := range [][]string{{"runs", "answer"}, {"runs", "answer", "1-1"}, {"answer"}} {
+		if code, out, errOut := cli(args...); code != 2 || out != "" || errOut != want {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q, want %q", args, code, out, errOut, want)
+		}
+	}
+}
+
 func TestHelpDescribesAnswer(t *testing.T) {
 	code, out, _ := cli("help", "runs", "answer")
 	for _, want := range []string{"looprail runs answer", "--id", "--text", "--project", "--value", "--file", "decline", "multi_choice or form"} {

@@ -512,6 +512,9 @@ func (f *runForm) value(v listView, fl formField, on bool) string {
 		}
 		return text
 	case fieldStart:
+		if on {
+			return v.out.Reverse(v.strong(ui.Green, "[ Start run ]")) + v.out.Faint("  enter starts · ctrl+s starts from any field")
+		}
 		return v.strong(ui.Green, "[ Start run ]") + v.out.Faint("  ctrl+s starts from any field")
 	}
 	text := f.draft.Text.Inputs[fl.in.Name]
