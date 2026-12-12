@@ -5,8 +5,8 @@ project's or your home's .agents/looprails. When both have it, run asks which,
 and --std fails.
 
 --web, --tui, --std and --detach pick how to follow the run, at most one. With
-none, run asks which at a terminal, opens the terminal UI with CI set, and exits
-2 at no terminal, as /dev/null.
+none, a terminal asks which, or with CI set opens the terminal UI; no terminal
+or a looprail on stdin exits 2.
 
 Every mode runs the looprail in a background process. With --std, events go to
 stdout and replies come from stdin as JSON lines, and the looprail comes from
@@ -34,9 +34,9 @@ updated, gets the offer to update it before any step. --migrate updates unasked;
   \e[2mlooprail\e[0m     optional  A looprail file, or a name: an argument with no folder,
                          no .toml or .json ending and no such file here, found
                          by file name or name in the project's and your home's
-                         .agents/looprails. - or none reads stdin, which the
-                         looprail then uses up, so with --std nothing can
-                         answer.
+                         .agents/looprails. - or none reads stdin, as in cat
+                         x.toml | looprail run --std, which the looprail uses
+                         up, so nothing can answer.
   \e[2minputs-json\e[0m  optional  The looprail's inputs as a JSON object. A lone argument
                          that starts with { is the inputs, and the looprail
                          comes from stdin. Flags and the two arguments come in
@@ -80,7 +80,8 @@ updated, gets the offer to update it before any step. --migrate updates unasked;
                                  older spec major as a migrate event, and wait
                                  for the migrate reply; on a file of the current
                                  spec it changes nothing, and a run an MCP
-                                 server starts never asks, even with it
+                                 server starts and a looprail on stdin never
+                                 ask, even with it
   \e[36m--redo\e[0m \e[2mstep\e[0m                    with --continue, run step and everything
                                  downstream of it again (repeatable)
   \e[36m--set\e[0m \e[2mstep|*|@agent\e[0m \e[2mkey=V,...\e[0m  set an agent step's idle_limit or env.NAME, or

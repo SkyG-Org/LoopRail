@@ -130,8 +130,9 @@ type Config struct {
 	// Static holds the static inputs, already checked.
 	Static map[string]any
 	// Sets are the --set sets File already has applied. The run's record
-	// keeps their @<agent> sets alone, for ask and reflect once it ended,
-	// over those it already had when the run continues (keptSets).
+	// keeps their @<agent> sets alone, for ask and reflect once it ended. A
+	// continue records its own, the ones it ran with, and none of the
+	// previous record's.
 	Sets spec.Sets
 	Dir  string
 	Mode Mode
@@ -363,7 +364,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	project, _ := filepath.Abs(".")
 	rec, err := rundir.Open(cfg.Dir, rundir.State{
 		Looprail: f.Name, File: f.Path, Project: project, Hash: f.Hash, Inputs: inputs,
-		Sets: keptSets(cfg, resume != nil), Started: time.Now().UTC(), Steps: pendingSteps(f),
+		Sets: cfg.Sets.Agents(), Started: time.Now().UTC(), Steps: pendingSteps(f),
 	}, resume != nil)
 	if err != nil {
 		return setup("run folder %s: %w", cfg.Dir, err)
@@ -514,25 +515,6 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		return max(code, 1), fmt.Errorf("writing the run record: %w", err)
 	}
 	return code, nil
-}
-
-// keptSets returns the @<agent> sets the run's record keeps. A continue
-// keeps the ones the record already has, so one given no --set does not
-// lose them, and its own sets win over them setting by setting.
-func keptSets(cfg Config, cont bool) spec.Sets {
-	given := cfg.Sets.Agents()
-	if !cont {
-		return given
-	}
-	old, err := rundir.Read(cfg.Dir)
-	kept := old.Sets.Agents()
-	if err != nil || kept == nil {
-		return given
-	}
-	for name, a := range given {
-		kept.Add(name, a)
-	}
-	return kept
 }
 
 // decide returns the checkpoint the run continues from, or nil to start

@@ -154,14 +154,14 @@ func init() {
 		summary: "Run a looprail", example: `looprail run --tui checks '{"dir": "."}'`,
 		details: []string{
 			"The looprail is a file path, or a bare name such as checks found in the project's or your home's .agents/looprails. When both have it, run asks which, and --std fails.",
-			"--web, --tui, --std and --detach pick how to follow the run, at most one. With none, run asks which at a terminal, opens the terminal UI with CI set, and exits 2 at no terminal, as /dev/null.",
+			"--web, --tui, --std and --detach pick how to follow the run, at most one. With none, a terminal asks which, or with CI set opens the terminal UI; no terminal or a looprail on stdin exits 2.",
 			"Every mode runs the looprail in a background process. With --std, events go to stdout and replies come from stdin as JSON lines, and the looprail comes from stdin when no file is given.",
 			"A new run in --web or the terminal UI first shows its inputs, models and limits, and starts once a person confirms them. --yes skips that; a continued run, --std and --detach never ask.",
 			"With --unattended or --detach, inputs it was not given and a checkpoint with neither --continue nor --fresh exit 2. --unattended holds for this call only, and runs status shows where it stopped.",
 			"A looprail, or one it runs, of an older spec major, or that loads only once updated, gets the offer to update it before any step. --migrate updates unasked; --std offers only with --offer-migrate.",
 		},
 		arguments: []argument{
-			{name: "looprail", complete: completeLooprail, about: "A looprail file, or a name: an argument with no folder, no .toml or .json ending and no such file here, found by file name or name in the project's and your home's .agents/looprails. - or none reads stdin, which the looprail then uses up, so with --std nothing can answer."},
+			{name: "looprail", complete: completeLooprail, about: "A looprail file, or a name: an argument with no folder, no .toml or .json ending and no such file here, found by file name or name in the project's and your home's .agents/looprails. - or none reads stdin, as in cat x.toml | looprail run --std, which the looprail uses up, so nothing can answer."},
 			{name: "inputs-json", complete: completeNone, about: "The looprail's inputs as a JSON object. A lone argument that starts with { is the inputs, and the looprail comes from stdin. Flags and the two arguments come in any order."},
 		},
 		values: joinValues(setValues, map[string]value{
@@ -217,7 +217,7 @@ func runFlags(fs *flag.FlagSet, opts *runOptions, stderr io.Writer) (parseSets f
 	fs.BoolVar(&opts.detach, "detach", false, "start the run in the background, print its run id once the run has its folder and return; it goes on until it ends. Nothing can answer it, so a checkpoint --continue no longer matches is exit 2 without --force")
 	fs.BoolVar(&opts.unattended, "unattended", false, "nobody watches the run: a failure that would ask a person, a human step and an agent's ask_human question stop it, as it asks nobody; a step with failover = \"agent\" still goes to its agent")
 	fs.BoolVar(&opts.migrate, "migrate", false, "update a looprail of an older spec major, and the looprails it runs, without asking, and start the run unless a step is left by hand")
-	fs.BoolVar(&opts.offerMigrate, "offer-migrate", false, "with --std, offer to update a looprail of an older spec major as a migrate event, and wait for the migrate reply; on a file of the current spec it changes nothing, and a run an MCP server starts never asks, even with it")
+	fs.BoolVar(&opts.offerMigrate, "offer-migrate", false, "with --std, offer to update a looprail of an older spec major as a migrate event, and wait for the migrate reply; on a file of the current spec it changes nothing, and a run an MCP server starts and a looprail on stdin never ask, even with it")
 	fs.Var((*graceFlag)(&opts.stopWithParent), "stop-with-parent", "with --std, stop the run, as interrupted, when the process that started looprail goes away or stdin ends; kill it if it has not stopped `grace` after: "+defaultGrace.String()+" for the flag alone, or a grace above 0 after =, such as =30s")
 	notifyFlags := &opts.notifyFlags
 	fs.BoolVar(&notifyFlags.Off, "no-notify", false, "send no notification for this run, to the desktop or the notify command")

@@ -254,6 +254,20 @@ func (p *Process) Wait() int {
 // Remove removes the starting folder, once the runner is done with it.
 func (p *Process) Remove() error { return os.RemoveAll(p.Dir) }
 
+// killGrace is the grace period Supervised gives the run, 0 to watch
+// nothing. A run with its looprail on stdin takes only opts.KillAfter, which
+// run --std --stop-with-parent sets, and ignores EnvKillAfter, so one an
+// MCP server started keeps going as it did. Any other run takes
+// EnvKillAfter first. KillAfter unsets EnvKillAfter either way, so no step
+// inherits it.
+func killGrace(opts Options) time.Duration {
+	env := KillAfter()
+	if FromStdin(opts.Path) {
+		return opts.KillAfter
+	}
+	return cmp.Or(env, opts.KillAfter)
+}
+
 // Main is the runner: the hidden command Command, with args its arguments.
 // It holds RunLock in the folder it starts in, and in the run folder once
 // it knows it, writes the run's events to their events.jsonl and takes the
@@ -305,8 +319,7 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 	// stdin is supervised only for run --std --stop-with-parent, which still
 	// watches its parent; one an MCP server started keeps going as it did.
 	var ends io.Reader
-	grace := opts.KillAfter
-	if env := KillAfter(); FromStdin(opts.Path) {
+	if FromStdin(opts.Path) {
 		r.replies.end()
 	} else {
 		go func() {
@@ -315,9 +328,8 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 			}
 		}()
 		ends = answers
-		grace = cmp.Or(env, grace)
 	}
-	ctx, ends, stop := Supervised(ctx, grace, ends, stderr, r.kill)
+	ctx, ends, stop := Supervised(ctx, killGrace(opts), ends, stderr, r.kill)
 	defer stop()
 	if ends != nil {
 		answers = ends

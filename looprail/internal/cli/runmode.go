@@ -50,8 +50,10 @@ var modeChoices = []struct{ flag, label string }{
 
 // pickMode asks how to follow the run when no mode flag picked one and
 // both stdin and stdout are terminals. With CI set, at no terminal, or
-// with the looprail read from stdin, it prints and reads nothing, and the
-// run goes on to the terminal UI as before.
+// with the looprail read from stdin, it prints and reads nothing and picks
+// no mode, so run goes on to runTUI: that opens the terminal UI with CI set
+// at a terminal, and exits 2 asking for --std at no terminal or with the
+// looprail on stdin.
 func pickMode(ctx context.Context, opts *runOptions, stdin io.Reader, stdout io.Writer) error {
 	if opts.std || opts.web || opts.tui || opts.detach || os.Getenv("CI") != "" || runner.FromStdin(opts.path) {
 		return nil
