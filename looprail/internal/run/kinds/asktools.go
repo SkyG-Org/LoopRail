@@ -42,6 +42,10 @@ const AskHumanTool = "ask_human"
 // session's next prompt.
 const StatusPending askhuman.Status = "pending"
 
+// askFailed begins the tool error of a question whose asking failed before
+// an answer, a decline or a cancel. site/mds/agent-questions.md names it.
+const askFailed = "asking a person failed"
+
 // pendingGuidance is what a pending result tells the agent.
 const pendingGuidance = "No answer yet, and this harness cannot wait longer inside one tool call. End your turn now, with no final message: the answer comes as your next prompt in this session, and you carry on from there."
 
@@ -439,7 +443,7 @@ func (a *asker) finish(o *openAsk, d askEnd) (askReply, bool) {
 		// A failure that is no cancel is not the person's choice: the agent
 		// sees it as an error and decides, rather than guess on.
 		o.note(fmt.Sprintf("question %s failed: %v", id, d.err))
-		return askReply{Error: fmt.Sprintf("asking a person failed: %v", d.err)}, true
+		return askReply{Error: fmt.Sprintf("%s: %v", askFailed, d.err)}, true
 	case d.answer.Declined:
 		o.logAnswer(d.answer, nil)
 		r := askhuman.Declined()
@@ -687,6 +691,7 @@ type askOutput struct {
 const askDescription = "Ask a person one question and wait for the answer, for as long as they take. " +
 	"Use it only for an ambiguity that neither the repository nor your brief can settle. " +
 	"The answer's value has the question's kind. A person may decline, leaving it to you: then follow the guidance. " +
+	"A tool error that begins '" + askFailed + "' is no answer: do what your brief says for it, or, when it says nothing, stop and say what you needed rather than guess. " +
 	"One question may be open at a time."
 
 // Register adds ask_human to m.
