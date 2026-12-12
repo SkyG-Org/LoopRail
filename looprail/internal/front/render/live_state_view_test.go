@@ -35,7 +35,9 @@ func TestLiveStateView(t *testing.T) {
 // changes it does not show, in place of the default, shows unknown up to
 // each entry's first set it read and the exact values from there, and its
 // step line skips what it does not know; a change that comes while it is
-// open reads only the newer records, as testdata/live-state-history.js
+// open reads only the newer records; an entry the view counts no change of
+// has a whole history; and the page keeps only the newest records as the
+// run goes on, as testdata/live-state-history.js
 // checks on a run of state.toml with more state records than the page
 // reads.
 func TestLiveStateViewTruncatedHistory(t *testing.T) {

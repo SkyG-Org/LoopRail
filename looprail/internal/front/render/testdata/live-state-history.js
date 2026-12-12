@@ -5,12 +5,15 @@
 // many older changes it does not show in place of the default, shows
 // unknown up to each entry's first set it read and the exact values from
 // there, and the step line of merged skips what it does not know. An entry
-// the view does not count is cut off too, by a count it cannot say. A change
+// the view does not count lost none, and its history is whole. A change
 // that comes while the history is open reads only the records newer than
 // those it holds, with after, never all of them again. In and out of plan
 // carries what it knows of open_tickets from one change to the next. The
 // count of missing changes holds when the records run ahead of the view or
-// catch up with it, and is unknown while they lag it.
+// catch up with it, and for two changes that share a tick, and is unknown
+// while they lag it, which the history says. As the run goes on, the page
+// forgets the records older than the newest 50 pages, and counts the
+// changes it forgot as missing.
 // json is a value of the run's state as these checks read it, which
 // live-state.js holds as unknown: JSON of any shape, so it stays any.
 /** @type {(v: unknown) => any} */
@@ -69,10 +72,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(t.truncated && t.missing === 1, 'the history of open_tickets lacks ' + t.missing);
  check(t.changes.map(c => c.op + ':' + (c.knew ? json(c.before).length : '?') + '>' + (c.known ? json(c.after).length : '?')).join() === 'append:?>?,set:?>2,append:2>3', 'open_tickets went ' + t.changes.map(c => c.op + ':' + JSON.stringify(c.after)).join());
  check(searches.length === first + 1 && searches[first].get('after') === records[records.length - 1].id, 'the second history read ' + (searches.length - first) + ' pages, not one after the newest');
- // An entry the view does not count may lack changes the read cut off, so
- // its history is truncated too, by an unknown count, never complete.
+ // The view counts every change of the run, so an entry it counts none of
+ // lost none to the cut: its history is whole, from its default.
  const b = await S.history('', 'blocked');
- check(b.truncated && b.missing === null && b.start === null, 'the history of blocked says ' + JSON.stringify({ truncated: b.truncated, missing: b.missing, start: b.start }));
+ check(!b.truncated && b.missing === 0 && b.start === S.initial(S.entry('', 'blocked')) && b.changes.length === 0, 'the history of blocked says ' + JSON.stringify({ truncated: b.truncated, missing: b.missing, start: b.start }));
 
  // The State view says so, in place of the default.
  location.hash = '#overview~state';
@@ -96,8 +99,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(rows[1].cells[3].textContent === 'unknown → unknown+ ' + t415 && rows[2].cells[3].textContent === 'unknown → 2 items: ' + t415 + ', ' + t419 &&
   rows[3].cells[3].textContent.startsWith('2 items: ' + t415 + ', ' + t419 + ' → 3 items: ') && rows[3].cells[3].textContent.includes('+ {"id":"412","title":"Ticket 412"}'),
   'open_tickets changed ' + rows.slice(1).map(r => r.cells[3].textContent).join(' | '));
+ // A whole history says no older change may be missing.
  rows = await story('blocked');
- check(rows.length === 1 && rows[0].textContent === 'Older changes may not be shown', 'the History of blocked starts with ' + rows[0].textContent);
+ check(rows.length === 1 && rows[0].matches('.stv-start') && !$('.stv-cut', row('blocked').nextElementSibling) && $('.stv-never', row('blocked').nextElementSibling), 'the History of blocked starts with ' + rows[0].textContent);
 
  // Each change that comes while the histories are open reads only what is
  // newer, with after.
@@ -144,5 +148,26 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'state', state: view(13, { step: 'merge', loop: 1, op: 'set', at: at(records.length + 1) }) });
  m = await S.history('', 'merged');
  check(m.truncated && m.missing === null && m.start === null, 'with the records behind merged says ' + JSON.stringify({ truncated: m.truncated, missing: m.missing }));
+ // The State view says so, as it cannot say how many.
+ location.hash = '#overview~state';
+ const cutRow = () => { const n = row('merged') && row('merged').nextElementSibling; return n && $('.stv-cut', n); };
+ await until(() => cutRow() && cutRow().textContent === 'Older changes may not be shown', 'the History of merged with the records behind');
+
+ // The changes a step makes at once share a tick: the count holds both.
+ record('', 'merge', 'set', 'merged', 13);
+ record('', 'merge', 'set', 'merged', 14);
+ const tick = records[records.length - 2].at;
+ records[records.length - 1].at = tick;
+ await send({ type: 'state', state: view(14, { step: 'merge', loop: 1, op: 'set', at: tick }) });
+ m = await S.history('', 'merged');
+ check(m.missing === 3 && m.changes.length === 11 && m.changes[10].after === 14, 'with two changes in one tick merged says ' + JSON.stringify({ missing: m.missing, changes: m.changes.length }));
+
+ // The page keeps the newest 50 pages of a run's records: as the run goes
+ // on it forgets the older ones, and its history counts them as missing.
+ for (let i = 0; i < cap; i++) record('ticket@1[0]/', 'pass', 'set', 'passes', cap + i);
+ record('', 'merge', 'set', 'merged', 15);
+ await send({ type: 'state', state: view(15) });
+ m = await S.history('', 'merged');
+ check(m.truncated && m.missing === 14 && m.changes.length === 1 && m.changes[0].after === 15 && !m.changes[0].knew, 'after the window moved merged says ' + JSON.stringify({ missing: m.missing, changes: m.changes.length }));
  pass();
 });
