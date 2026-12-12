@@ -2,6 +2,7 @@ package web2
 
 import (
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"os"
 	"path/filepath"
@@ -232,6 +233,47 @@ func TestTheStepsPanelMatchIsWhole(t *testing.T) {
 	}
 	if !hasClass(`el.className = 'lv-step lv-x';`, "lv-step") {
 		t.Error("a class whole is not found")
+	}
+}
+
+// The Steps panel of a looprail step draws a row for each step its
+// design gives it, in the design's order, whether the step has run or
+// not: a step the panel loses fails this.
+func TestTheStepsPanelDrawsEveryStep(t *testing.T) {
+	r := replayRun(t, "single_ticket", atLine(400))
+	rows := regexp.MustCompile(`<li class="st-[^"]*">.*?<b>([^<]*)</b>`)
+	for _, c := range []struct{ pin, key string }{
+		{"code@1[0]/merge", "code/merge"},
+		{"code@1[0]/implement@1[0]", "code/implement"},
+	} {
+		t.Run(c.pin, func(t *testing.T) {
+			var want []string
+			for _, d := range r.run.Design.Steps {
+				if name, ok := strings.CutPrefix(d.Step, c.key+"/"); ok && !strings.Contains(name, "/") {
+					want = append(want, template.HTMLEscapeString(name))
+				}
+			}
+			if len(want) < 2 {
+				t.Fatalf("the design gives %s %d steps", c.key, len(want))
+			}
+			html := part(t, r.view(Input{Pin: c.pin}), "detail")
+			_, panel, ok := strings.Cut(html, `<div class="lv-part lv-steps">`)
+			if !ok {
+				t.Fatalf("no steps section: %s", html)
+			}
+			_, list, _ := strings.Cut(panel, `<ul class="strows">`)
+			list, _, _ = strings.Cut(list, "</ul>")
+			var got []string
+			for _, m := range rows.FindAllStringSubmatch(list, -1) {
+				got = append(got, m[1])
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("the panel draws the steps %q; the design has %q", got, want)
+			}
+			if heading := fmt.Sprintf("<h4>Steps · %d</h4>", len(want)); !strings.Contains(panel, heading) {
+				t.Errorf("the panel does not head its steps %q", heading)
+			}
+		})
 	}
 }
 
