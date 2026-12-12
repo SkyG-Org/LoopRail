@@ -188,15 +188,50 @@ func TestTheStepsPanelReadsAsTheExpertPage(t *testing.T) {
 	tmpl := read("assets", "page.html.tmpl")
 	expert := read("..", "ts", "expert", "detail", "live-detail.ts") + read("..", "ts", "expert", "line", "live-io.ts") + read("..", "ts", "expert", "requests", "live-signal.ts")
 	for _, label := range []string{"In this run", "Output", "Outputs", "Attempts", "Ran with each", "Configuration"} {
-		if !strings.Contains(tmpl, ">"+label) || !strings.Contains(expert, "'"+label) {
+		if !hasHeading(tmpl, ">", label) || !hasHeading(expert, "'", label) {
 			t.Errorf("the heading %q is not in both pages", label)
 		}
 	}
 	own := map[string]bool{"lv-rounds": true, "lv-steps": true}
 	for _, class := range regexp.MustCompile(`lv-[a-z-]+`).FindAllString(tmpl, -1) {
-		if !own[class] && !strings.Contains(expert, class) {
+		if !own[class] && !hasClass(expert, class) {
 			t.Errorf("the Expert page has no class %s", class)
 		}
+	}
+}
+
+// hasHeading says src holds the heading label whole, after open: a longer
+// heading that starts with it, as Outputs does with Output, is not it.
+func hasHeading(src, open, label string) bool {
+	return regexp.MustCompile(regexp.QuoteMeta(open+label) + `($|[^\w])`).MatchString(src)
+}
+
+// hasClass says the code src, its comments left out, names the class
+// whole: a longer class that starts with it is not it.
+func hasClass(src, class string) bool {
+	var code []string
+	for line := range strings.Lines(src) {
+		if l := strings.TrimSpace(line); !strings.HasPrefix(l, "//") && !strings.HasPrefix(l, "*") && !strings.HasPrefix(l, "/*") {
+			code = append(code, line)
+		}
+	}
+	return regexp.MustCompile(`(^|[^\w-])` + regexp.QuoteMeta(class) + `($|[^\w-])`).MatchString(strings.Join(code, ""))
+}
+
+// The match of the test above fails on a heading or a class that is only
+// the start of a longer one, or only in a comment.
+func TestTheStepsPanelMatchIsWhole(t *testing.T) {
+	if hasHeading(`<h4>Outputs</h4>`, ">", "Output") || hasHeading(`label('Outputs')`, "'", "Output") {
+		t.Error("Outputs holds the heading Output")
+	}
+	if !hasHeading(`<h4>Output</h4>`, ">", "Output") || !hasHeading(`<h3>In this run <span>`, ">", "In this run") || !hasHeading(`h('Attempts · ')`, "'", "Attempts") {
+		t.Error("a heading whole is not found")
+	}
+	if hasClass(`el.className = 'lv-steps';`, "lv-step") || hasClass("// lv-step draws a step\nel.className = 'lv-x';", "lv-step") {
+		t.Error("a longer class, or a comment, holds the class lv-step")
+	}
+	if !hasClass(`el.className = 'lv-step lv-x';`, "lv-step") {
+		t.Error("a class whole is not found")
 	}
 }
 

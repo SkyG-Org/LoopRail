@@ -5,32 +5,43 @@ const assert = require('node:assert/strict');
 const { marks, unread, firstSeen, seenKey, label, closeTo } = require('../load.js').load('common/live-opctl').opctl;
 
 test('the control lists the marks of the updates', () => {
-  assert.deepEqual(marks('a1 b2 c3'), ['a1', 'b2', 'c3']);
+  assert.deepEqual(marks('1 2 3'), ['1', '2', '3']);
   assert.deepEqual(marks(''), []);
 });
 
 test('a browser that never showed the operator\'s view counts the backlog as one new update', () => {
-  assert.equal(unread(['a', 'b'], firstSeen(['a', 'b'])), 1);
+  assert.equal(unread(['1', '2'], firstSeen(['1', '2'])), 1);
   assert.equal(unread([], firstSeen([])), 0);
-  assert.equal(unread(['a'], firstSeen([])), 1);
+  assert.equal(unread(['1'], firstSeen([])), 1);
 });
 
 test('updates that came after the page loaded count each', () => {
-  assert.equal(unread(['a', 'b', 'c', 'd', 'e'], firstSeen(['a', 'b'])), 4);
+  assert.equal(unread(['1', '2', '3', '4', '5'], firstSeen(['1', '2'])), 4);
 });
 
 test('a browser that showed the operator\'s view counts what came since', () => {
-  assert.equal(unread(['a', 'b', 'c'], 'c'), 0);
-  assert.equal(unread(['a', 'b', 'c', 'd', 'e'], 'c'), 2);
+  assert.equal(unread(['1', '2', '3'], '3'), 0);
+  assert.equal(unread(['1', '2', '3', '4', '5'], '3'), 2);
 });
 
 test('a new server that keeps the same updates counts what came since the browser saw', () => {
-  // The browser saw b on another server; this one keeps a, b and c.
-  assert.equal(unread(['a', 'b', 'c'], 'b'), 1);
+  // The browser saw 2 on another server; this one keeps 1, 2 and 3.
+  assert.equal(unread(['1', '2', '3'], '2'), 1);
 });
 
-test('an update the server keeps no more counts every kept one as new', () => {
-  assert.equal(unread(['c', 'd', 'e'], 'a'), 3);
+test('two updates that say the same count as two', () => {
+  // The server marks them by their place, not by what they say: after the
+  // browser saw 2, a 3 and a 4 that repeat it are two new updates.
+  assert.equal(unread(['1', '2', '3', '4'], '2'), 2);
+});
+
+test('an update the server keeps no more counts only the updates after it', () => {
+  assert.equal(unread(['3', '4', '5'], '1'), 3);
+  assert.equal(unread(['103', '104', '105'], '104'), 1);
+});
+
+test('a mark that is no number counts every kept update as new', () => {
+  assert.equal(unread(['1', '2'], 'k3x9'), 2);
 });
 
 test('each run keeps its own mark', () => {

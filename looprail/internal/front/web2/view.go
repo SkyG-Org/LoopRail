@@ -825,9 +825,9 @@ func (b *builder) timeLine() TimeLine {
 	if w := b.waited(); w > 0 || b.waits.AnyOpen() && !b.Over {
 		c := b.clockOf(w, b.waits.AnyOpen() && !b.ended && !b.Over)
 		tl.Waited = &c
-		tl.WaitedNote = "measured while this page was open"
+		tl.WaitedNote = waitedFromStart
 		if b.late() {
-			tl.WaitedNote = "only since this page joined"
+			tl.WaitedNote = waitedSinceFollowed
 		}
 	}
 	if h := b.snap.Held(); h > 0 || b.waits.AnyHeld() && !b.Over {

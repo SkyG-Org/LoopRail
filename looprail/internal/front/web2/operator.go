@@ -1,9 +1,7 @@
 package web2
 
 import (
-	"encoding/json"
 	"fmt"
-	"hash/fnv"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,8 +28,9 @@ type Presence struct {
 	Ring Ring
 	// Updates marks each status update the model keeps, oldest first and
 	// space-separated, and Run names the run: the page's script counts the
-	// updates new to a browser by them. A mark is the update's content, so
-	// every server that follows the run marks it the same.
+	// updates new to a browser by them. A mark is the update's place among
+	// every update the run posted, so two updates that say the same are
+	// two, and every server that follows the run marks it the same.
 	Updates string
 	Run     string
 }
@@ -51,7 +50,9 @@ const (
 	wordWatching = "Watching"
 	wordBusy     = "Looking into it"
 	wordNeeds    = "Needs you"
+	wordWrapping = "Wrapping up"
 	wordDone     = "Done"
+	wordLeft     = "No longer followed"
 	wordStopped  = "Operator stopped"
 )
 
@@ -74,10 +75,20 @@ func (b *builder) presence(v *View) *Presence {
 		p.Word, p.Class = wordStopped, "op-stopped"
 	case !over && b.operatorNeeds():
 		p.Word, p.Class = wordNeeds, "op-needs"
+	case v.End != "" && (len(op.Running) > 0 || len(op.Queue) > 0):
+		// The run ended, and the operator still writes its closing note
+		// on it, or a turn that waited: it is done only once none is left.
+		p.Word, p.Class = wordWrapping, "op-busy"
 	case len(op.Running) > 0:
 		p.Word, p.Class = wordBusy, "op-busy"
-	case over:
+	case v.End != "":
+		// The run's end comes once its operator ended, but for the turns a
+		// person asks for after it: no closing note is owed any more.
 		p.Word, p.Class = wordDone, "op-done"
+	case over:
+		// The page stopped following a run that has no end: what the
+		// operator does now, the page does not know.
+		p.Word, p.Class = wordLeft, "op-watching"
 	default:
 		p.Word, p.Class = wordWatching, "op-watching"
 	}
@@ -102,21 +113,19 @@ func (b *builder) presence(v *View) *Presence {
 	return p
 }
 
-// updateMarks marks each status update op keeps, oldest first, by a hash
-// of its content.
+// updateMarks marks each status update op keeps, oldest first, by its
+// place among every update the run posted: the first is 1. Two updates
+// that say the same are two marks, and every server that follows the run
+// numbers them the same, as each reads its events from the start.
 func updateMarks(op *model.Operator) string {
 	if op.Status == nil {
 		return ""
 	}
-	marks := make([]string, 0, len(op.Statuses)+1)
-	for _, ev := range append(slices.Clone(op.Statuses), *op.Status) {
-		text, err := json.Marshal(ev)
-		if err != nil {
-			text = []byte(ev.Headline)
-		}
-		h := fnv.New64a()
-		h.Write(text)
-		marks = append(marks, strconv.FormatUint(h.Sum64(), 36))
+	kept := len(op.Statuses) + 1
+	last := max(op.Posted, kept)
+	marks := make([]string, 0, kept)
+	for n := last - kept + 1; n <= last; n++ {
+		marks = append(marks, strconv.Itoa(n))
 	}
 	return strings.Join(marks, " ")
 }

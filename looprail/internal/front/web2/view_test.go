@@ -233,7 +233,7 @@ func TestTheTimeLineShowsTheRangeOfProgress(t *testing.T) {
 // and the run's duration still holds it.
 func TestPersonTimeIsShownApart(t *testing.T) {
 	v := replayRun(t, "wave_tickets", nil).view(Input{})
-	if v.Time.Waited == nil || v.Time.Waited.Base < 60 || v.Time.WaitedNote != "measured while this page was open" {
+	if v.Time.Waited == nil || v.Time.Waited.Base < 60 || v.Time.WaitedNote != "measured since the run started" {
 		t.Fatalf("waited %+v %q", v.Time.Waited, v.Time.WaitedNote)
 	}
 	if !strings.Contains(v.Now.Sub, "waiting for you") || !strings.HasPrefix(v.Summary.Lines[0], "Took 55 min, of which") {
