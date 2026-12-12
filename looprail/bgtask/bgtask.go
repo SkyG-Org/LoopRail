@@ -208,9 +208,13 @@ type Tracker struct {
 	// turn's update may be heard after the prompt went out, and the agent
 	// starts no turn of its own while a prompt is open.
 	dropping bool
-	last     time.Time
-	seen     bool
-	change   chan struct{}
+	// dropped holds the autonomous turns taken as stopped while dropping,
+	// outside a prompt, until Dropped hands them out: the agent still runs
+	// them until it is asked to stop them.
+	dropped []Task
+	last    time.Time
+	seen    bool
+	change  chan struct{}
 }
 
 // Option changes a Tracker.
@@ -267,6 +271,9 @@ func (t *Tracker) Apply(u Update) (turnStarted bool) {
 	switch {
 	case u.Kind == KindSpawned && task.Turn() && t.dropping:
 		task.State = "stopped"
+		if !t.prompting {
+			t.dropped = append(t.dropped, *task)
+		}
 	case u.Kind == KindSpawned && task.Turn():
 		t.announces = true
 		t.expect = time.Time{}
@@ -358,6 +365,16 @@ func (t *Tracker) Abandon(ids ...string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.dropping = true
+}
+
+// Dropped returns the autonomous turns Apply took as stopped since the last
+// call, after Abandon and outside a prompt, which the agent still runs.
+func (t *Tracker) Dropped() []Task {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	d := t.dropped
+	t.dropped = nil
+	return d
 }
 
 func (t *Tracker) signal() {

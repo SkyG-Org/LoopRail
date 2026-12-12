@@ -3,12 +3,20 @@ package harness
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	acp "github.com/coder/acp-go-sdk"
 
 	"github.com/SkyG-Org/Looprail/looprail/bgtask"
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
@@ -161,25 +169,30 @@ func TestATaskThatNeverEndsFailsAfterTheIdleLimit(t *testing.T) {
 }
 
 // TestAnAnsweredTurnAbandonsItsTasksAfterTheIdleLimit is
-// TestATaskThatNeverEndsFailsAfterTheIdleLimit with a Final reply: the turn
-// has its answer, so it ends with no error at the idle limit, asks the
-// harness to stop both tasks, names them in the log and in Abandoned, and
-// the next prompt does not wait for them, also when the harness stopped
-// neither, or started an autonomous turn for each stop that never ends.
+// TestATaskThatNeverEndsFailsAfterTheIdleLimit with a Final reply and the
+// agent's own turn live too: the turn has its answer, so it ends with no
+// error at the idle limit, asks the harness to stop both tasks and the
+// agent's turn, which it cancels when the harness does not stop it, names
+// them in the log and in Abandoned, and the next prompt does not wait for
+// them, also when the harness stopped none, or started an autonomous turn
+// for each task's stop that never ends, after the agent's turn was asked to
+// stop: those turns are stopped too, before the prompt returns.
 func TestAnAnsweredTurnAbandonsItsTasksAfterTheIdleLimit(t *testing.T) {
 	for _, tt := range []struct {
-		name  string
-		flags []string
-		note  string
+		name    string
+		flags   []string
+		note    string
+		turn    string
+		dropped int
 	}{
-		{"stopped", nil, "stopped"},
-		{"not stopped", []string{"-keep-tasks"}, "could not stop it: the harness did not stop it"},
-		{"a turn for each stop", []string{"-stop-turn"}, "stopped"},
+		{"stopped", nil, "stopped", "stopped", 0},
+		{"not stopped", []string{"-keep-tasks"}, "could not stop it: the harness did not stop it", "cancelled", 0},
+		{"a turn for each stop", []string{"-stop-turn"}, "stopped", "stopped", 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			w := &waits{}
 			s, stderr, err := startSpec(t, w.spec(Spec{IdleLimit: 300 * time.Millisecond}), append([]string{"-air",
-				"-before", acptest.Script("spawn:b1:shell:sleep 600", "spawn:b2:monitor:watch the CI run"),
+				"-before", acptest.Script("spawn:b1:shell:sleep 600", "spawn:b2:monitor:watch the CI run", "turn:1"),
 				"-reply", `Done. {"ok":true}`}, tt.flags...)...)
 			if err != nil {
 				t.Fatal(err)
@@ -192,16 +205,24 @@ func TestAnAnsweredTurnAbandonsItsTasksAfterTheIdleLimit(t *testing.T) {
 			if d := time.Since(began); d < 300*time.Millisecond || d > 10*time.Second {
 				t.Errorf("the turn ended after %v, want the idle limit", d)
 			}
-			if len(turn.Abandoned) != 2 || turn.Abandoned[0].ID != "b1" || turn.Abandoned[1].ID != "b2" {
+			if len(turn.Abandoned) != 3 || turn.Abandoned[0].ID != "b1" || turn.Abandoned[1].ID != "b2" || !turn.Abandoned[2].Turn() {
 				t.Errorf("abandoned %+v", turn.Abandoned)
 			}
 			if !strings.HasSuffix(turn.Text, `Done. {"ok":true}`) {
 				t.Errorf("last message %q", turn.Text)
 			}
+			lines := []string{"looprail: abandoned the agent's own turn: " + tt.turn + "\n"}
 			for _, task := range []string{"sleep 600", "watch the CI run"} {
-				if line := fmt.Sprintf("looprail: abandoned background task %q: %s\n", task, tt.note); !strings.Contains(stderr.String(), line) {
+				lines = append(lines, fmt.Sprintf("looprail: abandoned background task %q: %s\n", task, tt.note))
+			}
+			for _, line := range lines {
+				if !strings.Contains(stderr.String(), line) {
 					t.Errorf("stderr has no %q: %s", line, stderr.String())
 				}
+			}
+			const dropped = "looprail: abandoned an autonomous turn the agent started after its tasks were stopped: stopped\n"
+			if n := strings.Count(stderr.String(), dropped); n != tt.dropped {
+				t.Errorf("stderr has %d of %q, want %d: %s", n, dropped, tt.dropped, stderr.String())
 			}
 			if live := s.client.tasks.Live(); len(live) > 0 {
 				t.Errorf("tasks still live %+v", live)
@@ -298,4 +319,243 @@ func TestUnknownUpdatesChangeNothing(t *testing.T) {
 	if !strings.HasPrefix(turn.Text, "First, ") || !strings.HasSuffix(turn.Text, `{"verdict":"ok"}`) {
 		t.Errorf("last message %q", turn.Text)
 	}
+}
+
+// pipeSession is a Session for a test in a synctest bubble: its tracker's
+// clock is the bubble's, and with an agent its connection goes over pipes to
+// that agent, which the test's end closes.
+func pipeSession(t *testing.T, agent acp.Agent, spec Spec) *Session {
+	c := &client{applied: make(chan struct{}, 1), log: &syncBuffer{}}
+	s := &Session{spec: spec, client: c, id: "s1", async: true, exited: make(chan struct{})}
+	c.tasks = bgtask.New(bgtask.WithGrace(s.grace()))
+	if agent != nil {
+		toAgentR, toAgentW := io.Pipe()
+		toClientR, toClientW := io.Pipe()
+		s.conn = acp.NewClientSideConnection(c, toAgentW, toClientR)
+		s.conn.SetLogger(slog.New(slog.DiscardHandler))
+		acp.NewAgentSideConnection(agent, toClientW, toAgentR).SetLogger(slog.New(slog.DiscardHandler))
+		t.Cleanup(func() {
+			toAgentW.Close()
+			toClientW.Close()
+		})
+	}
+	return s
+}
+
+// hear hands the client a task update as the harness sends it.
+func hear(s *Session, update string) {
+	params := fmt.Sprintf(`{"sessionId":"s1","update":%s}`, update)
+	s.client.HandleExtensionMethod(context.Background(), otherUpdate, json.RawMessage(params))
+}
+
+const (
+	turnStarted = `{"sessionUpdate":"async_task_spawned","asyncTaskId":"autonomous-turn-1","taskType":"turn"}`
+	turnEnded   = `{"sessionUpdate":"async_task_state_update","asyncTaskId":"autonomous-turn-1","state":"completed"}`
+	// turnNote is an update of a turn that has ended, which leaves it so.
+	turnNote = `{"sessionUpdate":"async_task_progress","asyncTaskId":"autonomous-turn-1","description":"more"}`
+)
+
+// settle decides whether a task reported late keeps the turn going. Each
+// case runs on the bubble's clock, so when settle returns is exact: an
+// update applied before the wait or during it, or a task live at the
+// deadline though nothing woke the wait, keeps it; nothing by the deadline
+// drops it, and an update after that is kept for the next look.
+func TestSettleKeepsATaskReportedByTheDeadline(t *testing.T) {
+	const grace = 10 * time.Second
+	cause := errors.New("the harness exited")
+	for _, tt := range []struct {
+		name string
+		// before runs before settle, and during halfway to the deadline.
+		before, during func(s *Session, cancel context.CancelCauseFunc)
+		busy           bool
+		err            error
+		took           time.Duration
+	}{
+		{name: "applied before the wait", busy: true, before: func(s *Session, _ context.CancelCauseFunc) {
+			hear(s, turnStarted)
+			hear(s, turnEnded)
+		}},
+		{name: "live before the wait", busy: true, before: func(s *Session, _ context.CancelCauseFunc) {
+			s.client.tasks.Apply(bgtask.Update{Kind: bgtask.KindSpawned, ID: "b1"})
+		}},
+		{name: "applied during the wait", busy: true, took: grace / 2, during: func(s *Session, _ context.CancelCauseFunc) {
+			hear(s, turnStarted)
+			hear(s, turnEnded)
+		}},
+		{name: "live at the deadline with no signal", busy: true, took: grace, during: func(s *Session, _ context.CancelCauseFunc) {
+			s.client.tasks.Apply(bgtask.Update{Kind: bgtask.KindSpawned, ID: "b1"})
+		}},
+		{name: "nothing by the deadline", took: grace},
+		{name: "cancelled", err: cause, took: grace / 2, during: func(_ *Session, cancel context.CancelCauseFunc) {
+			cancel(cause)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := pipeSession(t, nil, Spec{Grace: grace})
+				ctx, cancel := context.WithCancelCause(context.Background())
+				defer cancel(nil)
+				if tt.before != nil {
+					tt.before(s, cancel)
+				}
+				if tt.during != nil {
+					go func() {
+						time.Sleep(grace / 2)
+						tt.during(s, cancel)
+					}()
+				}
+				start := time.Now()
+				busy, err := s.settle(ctx, start.Add(grace))
+				if took := time.Since(start); busy != tt.busy || !errors.Is(err, tt.err) || took != tt.took {
+					t.Fatalf("busy %v, err %v after %v; want %v, %v after %v", busy, err, took, tt.busy, tt.err, tt.took)
+				}
+				if tt.busy || tt.err != nil {
+					return
+				}
+				hear(s, turnStarted)
+				if busy || len(s.client.applied) != 1 {
+					t.Fatalf("a late update: busy %v, %d signals buffered", busy, len(s.client.applied))
+				}
+				if busy, err := s.settle(ctx, time.Now().Add(grace)); !busy || err != nil {
+					t.Errorf("the next look: busy %v, err %v; want the late update kept", busy, err)
+				}
+			})
+		})
+	}
+}
+
+// waitTasks waits for a task yet to be reported until one grace after the
+// prompt, or after something was last live, with no idle limit too: an
+// update that leaves nothing live does not move that deadline.
+func TestTheWaitForALateTaskEndsAtItsDeadline(t *testing.T) {
+	const grace = 10 * time.Second
+	for _, tt := range []struct {
+		name    string
+		updates []string
+		took    time.Duration
+	}{
+		{"updates that leave nothing live", []string{turnNote, turnNote, turnNote, turnNote, turnNote}, grace},
+		// The task ends at 8s, its turn is awaited one grace, then a task to
+		// be reported one grace more.
+		{"a task live for a while", []string{`{"sessionUpdate":"async_task_spawned","asyncTaskId":"b1"}`,
+			`{"sessionUpdate":"async_task_state_update","asyncTaskId":"b1","state":"completed"}`}, 8*time.Second + 2*grace},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := pipeSession(t, &stopAgent{}, Spec{Grace: grace, Final: endsWithJSON})
+				s.client.tasks.Apply(bgtask.Update{Kind: bgtask.KindSpawned, ID: "autonomous-turn-1", Type: bgtask.TurnType})
+				s.client.tasks.Apply(bgtask.Update{Kind: bgtask.KindState, ID: "autonomous-turn-1", State: "completed"})
+				sent := make(chan struct{})
+				go func() {
+					defer close(sent)
+					for _, u := range tt.updates {
+						time.Sleep(4 * time.Second)
+						hear(s, u)
+					}
+				}()
+				start := time.Now()
+				abandoned, err := s.waitTasks(context.Background())
+				if took := time.Since(start); abandoned != nil || err != nil || took != tt.took {
+					t.Errorf("abandoned %+v, err %v after %v; want none after %v", abandoned, err, took, tt.took)
+				}
+				<-sent
+			})
+		})
+	}
+}
+
+// stopAgent is a harness whose stops never answer, and which counts the
+// session/cancel notifications it gets.
+type stopAgent struct {
+	acp.Agent
+	cancels atomic.Int32
+}
+
+func (a *stopAgent) HandleExtensionMethod(ctx context.Context, _ string, _ json.RawMessage) (any, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func (a *stopAgent) Cancel(context.Context, acp.CancelNotification) error {
+	a.cancels.Add(1)
+	return nil
+}
+
+// Abandoning N tasks the harness does not stop takes one stopWait, not N:
+// the stops go out at once. The agent's own turn, not stopped, is
+// cancelled with no wait left for the harness to report its end, and the
+// log names each task in the order they started.
+func TestAbandonStopsTheTasksAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		agent := &stopAgent{}
+		s := pipeSession(t, agent, Spec{})
+		for _, id := range []string{"b1", "b2", "b3"} {
+			s.client.tasks.Apply(bgtask.Update{Kind: bgtask.KindSpawned, ID: id, Description: "task " + id})
+		}
+		s.client.tasks.Apply(bgtask.Update{Kind: bgtask.KindSpawned, ID: "autonomous-turn-1", Type: bgtask.TurnType})
+		start := time.Now()
+		s.abandon(context.Background(), s.client.tasks.Live())
+		if took := time.Since(start); took != stopWait {
+			t.Errorf("abandon took %v, want one stopWait, %v", took, stopWait)
+		}
+		synctest.Wait()
+		if n := agent.cancels.Load(); n != 1 {
+			t.Errorf("%d session/cancel, want 1", n)
+		}
+		if live := s.client.tasks.Live(); len(live) > 0 {
+			t.Errorf("still live %+v", live)
+		}
+		var lines []string
+		for _, line := range strings.Split(strings.TrimSpace(s.client.log.(*syncBuffer).String()), "\n") {
+			note, _, _ := strings.Cut(line, ": could not stop it")
+			lines = append(lines, note)
+		}
+		want := []string{`looprail: abandoned background task "task b1"`, `looprail: abandoned background task "task b2"`,
+			`looprail: abandoned background task "task b3"`, "looprail: abandoned the agent's own turn: cancelled, though the harness did not report the turn ended"}
+		if !slices.Equal(lines, want) {
+			t.Errorf("log %q, want %q", lines, want)
+		}
+	})
+}
+
+// An autonomous turn the agent starts after abandon returned is stopped,
+// and the next prompt opens only once that stop, its session/cancel
+// included, is done, so the cancel cannot reach the prompt's turn. A stop
+// that starts once a prompt is open sends no session/cancel, and nothing of
+// either stop is left behind.
+func TestTheNextPromptWaitsForTheStopOfADroppedTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		agent := &stopAgent{}
+		s := pipeSession(t, agent, Spec{})
+		s.client.onDropped = s.stopDropped
+		s.client.tasks.Apply(bgtask.Update{Kind: bgtask.KindSpawned, ID: "b1"})
+		s.abandon(context.Background(), s.client.tasks.Live())
+		hear(s, turnStarted)
+		start := time.Now()
+		s.promptStarted(context.Background())
+		if took := time.Since(start); took != stopWait {
+			t.Errorf("the prompt opened after %v, want once the stop's stopWait ran out, %v", took, stopWait)
+		}
+		if n := agent.cancels.Load(); n != 1 {
+			t.Fatalf("%d session/cancel before the prompt opened, want 1", n)
+		}
+		s.stopDropped([]bgtask.Task{{ID: "autonomous-turn-2", Type: bgtask.TurnType}})
+		s.waitDropped(context.Background())
+		synctest.Wait()
+		if n := agent.cancels.Load(); n != 1 {
+			t.Errorf("%d session/cancel, want none sent once the prompt opened", n)
+		}
+		if len(s.dropStops) > 0 {
+			t.Errorf("%d stops left behind", len(s.dropStops))
+		}
+		log := s.client.log.(*syncBuffer).String()
+		for _, line := range []string{
+			"looprail: abandoned an autonomous turn the agent started after its tasks were stopped: cancelled, though the harness did not report the turn ended\n",
+			"looprail: abandoned an autonomous turn the agent started after its tasks were stopped: could not stop it: ",
+		} {
+			if !strings.Contains(log, line) {
+				t.Errorf("the log has no %q: %s", line, log)
+			}
+		}
+	})
 }

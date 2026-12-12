@@ -101,8 +101,9 @@ type Spec struct {
 	// the harness has yet to report. Nil takes every message as final.
 	Final func(text string) bool
 	// Grace is how long the turn waits for an autonomous turn after a
-	// background task ends, or for a task to be reported. Zero is
-	// bgtask.DefaultGrace.
+	// background task ends, or for a task to be reported once nothing is
+	// live: from the prompt's end, or from the last time something was.
+	// Zero is bgtask.DefaultGrace.
 	Grace time.Duration
 	// Quiet is how long an autonomous turn the harness does not announce may
 	// go silent before it is taken to have ended. Zero is bgtask.DefaultQuiet.
@@ -257,8 +258,9 @@ type Turn struct {
 	// it asked for them. The agent saw each as a failed call and went on.
 	Refused []Refusal
 	// Abandoned is the background tasks still live when the turn, its last
-	// message Final, went IdleLimit with no update: looprail stopped them, or
-	// tried to, and no later turn waits for them. Text is then that Final
+	// message Final, went IdleLimit with no update, the agent's own
+	// autonomous turn among them: looprail stopped them, or tried to, and no
+	// later turn waits for them. Text is then that Final
 	// message, not what the agent said of the stop.
 	Abandoned []bgtask.Task
 }
@@ -287,6 +289,11 @@ type Session struct {
 	// async is set when the harness advertised the AIR asyncTasks
 	// capability.
 	async bool
+	// dropStops holds a channel for each stop of a dropped turn still
+	// going, closed when it is done. dropMu also orders a stop's choice to
+	// cancel the turn against the next prompt's start, as stopDropped says.
+	dropMu    sync.Mutex
+	dropStops []chan struct{}
 	// Agent and Version are the name and version the harness gave in
 	// initialize.
 	Agent   string
@@ -348,6 +355,7 @@ func Start(ctx context.Context, spec Spec) (*Session, error) {
 		applied: make(chan struct{}, 1)}
 	s := &Session{spec: spec, cmd: cmd, group: group, stdin: stdin, stderr: stderr, client: c, exited: make(chan struct{})}
 	c.tasks = bgtask.New(bgtask.WithGrace(s.grace()), bgtask.WithQuiet(cmp.Or(spec.Quiet, bgtask.DefaultQuiet)))
+	c.onDropped = s.stopDropped
 	go func() {
 		cmd.Wait()
 		close(s.exited)
@@ -673,7 +681,7 @@ func (s *Session) Prompt(ctx context.Context, text string) (Turn, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	s.client.begin(s.id, func(err error) { cancel(err) })
-	s.client.tasks.PromptStarted()
+	s.promptStarted(ctx)
 	resp, err := call(ctx, s, "session/prompt", func(ctx context.Context) (acp.PromptResponse, error) {
 		return s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: []acp.ContentBlock{acp.TextBlock(text)}})
 	})
@@ -762,6 +770,7 @@ func (s *Session) Close() error {
 		<-s.exited
 	}
 	s.group.Release()
+	s.waitDropped(context.Background())
 	return s.stderr.Close()
 }
 
@@ -772,6 +781,7 @@ func (s *Session) Kill() error {
 	s.group.Kill()
 	<-s.exited
 	s.group.Release()
+	s.waitDropped(context.Background())
 	return s.stderr.Close()
 }
 
@@ -798,6 +808,12 @@ type client struct {
 	onMessage    func(string)
 	onWaiting    func(string)
 	onTask       func(bgtask.Update)
+	// onDropped hears the autonomous turns the agent starts after a turn
+	// abandoned its tasks, which it still runs.
+	onDropped func([]bgtask.Task)
+	// ends holds, by task id, a channel closed when the harness reports
+	// that task ended.
+	ends map[string]chan struct{}
 	// log hears each call a gate was refused.
 	log   io.Writer
 	tasks *bgtask.Tracker

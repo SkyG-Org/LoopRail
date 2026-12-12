@@ -5,6 +5,7 @@
 package specdoc
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"reflect"
@@ -131,7 +132,7 @@ func (m *model) object(t reflect.Type, name, where string) map[string]any {
 		if f.Desc == "" {
 			m.fail("the field %s has an empty description in fields.go", path)
 		}
-		r := row{Key: key, Place: path, Required: f.Required, Desc: f.Desc, Not: f.Not}
+		r := row{Key: key, Place: path, Required: f.Required, Desc: cmp.Or(f.Cell, f.Desc), Not: f.Not}
 		if f.Not != "" {
 			tab.Rows = append(tab.Rows, r)
 			continue

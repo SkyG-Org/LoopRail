@@ -25,8 +25,12 @@ type Claude struct {
 	// Answers are the final answers of the requests that offer tools and
 	// have no call left, in turn, before Answer.
 	Answers []string
-	Refuse  *Refusal
-	bodies  []string
+	// Later are the tool calls of the requests that offer tools once the
+	// calls and Answers are used up, in turn, before Answer: what an
+	// autonomous turn does after the prompt's turn answered.
+	Later  []Call
+	Refuse *Refusal
+	bodies []string
 }
 
 // Refusal is an API error response: its HTTP status, the error type and
@@ -69,11 +73,15 @@ func (f *Claude) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var call *Call
 	text := "Nothing more."
-	if len(req.Tools) > 0 {
+	// Claude Code's guess of what the user types next offers the tools too,
+	// but it is no turn of the model's, so it takes nothing of the script.
+	if len(req.Tools) > 0 && !strings.Contains(string(body), suggestionMode) {
 		if len(f.calls) > 0 {
 			call, f.calls = &f.calls[0], f.calls[1:]
 		} else if len(f.Answers) > 0 {
 			text, f.Answers = f.Answers[0], f.Answers[1:]
+		} else if len(f.Later) > 0 {
+			call, f.Later = &f.Later[0], f.Later[1:]
 		} else {
 			text = f.Answer
 		}
@@ -104,6 +112,10 @@ func (f *Claude) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	send("message_delta", map[string]any{"delta": map[string]any{"stop_reason": stop}, "usage": usage})
 	send("message_stop", map[string]any{})
 }
+
+// suggestionMode marks the request in which Claude Code asks its model what
+// the user might type next.
+const suggestionMode = "[SUGGESTION MODE:"
 
 // Script sets the tool calls the fake model makes, in turn.
 func (f *Claude) Script(calls ...Call) {

@@ -107,6 +107,9 @@ type agent struct {
 	air bool
 	// mcpEnv is the environment session/new gave the stdio MCP servers.
 	mcpEnv map[string]string
+	// turns holds the autonomous turns a script started and did not end,
+	// which session/cancel ends.
+	turns map[string]bool
 }
 
 // ScriptSeparator splits the updates of -before and -after.
@@ -186,9 +189,11 @@ func (a *agent) script(id acp.SessionId, script string) error {
 			u = map[string]any{"sessionUpdate": "async_task_state_update", "asyncTaskId": arg(0), "state": arg(1), "toolCallId": "tc-" + arg(0)}
 		case "turn":
 			u = map[string]any{"sessionUpdate": "async_task_spawned", "asyncTaskId": "autonomous-turn-" + arg(0), "name": "Claude is working", "taskType": "turn",
-				"showInTranscript": false, "canStop": false}
+				"showInTranscript": false, "canStop": true}
+			a.setTurn("autonomous-turn-"+arg(0), true)
 		case "turn-end":
 			u = map[string]any{"sessionUpdate": "async_task_state_update", "asyncTaskId": "autonomous-turn-" + arg(0), "state": "completed"}
+			a.setTurn("autonomous-turn-"+arg(0), false)
 		case "compact":
 			u = map[string]any{"sessionUpdate": "tool_call", "toolCallId": arg(1), "title": "Compact conversation", "kind": "think", "status": "in_progress"}
 			switch arg(0) {
@@ -652,7 +657,38 @@ func (a *agent) Logout(context.Context, acp.LogoutRequest) (acp.LogoutResponse, 
 	return acp.LogoutResponse{}, nil
 }
 
-func (a *agent) Cancel(context.Context, acp.CancelNotification) error { return nil }
+// Cancel ends the autonomous turns still live and reports each stopped, as
+// claude-agent-acp does when it interrupts one. A prompt it cancels the SDK
+// has already cancelled.
+func (a *agent) Cancel(_ context.Context, n acp.CancelNotification) error {
+	a.mu.Lock()
+	ids := slices.Sorted(maps.Keys(a.turns))
+	clear(a.turns)
+	air := a.air
+	a.mu.Unlock()
+	if !air {
+		return nil
+	}
+	for _, id := range ids {
+		if err := a.update(n.SessionId, map[string]any{"sessionUpdate": bgtask.KindState, "asyncTaskId": id, "state": "stopped"}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *agent) setTurn(id string, live bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.turns == nil {
+		a.turns = map[string]bool{}
+	}
+	if live {
+		a.turns[id] = true
+	} else {
+		delete(a.turns, id)
+	}
+}
 
 func (a *agent) CloseSession(context.Context, acp.CloseSessionRequest) (acp.CloseSessionResponse, error) {
 	return acp.CloseSessionResponse{}, nil
@@ -685,9 +721,12 @@ func countCall(path string) (int, error) {
 }
 
 // HandleExtensionMethod answers bgtask.StopMethod as claude-agent-acp does:
-// it reports the task stopped, to an AIR client, and answers {stopped}. With
+// it reports the task stopped, to an AIR client, and answers {stopped}. It
+// stops an autonomous turn's task too, as claude-agent-acp does from 0.99 by
+// interrupting the turn. With
 // -keep-tasks it stops none. With -stop-turn it then starts an autonomous
-// turn for the stop, which never ends.
+// turn for the stop of a task that is no turn, which never ends, before it
+// answers.
 func (a *agent) HandleExtensionMethod(_ context.Context, method string, params json.RawMessage) (any, error) {
 	if method != bgtask.StopMethod {
 		return nil, acp.NewMethodNotFound(method)
@@ -708,7 +747,8 @@ func (a *agent) HandleExtensionMethod(_ context.Context, method string, params j
 	if err := a.update(p.SessionID, map[string]any{"sessionUpdate": bgtask.KindState, "asyncTaskId": p.AsyncTaskID, "state": "stopped"}); err != nil {
 		return nil, err
 	}
-	if a.opt.stopTurn {
+	a.setTurn(p.AsyncTaskID, false)
+	if a.opt.stopTurn && !strings.HasPrefix(p.AsyncTaskID, "autonomous-turn-") {
 		if err := a.script(p.SessionID, Script("turn:"+p.AsyncTaskID, "say:The task "+p.AsyncTaskID+" was stopped.")); err != nil {
 			return nil, err
 		}
