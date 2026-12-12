@@ -584,19 +584,44 @@ found = `+foundFiles+`
 	}
 }
 
+// Each state tool refuses an entry the looprail never declared, in the
+// words the spec uses, whether the looprail declares other entries or none.
+// The tools ask from an agent step of a run, whose state they may change,
+// so set and append reach the declaration check, not the read-only one.
 func TestTheStateToolsAndTheSpecNameAnUndeclaredEntryAlike(t *testing.T) {
 	for _, decls := range []string{stateDecls, ""} {
-		f, err := spec.Parse([]byte("[metadata]\nspec_version = \""+spec.Version+"\"\nname = \"t\"\n"+decls+"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs.\"\nrun = [\"true\"]\n"), spec.Source{Dir: t.TempDir()})
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, want := f.ChangeState(nil, spec.StateSet, "nope", 1)
-		if want == nil {
-			t.Fatal("the spec took a change of an undeclared entry")
-		}
-		sb := &stateBridge{b: &binding{u: &unit{t: &engine.Task{File: f, State: &engine.State{}}}}}
-		if got := sb.answer(stateRequest{Op: stateGet, Name: "nope"}); got.Error != want.Error() {
-			t.Errorf("state_get of an undeclared entry says %q, want %q as the spec says", got.Error, want)
+		for _, req := range []stateRequest{
+			{Op: stateGet, Name: "nope"},
+			{Op: spec.StateSet, Name: "nope", Value: json.RawMessage("1")},
+			{Op: spec.StateAppend, Name: "nope", Value: json.RawMessage("[1]")},
+		} {
+			var got stateReply
+			var want error
+			agent := runnerFunc(func(_ context.Context, tk *engine.Task) engine.Result {
+				if !tk.State.Writable() {
+					return engine.Result{Err: fmt.Errorf("the agent step's state is read-only")}
+				}
+				want = tk.File.UndeclaredState(req.Name)
+				sb := &stateBridge{b: &binding{u: &unit{t: tk}}}
+				got = sb.answer(req)
+				return engine.Result{}
+			})
+			code, st, out := runState(t, decls+`
+[[step.fix]]
+kind = "agent"
+description = "Fixes."
+agent = { name = "claude" }
+brief = "brief.md"
+`+claudeAgent, map[string]engine.Runner{spec.KindAgent: agent})
+			if code != 0 {
+				t.Fatalf("exit %d:\n%s\n%s", code, out, st.get("fix").Error)
+			}
+			if want == nil {
+				t.Fatalf("the agent step never ran %s", req.Op)
+			}
+			if got.Error != want.Error() {
+				t.Errorf("state %s of an undeclared entry says %q, want %q as the spec says", req.Op, got.Error, want)
+			}
 		}
 	}
 }
