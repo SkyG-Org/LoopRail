@@ -17,6 +17,12 @@
 //                       in and none is only, such as /.worktrees, which the
 //                       index leaves out; else ''.
 //   cut(text)           text past WIDE characters, cut in its middle.
+//   said(raw, title)    What the index names an item episode by, raw its
+//                       item's value and title the episode's: raw when the
+//                       run cut an object or a list short, which named
+//                       reads field by field, else title, so a string cut
+//                       short is named as its item is, never by its cut
+//                       JSON.
 //
 // The page loads it as looprail.trailNames.
 namespace looprail.trailNames {
@@ -76,5 +82,15 @@ namespace looprail.trailNames {
     if (text.length <= WIDE) return text;
     const back = Math.floor((WIDE - 1) / 2);
     return text.slice(0, WIDE - 1 - back) + '…' + text.slice(text.length - back);
+  }
+
+  export function said(raw: unknown, title: string): string {
+    if (typeof raw !== 'string') return title;
+    try {
+      JSON.parse(raw);
+      return title;
+    } catch {
+      return looprail.loopback.cutShort(raw) ? raw : title;
+    }
   }
 }

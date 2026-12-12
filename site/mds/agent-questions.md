@@ -81,7 +81,7 @@ The call blocks the agent's turn until the question ends. looprail sets no timeo
 - A [pause](glossary.md#pause) holds only the units that have not started, so it leaves the question open, and a person may still answer it.
 - A step's `idle_limit` times only the wait for background tasks after a turn ends, so it never cuts the call short.
 
-How long each harness lets one MCP call run is in [A tool call that waits for a person](agent-setup.md#a-tool-call-that-waits-for-a-person). claude-agent-acp and codex-acp wait as long as the person takes. grok fails a call after 6000 seconds, which looprail cannot change, so with grok:
+How long each harness lets one MCP call run is in [A tool call that waits for a person](agent-setup.md#a-tool-call-that-waits-for-a-person). claude-agent-acp lets the call run almost 28 hours, Claude Code's default `MCP_TOOL_TIMEOUT` (1e8 ms), and codex-acp a week, which looprail sets as each server's `tool_timeout_sec`. grok fails a call after 6000 seconds, which looprail cannot change, so with grok:
 
 - A call still waiting 10 minutes before that cap gets the result `pending`, whose guidance tells the agent to end its turn with no final message.
 - The question stays open. Once the person answers, the result goes to the same session as the next prompt, and the step reads its outputs from the reply to that.

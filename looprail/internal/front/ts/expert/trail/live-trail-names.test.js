@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { named, entry, tail, cut, WIDE } = require('../../load.js').load('expert/model/live-loopback', 'expert/trail/live-trail-names').trailNames;
+const { named, entry, tail, cut, said, WIDE } = require('../../load.js').load('expert/model/live-loopback', 'expert/trail/live-trail-names').trailNames;
 
 test('a JSON label says its step, else its branch, and keeps the raw value', () => {
   const branch = '{"against":"","base":"origin/main","branch":"bug/410/kill"}';
@@ -53,4 +53,17 @@ test('a long name is cut in its middle', () => {
   const got = cut(long);
   assert.equal(got.length, WIDE);
   assert.ok(got.startsWith('bug/410/') && got.endsWith('timeout-fires') && got.includes('…'), got);
+});
+
+test('an item episode is said by its title, unless the run cut an object or a list short', () => {
+  const cases = [
+    { name: 'no value', raw: undefined, want: 'title' },
+    { name: 'a value that is not text', raw: 412, want: 'title' },
+    { name: 'a valid JSON value', raw: '{"branch":"b"}', want: 'title' },
+    { name: 'an object cut short', raw: '{"branch":"bug/410/ki', want: '{"branch":"bug/410/ki' },
+    { name: 'a list cut short', raw: '[{"a":1},{"b"', want: '[{"a":1},{"b"' },
+    { name: 'a string cut short', raw: '"bug/410/ki', want: 'title' },
+    { name: 'a plain name in brackets', raw: '[wip] auth', want: 'title' },
+  ];
+  for (const c of cases) assert.equal(said(c.raw, 'title'), c.want, c.name);
 });
