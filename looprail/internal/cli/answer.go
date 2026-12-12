@@ -35,7 +35,7 @@ const answerPoll = 50 * time.Millisecond
 
 func init() {
 	register(&node{
-		name: "answer", parent: "runs", position: 30, usage: "<run folder | run id> <action> [text]",
+		name: "answer", parent: "runs", position: 30, usage: "<run folder | run id> (<action> [text] | --text <text> | --value <json>) [--file <path>]...",
 		summary: "Answer a question a running run waits on", example: "looprail runs answer --id 1-1 a-028aac4ddb2f retry 'Run the tests first.'",
 		details: []string{
 			"Answers from another terminal a question a run waits on, with no MCP server, through the run folder, which the process running the run reads. Any front end may have started it, run --std included.",

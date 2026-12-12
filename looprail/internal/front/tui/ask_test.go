@@ -115,6 +115,40 @@ func TestARefusedFieldOfAFormShowsWhyOnceAndTakesTheKeys(t *testing.T) {
 	}
 }
 
+// No reason of a refusal is dropped: one that names a field the form does
+// not have shows at the question's own lines, and a refusal with a field
+// error and ones that name no field shows each, within the box's height.
+func TestEachReasonOfARefusedFormShows(t *testing.T) {
+	d := drive(t, 120, runs, agentAsks("form", twoFields))
+	d.after(time.Second)
+	p := d.requests()
+	d.press("l", "o", "g", "i", "n", "enter", "enter", "enter")
+	id := p.sent["q1"]
+	if id == "" {
+		t.Fatal("the form sent nothing")
+	}
+	d.feed(`{"event":"error","error":"bad input","id":"q1","field":"values.colour","message":"is not a field of the form","reply":"`+id+`"}`,
+		`{"event":"error","error":"bad input","id":"q1","field":"values.count","message":"must be odd","reply":"`+id+`"}`,
+		`{"event":"error","error":"bad input","id":"q1","message":"the answer came too late","reply":"`+id+`"}`,
+		`{"event":"error","error":"bad input","id":"q1","message":"the step has ended","reply":"`+id+`"}`)
+	shown := plain(p.View(&d.a.st, 120, 40))
+	for _, want := range []string{"The run refused the answer: colour: is not a field of the form", "! must be odd", "the answer came too late", "the step has ended"} {
+		if strings.Count(shown, strings.TrimPrefix(want, "! ")) != 1 || !strings.Contains(shown, want) {
+			t.Errorf("the pane shows %q other than once:\n%s", want, shown)
+		}
+	}
+	// Each reason is a line of the height: a short box still fits them all.
+	short := plain(p.View(&d.a.st, 120, 8))
+	if n := strings.Count(short, "\n") + 1; n > 8 {
+		t.Errorf("a box of 8 lines draws %d:\n%s", n, short)
+	}
+	for _, want := range []string{"the answer came too late", "the step has ended"} {
+		if !strings.Contains(short, want) {
+			t.Errorf("a short box drops %q:\n%s", want, short)
+		}
+	}
+}
+
 func TestDeclineSendsDeclineAndTheProposalKeySendsItsValue(t *testing.T) {
 	proposed := agentAsks("choice", twoOptions+`,"proposal":{"value":"safe","evidence":"The last run's tests flaked."}`)
 	replies, r := answering(t, []string{runs, proposed}, 1, press("ctrl+g"))

@@ -738,7 +738,7 @@
         },
         "limits": {
           "type": "object",
-          "description": "The max_parallel of each limit key the files set: the looprail's own, else the largest a looprail it runs sets. Absent when none does. No --limit: the limits event has the caps the run counts against.",
+          "description": "The max_parallel of each limit key the files set, the looprail's own or the largest a looprail it runs sets; absent if none does. The caps a run counts against, --limit's too, are the limits event's.",
           "additionalProperties": {
             "type": "integer"
           }
@@ -797,7 +797,7 @@
         },
         "outputs": {
           "type": "object",
-          "description": "By name, the top-level [outputs] whose step passed, a failed run's included, each with its step's JSON type. A valueless output is absent, as is the field if none has one or on a looprail step's run.",
+          "description": "The top-level [outputs] whose step passed, a failed run's too, typed as its step's JSON; a valueless one is left out. Absent if the file declares none, none has a value, or on a looprail step's run.",
           "additionalProperties": true
         },
         "wait_ms": {
@@ -1474,7 +1474,7 @@
         },
         "text": {
           "type": "string",
-          "description": "The note for note, the title for title, why for failed, the question for queued, the answer and who gave it for queue_answer, else a line on what it did; at most 300 characters. Absent when none."
+          "description": "The note for note, the title for title, why for failed, the question for queued, for queue_answer the choice and who made it, else a line on what it did; at most 300 characters. Absent when none."
         },
         "tokens": {
           "type": "object",
@@ -1991,7 +1991,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The actions an answer may name: a failure's, a human step's, finish and close for operator_queue, or run, run_edited and decline for operator_command. Absent when it offers none."
+          "description": "The answer's actions: a failure's skip, stop, retry with retries left, ask with a live agent, feedback with both, fix if proposed; a human step's; finish, close; run, run_edited, decline. Else absent."
         },
         "failure": {
           "type": "object",
@@ -2657,7 +2657,7 @@
         },
         "loop_path": {
           "type": "string",
-          "description": "On a looprail step's run, whose loops' steps share step: step with @<loop> from 1 after each looprail step above, as wave@1[0]/w@3[0]/ci for wave[0]/w[0]/ci in w's 3rd loop. Absent on the run's own."
+          "description": "On a looprail step's run, whose loops' steps share step: step with @<loop> from 1 after each looprail step, as wave@1[0]/w@3[0]/ci for wave[0]/w[0]/ci in w's 3rd loop. Absent on the run's own steps."
         },
         "item": {
           "type": "integer",
@@ -2826,7 +2826,7 @@
               "description": "Commands run past the first 200, not listed. Left out when none."
             }
           },
-          "description": "The files the step's agents read and edited and the commands the step ran, over every loop so far. Sent when a list or the step's status changed, absent otherwise: keep the last one sent."
+          "description": "The files the step's agents read and edited and the commands it ran, over every loop, each list its first 200. Sent when a list or the step's status changed, else absent: keep the last one sent."
         },
         "waiting": {
           "type": "string",
@@ -2846,7 +2846,7 @@
         },
         "log": {
           "type": "string",
-          "description": "Run-folder-relative JSONL log folder of the step's or item's latest run: thoughts, messages, tool calls, commands, failed output. Absent on a for_each step's own events and if not run this invocation."
+          "description": "Run-folder-relative JSONL log folder of the step's or item's latest run. Absent on a for_each step's own events, and on a step this session did not run, as one a resumed run's checkpoint finished."
         },
         "output_log": {
           "type": "string",

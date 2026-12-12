@@ -377,7 +377,7 @@ func TestNotifyAndTelemetryActionsAreCommands(t *testing.T) {
 	}
 	for path, by := range map[string]string{"notify detail": "config set", "notify command set": "config set", "notify command clear": "config unset", "notify command show": "config get"} {
 		n := commandNode(path)
-		if n == nil || !n.hidden || n.replacedBy != by || !strings.Contains(strings.Join(n.details, " "), notifyMovesUntil) {
+		if n == nil || !n.hidden || n.replacedBy != by || n.until != notifyMovesUntil || !strings.Contains(strings.Join(n.details, " "), notifyMovesUntil) {
 			t.Errorf("%s: %+v", path, n)
 		}
 	}

@@ -60,15 +60,22 @@ func (f *Folder) WriteScript(name, source string) (string, error) {
 // [env.X] stays as it is. The value is escaped as the body of a Starlark
 // string literal, so a placeholder in one, quoted with ' or " and single or
 // triple, holds the value exactly, whatever quotes, backslashes or line
-// breaks it has; a raw string (r"…") keeps the escapes as written.
-func WithSecrets(source string, secrets []string, value func(string) string) string {
-	return hiddenSecret.ReplaceAllStringFunc(source, func(m string) string {
+// breaks it has; a raw string (r"…") keeps the escapes as written. empty
+// names, once each and in the order they first appear, the secrets put in
+// whose value is empty or unset, so the script ran without them.
+func WithSecrets(source string, secrets []string, value func(string) string) (src string, empty []string) {
+	src = hiddenSecret.ReplaceAllStringFunc(source, func(m string) string {
 		name := hiddenSecret.FindStringSubmatch(m)[1]
 		if !slices.Contains(secrets, name) {
 			return m
 		}
-		return starlarkEscape(value(name))
+		v := value(name)
+		if v == "" && !slices.Contains(empty, name) {
+			empty = append(empty, name)
+		}
+		return starlarkEscape(v)
 	})
+	return src, empty
 }
 
 // starlarkEscape is s as the body of a Starlark string literal: a

@@ -5,7 +5,7 @@ This page covers the table and the run form of [`looprail list`](../../docs/refe
 - Each row shows a looprail's name, scope, its inputs and how many are required, its steps as one letter per kind, and its status: `ready`, `not valid`, `name clash` or `running`.
 - Space shows the description, each input with its schema and each step. `f` cycles the scope, `s` the sort, `e` uses `$VISUAL` or `$EDITOR`, and `r` reads the files again.
 - A name that clashes starts by the file's path, so `run` cannot pick the other file.
-- The run form, which Enter opens inside the row, holds one field per input, checked against its schema as the confirmation checks it, then the run mode, `unattended` and the overrides. Under it is the exact `looprail run` command it starts, which changes as you edit. Ctrl-S starts from any field, and the first field in error gets the keys instead.
+- The run form, which Enter opens inside the row, holds one field per input, checked against its schema as the confirmation checks it, then the run mode, `unattended` and the overrides. Under it is the exact `looprail run` command it starts, which changes as you edit. Enter or Space on the Start row starts the run, and Ctrl-S starts from any field; the first field in error gets the keys instead.
 - The modes are attach TUI (`--tui --yes`), web (`--web --yes`) and detach (`--detach`). The form is the confirmation, so the run does not ask again. A detached run goes on in the background, and the table comes back with its run id.
 
 **Overrides.** Enter on the `overrides` row, or Ctrl-O from any field, opens what one run may change, in tabs. Each change adds a flag to the command. The file is never written, and nothing is kept for the next run.

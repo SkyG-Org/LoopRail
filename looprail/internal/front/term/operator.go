@@ -21,7 +21,7 @@ func ResponseLines(r *events.OperatorResponse) []string {
 	var out []string
 	add := func(label, text string) {
 		if text = strings.TrimSpace(text); text != "" {
-			out = append(out, "  "+label+": "+strings.Join(strings.Fields(clean(text)), " "))
+			out = append(out, "  "+label+": "+strings.Join(strings.Fields(Clean(text)), " "))
 		}
 	}
 	if r.Verdict == events.VerdictStopped {

@@ -62,11 +62,11 @@ Such a run takes replies from any front end, so `provide_looprail_input`, `contr
 
 ### The cursor
 
-Every status answer ends with a text block of its own holding two lines. The first, `looprail-run: <run_id> <state> <done>/<total>`, stays the same from one version to the next for a program to read; `<done>` counts the steps that passed or were skipped. The second, `cursor: <n>`, is the run's version: it counts the changes of what the run's events said, as the terminal UI and the pages redraw them.
+Every status answer ends with a text block of its own holding two lines. The first, `looprail-run: <run_id> <state> <done>/<total>`, stays the same from one version to the next for a program to read; `<done>` counts the steps that passed or were skipped. The second, `cursor: <n>`, is the run's version: it counts the changes of what the run's events said, as the terminal UI and the pages redraw them. It counts from an epoch the server draws at random as it starts, so the number is large and another server's cursor is all but never one of its versions.
 
 Give that number back as `since`, and the answer is only what changed since then. That is the state, the counts, the `changes`: the steps that started or finished and the requests that opened or were answered, each with a short `text`, and `closed`, the ids of the requests answered or closed. It also gives the steps that run or failed, what the run waits for and `next`, whose call carries the new cursor. Once the run ended, it gives every step.
 
-The answer comes at once when a step or a request already changed since the cursor, and otherwise waits as `wait_seconds` and `wait_for` say, on the same changes the cursor counts, so a change between two calls is never missed. A cursor the run no longer knows gives the full status instead, with that cursor as `expired`. That is a cursor from before the last few hundred changes, or from another server.
+The answer comes at once when a step or a request already changed since the cursor, and otherwise waits as `wait_seconds` and `wait_for` say, on the same changes the cursor counts, so a change between two calls is never missed. A cursor the run no longer knows gives the full status instead, with that cursor as `expired`. That is a cursor from before the last few hundred changes, or from another server, such as this one before it restarted: the epoch tells them apart, so a cursor kept across a restart gets the full status, never only some of the changes.
 
 ```json
 {"run_id": "release-3f9a01c2", "since": 41, "wait_for": "step"}

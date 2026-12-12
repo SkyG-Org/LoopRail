@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 
@@ -68,7 +69,7 @@ func (s *Server) proposeTools() []tool {
 		{"propose.value", typed(s.proposeValue),
 			"In a proposal turn, once: propose the answer to the question a step's agent asks a person, a value in the shape of its kind, with a note and the evidence. It ends the turn. A value that does not fit the question is refused; call again with one that does. A person accepts or overrides it; nothing is answered."},
 		{"propose.fix_step", typed(s.proposeFix),
-			"In an investigation, once: propose a fix step, a shell step with its exact commands (run) or a script, else an agent step with its brief, written to operator/proposals/<n>.toml, with the commands that verify it worked, how to revert it and what you checked. It is checked before it is saved, and an error says what to change. The open question gains the choice fix, and a person decides whether to run it. Its text runs as written, with the run's environment: reference a secret as ${NAME}, not {{ env.NAME }} or its value; a value or an [env.NAME] is saved as ${NAME}. Once a fix step failed, the failure is investigated again and may get one more fix step, never a third."},
+			"In an investigation, once: propose a fix step, a shell step with its exact commands (run) or a script, else an agent step with its brief, written to operator/proposals/<n>.toml, with the commands that verify it worked, how to revert it and what you checked. It is checked before it is saved, and an error says what to change. The open question gains the choice fix, and a person decides whether to run it. Its text runs as written, with the run's environment: reference a secret as ${NAME}, not {{ env.NAME }} or its value; a value or an [env.NAME] is saved as ${NAME}. Its answer names in empty_secrets each of the run's secrets it reads that is empty or unset, so it would run without it. Once a fix step failed, the failure is investigated again and may get one more fix step, never a third."},
 		{"propose.loop_change", typed(s.proposeLoopChange),
 			"In a reflection only: propose a change to the looprail file or its briefs, as a diff and its reason. Nothing is changed; a loop change means a new run."},
 		{"request_access", typed(s.requestAccess),
@@ -182,6 +183,11 @@ type fixOut struct {
 	N    int    `json:"n"`
 	Path string `json:"path"`
 	Done string `json:"done"`
+	// EmptySecrets names, once each, the run's secrets the fix step reads
+	// whose value is empty or unset now, and Warning says it would run
+	// without them.
+	EmptySecrets []string `json:"empty_secrets,omitempty"`
+	Warning      string   `json:"warning,omitempty"`
 }
 
 func (s *Server) proposeFix(ctx context.Context, in fixStepIn) (any, error) {
@@ -208,8 +214,16 @@ func (s *Server) proposeFix(ctx context.Context, in fixStepIn) (any, error) {
 	if err := j.Append(operator.Entry{Kind: operator.EntryFixProposal, Proposal: &operator.FixProposal{N: n}}); err != nil {
 		return nil, err
 	}
-	return fixOut{N: n, Path: fmt.Sprintf("operator/proposals/%d.toml", n),
-		Done: fmt.Sprintf("fix step %d is proposed: the open question offers the choice fix, which runs it as fix-%d once a person picks it", n, n)}, nil
+	out := fixOut{N: n, Path: fmt.Sprintf("operator/proposals/%d.toml", n),
+		Done: fmt.Sprintf("fix step %d is proposed: the open question offers the choice fix, which runs it as fix-%d once a person picks it", n, n)}
+	saved, err := s.folder.ReadProposal(n)
+	if err != nil {
+		return nil, err
+	}
+	if out.EmptySecrets = saved.EmptySecrets(s.secrets, os.Getenv); len(out.EmptySecrets) > 0 {
+		out.Warning = "the fix step reads the secrets in empty_secrets, each empty or unset in the run's environment: unless one is set before it runs, it runs without it, as an empty string"
+	}
+	return out, nil
 }
 
 func (s *Server) proposeLoopChange(_ context.Context, in loopChangeIn) (any, error) {

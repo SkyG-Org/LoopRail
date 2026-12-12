@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -503,14 +504,15 @@ func TestMCPAppsBesideTheTextResources(t *testing.T) {
 // shows only structuredContent when an answer has it, and pi, which shows
 // only the content, get it as the first text block, with no structured
 // content and no output schema; with the App UI extension, whose App reads
-// that block, a client gets both; any other client gets the structured
-// content alone. Claude Code and pi show every block as it is: unless they
-// declare the App UI extension, they get no JSON copy of another answer's
-// text, even when that text names structuredContent.
+// that block, a client gets both, the same data; any other client gets the
+// structured content alone. The structured content is decoded as the
+// status, so an answer that leaves it out, or holds less than the status,
+// fails. Claude Code and pi show every block as it is: unless they declare
+// the App UI extension, they get no JSON copy of another answer's text.
 func TestMCPStatusDataComesOnce(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	writeProjectLooprail(t, project, "good.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"good\"\ndescription = \"Quotes \\\"structuredContent\\\".\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
+	writeProjectLooprail(t, project, "good.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"good\"\ndescription = \"Says hi.\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
 	ui := `{"extensions":{"` + mcpserver.UIExtension + `":{"mimeTypes":["` + mcpserver.AppMIMEType + `"]}}}`
 	status := []string{"get_looprail_status", mcpserver.AliasName("good")}
 	for _, tc := range []struct {
@@ -527,13 +529,14 @@ func TestMCPStatusDataComesOnce(t *testing.T) {
 		for _, tool := range append([]string{"list_looprails", "get_looprail_capacity"}, status...) {
 			var res struct {
 				Content    []struct{ Type, Text string } `json:"content"`
-				Structured map[string]any                `json:"structuredContent"`
+				Structured json.RawMessage               `json:"structuredContent"`
 			}
 			c.ok("tools/call", `{"name":"`+tool+`","arguments":{}}`, &res)
 			blocks := jsonBlocks(res.Content)
+			structured := len(res.Structured) > 0 && string(res.Structured) != "null"
 			if !slices.Contains(status, tool) {
-				if (blocks == 1) != tc.copies || res.Structured != nil {
-					t.Errorf("%s %s %s %s: %d JSON blocks, structured %v: %+v", tc.client, tc.caps, tc.protocol, tool, blocks, res.Structured, res.Content)
+				if (blocks == 1) != tc.copies || structured {
+					t.Errorf("%s %s %s %s: %d JSON blocks, structured %s: %+v", tc.client, tc.caps, tc.protocol, tool, blocks, res.Structured, res.Content)
 				}
 				continue
 			}
@@ -541,8 +544,22 @@ func TestMCPStatusDataComesOnce(t *testing.T) {
 			if data != tc.dataText || blocks != map[bool]int{true: 1}[tc.dataText] {
 				t.Errorf("%s %s %s %s: %d JSON blocks, want the data as text %v: %+v", tc.client, tc.caps, tc.protocol, tool, blocks, tc.dataText, res.Content)
 			}
-			if (res.Structured != nil) != tc.structured {
-				t.Errorf("%s %s %s %s: structured content %v, want %v", tc.client, tc.caps, tc.protocol, tool, res.Structured, tc.structured)
+			if structured != tc.structured {
+				t.Errorf("%s %s %s %s: structured content %s, want %v", tc.client, tc.caps, tc.protocol, tool, res.Structured, tc.structured)
+				continue
+			}
+			if !structured {
+				continue
+			}
+			var out mcpserver.StatusOutput
+			if err := json.Unmarshal(res.Structured, &out); err != nil || out.Runs == nil || out.Next == "" {
+				t.Errorf("%s %s %s %s: structured content is not the status: %v %s", tc.client, tc.caps, tc.protocol, tool, err, res.Structured)
+			}
+			if data {
+				var text, got any
+				if json.Unmarshal([]byte(res.Content[0].Text), &text) != nil || json.Unmarshal(res.Structured, &got) != nil || !reflect.DeepEqual(text, got) {
+					t.Errorf("%s %s %s %s: the first text block and the structured content differ:\n%s\n%s", tc.client, tc.caps, tc.protocol, tool, res.Content[0].Text, res.Structured)
+				}
 			}
 		}
 		var tools struct{ Tools []map[string]any }

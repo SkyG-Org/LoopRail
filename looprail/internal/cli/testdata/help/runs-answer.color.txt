@@ -25,7 +25,8 @@ answer, and exits 1, changing nothing, when the run takes none, saying why; the
 question then still waits.
 
 \e[1mUsage\e[0m
-  \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36manswer\e[0m \e[2m[flags]\e[0m \e[2m<run\e[0m \e[2mfolder\e[0m \e[2m|\e[0m \e[2mrun\e[0m \e[2mid>\e[0m \e[2m<action>\e[0m \e[2m[text]\e[0m
+  \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36manswer\e[0m \e[2m[flags]\e[0m \e[2m<run\e[0m \e[2mfolder\e[0m \e[2m|\e[0m \e[2mrun\e[0m \e[2mid>\e[0m \e[2m(<action>\e[0m \e[2m[text]\e[0m \e[2m|\e[0m \e[36m--text\e[0m
+    \e[2m<text>\e[0m \e[2m|\e[0m \e[36m--value\e[0m \e[2m<json>)\e[0m \e[36m[--file\e[0m \e[2m<path>]...\e[0m
 
 \e[1mExample\e[0m
   \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36manswer\e[0m \e[36m--id\e[0m \e[36m1-1\e[0m \e[36ma-028aac4ddb2f\e[0m \e[36mretry\e[0m \e[36m'Run\e[0m \e[36mthe\e[0m \e[36mtests\e[0m \e[36mfirst.'\e[0m
