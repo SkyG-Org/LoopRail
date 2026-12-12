@@ -891,3 +891,46 @@ func TestDetailsFollowTheSharedRules(t *testing.T) {
 		}
 	}
 }
+
+// The page announces the request that keeps the run from starting in the
+// words the Now strip shows, a proceed's with its reason, rather than an
+// empty ask or the question opened after it, and announces nothing once it
+// stops following the run.
+func TestAskingStartup(t *testing.T) {
+	saved := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		ev   any
+		want string
+	}{
+		{&events.Migrate{Event: "migrate", File: "demo.looprail", From: "1", To: "2"}, "Update the looprail files first?"},
+		{&events.Confirm{Event: "confirm"}, "Confirm to start the run"},
+		{&events.Inputs{Event: "inputs", Fields: []events.Field{{Name: "slug"}}}, "The run needs its inputs"},
+		{&events.Checkpoint{Event: "checkpoint", Dir: "/runs/1", Saved: saved}, "Continue from the checkpoint?"},
+		{&events.Proceed{Event: "proceed", Dir: "/runs/1", Why: "The looprail changed.\n\nMore."}, "Proceed although it changed? The looprail changed."},
+	} {
+		run := model.New()
+		run.Apply(demoDesign())
+		run.Apply(c.ev)
+		now := time.Now()
+		w := NewWaits(now)
+		w.Observe(run, now)
+		in := Input{Run: run, Now: now, Waits: w}
+		v := Build(in)
+		u, err := UpdateOf(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v.Asking != c.want || u.Asking != c.want {
+			t.Errorf("%T: asking %q, update %q, want %q", c.ev, v.Asking, u.Asking, c.want)
+		}
+		run.Apply(&events.Question{Event: "question", ID: "q1", Step: "build", Ask: "Which branch?"})
+		w.Observe(run, now)
+		if v := Build(in); v.Needs != 2 || v.Asking != c.want {
+			t.Errorf("%T beside a question: needs %d, asking %q, want %q", c.ev, v.Needs, v.Asking, c.want)
+		}
+		in.Over = true
+		if v := Build(in); v.Asking != "" {
+			t.Errorf("%T once the page stopped following: asking %q", c.ev, v.Asking)
+		}
+	}
+}
