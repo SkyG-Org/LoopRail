@@ -60,7 +60,7 @@
 {{- end }}
 {{- define "ident" }}
 <p class="lrline"><span class="lrname">{{ with .Looprail }}{{ . }}{{ else }}looprail{{ end }}</span>{{ with .Head.RunID }}<span class="runid" title="run {{ . }}"><span class="runsep" aria-hidden="true"> /</span> <span class="rnum">{{ $.Head.Short }}</span></span>{{ end }}</p>
-{{ with .Description }}{{ $p := plain . }}<p class="lead" title="{{ $p }}">{{ clip $p 150 }}</p>{{ end }}
+{{ with .Description }}<details class="lead" data-keep="lead"><summary title="Show or hide the whole description">{{ plain . }}</summary></details>{{ end }}
 {{- end }}
 {{- define "state" }}<span class="runstate {{ .RunBar.State }}">{{ .RunBar.Words }}</span>{{ end }}
 {{- define "fold" }}

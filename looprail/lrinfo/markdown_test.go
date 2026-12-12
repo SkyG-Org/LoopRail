@@ -158,6 +158,41 @@ func TestRawHTMLIsDrawnOnlyWhereThePageKnowsIt(t *testing.T) {
 	}
 }
 
+// Breaks, NewTab and ShowHTML each change what is drawn on their own: on,
+// the page draws what the switch says; off, it draws what it would
+// without it, whatever the others are.
+func TestEachSwitchWorksOnItsOwn(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		// set sets the switch to on.
+		set func(m *MD, on bool)
+		in  string
+		// on is what in draws with only the switch on, off what it draws
+		// with every switch on but it.
+		on, off string
+	}{
+		{name: "Breaks", set: func(m *MD, on bool) { m.Breaks = on }, in: "one\ntwo",
+			on: "<p>one<br>\ntwo</p>\n", off: "<p>one\ntwo</p>\n"},
+		{name: "NewTab", set: func(m *MD, on bool) { m.NewTab = on }, in: "[x](https://example.com)",
+			on: `<p><a href="https://example.com" rel="noopener noreferrer" target="_blank">x</a></p>` + "\n", off: `<p><a href="https://example.com">x</a></p>` + "\n"},
+		{name: "ShowHTML", set: func(m *MD, on bool) { m.ShowHTML = on }, in: "<div onclick=\"x()\">\n<script>alert(1)</script>\n</div>",
+			on: "<p>&lt;div onclick=&#34;x()&#34;&gt;<br>\n&lt;script&gt;alert(1)&lt;/script&gt;<br>\n&lt;/div&gt;</p>\n", off: ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var on MD
+			c.set(&on, true)
+			if got, _ := on.HTML(c.in); got != c.on {
+				t.Errorf("on, %q draws %q, want %q", c.in, got, c.on)
+			}
+			off := MD{Breaks: true, NewTab: true, ShowHTML: true}
+			c.set(&off, false)
+			if got, _ := off.HTML(c.in); got != c.off {
+				t.Errorf("off, %q draws %q, want %q", c.in, got, c.off)
+			}
+		})
+	}
+}
+
 func TestATableIsWrapped(t *testing.T) {
 	got, _ := MD{}.HTML("| A | B |\n| --- | --- |\n| `x` | a \\| b |\n")
 	want := "<div class=\"tablewrap\"><table>\n<thead>\n<tr>\n<th>A</th>\n<th>B</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><code>x</code></td>\n<td>a | b</td>\n</tr>\n</tbody>\n</table></div>\n"

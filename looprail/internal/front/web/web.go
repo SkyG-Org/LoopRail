@@ -185,10 +185,13 @@ type Web struct {
 	// none runs, and asking counts the questions this process puts to the
 	// operator of a run that ended. lingered is set once Linger stopped
 	// keeping the server up. stirred is closed, and made again, whenever
-	// watching, reflecting or asking changes, so Linger looks again.
+	// watching, reflecting or asking changes, so Linger looks again. held
+	// counts the times Linger found something keeping the server up, and so
+	// waits for a stir with no grace period.
 	reflecting chan struct{}
 	asking     int
 	lingered   bool
+	held       int
 	stirred    chan struct{}
 
 	// expertFirst says the page's address serves the Expert page and

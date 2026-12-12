@@ -206,6 +206,42 @@ func TestStatusWebReplaysAnEndedRunWithNoEvents(t *testing.T) {
 	}
 }
 
+// A run folder with no events.jsonl, whose run with an operator is live
+// when status --web starts, is only replayed: once the run ended, status
+// --web ends with it, though a page follows it, and its page offers no
+// Self-reflect or question.
+func TestStatusWebEndsWithALiveReplayedRun(t *testing.T) {
+	stubAfterEnd(t)
+	parent, child, dir := openStatusRun(t)
+	parent.rec.Operator(engine.OperatorEvent{Kind: engine.OperatorStarted})
+	r := startStatusWeb(t, nil, dir)
+	page := follow(t, r.url)
+	page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+	for _, rec := range []*statusRecord{child, parent} {
+		if err := rec.rec.Finish(0, rundir.EndPassed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page.find(t, "the run's end", runIsDone)
+	exited := false
+	waitfor.WaitFor(t, "status --web to exit or stay up", func() bool {
+		select {
+		case code := <-r.code:
+			r.code <- code
+			exited = true
+			return true
+		default:
+		}
+		return strings.Contains(r.stderr.String(), staysUp)
+	})
+	if !exited {
+		t.Fatalf("status --web stayed up for a replayed run:\n%s", r.stderr.String())
+	}
+	if got := r.exit(t); got != 0 {
+		t.Fatalf("exit %d, want 0; stderr:\n%s", got, r.stderr.String())
+	}
+}
+
 // heldPost is a post whose body goes only once the page's handler reads
 // it: read is closed then, and res gets the answer.
 type heldPost struct {

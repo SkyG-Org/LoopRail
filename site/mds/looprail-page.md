@@ -41,7 +41,7 @@ The two pages of `run --web` and `runs status --web`, the [Simple page](glossary
 | Part | Holds |
 | ---- | ----- |
 | Title row | The run's [title](operator.md#the-runs-title), or the looprail's name while the run has none, with a pencil. Then the `toml`, `run` and `checkpoint` chips, Ask Operator, the Simple/Expert switch and the theme button. |
-| Name line | The looprail's name and the short run id, then the description on one line. A click on the description opens it in full on the Expert page. |
+| Name line | The looprail's name and the short run id, then the description on one line. A click on the description opens it in full on the Expert page, and a press opens it in place on the Simple page, as [the Simple page](simple-page.md#what-it-is) says. |
 | Run bar | The state pill, then Slots & totals: a meter per [limit](glossary.md#limits) of each agent and of shell, the total tokens, and the code added, removed, edited and read. Then the run time, Connected and Follow live. |
 | Inputs | The run's inputs as `name=value` chips, each value a [JSON value](#json-values), secrets masked, with `+N` for the rest, which opens every input of the run in a modal of its own, on either page. |
 | Status bar | The Now strip: the current step, how long it has run, its description and the estimate with its confidence. Then the progress bar, which notes the lists not known yet, then Stop… and Pause, or Resume while paused. |

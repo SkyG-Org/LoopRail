@@ -106,6 +106,12 @@ type Run struct {
 	// nil until its event. It stays once the offer closes, so a page that
 	// opens after the run ended at it can say why.
 	Offered *events.Migrate
+	// Confirmed is the confirmation, and Asked the fields the inputs form
+	// asked for, nil until their events. They stay once each closes, so a
+	// page that opens after they were answered can say which input took
+	// its default.
+	Confirmed *events.Confirm
+	Asked     []events.Field
 	// Migrated is what the update of the files of an older spec major
 	// wrote, nil until its event.
 	Migrated *events.Migrated
