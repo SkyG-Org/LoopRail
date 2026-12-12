@@ -99,7 +99,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](../../docs/LRPS/agents.md).
 - `looprail validate --set ...` checks the sets without running anything.
 - The checkpoint does not record the `--set`s, so a continue may pass different ones, and looprail writes no `env.*` value into the run folder.
-- The run folder's `state.json` keeps the run's `--set @<agent>` sets as given, so `runs ask` and `runs reflect` on the ended run use the same agents. A continue keeps them, so one given no `--set` loses none, and the continue's own `--set @<agent>` sets win over them, setting by setting. A secret put in a `command=` or `config.*` value is kept there too.
+- The run folder's `state.json` keeps the run's `--set @<agent>` sets as given, so `runs ask` and `runs reflect` on the ended run use the same agents. A continue records its own, the ones it ran with, and none of the previous record's, which it did not apply: one given no `--set` records none. A secret put in a `command=` or `config.*` value is kept there too.
 
 ### Keeping a secret out of the arguments
 
