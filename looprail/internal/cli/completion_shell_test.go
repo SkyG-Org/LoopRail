@@ -242,15 +242,18 @@ bindkey '^I' complete-word
 print -r -- lr-ready
 `
 
-// zshCaptureProbe runs that zsh on a pseudo-terminal, which a completion
-// widget needs, types looprail and $LR_LINE and a tab, and waits for the
-// shell to end.
+// zshCaptureProbe runs that zsh, $LR_ZSH, on a pseudo-terminal, which a
+// completion widget needs, types looprail and $LR_LINE and a tab, and
+// waits for the shell to end, printing what it shows. It names the zsh by
+// its path, since /etc/zshenv, which even zsh -f reads, can set a PATH
+// with no zsh or another one. Without -m, zpty -r succeeds on any output,
+// even a shell that ended before it printed lr-ready.
 const zshCaptureProbe = `zmodload zsh/zpty
-zpty z zsh -f -i
+zpty z ${(q)LR_ZSH} -f -i
 zpty -w z "stty rows 1000 columns 1000; source ${(q)LR_SETUP}"
-zpty -r z line '*lr-ready*' || { print -u2 "the interactive zsh ended before it loaded $LR_SETUP"; exit 3 }
+zpty -r -m z line '*lr-ready*' || { print -u2 -r -- "the interactive zsh ended before it loaded $LR_SETUP: $line"; exit 3 }
 zpty -w -n z "looprail $LR_LINE"$'\t'
-while zpty -r z line; do :; done
+while zpty -r z line; do print -rn -- "$line"; done
 true
 `
 
@@ -272,7 +275,7 @@ func zshComplete(t *testing.T, zsh string, p shellProject, words []string) []zsh
 	defer cancel()
 	cmd := exec.CommandContext(ctx, zsh, "-f", "-c", zshCaptureProbe)
 	cmd.Dir = p.dir
-	cmd.Env = append(p.env(), "LR_BIN="+p.bin, "LR_SETUP="+setup, "LR_OUT="+out, "LR_LINE="+strings.Join(words, " "))
+	cmd.Env = append(p.env(), "LR_ZSH="+zsh, "LR_BIN="+p.bin, "LR_SETUP="+setup, "LR_OUT="+out, "LR_LINE="+strings.Join(words, " "))
 	cmd.WaitDelay = time.Second
 	b, err := cmd.CombinedOutput()
 	switch {
@@ -281,8 +284,12 @@ func zshComplete(t *testing.T, zsh string, p shellProject, words []string) []zsh
 	case err != nil:
 		t.Fatalf("zsh completing looprail %s: %v\n%s", strings.Join(words, " "), err, b)
 	}
+	// Every line the test completes has candidates, so a completion that
+	// added no match at all never ran: say what the shell showed.
 	data, err := os.ReadFile(out)
-	if err != nil && !os.IsNotExist(err) {
+	if os.IsNotExist(err) {
+		t.Fatalf("zsh added no match for looprail %s; it showed:\n%q", strings.Join(words, " "), b)
+	} else if err != nil {
 		t.Fatal(err)
 	}
 	var got []zshMatch
