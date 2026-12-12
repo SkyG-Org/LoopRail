@@ -85,8 +85,8 @@ type TimeLine struct {
 	Elapsed                                             Clock
 	// Stopped says the run's clock waits on a person: nothing runs.
 	Stopped bool
-	// Waited is how long the run waited for a person, as the page saw it,
-	// and WaitedNote what that leaves out; nil when it waited for none.
+	// Waited is how long the run waited for a person, as the page's server
+	// saw it, and WaitedNote what that covers; nil when it waited for none.
 	Waited     *Clock
 	WaitedNote string
 	// Held is how long the run's wait steps waited on their condition, as
@@ -101,6 +101,14 @@ type TimeLine struct {
 	// Done says the run ended: Head is its duration.
 	Done bool
 }
+
+// The notes of the time the run waited for a person. The server measures
+// it for every page it serves, from when it began following the run, so a
+// note says that span, which is the same for a page opened a second ago.
+const (
+	waitedFromStart     = "measured since the run started"
+	waitedSinceFollowed = "measured only since looprail began following the run"
+)
 
 // estimate is the time line's estimate: the operator's own, when its
 // latest status update gives one, else the page's, from what the run did

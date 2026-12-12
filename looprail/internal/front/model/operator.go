@@ -47,9 +47,12 @@ type Operator struct {
 	Turns []events.Turn
 	// Status is its latest status update, nil before the first, and
 	// Statuses the earlier ones, oldest first, at most KeptStatuses. Each
-	// is the status event as it came.
+	// is the status event as it came. Posted counts every status update
+	// that came, Status included and those Statuses keeps no more, so the
+	// n-th update of the run is the n-th on every front that follows it.
 	Status   *events.Operator
 	Statuses []events.Operator
+	Posted   int
 }
 
 // operator is the run's operator, made on first use.
@@ -83,6 +86,7 @@ func (m *Run) operatorEvent(ev *events.Operator, c *Change) {
 		}
 		latest := *ev
 		op.Status = &latest
+		op.Posted++
 	case operatorTitle:
 		// A run that sends run events sends the title on one first, and
 		// a person's title stands over the operator's.

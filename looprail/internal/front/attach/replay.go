@@ -69,7 +69,7 @@ func isFile(p string) bool {
 // replay hands front the events of the run folder dir made from its record:
 // the run event, the design as the record has it, every step as it ended
 // or stands, the questions still open, what the operator did and its turns,
-// and done once the run ended.
+// and done once the run ended and its operator stopped.
 // It reads the record again every poll while a process holds the folder,
 // and sends each line only when it changed. caught is called after the
 // lines of each read; Attach calls the front end's once. It writes nothing.
@@ -78,8 +78,7 @@ func replay(ctx context.Context, dir string, front Front, poll time.Duration, ca
 	if err != nil {
 		return err
 	}
-	r := &replayer{dir: abs, front: front, sent: map[string]string{}, open: map[string]bool{},
-		ops: logs.NewFollower(abs, logs.NoNested()), ended: map[int]bool{}}
+	r := newReplayer(abs, front)
 	st, err := rundir.Read(abs)
 	if err != nil {
 		return err
@@ -126,6 +125,13 @@ type replayer struct {
 	ended   map[int]bool
 	running string
 	done    bool
+}
+
+// newReplayer is a replayer of the run folder dir, an absolute path, that
+// sent nothing yet.
+func newReplayer(dir string, front Front) *replayer {
+	return &replayer{dir: dir, front: front, sent: map[string]string{}, open: map[string]bool{},
+		ops: logs.NewFollower(dir, logs.NoNested()), ended: map[int]bool{}}
 }
 
 // emit hands front one line.
@@ -175,7 +181,10 @@ func (r *replayer) poll(st rundir.State, owned bool) bool {
 	r.questions(runs[1:])
 	r.operator()
 	r.turns()
-	if st.Exit == nil {
+	// The record has the run's exit before its operator ended: while the
+	// process that owns it still runs the operator, as it writes its
+	// closing note on the run, the run has not ended for a front end.
+	if st.Exit == nil || owned && st.Operator != nil && st.Operator.State == rundir.OperatorRunning {
 		return false
 	}
 	run.State, run.Pause = events.RunDone, ""

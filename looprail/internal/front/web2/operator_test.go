@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 )
 
@@ -194,11 +195,11 @@ func TestTheOperatorWhileTheRunGoesSmoothly(t *testing.T) {
 	}
 }
 
-// The control marks each update by what it says, not by how many a server
-// saw come: a server that follows the run anew, as status --web or a
-// resume does, marks the updates it keeps as the first did, so a browser
-// counts what is new to it across both; a later update adds its mark after
-// them, and an operator with no update marks none.
+// The control marks each update by its place among the run's updates: a
+// server that follows the run anew, as status --web or a resume does, reads
+// its events from the start and marks the updates it keeps as the first
+// did, so a browser counts what is new to it across both; a later update
+// adds its mark after them, and an operator with no update marks none.
 func TestTheUpdatesKeepTheirMarksAcrossServers(t *testing.T) {
 	first := smooth(t)
 	marks := first.view(Input{}).Operator.Updates
@@ -254,7 +255,8 @@ func TestTheOperatorOnAFailure(t *testing.T) {
 // before either that it watches the run; an operator that works on a
 // question is looking into it; an operator that failed has stopped. An
 // update with no estimate says unknown, and once the run ended the
-// operator is done.
+// operator is done, but not while its closing note on the run is still
+// owed, and not on a page that stopped following a run with no end.
 func TestTheOperatorsWords(t *testing.T) {
 	plainRun := replayRun(t, "single_ticket", atLine(smoothAt)).view(Input{}).Operator
 	if plainRun == nil || plainRun.Word != "Watching" || plainRun.Line != "Watching the run" || plainRun.Left != "unknown" || plainRun.Ring.Known {
@@ -281,6 +283,23 @@ func TestTheOperatorsWords(t *testing.T) {
 	ended := replayEdited(t, "single_ticket", nil, withEvents(100, status("Planning the change", nil, "low"))).view(Input{}).Operator
 	if ended.Word != "Done" || ended.Left != "" {
 		t.Errorf("a run that ended: %+v", ended)
+	}
+	closing := replayEdited(t, "single_ticket", nil, withEvents(100, status("Planning the change", nil, "low")))
+	for _, work := range []events.OperatorWork{
+		{Event: "operator_work", Queue: []events.Turn{{ID: "t9", Kind: "note"}}},
+		{Event: "operator_work", Running: []events.Turn{{ID: "t9", Kind: "note"}}},
+	} {
+		closing.run.Apply(&work)
+		if p := closing.view(Input{}).Operator; p.Word != "Wrapping up" {
+			t.Errorf("a run that ended while its closing note is owed, %+v: %+v", work, p)
+		}
+	}
+	closing.run.Apply(&events.OperatorWork{Event: "operator_work"})
+	if p := closing.view(Input{}).Operator; p.Word != "Done" {
+		t.Errorf("a run that ended once its closing note is in: %+v", p)
+	}
+	if p := replayRun(t, "single_ticket", atLine(smoothAt)).view(Input{Over: true, Left: "the runner went away"}).Operator; p.Word == "Done" {
+		t.Errorf("a run the page no longer follows: %+v", p)
 	}
 }
 
@@ -362,7 +381,7 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
     if (!badge.hidden) return fail('the badge counts an update the view shows: ' + badge.textContent);
     if (ctl.getAttribute('aria-current') !== 'page' || cta() !== 'Close Operator') return fail('the control drawn again does not say the view shows: ' + cta());
     var marks = ctl.dataset.updates.split(' ');
-    if (marks.length !== 3 || localStorage.getItem('looprail-operator-seen:' + ctl.dataset.run) !== marks[2]) return fail('the browser keeps ' + localStorage.getItem('looprail-operator-seen:' + ctl.dataset.run) + ' of ' + marks);
+    if (marks.length !== 3 || localStorage.getItem('looprail-operator-seen-n:' + ctl.dataset.run) !== marks[2]) return fail('the browser keeps ' + localStorage.getItem('looprail-operator-seen-n:' + ctl.dataset.run) + ' of ' + marks);
     if (document.documentElement.scrollWidth > innerWidth) return fail('the view is ' + document.documentElement.scrollWidth + 'px wide');
     ctl.click();
     await wait(50);
@@ -411,5 +430,25 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
 			t.Parallel()
 			browsertest.Browse(t, 3*time.Second, look.size, "file://"+file, look.opts...)
 		})
+	}
+}
+
+// Two updates that say the same are two marks, so the badge counts both,
+// and the marks go on from the last once the model keeps the oldest no
+// more: the badge of a browser that saw one counts only what came after it.
+func TestEachUpdateHasItsOwnMark(t *testing.T) {
+	run := model.New()
+	same := status("Waiting on the gate", nil, "low")
+	run.Apply(same)
+	run.Apply(same)
+	if got := updateMarks(run.Operator); got != "1 2" {
+		t.Errorf("two updates that say the same are marked %q", got)
+	}
+	for range model.KeptStatuses + 1 {
+		run.Apply(same)
+	}
+	marks := strings.Fields(updateMarks(run.Operator))
+	if len(marks) != model.KeptStatuses+1 || marks[0] != "3" || marks[len(marks)-1] != strconv.Itoa(model.KeptStatuses+3) {
+		t.Errorf("once the oldest are kept no more, the marks run %s to %s, %d of them", marks[0], marks[len(marks)-1], len(marks))
 	}
 }

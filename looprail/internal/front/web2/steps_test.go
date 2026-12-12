@@ -2,6 +2,7 @@ package web2
 
 import (
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"os"
 	"path/filepath"
@@ -188,15 +189,91 @@ func TestTheStepsPanelReadsAsTheExpertPage(t *testing.T) {
 	tmpl := read("assets", "page.html.tmpl")
 	expert := read("..", "ts", "expert", "detail", "live-detail.ts") + read("..", "ts", "expert", "line", "live-io.ts") + read("..", "ts", "expert", "requests", "live-signal.ts")
 	for _, label := range []string{"In this run", "Output", "Outputs", "Attempts", "Ran with each", "Configuration"} {
-		if !strings.Contains(tmpl, ">"+label) || !strings.Contains(expert, "'"+label) {
+		if !hasHeading(tmpl, ">", label) || !hasHeading(expert, "'", label) {
 			t.Errorf("the heading %q is not in both pages", label)
 		}
 	}
 	own := map[string]bool{"lv-rounds": true, "lv-steps": true}
 	for _, class := range regexp.MustCompile(`lv-[a-z-]+`).FindAllString(tmpl, -1) {
-		if !own[class] && !strings.Contains(expert, class) {
+		if !own[class] && !hasClass(expert, class) {
 			t.Errorf("the Expert page has no class %s", class)
 		}
+	}
+}
+
+// hasHeading says src holds the heading label whole, after open: a longer
+// heading that starts with it, as Outputs does with Output, is not it.
+func hasHeading(src, open, label string) bool {
+	return regexp.MustCompile(regexp.QuoteMeta(open+label) + `($|[^\w])`).MatchString(src)
+}
+
+// hasClass says the code src, its comments left out, names the class
+// whole: a longer class that starts with it is not it.
+func hasClass(src, class string) bool {
+	var code []string
+	for line := range strings.Lines(src) {
+		if l := strings.TrimSpace(line); !strings.HasPrefix(l, "//") && !strings.HasPrefix(l, "*") && !strings.HasPrefix(l, "/*") {
+			code = append(code, line)
+		}
+	}
+	return regexp.MustCompile(`(^|[^\w-])` + regexp.QuoteMeta(class) + `($|[^\w-])`).MatchString(strings.Join(code, ""))
+}
+
+// The match of the test above fails on a heading or a class that is only
+// the start of a longer one, or only in a comment.
+func TestTheStepsPanelMatchIsWhole(t *testing.T) {
+	if hasHeading(`<h4>Outputs</h4>`, ">", "Output") || hasHeading(`label('Outputs')`, "'", "Output") {
+		t.Error("Outputs holds the heading Output")
+	}
+	if !hasHeading(`<h4>Output</h4>`, ">", "Output") || !hasHeading(`<h3>In this run <span>`, ">", "In this run") || !hasHeading(`h('Attempts · ')`, "'", "Attempts") {
+		t.Error("a heading whole is not found")
+	}
+	if hasClass(`el.className = 'lv-steps';`, "lv-step") || hasClass("// lv-step draws a step\nel.className = 'lv-x';", "lv-step") {
+		t.Error("a longer class, or a comment, holds the class lv-step")
+	}
+	if !hasClass(`el.className = 'lv-step lv-x';`, "lv-step") {
+		t.Error("a class whole is not found")
+	}
+}
+
+// The Steps panel of a looprail step draws a row for each step its
+// design gives it, in the design's order, whether the step has run or
+// not: a step the panel loses fails this.
+func TestTheStepsPanelDrawsEveryStep(t *testing.T) {
+	r := replayRun(t, "single_ticket", atLine(400))
+	rows := regexp.MustCompile(`<li class="st-[^"]*">.*?<b>([^<]*)</b>`)
+	for _, c := range []struct{ pin, key string }{
+		{"code@1[0]/merge", "code/merge"},
+		{"code@1[0]/implement@1[0]", "code/implement"},
+	} {
+		t.Run(c.pin, func(t *testing.T) {
+			var want []string
+			for _, d := range r.run.Design.Steps {
+				if name, ok := strings.CutPrefix(d.Step, c.key+"/"); ok && !strings.Contains(name, "/") {
+					want = append(want, template.HTMLEscapeString(name))
+				}
+			}
+			if len(want) < 2 {
+				t.Fatalf("the design gives %s %d steps", c.key, len(want))
+			}
+			html := part(t, r.view(Input{Pin: c.pin}), "detail")
+			_, panel, ok := strings.Cut(html, `<div class="lv-part lv-steps">`)
+			if !ok {
+				t.Fatalf("no steps section: %s", html)
+			}
+			_, list, _ := strings.Cut(panel, `<ul class="strows">`)
+			list, _, _ = strings.Cut(list, "</ul>")
+			var got []string
+			for _, m := range rows.FindAllStringSubmatch(list, -1) {
+				got = append(got, m[1])
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("the panel draws the steps %q; the design has %q", got, want)
+			}
+			if heading := fmt.Sprintf("<h4>Steps · %d</h4>", len(want)); !strings.Contains(panel, heading) {
+				t.Errorf("the panel does not head its steps %q", heading)
+			}
+		})
 	}
 }
 

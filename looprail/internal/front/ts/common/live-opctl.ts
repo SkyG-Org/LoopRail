@@ -2,10 +2,11 @@
 // both pages show: the server draws it, from the op template of web2's
 // page, as the header's op part, and this script counts on its badge how
 // many of the operator's status updates are new to this browser. The
-// server marks each update it keeps by its content, so a mark stays the
-// same across servers that follow the same run. Its name starts with live,
-// so the Expert page carries it in its live set only, and the Simple page
-// names it in web2's scripts.
+// server marks each update it keeps by its place among every update the
+// run posted, 1 for the first, so two updates that say the same count as
+// two, and a mark stays the same across servers that follow the same run.
+// Its name starts with live, so the Expert page carries it in its live set
+// only, and the Simple page names it in web2's scripts.
 //
 // The control works the same on both pages. Ask Operator opens the
 // Operator view: the Simple page shows it at #operator, in place of the
@@ -88,11 +89,12 @@ namespace looprail.opctl {
 
   // unread is how many of updates, the marks of the kept status updates
   // oldest first, came after seen, the mark of the latest this browser saw:
-  // all of them when it saw none, or when the one it saw is kept no more.
-  // Two updates the same have the same mark, and the latest of them counts.
+  // those numbered after it, also once the server keeps it no more, and
+  // all of them when it saw none, or a mark that is not a number.
   export function unread(updates: string[], seen: string | null): number {
-    const i = seen === null ? -1 : updates.lastIndexOf(seen);
-    return updates.length - 1 - i;
+    const last = seen === null ? NaN : Number(seen);
+    if (!Number.isInteger(last)) return updates.length;
+    return updates.filter((m) => Number(m) > last).length;
   }
 
   // firstSeen is what a browser that never opened the operator counts as
@@ -103,9 +105,10 @@ namespace looprail.opctl {
   }
 
   // seenKey is where a browser keeps the mark of the run's latest update it
-  // saw.
+  // saw. It is not the key of the marks by content an older looprail kept,
+  // which no update has now.
   export function seenKey(run: string): string {
-    return 'looprail-operator-seen:' + run;
+    return 'looprail-operator-seen-n:' + run;
   }
 
   // seen is the mark of the latest update this page counts as seen while the

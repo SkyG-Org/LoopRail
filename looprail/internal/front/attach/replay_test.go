@@ -481,3 +481,58 @@ func TestAReplayKeepsItsQuestionsWhenTheRunsLogFailsToRead(t *testing.T) {
 		t.Errorf("the replay holds the questions %v, want one", r.open)
 	}
 }
+
+// The record has the run's exit before its operator wrote its closing note
+// on the run: while the process that owns the run still runs the operator,
+// a replay sends no done event, and it sends the note and then done once
+// the record finished.
+func TestAReplayHoldsTheEndUntilTheOperatorStopped(t *testing.T) {
+	dir, rec, finish := legacyRun(t)
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	front := newLines()
+	r := newReplayer(abs, front)
+	rec.Ended(0, rundir.EndPassed)
+	st, err := rundir.Read(abs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Exit == nil || st.Operator == nil || st.Operator.State != rundir.OperatorRunning {
+		t.Fatalf("the record after the run ended: exit %v, operator %+v", st.Exit, st.Operator)
+	}
+	if r.poll(st, true) || hasDone(front.lines()) {
+		t.Fatal("the replay ended before the operator stopped")
+	}
+	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Text: "The run passed."})
+	if err := finish(0, rundir.EndPassed); err != nil {
+		t.Fatal(err)
+	}
+	if st, err = rundir.Read(abs); err != nil {
+		t.Fatal(err)
+	}
+	if !r.poll(st, true) || !hasDone(front.lines()) {
+		t.Fatal("the replay did not end once the operator stopped")
+	}
+	got := front.lines()
+	note := slices.IndexFunc(got, func(l events.Line) bool {
+		o, ok := l.Value.(*events.Operator)
+		return ok && o.Text == "The run passed."
+	})
+	done := slices.IndexFunc(got, func(l events.Line) bool {
+		_, ok := l.Value.(*events.Done)
+		return ok
+	})
+	if note < 0 || note > done {
+		t.Errorf("the closing note is at %d, the end at %d", note, done)
+	}
+}
+
+// hasDone says got holds a done event.
+func hasDone(got []events.Line) bool {
+	return slices.ContainsFunc(got, func(l events.Line) bool {
+		_, ok := l.Value.(*events.Done)
+		return ok
+	})
+}

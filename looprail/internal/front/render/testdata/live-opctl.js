@@ -49,7 +49,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  await send({ type: 'snapshot', run: { state: 'running', loop: 'ship', dir: '/tmp/runs/ship-1', operator: { state: 'running', ask: true } },
   steps: [{ name: 'code', path: 'code', kind: 'agent', status: 'running' }], requests: [], limits: {} });
- await sendParts({ op: op('a b') });
+ await sendParts({ op: op('1 2') });
  check(visible(ctl()) && cta() === 'Ask Operator', 'the control does not show, or reads ' + (ctl() && cta()));
  check(!ctl().hasAttribute('aria-pressed') && !ctl().hasAttribute('aria-current'), 'the control says the view shows');
  check(visible(badge()) && badge().textContent === '1 new', 'the badge says ' + badge().textContent);
@@ -66,7 +66,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(ctl().getAttribute('aria-current') === 'page' && cta() === 'Close Operator', 'the control does not say the view shows: ' + cta());
  check(!current(sw('expert')) && !current(sw('simple')), 'the page switch marks a page on the view');
  check(!visible(badge()), 'the badge shows on the view: ' + badge().textContent);
- await sendParts({ op: op('a b c') });
+ await sendParts({ op: op('1 2 3') });
  check(ctl().getAttribute('aria-current') === 'page' && !ctl().hasAttribute('aria-pressed') && cta() === 'Close Operator', 'the control drawn again lost its state');
  check(!visible(badge()), 'an update the view shows counts as new');
  click($('.opcta', ctl()));
@@ -98,7 +98,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  location.hash = '#overview~line';
  await until(() => document.body.dataset.mode === 'line', 'the Line view');
  check(!ctl().hasAttribute('aria-current'), 'the control stays current on the Line');
- await sendParts({ op: op('a b c d') });
+ await sendParts({ op: op('1 2 3 4') });
  check(visible(badge()) && badge().textContent === '1 new', 'the badge says ' + badge().textContent + ' once a new update came');
  pass();
 });
