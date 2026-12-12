@@ -30,7 +30,7 @@ Below them, a table has a row per entry, with the columns Entry, Value now and C
 | History | A table under the row, with When, Step, Did and Change. Its first row is the entry's `start` value, its `default`. Each change after it names the step, `set` or `append`, and the value before and after, with the items a list gained or lost, each a JSON value. |
 
 - Values update as the run goes, with each `state` event.
-- A secret's entry, one whose name [marks it secret](looprail-page.md#json-values), shows its value masked, as `••••`. While it is empty it reads not set instead, in Value now and in its History.
+- A secret's entry, one whose name [marks it secret](looprail-page.md#json-values), shows its value masked, as `••••`. While it is empty it reads not set instead, wherever the State view and In and out draw the value.
 - The page reads a history from the newest records of the run, at most 50 pages of 1000, and keeps them while the page is open.
 - As the run goes, it keeps only the newest 50,000 or so records of a run and forgets the older ones. So a long run's history that was whole when the page opened can lose its oldest changes later.
 - A history that lacks changes says, in place of its `start` row, how many older changes it does not show, or that older changes may not be shown when it cannot count them yet. Values before the first change it keeps are unknown.
@@ -55,7 +55,7 @@ Below them, a table has a row per entry, with the columns Entry, Value now and C
 The State part of a step's In and out, which [Line, live](looprail-page.md#line-live) describes, shows for each run of the step:
 
 - what the run saw at its start, from its `start-state.json`, and
-- what it changed, each value before and after, and each item a list gained or lost, as a JSON value: a change whose value the page did not read says unknown, and an append to one shows the items it added.
+- what it changed, each value before and after, a secret's not set until it is set, and each item a list gained or lost, as a JSON value: a change whose value the page did not read says unknown, and an append to one shows the items it added.
 
 A looprail step, and each of its items, also shows the child's state when it ended.
 
