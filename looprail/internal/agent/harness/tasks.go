@@ -132,6 +132,10 @@ func (c *client) HandleExtensionMethod(_ context.Context, method string, params 
 	}
 	started := c.tasks.Apply(u)
 	c.mu.Lock()
+	if end, ok := c.ends[u.ID]; ok && u.Kind == bgtask.KindState && (bgtask.Task{State: u.State}).Terminal() {
+		close(end)
+		delete(c.ends, u.ID)
+	}
 	if started || (u.Kind == bgtask.KindState && bgtask.Task{State: u.State}.Terminal() && !c.tasks.Prompting()) {
 		// After the prompt, what the agent says next answers the task's
 		// notification: an autonomous turn, which claude-agent-acp before 0.99
@@ -140,6 +144,9 @@ func (c *client) HandleExtensionMethod(_ context.Context, method string, params 
 		c.fresh = true
 	}
 	c.mu.Unlock()
+	if dropped := c.tasks.Dropped(); len(dropped) > 0 && c.onDropped != nil {
+		c.onDropped(dropped)
+	}
 	if c.onTask != nil {
 		c.onTask(u)
 	}
@@ -149,6 +156,28 @@ func (c *client) HandleExtensionMethod(_ context.Context, method string, params 
 	}
 	c.reportWaiting()
 	return nil, nil
+}
+
+// awaitEnd returns a channel closed when the harness next reports that the
+// task ended, and a func that stops the wait.
+func (c *client) awaitEnd(id string) (<-chan struct{}, func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ends == nil {
+		c.ends = map[string]chan struct{}{}
+	}
+	end, ok := c.ends[id]
+	if !ok {
+		end = make(chan struct{})
+		c.ends[id] = end
+	}
+	return end, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.ends[id] == end {
+			delete(c.ends, id)
+		}
+	}
 }
 
 // handled waits for the task update being handled, if any, so the update
@@ -327,8 +356,11 @@ const stopWait = 5 * time.Second
 // does not stop it as a task: the turn's text is already its last message,
 // and what the agent goes on to do would land after the step ended. Until
 // the next prompt, an autonomous turn the harness starts for a stopped task
-// is forgotten too. The log names each task, and whether it stopped. It
-// returns once no task update is being handled.
+// is forgotten too, and stopped as soon as it is reported, as stopDropped
+// says: a harness can start one after the agent's own turn was asked to
+// stop. The log names each task, and whether it stopped. It returns once no
+// task update is being handled, and the stops of such turns reported so far
+// are done, all within the one stopWait.
 func (s *Session) abandon(ctx context.Context, live []bgtask.Task) {
 	ids := make([]string, 0, len(live))
 	for _, task := range live {
@@ -351,21 +383,72 @@ func (s *Session) abandon(ctx context.Context, live []bgtask.Task) {
 		s.client.logf("looprail: abandoned %s: %s\n", name, notes[i])
 	}
 	s.client.handled()
+	s.waitDropped(ctx)
+}
+
+// stopDropped asks the harness to stop each autonomous turn the agent
+// started after a turn abandoned its tasks, outside a prompt, as a stop's
+// answer: the turn holds no wait, but what it does would land after the
+// step that abandoned it ended. Each stop has its own stopWait, and the log
+// says how it went.
+func (s *Session) stopDropped(turns []bgtask.Task) {
+	for _, task := range turns {
+		done := make(chan struct{})
+		s.dropMu.Lock()
+		s.dropStops = append(s.dropStops, done)
+		s.dropMu.Unlock()
+		go func() {
+			defer close(done)
+			ctx, cancel := context.WithTimeout(context.Background(), stopWait)
+			defer cancel()
+			s.client.logf("looprail: abandoned an autonomous turn the agent started after its tasks were stopped: %s\n", s.stop(ctx, task))
+		}()
+	}
+}
+
+// waitDropped waits for the stops stopDropped started, until ctx ends.
+func (s *Session) waitDropped(ctx context.Context) {
+	s.dropMu.Lock()
+	stops := s.dropStops
+	s.dropStops = nil
+	s.dropMu.Unlock()
+	for _, done := range stops {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 // stop asks the harness to stop one abandoned task, and says how that went.
-// The agent's own turn, when the harness does not stop it, is cancelled.
+// An autonomous turn, when the harness does not stop it, is cancelled,
+// unless a prompt is open, whose turn session/cancel would end.
 func (s *Session) stop(ctx context.Context, task bgtask.Task) string {
 	err := s.stopTask(ctx, task.ID)
 	if err == nil {
 		return "stopped"
 	}
+	if !task.Turn() || s.client.tasks.Prompting() {
+		return "could not stop it: " + err.Error()
+	}
+	end, done := s.client.awaitEnd(task.ID)
+	defer done()
 	// session/cancel is a notification: sending it waits for no answer, so
 	// it goes out also when the stop used up stopWait.
-	if task.Turn() && s.conn.Cancel(context.WithoutCancel(ctx), acp.CancelNotification{SessionId: s.id}) == nil {
-		return "cancelled"
+	if s.conn.Cancel(context.WithoutCancel(ctx), acp.CancelNotification{SessionId: s.id}) != nil {
+		return "could not stop it: " + err.Error()
 	}
-	return "could not stop it: " + err.Error()
+	// A harness may read session/cancel after a prompt sent next, and
+	// cancel that prompt instead, as acp-go-sdk's agents do: it queues
+	// notifications but serves each request at once. The turn's end shows
+	// the cancel was read, so it is waited for, within stopWait.
+	select {
+	case <-end:
+		return "cancelled"
+	case <-ctx.Done():
+		return "cancelled, though the harness did not report the turn ended"
+	}
 }
 
 // stopTask asks the harness to stop one background task, as claude-agent-acp

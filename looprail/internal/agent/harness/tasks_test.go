@@ -175,17 +175,19 @@ func TestATaskThatNeverEndsFailsAfterTheIdleLimit(t *testing.T) {
 // agent's turn, which it cancels when the harness does not stop it, names
 // them in the log and in Abandoned, and the next prompt does not wait for
 // them, also when the harness stopped none, or started an autonomous turn
-// for each stop that never ends.
+// for each task's stop that never ends, after the agent's turn was asked to
+// stop: those turns are stopped too, before the prompt returns.
 func TestAnAnsweredTurnAbandonsItsTasksAfterTheIdleLimit(t *testing.T) {
 	for _, tt := range []struct {
-		name  string
-		flags []string
-		note  string
-		turn  string
+		name    string
+		flags   []string
+		note    string
+		turn    string
+		dropped int
 	}{
-		{"stopped", nil, "stopped", "stopped"},
-		{"not stopped", []string{"-keep-tasks"}, "could not stop it: the harness did not stop it", "cancelled"},
-		{"a turn for each stop", []string{"-stop-turn"}, "stopped", "stopped"},
+		{"stopped", nil, "stopped", "stopped", 0},
+		{"not stopped", []string{"-keep-tasks"}, "could not stop it: the harness did not stop it", "cancelled", 0},
+		{"a turn for each stop", []string{"-stop-turn"}, "stopped", "stopped", 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			w := &waits{}
@@ -217,6 +219,10 @@ func TestAnAnsweredTurnAbandonsItsTasksAfterTheIdleLimit(t *testing.T) {
 				if !strings.Contains(stderr.String(), line) {
 					t.Errorf("stderr has no %q: %s", line, stderr.String())
 				}
+			}
+			const dropped = "looprail: abandoned an autonomous turn the agent started after its tasks were stopped: stopped\n"
+			if n := strings.Count(stderr.String(), dropped); n != tt.dropped {
+				t.Errorf("stderr has %d of %q, want %d: %s", n, dropped, tt.dropped, stderr.String())
 			}
 			if live := s.client.tasks.Live(); len(live) > 0 {
 				t.Errorf("tasks still live %+v", live)
@@ -477,7 +483,8 @@ func (a *stopAgent) Cancel(context.Context, acp.CancelNotification) error {
 
 // Abandoning N tasks the harness does not stop takes one stopWait, not N:
 // the stops go out at once. The agent's own turn, not stopped, is
-// cancelled, and the log names each task in the order they started.
+// cancelled with no wait left for the harness to report its end, and the
+// log names each task in the order they started.
 func TestAbandonStopsTheTasksAtOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		agent := &stopAgent{}
@@ -504,7 +511,7 @@ func TestAbandonStopsTheTasksAtOnce(t *testing.T) {
 			lines = append(lines, note)
 		}
 		want := []string{`looprail: abandoned background task "task b1"`, `looprail: abandoned background task "task b2"`,
-			`looprail: abandoned background task "task b3"`, "looprail: abandoned the agent's own turn: cancelled"}
+			`looprail: abandoned background task "task b3"`, "looprail: abandoned the agent's own turn: cancelled, though the harness did not report the turn ended"}
 		if !slices.Equal(lines, want) {
 			t.Errorf("log %q, want %q", lines, want)
 		}

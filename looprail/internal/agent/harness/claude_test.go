@@ -194,18 +194,25 @@ func TestClaudeWaitsForABackgroundCommand(t *testing.T) {
 }
 
 // TestClaudeStopsTheAgentsOwnTurn runs the real claude-agent-acp through an
-// abandon of the agent's own turn: the prompt's turn starts a background
-// command and answers with its JSON, then the turn the command's
-// notification starts runs a foreground command that would sleep ten
-// minutes. At the idle limit, looprail stops that turn as a task, the
-// harness says it stopped it, and the command is gone.
+// abandon of a background command and the agent's own turn at once: the
+// prompt's turn starts two background commands, one that sleeps a second
+// and one that would sleep ten minutes, and answers with its JSON, then the
+// turn the first command's notification starts runs a foreground command
+// that would sleep ten minutes. At the idle limit, looprail stops the
+// second command and that turn as tasks, the harness says it stopped both,
+// and both commands are gone. A turn the harness starts for the command's
+// stop would run one more such command; if it does, that one is gone too.
 func TestClaudeStopsTheAgentsOwnTurn(t *testing.T) {
 	stderr := &syncBuffer{}
 	api := &fakeClaude{Answers: []string{`Started. {"ok":true}`}, Answer: "Nothing more."}
 	s, work := startClaudeSpec(t, api, Spec{IdleLimit: 3 * time.Second, Final: endsWithJSON, Stderr: stderr})
-	pidFile := filepath.Join(work, "pid")
-	api.Script(fakeCall{Tool: "Bash", Input: `{"command":"sleep 1","description":"Sleep a second","run_in_background":true}`})
-	api.Later = []fakeCall{{Tool: "Bash", Input: fmt.Sprintf(`{"command":"echo $$ > %s; exec sleep 600","description":"Sleep ten minutes"}`, pidFile)}}
+	sleep := func(name, description string, background bool) fakeCall {
+		return fakeCall{Tool: "Bash", Input: fmt.Sprintf(`{"command":"echo $$ > %s; exec sleep 600","description":%q,"run_in_background":%v}`,
+			filepath.Join(work, name), description, background)}
+	}
+	api.Script(fakeCall{Tool: "Bash", Input: `{"command":"sleep 1","description":"Sleep a second","run_in_background":true}`},
+		sleep("task", "Sleep ten minutes in the background", true))
+	api.Later = []fakeCall{sleep("turn", "Sleep ten minutes", false), sleep("stop-turn", "Sleep ten minutes again", false)}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	turn, err := s.Prompt(ctx, "code")
@@ -218,18 +225,29 @@ func TestClaudeStopsTheAgentsOwnTurn(t *testing.T) {
 	if !slices.ContainsFunc(turn.Abandoned, bgtask.Task.Turn) {
 		t.Fatalf("the agent's own turn was not abandoned: %+v", turn.Abandoned)
 	}
-	if line := "looprail: abandoned the agent's own turn: stopped\n"; !strings.Contains(stderr.String(), line) {
-		t.Errorf("the log has no %q", line)
+	if !slices.ContainsFunc(turn.Abandoned, func(task bgtask.Task) bool { return task.Label() == "Sleep ten minutes in the background" }) {
+		t.Fatalf("the background command was not abandoned: %+v", turn.Abandoned)
 	}
-	b, err := os.ReadFile(pidFile)
-	if err != nil {
-		t.Fatalf("the turn's command did not run: %v", err)
+	for _, line := range []string{"looprail: abandoned the agent's own turn: stopped\n",
+		"looprail: abandoned background task \"Sleep ten minutes in the background\": stopped\n"} {
+		if !strings.Contains(stderr.String(), line) {
+			t.Errorf("the log has no %q", line)
+		}
 	}
-	var pid int
-	if _, err := fmt.Sscan(string(b), &pid); err != nil {
-		t.Fatalf("pid %q: %v", b, err)
+	for _, name := range []string{"task", "turn", "stop-turn"} {
+		b, err := os.ReadFile(filepath.Join(work, name))
+		if name == "stop-turn" && os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			t.Fatalf("the %s's command did not run: %v", name, err)
+		}
+		var pid int
+		if _, err := fmt.Sscan(string(b), &pid); err != nil {
+			t.Fatalf("pid %q: %v", b, err)
+		}
+		waitfor.WaitFor(t, "the stopped "+name+"'s command to end", func() bool {
+			return syscall.Kill(pid, 0) != nil
+		})
 	}
-	waitfor.WaitFor(t, "the stopped turn's command to end", func() bool {
-		return syscall.Kill(pid, 0) != nil
-	})
 }

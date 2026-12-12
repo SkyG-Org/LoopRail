@@ -236,7 +236,9 @@ func TestForgetEndsTheWait(t *testing.T) {
 // TestAbandonDropsTheTurnsOfTheStop abandons a live task: the autonomous
 // turns the agent starts for its stop, before the next prompt or during it,
 // are taken as stopped, and one it starts after that prompt ended holds the
-// wait again.
+// wait again. Dropped hands out once each turn started outside a prompt,
+// which the agent still runs; one started during the prompt is not, since
+// stopping it could stop the prompt's own turn.
 func TestAbandonDropsTheTurnsOfTheStop(t *testing.T) {
 	tr := New()
 	tr.Apply(Update{Kind: KindSpawned, ID: "b", Description: "sleep 600"})
@@ -246,10 +248,19 @@ func TestAbandonDropsTheTurnsOfTheStop(t *testing.T) {
 	if tr.Apply(Update{Kind: KindSpawned, ID: "turn-1", Type: TurnType}) {
 		t.Error("a dropped turn is reported started")
 	}
+	if d := tr.Dropped(); len(d) != 1 || d[0].ID != "turn-1" || !d[0].Turn() {
+		t.Errorf("dropped %+v, want turn-1", d)
+	}
+	if d := tr.Dropped(); len(d) > 0 {
+		t.Errorf("dropped %+v handed out twice", d)
+	}
 	tr.PromptStarted()
 	tr.Apply(Update{Kind: KindSpawned, ID: "turn-2", Type: TurnType})
 	if tr.Busy() || len(tr.Live()) > 0 {
 		t.Fatalf("busy %v, live %+v before the next prompt ended", tr.Busy(), tr.Live())
+	}
+	if d := tr.Dropped(); len(d) > 0 {
+		t.Errorf("dropped %+v during the prompt", d)
 	}
 	tr.PromptEnded()
 	tr.Apply(Update{Kind: KindSpawned, ID: "turn-3", Type: TurnType})

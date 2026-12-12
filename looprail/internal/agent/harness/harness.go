@@ -289,6 +289,10 @@ type Session struct {
 	// async is set when the harness advertised the AIR asyncTasks
 	// capability.
 	async bool
+	// dropStops holds a channel for each stop of a dropped turn, closed
+	// when the stop is done.
+	dropMu    sync.Mutex
+	dropStops []chan struct{}
 	// Agent and Version are the name and version the harness gave in
 	// initialize.
 	Agent   string
@@ -350,6 +354,7 @@ func Start(ctx context.Context, spec Spec) (*Session, error) {
 		applied: make(chan struct{}, 1)}
 	s := &Session{spec: spec, cmd: cmd, group: group, stdin: stdin, stderr: stderr, client: c, exited: make(chan struct{})}
 	c.tasks = bgtask.New(bgtask.WithGrace(s.grace()), bgtask.WithQuiet(cmp.Or(spec.Quiet, bgtask.DefaultQuiet)))
+	c.onDropped = s.stopDropped
 	go func() {
 		cmd.Wait()
 		close(s.exited)
@@ -800,6 +805,12 @@ type client struct {
 	onMessage    func(string)
 	onWaiting    func(string)
 	onTask       func(bgtask.Update)
+	// onDropped hears the autonomous turns the agent starts after a turn
+	// abandoned its tasks, which it still runs.
+	onDropped func([]bgtask.Task)
+	// ends holds, by task id, a channel closed when the harness reports
+	// that task ended.
+	ends map[string]chan struct{}
 	// log hears each call a gate was refused.
 	log   io.Writer
 	tasks *bgtask.Tracker
