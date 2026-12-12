@@ -144,10 +144,11 @@ func TestReleaseOnThePageAsksAndPostsTheSignal(t *testing.T) {
 }
 
 // The header fits a phone's width as a desktop's: no row of it runs past
-// the window, the description keeps to one line, the folded status bar
-// holds its progress bar on a row of its own across its width, the button
-// rows are centred, Pause and Stop… alike wide, and the status bar takes
-// at most a third of the window. Scrolled down, only the title row and the
+// the window, the description keeps to one line until a press opens it
+// whole and readable, the folded status bar holds its progress bar on a
+// row of its own across its width, the button rows are centred, Pause and
+// Stop… alike wide, and the status bar takes at most a third of the
+// window. Scrolled down, only the title row and the
 // status bar under it are left at the top.
 func TestTheHeaderAtAPhonesWidthAndADesktops(t *testing.T) {
 	browsertest.Chromium(t)
@@ -182,6 +183,11 @@ document.addEventListener('DOMContentLoaded', function () { var tries = 0; (func
     if (e.scrollWidth > e.clientWidth + 1 || box(s).right > innerWidth + 0.5) fail(s + ' runs past the window: ' + e.scrollWidth + ' > ' + e.clientWidth);
   });
   if (box('.top .lead').height > 30) fail('the description is ' + box('.top .lead').height + 'px high');
+  var lead = $('.top .lead'), sum = $('.top .lead > summary');
+  sum.click();
+  if (!lead.open) fail('a press does not open the description');
+  else if (box('.top .lead').height <= 30 || box('.top .lead').right > innerWidth + 0.5 || sum.scrollWidth > sum.clientWidth + 1 || sum.scrollHeight > sum.clientHeight + 1) fail('the open description is ' + box('.top .lead').height + 'px high, ' + sum.scrollWidth + 'px wide in ' + sum.clientWidth + ', ' + sum.scrollHeight + 'px of ' + sum.clientHeight);
+  sum.click();
   if (document.querySelectorAll('.pathchip').length !== 3) fail('the header has ' + document.querySelectorAll('.pathchip').length + ' chips');
   if (box('.nowbox').height > innerHeight / 3 + 1) fail('the status bar is ' + box('.nowbox').height + 'px of ' + innerHeight);
   var segs = box('.nowmini .segs'), step = box('.nowmini .nowstep'), body = box('.nowbody');

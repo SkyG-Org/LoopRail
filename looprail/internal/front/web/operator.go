@@ -457,6 +457,9 @@ func (w *Web) Linger(ctx context.Context) {
 		w.mu.Lock()
 		busy := w.keptUp()
 		stirred := w.stirred
+		if busy {
+			w.held++
+		}
 		w.mu.Unlock()
 		var grace <-chan time.Time
 		var t *time.Timer
