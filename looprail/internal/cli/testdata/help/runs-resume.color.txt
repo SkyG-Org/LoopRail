@@ -10,6 +10,13 @@ for this resume only.
 With --detach, --json prints the resumed run as one JSON object, its id and its
 folder, rather than its id alone.
 
+A step that was running when the run stopped runs again from its start: a shell
+step from the command that was running, an agent step with its prompt again.
+
+A run or item agent continues its earlier session when its harness offers
+session/load, and is told its step was interrupted. If not, the step event and
+runs status say why.
+
 \e[1mUsage\e[0m
   \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36mresume\e[0m \e[2m[flags]\e[0m \e[36m[--web\e[0m \e[2m|\e[0m \e[36m--tui\e[0m \e[2m|\e[0m \e[36m--std\e[0m \e[2m|\e[0m \e[36m--detach]\e[0m \e[2m[run]\e[0m
 

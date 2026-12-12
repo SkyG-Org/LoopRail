@@ -24,6 +24,7 @@ Set it to an absolute path and every project shares the folder, and `runs` and `
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, its `start-state.json` for a looprail with `[state]`, and the run folder of a looprail step. |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
+| `sessions.json`        | The ACP session id of each `run` and `item` agent, which a resumed run loads again, as [A step that was running](run-control.md#a-step-that-was-running) says. |
 | `events.jsonl`         | The run's [`--std` events](../../docs/reference/protocol/README.md), one per line, every session's in order. The [runner](#the-runner) appends them and every front end reads them. At 100,000 lines or 10 MiB a file closes and the events go on in `events-0002.jsonl`, and on. |
 | `replies.jsonl`        | The replies to the run, one JSON object per line, each with `from`: the `pid` and `mode` of the process that appended it. Any front end, `runs answer`, `runs signal`, `runs ask` and `runs reflect` append to it, and the runner reads it. It is never rotated. |
 | `run.lock`             | Held, with its PID in it, by the runner, from its start to its last event. A reader that finds it free has every line of `events.jsonl`, and a reply appended while it is free has no process to take it. [The runner](#the-runner) says more. |
@@ -205,7 +206,7 @@ A brief is hashed by its absolute path with its symlinks resolved, so a project 
 
 | Flag of `run` | What it does |
 | ------------- | ------------ |
-| `--continue` | Skips what the checkpoint marks finished, and picks up the state. A step that was still running runs again from where it stopped. An agent step starts a new session, and the logs a new session folder. With no checkpoint, it is exit 2 before any step, in every mode. |
+| `--continue` | Skips what the checkpoint marks finished, and picks up the state. A step that was still running runs again, as [A step that was running](run-control.md#a-step-that-was-running) says. The logs start a new session folder. With no checkpoint, it is exit 2 before any step, in every mode. |
 | `--force`, with `--continue` | Continues even when the looprail, a brief or the inputs differ, and prints what differed. |
 | `--redo <step>`, with `--continue` | Runs that step, and every step that needs it, again. The state is kept: a step that runs again does not undo what it changed. |
 | `--fresh` | Starts from the first step and the state's defaults, and moves the old record, `logs/` and the earlier sessions' events and replies included, into `previous/`. |
@@ -221,11 +222,10 @@ A brief is hashed by its absolute path with its symlinks resolved, so a project 
 `runs` lists the run folders in the runs folder, newest first. `runs resume` continues one that has a checkpoint.
 
 - Name the run or a prefix of it. With no name, at a terminal, `runs resume` asks you to pick. With `--std` it never asks: the run is needed.
+- A step that was running when the run stopped runs again from its start. A `run` or `item` agent loads its earlier session when its harness can, as [A step that was running](run-control.md#a-step-that-was-running) says.
 - `runs resume` takes `--web`, `--tui`, `--std` or `--detach`, at most one, and `--web2` as the old name of `--web`. `--addr` goes with `--web`, as for `run`. With none, at a terminal, it asks how to follow the run, as [Ways to run one](running.md#ways-to-run-one) says.
-- At a terminal, `runs` opens a list titled with how many runs it shows, such as `Runs (7 of 42) · state: failed · sort: started ↓`.
-- Each input takes one line of the table, its value cut to 100 characters. A run's page shows it in full.
-- A search looks in each run's id, looprail, file, state and full input values. It ignores case unless it has an uppercase letter.
-- `runs resume`'s run picker searches the same way.
+- At a terminal, `runs` opens a list titled with how many runs it shows, such as `Runs (7 of 42) · state: failed · sort: started ↓`. Each input takes one line of it, its value cut to 100 characters, and a run's page shows it in full.
+- A search looks in each run's id, looprail, file, state and full input values, as `runs resume`'s run picker does. It ignores case unless it has an uppercase letter.
 
 | Key | Does |
 | --- | ---- |

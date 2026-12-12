@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
@@ -93,6 +94,11 @@ type Spec struct {
 	OnFile func(FileEvent)
 	// MCPServers are the stdio MCP servers the session gets.
 	MCPServers []MCPServer
+	// Load is the id of an earlier session to continue with session/load,
+	// "" for a new one. When the harness does not offer session/load, or
+	// the load fails, the session opens with session/new, and
+	// Session.NotLoaded says why.
+	Load string
 	// IdleLimit is how long the turn may wait for its background tasks with
 	// no update before it fails. Zero waits without limit.
 	IdleLimit time.Duration
@@ -305,7 +311,16 @@ type Session struct {
 	// harness has no model option.
 	Models       []Model
 	DefaultModel string
+	// notLoaded is why the session Spec.Load named was not continued.
+	notLoaded string
 }
+
+// ID is the session's ACP id.
+func (s *Session) ID() string { return string(s.id) }
+
+// NotLoaded says why the session Spec.Load named was not continued, and is
+// empty when it was, or when the spec named none.
+func (s *Session) NotLoaded() string { return s.notLoaded }
 
 // Model is one value of a session's model option.
 type Model struct {
@@ -439,23 +454,54 @@ func (s *Session) open(ctx context.Context, cwd string) (string, error) {
 	}
 	s.Protocol = int(init.ProtocolVersion)
 	s.async = bgtask.Advertised(init.Meta)
-	sess, err := call(ctx, s, "session/new", func(ctx context.Context) (acp.NewSessionResponse, error) {
-		return s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: s.mcpServers(), Meta: claudeSessionMeta(s.spec)})
-	})
-	if err != nil {
-		return "session/new", err
+	options, loaded := s.load(ctx, cwd, init.AgentCapabilities.LoadSession)
+	if !loaded {
+		sess, err := call(ctx, s, "session/new", func(ctx context.Context) (acp.NewSessionResponse, error) {
+			return s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: s.mcpServers(), Meta: claudeSessionMeta(s.spec)})
+		})
+		if err != nil {
+			return "session/new", err
+		}
+		s.id, options = sess.SessionId, sess.ConfigOptions
 	}
-	s.id = sess.SessionId
-	if opt := modelOption(sess.ConfigOptions); opt != nil {
+	if opt := modelOption(options); opt != nil {
 		s.Models, s.DefaultModel = models(opt), string(opt.CurrentValue)
 	}
-	options := sess.ConfigOptions
 	if s.spec.Model != "" {
 		if options, err = s.setModel(ctx, options); err != nil {
 			return "model", err
 		}
 	}
 	return "config", s.setConfig(ctx, claudeConfig(s.spec, options), options)
+}
+
+// load continues the session Spec.Load names, when the harness offers
+// session/load, and reports whether it did, else why in notLoaded. The
+// history the harness replays reaches none of the spec's hooks.
+func (s *Session) load(ctx context.Context, cwd string, offered bool) ([]acp.SessionConfigOption, bool) {
+	if s.spec.Load == "" {
+		return nil, false
+	}
+	if !offered {
+		s.notLoaded = "the harness does not offer session/load"
+		return nil, false
+	}
+	s.client.replaying.Store(true)
+	defer s.client.replaying.Store(false)
+	resp, err := call(ctx, s, "session/load", func(ctx context.Context) (acp.LoadSessionResponse, error) {
+		return s.conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: acp.SessionId(s.spec.Load), Cwd: cwd, McpServers: s.mcpServers(), Meta: claudeSessionMeta(s.spec)})
+	})
+	var re *acp.RequestError
+	switch {
+	case errors.As(err, &re):
+		s.notLoaded = "session/load: " + re.Message
+		return nil, false
+	case err != nil:
+		s.notLoaded = err.Error()
+		return nil, false
+	}
+	s.id = acp.SessionId(s.spec.Load)
+	return resp.ConfigOptions, true
 }
 
 // ConfigNotOfferedError is the error of a config option, or a value of one,
@@ -823,6 +869,9 @@ type client struct {
 	// a wait before onTask and onWaiting hear it, so the wait takes the
 	// lock before it returns.
 	handling sync.Mutex
+	// replaying is set while session/load replays an earlier session's
+	// history, which the hooks do not hear.
+	replaying atomic.Bool
 
 	mu     sync.Mutex
 	id     acp.SessionId
@@ -1088,6 +1137,9 @@ func running(s acp.ToolCallStatus) bool {
 }
 
 func (c *client) SessionUpdate(_ context.Context, n acp.SessionNotification) error {
+	if c.replaying.Load() {
+		return nil
+	}
 	if u := n.Update; u.AgentMessageChunk != nil || u.AgentThoughtChunk != nil || u.ToolCall != nil || u.ToolCallUpdate != nil {
 		c.tasks.Working()
 	} else {

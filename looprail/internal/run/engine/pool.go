@@ -129,7 +129,8 @@ func placeName(p Place) string {
 // only while it runs: a session idle between steps holds none, so paused
 // sessions cannot starve the steps that would let them end. A person's talk
 // with a session about a failure holds the key and the step's slots too.
-// The checkpoint keeps no session: a resumed run starts fresh ones.
+// The checkpoint keeps no session, but a store given with Persist keeps the
+// id of each "run" and "item" session, so a continued run can load it again.
 type Pool struct {
 	mu      sync.Mutex
 	agents  map[string]*spec.NamedAgent
@@ -142,6 +143,76 @@ type Pool struct {
 	// Exhausted holds the llm rows a usage limit exhausted, for every named
 	// agent of the run and of the looprails it runs.
 	Exhausted *Exhaustion
+	// store keeps records, by key, as they change. earlier holds the
+	// records of the run before, which a key takes once, and continued is
+	// set for a run that continues one.
+	store     SessionStore
+	records   map[string]SessionRecord
+	earlier   map[string]SessionRecord
+	continued bool
+	// saving orders the store's saves.
+	saving sync.Mutex
+}
+
+// SessionRecord is a "run" or "item" session the run folder keeps: its
+// agent, its ACP id, the llm row it ran on with that row's provider and
+// model, and the directory it opened in.
+type SessionRecord struct {
+	Agent    string `json:"agent"`
+	ID       string `json:"id"`
+	Row      int    `json:"row"`
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+	Cwd      string `json:"cwd"`
+}
+
+// SessionStore keeps a run's session records, by key, each time one
+// changes.
+type SessionStore interface {
+	Save(map[string]SessionRecord) error
+}
+
+// Recorder is a Session that can say what a SessionRecord keeps of it, and
+// false when it cannot.
+type Recorder interface {
+	Record() (SessionRecord, bool)
+}
+
+// Persist has the pool keep its "run" and "item" sessions in store. A run
+// that continues another passes continued, with the records of the run
+// before it as earlier, which a step may load in place of a new session.
+func (p *Pool) Persist(store SessionStore, earlier map[string]SessionRecord, continued bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.store, p.earlier, p.continued = store, maps.Clone(earlier), continued
+	p.records = maps.Clone(earlier)
+	if p.records == nil {
+		p.records = map[string]SessionRecord{}
+	}
+}
+
+// remember keeps rec under key, or forgets key when rec is nil, and saves
+// the records.
+func (p *Pool) remember(key string, rec *SessionRecord) error {
+	p.mu.Lock()
+	if p.store == nil {
+		p.mu.Unlock()
+		return nil
+	}
+	if rec == nil {
+		if _, ok := p.records[key]; !ok {
+			p.mu.Unlock()
+			return nil
+		}
+		delete(p.records, key)
+	} else {
+		p.records[key] = *rec
+	}
+	all := maps.Clone(p.records)
+	p.saving.Lock()
+	p.mu.Unlock()
+	defer p.saving.Unlock()
+	return p.store.Save(all)
 }
 
 // Exhaustion is the llm rows a usage limit exhausted for the rest of a run,
@@ -406,8 +477,10 @@ type Lease struct {
 	Lifetime string
 	Key      string
 	pool     *Pool
-	// renewed tells the step why its session was replaced.
+	// renewed tells the step why its session was replaced, and warn of a
+	// problem that does not fail it.
 	renewed func(why string)
+	warn    func(error)
 }
 
 // Session returns the key's live session when it was started with sessSpec,
@@ -470,7 +543,45 @@ func (l *Lease) Keep(sessSpec SessionSpec, s Session) {
 	}
 	if e == nil {
 		l.pool.end(s)
+		return
 	}
+	if !l.persists() {
+		return
+	}
+	if r, ok := s.(Recorder); ok {
+		if rec, ok := r.Record(); ok {
+			if err := l.pool.remember(l.Key, &rec); err != nil && l.warn != nil {
+				l.warn(fmt.Errorf("keeping its %s session in the run folder: %w", l.Agent, err))
+			}
+		}
+	}
+}
+
+// persists reports whether the run folder keeps the key's session: a "run"
+// or "item" one.
+func (l *Lease) persists() bool {
+	return l.Lifetime == spec.LifetimeRun || l.Lifetime == spec.LifetimeItem
+}
+
+// Earlier takes, once, the record of the key's session that the run folder
+// kept from the run this one continues.
+func (l *Lease) Earlier() (SessionRecord, bool) {
+	if !l.persists() {
+		return SessionRecord{}, false
+	}
+	l.pool.mu.Lock()
+	defer l.pool.mu.Unlock()
+	rec, ok := l.pool.earlier[l.Key]
+	delete(l.pool.earlier, l.Key)
+	return rec, ok
+}
+
+// Continued reports whether the run continues one that stopped, whose "run"
+// and "item" sessions it may load.
+func (l *Lease) Continued() bool {
+	l.pool.mu.Lock()
+	defer l.pool.mu.Unlock()
+	return l.pool.continued && l.persists()
 }
 
 // Renewed tells the step why its runner replaced the key's session, as a
@@ -537,6 +648,8 @@ func (r *run) lease(ctx context.Context, n *node, t *Task) (*Lease, func(), erro
 		case r.msgs <- msg{kind: msgSession, n: n, note: why}:
 		case <-r.ctx.Done():
 		}
+	}, warn: func(err error) {
+		fmt.Fprintf(r.output, "looprail: step %s: %v\n", s.Name, err)
 	}}
 	return l, func() {
 		r.pool.settle(key)
@@ -639,9 +752,25 @@ func (r *run) sessionKey(n *node) (string, bool) {
 }
 
 // closeSessions closes the "step" and "item" sessions of this run that no
-// step will use again.
+// step will use again. Their records go too, unless the run is stopping,
+// when a step that would use one again may yet run once it continues.
 func (r *run) closeSessions() {
-	r.pool.close(func(_ string, e *entry) bool { return e.owner == r && r.ended(e) })
+	var ended []string
+	r.pool.close(func(key string, e *entry) bool {
+		if e.owner != r || !r.ended(e) {
+			return false
+		}
+		ended = append(ended, key)
+		return true
+	})
+	if r.stopping || r.ctx.Err() != nil {
+		return
+	}
+	for _, key := range ended {
+		if err := r.pool.remember(key, nil); err != nil {
+			fmt.Fprintf(r.output, "looprail: forgetting the session %s in the run folder: %v\n", key, err)
+		}
+	}
 }
 
 // ended reports that no step of the run will use e again: a "step" key once

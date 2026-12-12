@@ -103,6 +103,8 @@ func init() {
 			"Picks the run by name or prefix or, at a terminal, from the runs table, which / and ? search as the runs list does.",
 			"With no mode flag, asks how to follow it as run does. --web, --tui, --std and --detach go to run as they are, and so do --stop-with-parent and --unattended, for this resume only.",
 			"With --detach, --json prints the resumed run as one JSON object, its id and its folder, rather than its id alone.",
+			"A step that was running when the run stopped runs again from its start: a shell step from the command that was running, an agent step with its prompt again.",
+			"A run or item agent continues its earlier session when its harness offers session/load, and is told its step was interrupted. If not, the step event and runs status say why.",
 		},
 		arguments:  []argument{{name: "run", complete: completeRunID, about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out. Needed with --std."}},
 		values:     map[string]value{"project": {complete: completeFolder}, "dir": {complete: completeFolder}, "addr": {complete: completeNone}, "stop-with-parent": {complete: completeNone}, "redo": {complete: completeNone}},
