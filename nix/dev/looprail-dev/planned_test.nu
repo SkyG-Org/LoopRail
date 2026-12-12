@@ -118,6 +118,57 @@ def "test done marks only the closed tickets not Done yet" [] {
   assert equal (done-tickets []) { done: [], open: [], mark: [] }
 }
 
+const project_items = [
+  { status: "Planned Next (Simple)", content: { type: "Issue", number: 21, title: "[Needs Scoping] A", repository: "SkyG-Org/LoopRail" } }
+  { status: "Planned Next (Simple)", content: { type: "Issue", number: 22, title: "B", repository: "SkyG-Org/LoopRail" } }
+  { status: "Backlog", content: { type: "Issue", number: 23, title: "C", repository: "SkyG-Org/LoopRail" } }
+  { status: "Community", content: { type: "Issue", number: 24, title: "D", repository: "SkyG-Org/LoopRail" } }
+  { status: "Backlog", content: { type: "PullRequest", number: 25, title: "E", repository: "SkyG-Org/LoopRail" } }
+  { status: "Community", content: { type: "Issue", number: 26, title: "F", repository: "Another/Repo" } }
+]
+
+def "test scope-tickets takes the prefixed Planned Next tickets and every ticket of the other columns" [] {
+  let open = [21 22 23 24 25 26]
+  let repo = "SkyG-Org/LoopRail"
+  assert equal (scope-tickets $project_items $open $repo "planned-next") [{ issue: 21, title: "[Needs Scoping] A", column: "planned-next" }]
+  assert equal (scope-tickets $project_items $open $repo "backlog") [{ issue: 23, title: "C", column: "backlog" }]
+  assert equal (scope-tickets $project_items $open $repo "community") [{ issue: 24, title: "D", column: "community" }]
+  assert equal (scope-tickets $project_items $open $repo "follow-up") []
+  assert equal (scope-tickets $project_items [23] $repo "planned-next") [] "a closed ticket is no ticket to sweep"
+  assert equal (scope-status "needs-scoping") "Needs Scoping"
+  assert equal (scope-status "follow-up") "Follow Up"
+}
+
+def "test scope-title drops the prefix, and leaves a title without one alone" [] {
+  assert equal (scope-title "[Needs Scoping] Foo") "Foo"
+  assert equal (scope-title "  [Needs Scoping]  Foo  ") "Foo"
+  assert equal (scope-title "Foo") "Foo"
+  assert equal (scope-title "Needs Scoping later") "Needs Scoping later"
+}
+
+def "test the answer comment names the route and what it costs" [] {
+  let comment = scope-answer-comment { id: "a-restore", label: "Restore it", description: "Answers an untagged reply, and a stale one can approve a proceed." }
+  assert str contains $comment "**Settled:** Restore it"
+  assert str contains $comment "`a-restore`"
+  assert str contains $comment "a stale one can approve a proceed"
+}
+
+def "test planned scope refuses no column and refuses an answer that names no ticket" [] {
+  let cli = $looprail_dev | path join main.nu
+  let no_column = ^nu --no-config-file $cli planned scope list | complete
+  assert not equal $no_column.exit_code 0
+  assert str contains $no_column.stderr "at least one column"
+  let bad_column = ^nu --no-config-file $cli planned scope list nowhere | complete
+  assert not equal $bad_column.exit_code 0
+  assert str contains $bad_column.stderr "not a column to sweep"
+  let state = ^mktemp -t looprail-planned-state.XXXXXX | str trim
+  { answer: { issue: 0, id: "none", label: "none" } } | to json | save --force $state
+  let unanswered = with-env { LOOPRAIL_STATE: $state } { ^nu --no-config-file $cli planned scope apply --body /nonexistent | complete }
+  rm --force $state
+  assert not equal $unanswered.exit_code 0
+  assert str contains $unanswered.stderr "names no ticket"
+}
+
 def "test planned check records the problems on stdout and fails, and prints the waves once valid" [] {
   let state = ^mktemp -t looprail-planned-state.XXXXXX | str trim
   let cli = $looprail_dev | path join main.nu
@@ -148,6 +199,10 @@ def main [] {
     { name: "wave-plan-problems passes a valid plan and names every broken rule", run: { test wave-plan-problems passes a valid plan and names every broken rule } }
     { name: "the waves read as Markdown with the files of each ticket", run: { test the waves read as Markdown with the files of each ticket } }
     { name: "done marks only the closed tickets not Done yet", run: { test done marks only the closed tickets not Done yet } }
+    { name: "scope-tickets takes the prefixed Planned Next tickets and every ticket of the other columns", run: { test scope-tickets takes the prefixed Planned Next tickets and every ticket of the other columns } }
+    { name: "scope-title drops the prefix, and leaves a title without one alone", run: { test scope-title drops the prefix, and leaves a title without one alone } }
+    { name: "the answer comment names the route and what it costs", run: { test the answer comment names the route and what it costs } }
+    { name: "planned scope refuses no column and refuses an answer that names no ticket", run: { test planned scope refuses no column and refuses an answer that names no ticket } }
     { name: "planned check records the problems on stdout and fails, and prints the waves once valid", run: { test planned check records the problems on stdout and fails, and prints the waves once valid } }
   ]
   let failed = $tests | each {|t|

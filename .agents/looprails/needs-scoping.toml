@@ -1,0 +1,482 @@
+# ===============
+# General Data
+# ===============
+#
+# Sweeps the tickets of the Looprails: Roadmap project
+# (https://github.com/orgs/SkyG-Org/projects/15) that need scoping, one column
+# at a time or several, and settles each one with a person: it checks what the
+# ticket claims against origin/main, asks one question per ticket with the
+# routes and a recommendation, records the answer as a comment, rewrites the
+# description in place and drops the [Needs Scoping] prefix. Nothing is
+# implemented, so gh needs the project scope.
+#
+# It calls two commands beside `main planned list` and `main planned triage`
+# in nix/dev/looprail-dev/planned.nu:
+#
+#   looprail-dev planned scope list <key>... --root <worktrees root>
+#     Reads the status of each open issue on the Looprails: Roadmap project,
+#     takes those of the columns the keys name (planned-next: Planned Next
+#     (Simple), and only while the title starts with [Needs Scoping]; backlog,
+#     needs-scoping, follow-up, community: the column of that name, every open
+#     ticket in it), fetches origin/main and checks it out on a detached HEAD
+#     under the worktrees root. Fails, naming the keys, when it is given none.
+#     Prints {"items": [{"issue", "title", "column"}], "worktree", "main_sha"}.
+#
+#   looprail-dev planned scope apply --body <path>
+#     Reads the answer a person gave from the run state's answer, where the human
+#     step put it: {"issue", "id", "label", "description", "title", "column",
+#     "need", "summary", "plan"}. Comments the route on the issue as the record,
+#     drops the [Needs Scoping] prefix from its title, replaces its body with the
+#     file, and leaves the issue in its column. Prints {"issue", "pick":
+#     {"issue", "answer", "label"}}.
+[metadata]
+name = "Needs Scoping"
+description = "Takes the tickets that need scoping from the Looprails: Roadmap columns a person picks (Planned Next (Simple) with the [Needs Scoping] prefix, Backlog, Needs Scoping, Follow Up and Community), checks each ticket's claims against origin/main, then settles them one at a time: it offers the routes with their costs and a recommendation, records the person's answer as a comment on the ticket, rewrites the description in place, and drops the [Needs Scoping] prefix. Nothing is implemented."
+spec_version = "1.2.5"
+
+[config]
+enable_nix = true
+
+[config.tmpdirs]
+TMPDIR = {}
+GOTMPDIR = {}
+
+[inputs.static]
+columns = {
+  description = "The columns of the Looprails: Roadmap project to sweep, at least one. planned-next takes the tickets of Planned Next (Simple) whose title starts with [Needs Scoping], and each other column every open ticket in it.",
+  schema = {
+    type = "array",
+    minItems = 1,
+    uniqueItems = true,
+    items = {
+      type = "string",
+      enum = [
+        "planned-next",
+        "backlog",
+        "needs-scoping",
+        "follow-up",
+        "community"
+      ]
+    }
+  },
+  default = ["planned-next"]
+}
+worktrees_root = {
+  description = "The folder the worktrees live in, relative to the main checkout.",
+  schema = { type = "string", minLength = 1 },
+  default = ".worktrees"
+}
+
+[limits.agent.claude-agent-acp]
+max_parallel = 8
+
+[limits.agent.codex-acp]
+max_parallel = 8
+
+[limits.agent.grok]
+max_parallel = 8
+
+[limits.shell]
+max_parallel = 4
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.scoper]
+lifetime = "item"
+llm = [
+  { provider = "claude", model = "fable", config = { effort = "high" } },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra",
+    config = { reasoning_effort = "high" }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.7",
+    config = { reasoning_effort = "high" }
+  },
+]
+
+[agents.recorder]
+lifetime = "step"
+llm = [
+  { provider = "claude", model = "sonnet" },
+  { provider = "grok", model = "grok-4.7" },
+]
+
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "z-ai/glm-5.3-flash"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Loop State
+# ===============
+#
+[state.tickets]
+description = "The open tickets the sweep took, each with its issue number, its title and the column it came from."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["issue", "title", "column"],
+    properties = {
+      issue = { type = "integer", minimum = 1 },
+      title = { type = "string", minLength = 1 },
+      column = { type = "string", minLength = 1 }
+    }
+  }
+}
+default = []
+
+[state.scopes]
+description = "What the scoper found each ticket needs, with the routes a person settles it with and the route it recommends."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = [
+      "issue",
+      "title",
+      "column",
+      "need",
+      "summary",
+      "options",
+      "recommendation",
+      "plan"
+    ],
+    properties = {
+      issue = { type = "integer", minimum = 1 },
+      title = { type = "string", minLength = 1 },
+      column = { type = "string", minLength = 1 },
+      need = { type = "string", enum = ["decision", "scoped", "nothing"] },
+      summary = { type = "string", minLength = 1 },
+      options = {
+        type = "array",
+        minItems = 1,
+        maxItems = 4,
+        items = {
+          type = "object",
+          required = ["id", "label", "description"],
+          properties = {
+            id = { type = "string", minLength = 1 },
+            label = { type = "string", minLength = 1 },
+            description = { type = "string", minLength = 1 }
+          }
+        }
+      },
+      recommendation = { type = "string" },
+      plan = { type = "string", minLength = 1 }
+    }
+  }
+}
+default = []
+
+[state.answered]
+description = "The issue numbers whose answer is already recorded on the ticket, in the order they were settled."
+schema = { type = "array", items = { type = "integer", minimum = 1 } }
+default = []
+
+[state.picks]
+description = "What the person picked on each ticket settled so far: its issue number, the route's id and its label."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["issue", "answer", "label"],
+    properties = {
+      issue = { type = "integer", minimum = 1 },
+      answer = { type = "string", minLength = 1 },
+      label = { type = "string", minLength = 1 }
+    }
+  }
+}
+default = []
+
+[state.answer]
+description = "The route the person picked on the ticket this round settles, with the ticket it belongs to; the placeholder while no question is open."
+schema = {
+  type = "object",
+  required = [
+    "issue",
+    "id",
+    "label",
+    "description",
+    "title",
+    "column",
+    "need",
+    "summary",
+    "plan"
+  ],
+  properties = {
+    issue = { type = "integer", minimum = 0 },
+    id = { type = "string", minLength = 1 },
+    label = { type = "string", minLength = 1 },
+    description = { type = "string" },
+    title = { type = "string" },
+    column = { type = "string" },
+    need = { type = "string" },
+    summary = { type = "string" },
+    plan = { type = "string" }
+  }
+}
+default = {
+  issue = 0,
+  id = "none",
+  label = "none",
+  description = "",
+  title = "",
+  column = "",
+  need = "nothing",
+  summary = "",
+  plan = ""
+}
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.list]]
+kind = "shell"
+description = "Lists the open issues of the columns the person picked, keeping the tickets of Planned Next (Simple) only while their title starts with [Needs Scoping], and checks out origin/main, freshly fetched, on a detached HEAD under the worktrees folder for the agents to read."
+run = [
+  "looprail-dev planned scope list {{ inputs.columns }} --root {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  items = {
+    description = "The open tickets of the columns, each with its issue number, its title and its column.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["issue", "title", "column"],
+        properties = {
+          issue = { type = "integer", minimum = 1 },
+          title = { type = "string", minLength = 1 },
+          column = { type = "string", minLength = 1 }
+        }
+      }
+    }
+  },
+  worktree = {
+    description = "The path of the detached checkout of origin/main.",
+    schema = { type = "string", minLength = 1 }
+  },
+  main_sha = {
+    description = "The origin/main commit the checkout is at.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+state_update = { set = { tickets = "{{ outputs.items }}" } }
+
+[[step.scope]]
+kind = "agent"
+description = "The scoper reads each ticket with its comments and the code it names against origin/main, changing nothing, and says what it actually needs: a decision a person makes, a plan a person approves, or nothing."
+needs = ["list"]
+for_each = "{{ steps.list.outputs.items }}"
+cwd = "{{ steps.list.outputs.worktree }}"
+agent = { name = "scoper" }
+brief = "briefs/needs-scope.md"
+outputs = {
+  scope = {
+    description = "The ticket's scope: what it needs, the routes a person picks between with their costs, and the route it recommends.",
+    schema = {
+      type = "object",
+      required = [
+        "issue",
+        "title",
+        "column",
+        "need",
+        "summary",
+        "options",
+        "recommendation",
+        "plan"
+      ],
+      properties = {
+        issue = { type = "integer", minimum = 1 },
+        title = { type = "string", minLength = 1 },
+        column = { type = "string", minLength = 1 },
+        need = { type = "string", enum = ["decision", "scoped", "nothing"] },
+        summary = { type = "string", minLength = 1 },
+        options = {
+          type = "array",
+          minItems = 1,
+          maxItems = 4,
+          items = {
+            type = "object",
+            required = ["id", "label", "description"],
+            properties = {
+              id = { type = "string", minLength = 1 },
+              label = { type = "string", minLength = 1 },
+              description = { type = "string", minLength = 1 }
+            }
+          }
+        },
+        recommendation = { type = "string" },
+        plan = { type = "string", minLength = 1 }
+      }
+    }
+  }
+}
+state_update = { append = [{ scopes = "{{ outputs.scope }}" }] }
+
+[[step.pick]]
+kind = "shell"
+description = "Takes the first ticket whose answer is not recorded yet, as this round's, with the words of its question and its routes, the recommended one picked; with every ticket settled it gives none, and no question is asked."
+needs = ["scope"]
+run = [
+  '''jq '(.answered // []) as $a | [.scopes[] | select((.issue as $i | $a | index($i)) == null)] as $left | ($left[0] // null) as $t | (if $t == null then "" else ([($t.options[] | select(.id == $t.recommendation) | .label)] | first // "") end) as $rec | {left: ($left | length), ask: (if $t == null then "" else "\($t.summary)\n\n\($t.plan)\n\n\(if $rec == "" then "" else "My pick is \($rec)." end)\n\nWhich route?" end), options: (if $t == null then [] else [$t.options[] | {id: .id, label: .label, description: .description, selected: (.id == $t.recommendation), issue: $t.issue, title: $t.title, column: $t.column, need: $t.need, summary: $t.summary, plan: $t.plan}] end)}' "$LOOPRAIL_STATE" > $LOOPRAIL_OUTPUTS''',
+]
+outputs = {
+  left = {
+    description = "How many tickets are still to settle; 0 when every one is settled.",
+    schema = { type = "integer", minimum = 0 }
+  },
+  ask = {
+    description = "The question for the one ticket: what it needs, the plan, the recommendation and the ask; empty when none is left.",
+    schema = { type = "string" }
+  },
+  options = {
+    description = "The routes a person picks between, each carrying its ticket so the answer does too; empty when none is left.",
+    schema = {
+      type = "array",
+      maxItems = 4,
+      items = {
+        type = "object",
+        required = ["id", "label", "description"],
+        properties = {
+          id = { type = "string", minLength = 1 },
+          label = { type = "string", minLength = 1 },
+          description = { type = "string", minLength = 1 },
+          selected = { type = "boolean" },
+          issue = { type = "integer", minimum = 1 },
+          title = { type = "string", minLength = 1 },
+          column = { type = "string", minLength = 1 },
+          need = { type = "string", minLength = 1 },
+          summary = { type = "string", minLength = 1 },
+          plan = { type = "string", minLength = 1 }
+        }
+      }
+    }
+  }
+}
+
+[[step.ask]]
+kind = "human"
+description = "Asks a person about the one ticket, with its routes, their costs and the scoper's recommendation, and keeps their answer in the state; with every ticket settled, nothing is asked."
+needs = ["pick"]
+when = "{{ steps.pick.outputs.left != 0 }}"
+ask = "{{ steps.pick.outputs.ask }}"
+input = { kind = "choice", options = "{{ steps.pick.outputs.options }}" }
+state_update = { set = { answer = "{{ outputs.answer }}" } }
+
+[[step.record]]
+kind = "agent"
+description = "The recorder writes the ticket's whole new description from the scoper's plan and the route the person picked, into a file the next step posts; it changes no source file and comments on nothing."
+needs = ["ask"]
+when = "{{ steps.pick.outputs.left != 0 }}"
+cwd = "{{ steps.list.outputs.worktree }}"
+agent = { name = "recorder" }
+brief = "briefs/needs-record.md"
+outputs = {
+  summary = {
+    description = "One line for the run's report: what was settled and where it lands.",
+    schema = { type = "string", minLength = 1 }
+  },
+  body = {
+    description = "The path of the file holding the ticket's new description.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+
+[[step.apply]]
+kind = "shell"
+description = "Comments the route the person picked on the ticket as the record, drops the [Needs Scoping] prefix from its title and replaces its description with the recorder's, leaving it in its column."
+needs = ["record"]
+when = "{{ steps.pick.outputs.left != 0 }}"
+run = [
+  "looprail-dev planned scope apply --body {{ steps.record.outputs.body }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  issue = {
+    description = "The issue number of the ticket the answer was recorded on.",
+    schema = { type = "integer", minimum = 1 }
+  },
+  pick = {
+    description = "The route the person picked, with the ticket's issue number and the route's id and label.",
+    schema = {
+      type = "object",
+      required = ["issue", "answer", "label"],
+      properties = {
+        issue = { type = "integer", minimum = 1 },
+        answer = { type = "string", minLength = 1 },
+        label = { type = "string", minLength = 1 }
+      }
+    }
+  }
+}
+state_update = {
+  append = [
+    { answered = "{{ outputs.issue }}" },
+    { picks = "{{ outputs.pick }}" }
+  ]
+}
+
+[[step.more]]
+kind = "shell-gate"
+description = "Passes when every ticket the sweep took has its answer recorded, and sends the run back to pick the next one otherwise, so a person answers one ticket at a time."
+needs = ["apply"]
+run = [
+  "jq -e '(.scopes | length) == (.answered | length)' \"$LOOPRAIL_STATE\" > /dev/null"
+]
+accept_exit = [0]
+on_fail = "pick"
+max_loops = 40
+
+[[step.report]]
+kind = "shell"
+description = "Summarises the sweep as Markdown: the tickets taken with the column each came from and what each needed, and the route the person picked."
+needs = ["more"]
+run = [
+  '''jq -r --arg sha {{ steps.list.outputs.main_sha }} '. as $s | "Checked against origin/main at \($sha). \($s.scopes | length) ticket(s) taken; \($s.picks | length) settled.\n", ([$s.scopes[] | . as $r | (([$s.picks[] | select(.issue == $r.issue) | "**\(.label)**"] | first) // "not settled") as $p | "- #\($r.issue) \($r.title) (\($r.column), \($r.need)): \($p)"] | join("\n"))' "$LOOPRAIL_STATE" > $TMPDIR/summary.md''',
+  '''jq --rawfile summary $TMPDIR/summary.md '{summary: $summary, settled: (.picks | length), swept: (.scopes | length)}' "$LOOPRAIL_STATE" > $LOOPRAIL_OUTPUTS''',
+]
+outputs = {
+  summary = {
+    description = "The sweep as Markdown: the tickets taken with their column and what each needed, and the route the person picked.",
+    schema = { type = "string", minLength = 1 }
+  },
+  settled = {
+    description = "How many tickets the person settled; 0 when the sweep took none.",
+    schema = { type = "integer", minimum = 0 }
+  },
+  swept = {
+    description = "How many tickets the sweep took; 0 is possible.",
+    schema = { type = "integer", minimum = 0 }
+  }
+}
+
+[[step.cleanup]]
+kind = "shell"
+description = "Removes the detached checkout of origin/main."
+needs = ["report"]
+run = ["looprail-dev worktree remove {{ steps.list.outputs.worktree }}"]
+
+[outputs.summary]
+description = "The sweep as Markdown: the columns swept, and each ticket with what it needed and the route the person picked."
+from = "{{ steps.report.outputs.summary }}"
+
+[outputs.settled]
+description = "How many tickets the person settled."
+from = "{{ steps.report.outputs.settled }}"
+
+[outputs.swept]
+description = "How many tickets the sweep took."
+from = "{{ steps.report.outputs.swept }}"

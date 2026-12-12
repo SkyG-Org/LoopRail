@@ -260,6 +260,7 @@ export const looprail_titles = [
   ["implement.toml" "Implement"]
   ["merge-followups.toml" "Merge Follow-ups"]
   ["merge-main.toml" "Merge Main"]
+  ["needs-scoping.toml" "Needs Scoping"]
   ["plan-waves.toml" "Plan Waves"]
   ["planned-next-simple.toml" "Planned Next (Simple)"]
   ["release.toml" "Release"]
