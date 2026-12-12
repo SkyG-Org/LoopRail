@@ -90,7 +90,7 @@
 //                         once, at most PAGES pages back from the newest,
 //                         and kept: a later call reads only the records
 //                         newer than those kept. It keeps the newest
-//                         PAGES pages of records of KEPT runs at most, and
+//                         PAGES pages of records of each run at most, and
 //                         forgets the older ones. When the records kept
 //                         start after the run's first and the run's view
 //                         counts more changes of the entry than they hold,
@@ -344,10 +344,8 @@ namespace looprail.state {
   // most pages a history reads.
   const PAGE = 1000;
   const PAGES = 50;
-  // WINDOW is the most records kept of one run, and KEPT the most runs
-  // kept: the runs whose history was read last.
+  // WINDOW is the most records kept of one run.
   const WINDOW = PAGE * PAGES;
-  const KEPT = 4;
   // RETRIES is how many more times a history of a cut read reads the newer
   // records while they lag the run's view, first after WAIT ms and twice as
   // long each time after.
@@ -744,8 +742,7 @@ namespace looprail.state {
     busy: Promise<LooprailReply> | null;
     next: Promise<LooprailReply> | null;
   }
-  // kept holds what was read of each run, by key, at most KEPT of them,
-  // the run whose history was read longest ago first.
+  // kept holds what was read of each run, by key.
   const kept = new Map<string, Kept>();
 
   // read reads the state records of the run key that c lacks and keeps
@@ -753,11 +750,24 @@ namespace looprail.state {
   // else each page newer than its newest. It adds them to those kept, and
   // once they pass the window by a page it forgets the oldest down to
   // WINDOW, so the records kept do not grow with the run, and a change
-  // copies none of them. It keeps nothing of a read that failed.
+  // copies none of them. A first read keeps nothing when it fails. A read
+  // of newer pages keeps each page as it comes, so it never holds more than
+  // the window and a page, however long the page was away, and one that
+  // fails keeps the pages it read before, from which the next read goes on.
   function read(key: string, c: Kept): Promise<LooprailReply> {
     const params = { kind: 'state', limit: PAGE, step: key ? key.replace(/\/$/, '') : undefined };
-    // pages are the pages this read found, newest first, the records of
-    // each newest first too.
+    // keep adds page, the records of one page newest first, to those kept,
+    // and forgets the oldest down to WINDOW once they pass it by a page.
+    function keep(page: LooprailRecord[]): void {
+      for (let i = page.length - 1; i >= 0; i--) c.records.push(page[i]);
+      if (c.records.length) c.newest = c.records[c.records.length - 1].id;
+      if (c.records.length > WINDOW + PAGE) {
+        c.records.splice(0, c.records.length - WINDOW);
+        c.cut = true;
+      }
+    }
+    // pages are the pages the first read found, newest first, the records
+    // of each newest first too: PAGES of them at most, the window.
     const pages: LooprailRecord[][] = [];
     let cut = false;
     function older(at: string | undefined, n: number): Promise<LooprailReply> {
@@ -773,24 +783,16 @@ namespace looprail.state {
       return content('search', Object.assign({}, params, { after: at })).then((res) => {
         if (res.status !== 200) return res;
         const body = res.body || {};
-        pages.unshift(body.records || []);
+        keep(body.records || []);
         return body.after ? newer(body.after) : res;
       });
     }
     const fresh = !c.newest;
     return (fresh ? older(undefined, 0) : newer(c.newest))
       .then((res) => {
-        if (res.status !== 200) return res;
-        if (fresh) c.cut = cut;
-        for (let p = pages.length - 1; p >= 0; p--) {
-          const page = pages[p];
-          for (let i = page.length - 1; i >= 0; i--) c.records.push(page[i]);
-        }
-        if (c.records.length) c.newest = c.records[c.records.length - 1].id;
-        if (c.records.length > WINDOW + PAGE) {
-          c.records.splice(0, c.records.length - WINDOW);
-          c.cut = true;
-        }
+        if (res.status !== 200 || !fresh) return res;
+        c.cut = cut;
+        for (let p = pages.length - 1; p >= 0; p--) keep(pages[p]);
         return res;
       })
       .catch((err: unknown): LooprailReply => ({ status: 0, body: { error: err instanceof Error ? err.message : String(err) } }));
@@ -798,16 +800,12 @@ namespace looprail.state {
 
   // caught brings what is kept of the run key up to date: a call while a
   // read is under way waits for it and reads once more after it, and the
-  // calls that come meanwhile share that one read. Past KEPT runs, it
-  // forgets the one whose history was read longest ago.
+  // calls that come meanwhile share that one read.
   function caught(key: string): Promise<{ c: Kept; res: LooprailReply }> {
     let c = kept.get(key);
-    if (c) kept.delete(key);
-    else c = { records: [], newest: '', cut: false, busy: null, next: null };
-    kept.set(key, c);
-    if (kept.size > KEPT) {
-      const old = kept.keys().next().value;
-      if (old !== undefined) kept.delete(old);
+    if (!c) {
+      c = { records: [], newest: '', cut: false, busy: null, next: null };
+      kept.set(key, c);
     }
     const k: Kept = c;
     function start(): Promise<LooprailReply> {
