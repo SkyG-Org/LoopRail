@@ -52,6 +52,12 @@ A `human` step that sets `input` asks a [typed question](glossary.md#typed-quest
 | `files` | The paths of the files the person gave, stored in the run folder |
 | `guidance` | What to do when no answer came: go on with its best judgment and state the assumption it made, or fail if a guess is unsafe |
 
+### When asking fails
+
+When the front end that asks the question fails before an answer, a decline or a cancel, the call ends as the tool error `asking a person failed: <cause>`. It is no answer and no decline, and it carries no `guidance`. So that the agent neither guesses nor stalls, a looprail whose agent may ask should say in its brief what to do on this error, such as fail the step or name what it needed in an output a later step asks a person for.
+
+This differs from a run with nobody left to ask, which [Blocking](#blocking) covers: there the call gets no result at all.
+
 ## Attachments
 
 - A relative path is from the step's working directory.
