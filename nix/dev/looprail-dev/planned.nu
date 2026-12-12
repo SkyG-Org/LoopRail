@@ -1,15 +1,19 @@
 # The open tickets of the Planned Next (Simple) column of the Looprails:
 # Roadmap project triaged, planned into waves and landed on main, each on its
 # own pull request, for .agents/looprails/planned-next-simple.toml and
-# .agents/looprails/ticket-batch.toml.
+# .agents/looprails/ticket-batch.toml; and the tickets of any column that need
+# scoping settled with a person, for .agents/looprails/needs-scoping.toml.
 use cli.nu [no-command]
 use looprail_state_handlers.nu *
-use followup.nu [project-status-issues project_owner project_number]
+use followup.nu [project-status-issues status-issues project_owner project_number]
 use scope.nu [text-of is-list shared-files]
 use worktree.nu [add-detached-worktree]
 
 # Commands for triaging, planning and landing the Planned Next (Simple) tickets.
 export def --wrapped "main planned" [...words: string] { no-command planned $words }
+
+# Commands for settling the tickets of any column that need scoping.
+export def --wrapped "main planned scope" [...words: string] { no-command planned $words }
 
 # The Looprails: Roadmap project's id, its Status field and the options of it
 # the looprails set.
@@ -311,4 +315,123 @@ export def "main planned done" [
   for n in $found.done { print --stderr $"#($n) is Done." }
   for n in $found.open { print --stderr $"#($n) is still open." }
   { done: $found.done, open: $found.open } | to json --raw
+}
+
+# The column of the Looprails: Roadmap project each key of `planned scope list`
+# sweeps, by its Status on the project.
+export const scope_statuses = {
+  "planned-next": "Planned Next (Simple)"
+  "backlog": "Backlog"
+  "needs-scoping": "Needs Scoping"
+  "follow-up": "Follow Up"
+  "community": "Community"
+}
+
+# The Status of the ticket column KEY names, or an error naming the keys there
+# are.
+export def scope-status [key: string] {
+  if $key not-in ($scope_statuses | columns) {
+    error make --unspanned { msg: $"\"($key)\" is not a column to sweep; use one of ($scope_statuses | columns | str join ', ')" }
+  }
+  $scope_statuses | get $key
+}
+
+# The tickets KEY's column of ITEMS, the Looprails: Roadmap project's items,
+# takes: one per open issue of REPO in that column, each with its issue number,
+# its title and its column. Of Planned Next (Simple), only the tickets whose
+# title starts with [Needs Scoping] count, since the others are work the
+# planned-next-simple looprail already takes.
+export def scope-tickets [items: list, open: list, repo: string, key: string] {
+  let found = status-issues $items $open $repo (scope-status $key)
+  let kept = if $key == "planned-next" {
+    $found | where {|t| $t.title | str starts-with $scoping_prefix }
+  } else {
+    $found
+  }
+  $kept | each {|t| { issue: $t.issue, title: $t.title, column: $key } }
+}
+
+# TITLE without the [Needs Scoping] prefix, trimmed, when it has it.
+export def scope-title [title: string] {
+  let t = $title | str trim
+  if ($t | str starts-with $scoping_prefix) {
+    $t | str replace $scoping_prefix "" | str trim
+  } else {
+    $t
+  }
+}
+
+# The comment on a ticket a person settled in the needs-scoping looprail, for
+# ANSWER, the state's answer: the route they picked, what it costs, and what
+# the description they are agreeing to holds.
+export def scope-answer-comment [answer: record] {
+  sections $"**Settled:** ($answer.label) \(`($answer.id)`\)" $"The route, as it was offered: ($answer.description | default '' | str trim)" "A person picked it in the Needs Scoping looprail. The description holds the change, its tests, and what this route accepts."
+}
+
+# List the tickets of the columns COLUMNS that need scoping, and check out
+# origin/main for the agents to read.
+#
+# A ticket is an open issue of this repo in one of the columns, by its Status on
+# the Looprails: Roadmap project. Of Planned Next (Simple), only those whose
+# title starts with [Needs Scoping] count; every other column counts whole.
+# Fetches origin/main and checks it out on a detached HEAD in ROOT/planned-main,
+# or moves the checkout an earlier run left there to it. Fails, changing
+# nothing, when it is given no column or one it does not know. Prints
+# {"items": [{"issue", "title", "column"}], "worktree": <the checkout's path>,
+# "main_sha": <the commit it is at>}.
+export def "main planned scope list" [
+  ...columns: string # the columns to sweep: planned-next, backlog, needs-scoping, follow-up or community
+  --root: string = ".worktrees" # the folder the checkout of origin/main is made in
+] {
+  if ($columns | is-empty) {
+    error make --unspanned { msg: $"Give at least one column to sweep; use one of ($scope_statuses | columns | str join ', ')" }
+  }
+  for c in $columns { scope-status $c | ignore }
+  let repo = ^gh repo view --json nameWithOwner | from json | get nameWithOwner
+  let items = ^gh project item-list $project_number --owner $project_owner --format json --limit 5000 | from json | get items
+  let open = ^gh issue list --state open --limit 5000 --json number | from json | each {|i| $i.number }
+  let found = $columns | uniq | each {|c| scope-tickets $items $open $repo $c } | flatten | sort-by issue | uniq-by issue
+  let path = add-detached-worktree ($root | path join $checkout_name)
+  let sha = ^git -C $path rev-parse HEAD | str trim
+  print --stderr $"($found | length) ticket\(s) in ($columns | str join ', '); origin/main is at ($sha)."
+  { items: $found, worktree: $path, main_sha: $sha } | to json --raw
+}
+
+# Settle the ticket a person answered, from the run state.
+#
+# The state's answer is the route the person picked, with the ticket it belongs
+# to. The ticket gets a comment that records the route and its cost, loses the
+# [Needs Scoping] prefix from its title when it has it, and takes BODY as its
+# description. It stays in its column, no label changes, and nothing is
+# implemented. Prints {"issue": <the ticket>, "pick": {"issue", "answer",
+# "label"}}, the pick the looprail keeps.
+export def "main planned scope apply" [
+  --body: string # the file holding the ticket's new description, from the recorder
+] {
+  let answer = lr-get-state answer | default null
+  if not (($answer | describe) =~ '^record') {
+    error make --unspanned { msg: "The state has no answer: this runs after the human step of needs-scoping.toml." }
+  }
+  let issue = $answer.issue?
+  if not (($issue | describe) == "int") or $issue < 1 {
+    error make --unspanned { msg: "The answer names no ticket: a person has not answered the question yet." }
+  }
+  let id = text-of ($answer.id? | default "")
+  let label = text-of ($answer.label? | default "")
+  if ($id | is-empty) or ($label | is-empty) {
+    error make --unspanned { msg: $"The answer for #($issue) names no route." }
+  }
+  if ($body | is-empty) or not ($body | path exists) {
+    error make --unspanned { msg: "--body takes the file the recorder wrote, and there is none at ($body)" }
+  }
+  let facts = issue-facts $issue
+  let title = scope-title $facts.title
+  if $title != $facts.title {
+    ^gh issue edit $issue --title $title | ignore
+    print --stderr $"#($issue) is titled ($title)."
+  }
+  ^gh issue edit $issue --body-file $body | ignore
+  ^gh issue comment $issue --body (scope-answer-comment { id: $id, label: $label, description: ($answer.description? | default "") }) | ignore
+  print --stderr $"#($issue) is settled: ($label)."
+  { issue: $issue, pick: { issue: $issue, answer: $id, label: $label } } | to json --raw
 }
