@@ -1,7 +1,8 @@
-// Tests of live-model.ts that need no page: the runs of a step, the gates
-// that sent a run back, an item of an earlier run, the folding rules and
-// what the reader chose. The rest reads the live page, which the browser
-// tests of render cover.
+// Tests of live-model.ts: the runs of a step, the gates that sent a run
+// back, an item of an earlier run, the folding rules and what the reader
+// chose. The rules that read the live page and the Line view, the rounds
+// of timeline, loops, where and an item that borrows its steps' title, run
+// on the stubs page() sets; the browser tests of render draw them.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -179,4 +180,180 @@ test('a toggle takes its default until flipped, and again once forgotten', () =>
   M.forget('x|a/');
   assert.equal(M.on('x|a/1', true), true);
   assert.equal(M.on('x|b', false), true);
+});
+
+// page sets the live page and the Line view the model reads for one case,
+// views the step views the run reports and design the steps the Line
+// draws, and removes them afterwards. Its Line throws on an id or a path
+// that is not a string, as a guard the model dropped would pass one.
+function page(views, design, fn) {
+  const L = globalThis.looprail;
+  const str = (what, x) => {
+    if (typeof x !== 'string') throw new TypeError(what + ' called with ' + x);
+  };
+  L.live = {
+    all: () => views,
+    step: name => views.find(v => v.name === name) || null,
+    requests: () => [],
+    waiting: () => false,
+    waitLine: w => 'waits on ' + w.until,
+  };
+  L.line = {
+    stepAt: p => (str('stepAt', p), design.find(s => s.path === p) || null),
+    step: id => (str('step', id), design.find(s => s.id === id) || null),
+    kids: id => (str('kids', id), design.filter(s => s.parent === id)),
+  };
+  try {
+    return fn();
+  } finally {
+    delete L.live;
+    delete L.line;
+  }
+}
+
+const at = m => '2026-01-01T10:' + m + 'Z';
+
+// A gate g that sent the run back to a twice: each run of a and g in the
+// window of the round it ran in, a running its third run and g waiting.
+function sentTwice(more = {}) {
+  const design = [
+    { id: 'a', name: 'a', path: 'p.a', parent: 'w' },
+    { id: 'g', name: 'g', path: 'p.g', parent: 'w', onFail: { to: 'a', loops: 3 } },
+  ];
+  const views = [
+    {
+      name: 'w/a', path: 'p.a', status: 'running', loops: 3, started: at('06:00'),
+      attempts: [
+        { loop: 1, status: 'passed', started: at('00:00'), finished: at('01:00') },
+        { loop: 2, status: 'passed', started: at('03:00'), finished: at('04:00') },
+      ],
+    },
+    {
+      name: 'w/g', path: 'p.g', status: 'pending', loops: 2,
+      attempts: [
+        { loop: 1, status: 'failed', started: at('01:00'), finished: at('02:00') },
+        { loop: 2, status: 'failed', started: at('04:00'), finished: at('05:00') },
+      ],
+      ...more,
+    },
+  ];
+  return { design, views };
+}
+
+const said = r => [r.n, r.sent, r.word, r.now, r.steps.map(s => s.name + ':' + s.loop + ':' + s.status).join(' ')];
+
+test('timeline puts each run in the round whose window holds its start', () => {
+  const { design, views } = sentTwice();
+  page(views, design, () => {
+    const [x] = M.loops('w/', null);
+    assert.deepEqual([x.n, x.to.id, x.max], [2, 'a', 3]);
+    assert.deepEqual(M.timeline(x, null).map(said), [
+      [1, true, 'failed', false, 'a:1:passed g:1:failed'],
+      [2, true, 'failed', false, 'a:2:passed g:2:failed'],
+      [3, false, 'failed', true, 'a:3:running g:2:pending'],
+    ]);
+    const r = M.timeline(x, null);
+    assert.deepEqual([r[0].key, r[0].loop, r[2].key, r[2].loop], ['w/g', 1, 'w/a', 3], 'a round opens its gate, else the step that runs');
+  });
+});
+
+test('timeline within an earlier run of the parent leaves out the runs outside it, and no round is now', () => {
+  const { design, views } = sentTwice();
+  page(views, design, () => {
+    const rec = { cur: false, started: at('02:30'), finished: at('05:30') };
+    assert.deepEqual(M.timeline(M.loops('w/', rec)[0], rec).map(said), [[1, true, 'failed', false, 'a:2:passed g:2:failed']]);
+    const open = { cur: false, started: at('02:30'), finished: at('07:00') };
+    assert.deepEqual(M.timeline(M.loops('w/', open)[0], open).map(said), [
+      [1, true, 'failed', false, 'a:2:passed g:2:failed'],
+      [2, false, 'failed', false, 'a:3:running'],
+    ]);
+  });
+});
+
+test('timeline numbers a sent round by its run once earlier runs are no longer kept, and says rejected', () => {
+  const { design, views } = sentTwice({ dropped: 3 });
+  views[0].attempts.forEach(x => { x.loop += 3; });
+  views[0].loops += 3;
+  views[1].loops += 3;
+  views[1].attempts.forEach(x => { x.loop += 3; });
+  views[1].attempts[1].status = 'passed';
+  views[1].attempts[1].outcome = 'rejected';
+  page(views, design, () => {
+    const [x] = M.loops('w/', null);
+    assert.equal(x.more, true);
+    assert.deepEqual(M.timeline(x, null).map(said), [
+      [4, true, 'failed', false, 'a:4:passed g:4:failed'],
+      [5, true, 'rejected', false, 'a:5:passed g:5:failed'],
+      [6, false, 'failed', true, 'a:6:running g:5:pending'],
+    ]);
+  });
+});
+
+test('timeline of a gate whose on_fail step comes after it holds only the gate', () => {
+  const { design, views } = sentTwice();
+  design.reverse();
+  page(views, design, () => {
+    const rounds = M.timeline(M.loops('w/', null)[0], null);
+    assert.deepEqual(rounds.map(r => r.steps.map(s => s.name)), [['g'], ['g'], ['g']]);
+  });
+});
+
+test('timeline of a gate with no parent asks the Line for the top steps and holds only the gate', () => {
+  const { design, views } = sentTwice();
+  design.forEach(s => { s.parent = null; });
+  page(views, design, () => {
+    const rounds = M.timeline(M.loops('w/', null)[0], null);
+    assert.deepEqual(rounds.map(r => r.steps.map(s => s.name)), [['g'], ['g'], ['g']]);
+  });
+});
+
+test('loops skips a step view with no path, never asking the Line for one', () => {
+  const { design, views } = sentTwice();
+  delete views[1].path;
+  page(views, design, () => assert.deepEqual(M.loops('w/', null), []));
+});
+
+test('runs of a view with no loops count on from its last kept run', () => {
+  const cases = [
+    { name: 'sent back, not started', v: { status: 'pending', attempts: [{ loop: 1, status: 'failed' }] }, want: ['run 1', 'run 2'] },
+    { name: 'running after a send-back', v: { status: 'running', started: 't', attempts: [{ loop: 1, status: 'failed' }] }, want: ['run 1', 'run 2'] },
+    { name: 'a person\'s retry', v: { status: 'running', retry: 1, started: 't', attempts: [{ loop: 1, status: 'failed' }] }, want: ['run 1', 'run 1, retry 1'] },
+  ];
+  for (const c of cases) assert.deepEqual(M.runs(c.v).map(M.said), c.want, c.name);
+  assert.equal(M.loop(M.record(cases[0].v, null)), 2);
+});
+
+test('an item of a looprail step with no name of its own takes the first title of its steps', () => {
+  const title = 'Fix the login page so an expired session signs the person out';
+  const kid = (i, labels) => ({ name: 'w[' + i + ']/c', status: 'running', started: at('00:00'), labels });
+  const views = [
+    { name: 'w', kind: 'looprail', status: 'running', loops: 1, labels: [null, '"eu"', '{"a":{}}', ''] },
+    kid(0, ['', '{"title":' + JSON.stringify(title) + '}']),
+    kid(1, ['{"title":"other"}']),
+    kid(2, ['{"id":"412","title":"Deploy"}']),
+    kid(3, ['"plain"', null]),
+  ];
+  page(views, [], () => {
+    const rec = M.record(views[0], null);
+    const [a, b, c, d] = [0, 1, 2, 3].map(i => M.item(rec, i, true));
+    assert.equal(a.label, 'Fix the login page so a…');
+    assert.equal(a.title, 'item 1 · ' + title);
+    assert.deepEqual([b.label, b.title], ['eu', 'eu'], 'a named item keeps its name');
+    assert.deepEqual([c.label, c.title], ['412', 'item 3 · 412 · Deploy'], 'an item with no words borrows');
+    assert.deepEqual([d.label, d.title], ['item 4', 'item 4'], 'no step has a title');
+    assert.equal(a.status, 'running');
+    assert.equal(M.item(rec, 0, false).label, 'item 1', 'with no rail the item does not look at its steps');
+  });
+});
+
+test('where labels an item from the run of its step that ran in rec, leaving out a label equal to the one before', () => {
+  const views = [
+    { name: 'region', status: 'running', started: at('00:00'), labels: ['"a"'] },
+    { name: 'region[0]/zone', status: 'running', started: at('10:00'), labels: ['"b"'], attempts: [{ loop: 1, status: 'failed', started: at('01:00'), labels: ['"a"'] }] },
+  ];
+  page(views, [], () => {
+    const parts = rec => M.where('region[0]/zone[0]/probe', '', rec).map(p => p.step + ':' + p.text);
+    assert.deepEqual(parts(null), ['region:a', 'zone:b']);
+    assert.deepEqual(parts({ cur: false, started: at('00:00'), finished: at('05:00') }), ['region:a', 'zone:']);
+  });
 });

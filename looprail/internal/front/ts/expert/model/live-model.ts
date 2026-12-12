@@ -363,14 +363,19 @@ namespace looprail.items {
   // gives each kept run, and retry the person's retry within it. A step
   // sent back and not yet started again waits for its next run, which the
   // engine counts on when it starts it; a person's retry stays in its run.
+  // A view with no loops counts on from its last kept run, so the current
+  // run never reads as run undefined or run NaN.
   export function runs(v: LooprailStepView | null | undefined): RunRef[] {
     if (!v || !v.attempts || !v.attempts.length) return [];
     const a = v.attempts;
     const last = a[a.length - 1];
-    const next = v.status === 'pending' && !v.started && !((v.retry || 0) > (last.retry || 0));
+    const retried = (v.retry || 0) > (last.retry || 0);
+    const next = v.status === 'pending' && !v.started && !retried;
+    const kept = given(last.loop) ? last.loop : a.length;
+    const n = given(v.loops) ? (next ? v.loops + 1 : v.loops) : retried ? kept : kept + 1;
     return a
       .map((x, i): RunRef => ({ sel: i, n: x.loop, retry: x.retry || 0, status: x.status }))
-      .concat([{ sel: null, n: next ? (v.loops || 0) + 1 : v.loops, retry: next ? 0 : v.retry || 0, status: v.status }]);
+      .concat([{ sel: null, n, retry: next ? 0 : v.retry || 0, status: v.status }]);
   }
 
   export function said(r: RunRef): string {
