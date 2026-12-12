@@ -64,9 +64,9 @@ func (s *Std) waitContinue(ctx context.Context, asks string, ev any) (bool, erro
 // continueReply hands a continue reply to Resume or Proceed. The first
 // reply answers the open question, and closes it: a later one, or one
 // whose question names another event, is not waited for. A reply with no
-// question, as older producers send, answers only the checkpoint event, so
-// a repeated or late one never approves a checkpoint that no longer
-// matches.
+// question, as older producers send, answers whichever question is open,
+// so only a reply that names its question is kept from answering the
+// proceed event that follows a checkpoint event.
 func (s *Std) continueReply(raw json.RawMessage, line []byte) {
 	var cont bool
 	if err := json.Unmarshal(raw, &cont); err != nil {
@@ -81,11 +81,11 @@ func (s *Std) continueReply(raw json.RawMessage, line []byte) {
 		return
 	}
 	s.checkpoint.mu.Lock()
-	question := events.QuestionCheckpoint
+	ch, asks := s.checkpoint.ch, s.checkpoint.asks
+	question := asks
 	if r.Question != nil {
 		question = *r.Question
 	}
-	ch, asks := s.checkpoint.ch, s.checkpoint.asks
 	took := ch != nil && question == asks
 	if took {
 		ch <- cont

@@ -8,7 +8,15 @@ import (
 )
 
 func TestProceedWaitsForContinue(t *testing.T) {
-	for _, cont := range []bool{true, false} {
+	// A reply that names no question, as older producers send, answers the
+	// proceed event as one that names it does.
+	for _, reply := range []string{
+		`{"continue":true,"question":"proceed"}`,
+		`{"continue":false,"question":"proceed"}`,
+		`{"continue":true}`,
+		`{"continue":false}`,
+	} {
+		cont := strings.Contains(reply, "true")
 		s, in, out := pipe(t)
 		got := make(chan bool, 1)
 		go func() {
@@ -18,21 +26,13 @@ func TestProceedWaitsForContinue(t *testing.T) {
 		if ev := out.next(); ev["event"] != "proceed" || ev["dir"] != "/r" || ev["why"] != "the looprail file changed since the checkpoint" {
 			t.Fatalf("event %v", ev)
 		}
-		io.WriteString(in, `{"id":"r0","continue":true}`+"\n")
-		if ev := out.next(); ev["error"] != "not waiting" || ev["reply"] != "r0" {
-			t.Errorf("a reply naming no question at the proceed question: %v", ev)
-		}
-		if cont {
-			io.WriteString(in, `{"continue":true,"question":"proceed"}`+"\n")
-		} else {
-			io.WriteString(in, `{"continue":false,"question":"proceed"}`+"\n")
-		}
+		io.WriteString(in, reply+"\n")
 		if yes := <-got; yes != cont {
-			t.Errorf("continue %v: Proceed said %v", cont, yes)
+			t.Errorf("%s: Proceed said %v", reply, yes)
 		}
 		io.WriteString(in, `{"continue":true,"question":"proceed"}`+"\n")
 		if ev := out.next(); ev["error"] != "not waiting" {
-			t.Errorf("a continue once Proceed was answered: %v", ev)
+			t.Errorf("%s: a continue once Proceed was answered: %v", reply, ev)
 		}
 	}
 }
