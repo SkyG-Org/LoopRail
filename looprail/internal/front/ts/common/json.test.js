@@ -120,10 +120,13 @@ test('the viewer gets a string cut to TEXT, and a value over MOST bounded, one l
   assert.equal(J.value([1, 2]).includes('data-open'), false);
 });
 
-test('press makes a value its line holds a chip that shows the line, but not an empty one', () => {
-  assert.equal(J.value({ a: 1 }), '<span class="jv jv-line">{&quot;a&quot;:1}</span>');
-  const h = J.value({ a: 1 }, { label: 'x', press: true });
-  assert.equal(h.startsWith('<button type="button" class="jv jv-chip"'), true);
-  assert.equal(h.includes('title="{&quot;a&quot;:1}"') && h.endsWith('>{&quot;a&quot;:1}</button>'), true);
-  assert.equal(J.value(null, { press: true }).startsWith('<span class="jv jv-line">'), true);
+test('a Trail input follows the 80-character rule: its line inline when it fits, else a chip', () => {
+  const given = 'what code was given';
+  assert.equal(J.value({ each: 'tls' }, { label: given }), '<span class="jv jv-line">{&quot;each&quot;:&quot;tls&quot;}</span>');
+  const fits = { s: 'x'.repeat(J.LINE - 8) };
+  assert.equal(JSON.stringify(fits).length, J.LINE);
+  assert.equal(J.value(fits, { label: given }).startsWith('<span class="jv jv-line">'), true);
+  const over = { s: 'x'.repeat(J.LINE - 7) };
+  assert.equal(JSON.stringify(over).length, J.LINE + 1);
+  assert.equal(J.value(over, { label: given }).startsWith('<button type="button" class="jv jv-chip"'), true);
 });

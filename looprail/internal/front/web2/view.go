@@ -67,9 +67,10 @@ type View struct {
 	// RunBar is the header's run bar: the state, the slots and the totals.
 	RunBar RunBar
 	Layers []Layer
-	// Asking is what the latest open request asks, which the page
-	// announces when a new one waits: its requests show in the Expert
-	// page's modals, which the page's scripts draw.
+	// Asking is what the page announces when it changes: the words of the
+	// request that keeps the run from starting, as the Now strip shows
+	// them, or else what the latest open request asks. Its requests show
+	// in the Expert page's modals, which the page's scripts draw.
 	Asking  string
 	Time    TimeLine
 	Summary *Summary
@@ -273,9 +274,7 @@ func Build(in Input) View {
 	if in.Pin != "" && b.focus != nil && b.focus.Pinned {
 		v.Auto = b.href("")
 	}
-	if n := len(b.run.Requests); n > 0 && !in.Over {
-		v.Asking = clip(firstPlain(b.run.Requests[n-1].Ask), 160)
-	}
+	v.Asking = b.asking()
 	v.Time = b.timeLine()
 	if b.ended {
 		v.Summary = b.summary()
@@ -442,6 +441,26 @@ func (b *builder) loose() *model.Request {
 		}
 	}
 	return nil
+}
+
+// asking is what the page announces: the words of the request that keeps
+// the run from starting, with a proceed's reason after them, or else what
+// the latest open request asks. It is empty once the page stops following
+// the run.
+func (b *builder) asking() string {
+	if r := b.blocker(); r != nil {
+		w := startWords(r)
+		if r.Kind == model.KindProceed {
+			if why := firstPlain(r.Why); why != "" {
+				w += " " + why
+			}
+		}
+		return clip(w, 160)
+	}
+	if n := len(b.run.Requests); n > 0 && !b.Over {
+		return clip(firstPlain(b.run.Requests[n-1].Ask), 160)
+	}
+	return ""
 }
 
 func startWords(r *model.Request) string {

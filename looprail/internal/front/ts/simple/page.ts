@@ -62,6 +62,10 @@ const held: Partial<Record<PartName, string>> = {};
 // leaves it as it is.
 const drawn: Partial<Record<PartName, string>> = {};
 let needs = -1;
+// asking is what the page last announced the run asks: a startup request
+// that replaces another keeps needs as it was, so a change of these words
+// is announced too.
+let asking = '';
 // opened is whether each <details data-keep> a person opened or closed is
 // open, by its data-keep: the server draws them closed.
 const opened: Record<string, boolean> = {};
@@ -299,8 +303,12 @@ function apply(u: Update): void {
   if (icon && icon.href !== u.icon) icon.href = u.icon;
   if (u.end) document.body.dataset.end = u.end;
   else delete document.body.dataset.end;
-  if (needs >= 0 && u.needs > needs) announce('Needs you' + (u.asking ? ': ' + u.asking : ''));
+  const words = u.asking ?? '';
+  if (needs >= 0 && u.needs > 0 && (u.needs > needs || (words !== '' && words !== asking))) {
+    announce('Needs you' + (words ? ': ' + words : ''));
+  }
   needs = u.needs;
+  asking = words;
   moveFocus();
 }
 
