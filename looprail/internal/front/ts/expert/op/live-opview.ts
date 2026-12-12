@@ -432,8 +432,7 @@ namespace looprail.opView {
       }
       reflection.hidden = !(last && last.result);
     }
-    const exit = live.run().exit;
-    const ended = live.over() && exit !== undefined && exit !== null;
+    const ended = live.over() && runEnded();
     const off = gone();
     reflectBtn.hidden = !(o.ask && ended);
     reflectBtn.disabled = off || reflecting || waiting.length > 0 || !!o.reflecting;
@@ -456,21 +455,30 @@ namespace looprail.opView {
     if (off) goneNote.append('looprail stopped serving this page. Run ', el('code', '', 'looprail runs reflect ' + folder()), ' (or ', el('code', '', 'looprail runs ask'), ') instead.');
   }
 
+  // runEnded says the run ended: its record holds an exit code, as the Go
+  // fronts read it, so its estimate no longer says when the work ends.
+  function runEnded(): boolean {
+    const exit = live.run().exit;
+    return exit !== undefined && exit !== null;
+  }
+
   // etaLine is the estimate of the status update s, with its confidence,
   // who made it, what it rests on and, on the operator's own, looprail's
   // check of it. The latest says the time left as of now, which the ticker
   // below keeps, and an earlier one the times it gave. The latest's
-  // estimate, once its latest time passed, shows as none, as etaLive says.
+  // estimate shows as none once its latest time passed, and as finished
+  // once the run ended, as etaLive and etaWords say.
   function etaLine(s: LooprailOperatorStatus, latest: boolean): HTMLElement {
     const p = el('p', 'lop-eta');
     p.append(el('span', 'lop-etal', 'Estimate'), ' ');
     const words = el('span', 'lop-etaw');
-    const eta = latest && !looprail.format.etaLive(s.eta) ? null : s.eta;
-    if (!eta) words.textContent = 'unknown';
+    const ended = latest && runEnded();
+    const eta = latest && !looprail.format.etaLive(s.eta, ended) ? null : s.eta;
+    if (!eta) words.textContent = ended ? looprail.format.etaEnded : 'unknown';
     else if (latest) {
       words.dataset.from = eta.from;
       words.dataset.to = eta.to;
-      words.textContent = looprail.format.etaWords(eta);
+      words.textContent = looprail.format.etaWords(eta, false);
     } else words.textContent = 'ends ' + looprail.format.timeOfDay(eta.from, false) + ' to ' + looprail.format.timeOfDay(eta.to, false);
     p.append(words);
     if (s.confidence) p.append(' ', el('span', 'lop-conf is-' + s.confidence.replace(/[^a-z]/g, ''), s.confidence + ' confidence'));
@@ -511,7 +519,7 @@ namespace looprail.opView {
   function paintUpdate(o: LooprailOperatorView): void {
     const s = o.status;
     const earlier = o.statuses || [];
-    const sig = s ? JSON.stringify([s, earlier]) : '';
+    const sig = s ? JSON.stringify([s, earlier, runEnded()]) : '';
     if (sig === updateSig) return;
     updateSig = sig;
     const had = update.querySelector<HTMLDetailsElement>('.lop-earlier');
@@ -680,15 +688,16 @@ namespace looprail.opView {
         if (all) paint();
       });
     });
-    // The latest estimate says the time left as of now, and once it ran
-    // out shows as none.
+    // The latest estimate says the time left as of now, once it ran out
+    // shows as none, and once the run ended as finished.
     setInterval(() => {
+      const ended = runEnded();
       document.querySelectorAll<HTMLElement>('.lop-etaw[data-to]').forEach((e) => {
         const eta = { from: e.dataset.from || '', to: e.dataset.to || '' };
-        const words = looprail.format.etaWords(eta);
+        const words = looprail.format.etaWords(eta, ended);
         if (e.textContent !== words) e.textContent = words;
         const more = e.parentElement && e.parentElement.querySelector<HTMLElement>('.lop-etamore');
-        if (more) more.hidden = !looprail.format.etaLive(eta);
+        if (more) more.hidden = !looprail.format.etaLive(eta, ended);
       });
     }, 15000);
   }

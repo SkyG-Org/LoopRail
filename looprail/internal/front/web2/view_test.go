@@ -138,7 +138,7 @@ func TestTheTimeLineSaysWhenItCannotTell(t *testing.T) {
 // is the time line's head, with its confidence and basis; an update whose
 // estimate is looprail's, or none, or whose latest end passed, leaves the
 // page's own, and one whose latest end passed says unknown on the presence
-// line and the sheet, as with none.
+// line and the sheet, as with none. A run that ended shows no estimate.
 func TestTheTimeLineShowsTheOperatorsOwnEstimate(t *testing.T) {
 	r := replayRun(t, "ci_fix", atStep("checks[0]/tests", "running"))
 	eta := func(source string) *events.ETA {
@@ -176,6 +176,17 @@ func TestTheTimeLineShowsTheOperatorsOwnEstimate(t *testing.T) {
 	r.run.Apply(status("Tests running", nil, "low"))
 	if tl := r.view(Input{}).Time; tl.Kind != "Unknown" {
 		t.Errorf("no estimate: %q [%s]", tl.Head, tl.Kind)
+	}
+	// A run that ended has no estimate, though its latest end lies ahead.
+	r.run.Apply(status("Tests running", eta(events.ETAOperator), "medium"))
+	exit := 1
+	r.run.Exit = &exit
+	v = r.view(Input{})
+	if tl := v.Time; tl.Kind == "Operator" || strings.Contains(tl.Head, "more") {
+		t.Errorf("the time line of a run that ended: %q [%s]", tl.Head, tl.Kind)
+	}
+	if op := v.Operator; op == nil || strings.Contains(op.Left, "more") || op.Ring.Known {
+		t.Errorf("the presence line of a run that ended: %+v", op)
 	}
 }
 

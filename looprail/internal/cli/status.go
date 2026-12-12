@@ -149,11 +149,11 @@ func (s statusCall) run(ctx context.Context, args []string, stdin io.Reader, std
 		errs.Error(err.Error())
 		return 2
 	}
+	st.Pause = rundir.ShownPause(found, st.Exit, st.Pause)
 	if o.asJSON {
 		return statusJSON(found, st, waiting, stdout, errs)
 	}
 	var b bytes.Buffer
-	st.Pause = rundir.ShownPause(found, st.Exit, st.Pause)
 	rundir.Format(&b, st)
 	if u, ok := recordedUpdate(st); ok {
 		fmt.Fprintf(&b, "\n%s\n", updateLine(u, st.Exit != nil, time.Now()))
@@ -189,7 +189,8 @@ func moreThanOne(flags ...bool) bool {
 }
 
 // statusReport is what status --json prints: the record as state.json holds
-// it, the checkpoint, null when the folder has none, the questions and the
+// it, with its pause only while the run is live, as rundir.ShownPause says,
+// the checkpoint, null when the folder has none, the questions and the
 // wait steps' waits the run waits on while a looprail process runs it,
 // and, once it stopped, the steps on until.signal that keep a signal.
 type statusReport struct {

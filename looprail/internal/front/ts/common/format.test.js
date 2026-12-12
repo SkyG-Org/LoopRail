@@ -56,8 +56,11 @@ test('an estimate says the time left as of now, as model.ETAWords does', () => {
     [eta(90, 200), 'about 90 min to 3.5 h more'],
     [eta(120, 180), 'about 2 to 3 h more'],
   ];
-  for (const [e, want] of cases) assert.equal(etaWords(e, now), want, JSON.stringify(e));
-  assert.equal(etaWords({ from: 'never', to: 'never' }, now), 'unknown');
+  for (const [e, want] of cases) assert.equal(etaWords(e, false, now), want, JSON.stringify(e));
+  assert.equal(etaWords({ from: 'never', to: 'never' }, false, now), 'unknown');
+  // A run that ended has no estimate, though its latest time lies ahead.
+  assert.equal(etaWords(eta(12, 20), true, now), 'finished');
+  assert.equal(etaWords(undefined, true, now), 'finished');
 });
 
 test("an estimate's source is said as model.ETASource does", () => {
@@ -65,7 +68,7 @@ test("an estimate's source is said as model.ETASource does", () => {
   for (const [e, want] of cases) assert.equal(etaSource(e), want, JSON.stringify(e));
 });
 
-test('an estimate whose latest time passed ran out, as model.LiveETA says', () => {
+test('an estimate whose latest time passed, or of a run that ended, ran out, as model.LiveETA says', () => {
   const now = Date.parse('2026-12-06T10:00:00Z');
   const eta = (from, to) => ({ from: new Date(now + from * 60e3).toISOString(), to: new Date(now + to * 60e3).toISOString() });
   const cases = [
@@ -76,5 +79,6 @@ test('an estimate whose latest time passed ran out, as model.LiveETA says', () =
     [eta(-60, -1), false],
     [{ from: 'never', to: 'never' }, false],
   ];
-  for (const [e, want] of cases) assert.equal(etaLive(e, now), want, JSON.stringify(e));
+  for (const [e, want] of cases) assert.equal(etaLive(e, false, now), want, JSON.stringify(e));
+  assert.equal(etaLive(eta(12, 20), true, now), false, 'a run that ended');
 });

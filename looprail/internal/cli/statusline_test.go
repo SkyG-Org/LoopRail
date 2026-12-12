@@ -343,7 +343,8 @@ func TestStatusShowsTheOperatorsUpdate(t *testing.T) {
 }
 
 // looprail runs status says a paused run is paused while its process owns
-// the folder, and not once the process died or the run ended.
+// the folder, and not once the process died or the run ended, in its text
+// and in its --json.
 func TestStatusOfAPausedRun(t *testing.T) {
 	project := t.TempDir()
 	paused := func() rundir.State {
@@ -355,14 +356,15 @@ func TestStatusOfAPausedRun(t *testing.T) {
 	exit := 1
 	ended.Exit, ended.Finished = &exit, ago(0)
 	for _, c := range []struct {
-		id   string
-		st   rundir.State
-		live bool
-		want string
+		id    string
+		st    rundir.State
+		live  bool
+		want  string
+		pause string
 	}{
-		{"paused", paused(), true, "single-ticket: paused (a person paused it: no step runs until they resume it)\n"},
-		{"died-paused", paused(), false, "single-ticket: not finished (still running, or its process died)\n"},
-		{"ended-paused", ended, true, "single-ticket: finished, exit 1\n"},
+		{"paused", paused(), true, "single-ticket: paused (a person paused it: no step runs until they resume it)\n", engine.Paused},
+		{"died-paused", paused(), false, "single-ticket: not finished (still running, or its process died)\n", ""},
+		{"ended-paused", ended, true, "single-ticket: finished, exit 1\n", ""},
 	} {
 		writeLiveRun(t, project, c.id, c.st, c.live)
 		var out, errOut strings.Builder
@@ -371,6 +373,17 @@ func TestStatusOfAPausedRun(t *testing.T) {
 		}
 		if !strings.HasPrefix(out.String(), c.want) {
 			t.Errorf("%s: status starts %q, want %q", c.id, strings.SplitAfter(out.String(), "\n")[0], c.want)
+		}
+		out.Reset()
+		if code := Run(t.Context(), []string{"status", "--json", "--project", project, c.id}, nil, &out, &errOut); code != 0 {
+			t.Fatalf("%s: --json exit %d: %s", c.id, code, errOut.String())
+		}
+		var report statusReport
+		if err := json.Unmarshal([]byte(out.String()), &report); err != nil {
+			t.Fatalf("%s: --json: %v", c.id, err)
+		}
+		if report.State.Pause != c.pause {
+			t.Errorf("%s: --json pause %q, want %q", c.id, report.State.Pause, c.pause)
 		}
 	}
 }
