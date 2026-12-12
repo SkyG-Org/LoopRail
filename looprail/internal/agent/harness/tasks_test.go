@@ -517,3 +517,45 @@ func TestAbandonStopsTheTasksAtOnce(t *testing.T) {
 		}
 	})
 }
+
+// An autonomous turn the agent starts after abandon returned is stopped,
+// and the next prompt opens only once that stop, its session/cancel
+// included, is done, so the cancel cannot reach the prompt's turn. A stop
+// that starts once a prompt is open sends no session/cancel, and nothing of
+// either stop is left behind.
+func TestTheNextPromptWaitsForTheStopOfADroppedTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		agent := &stopAgent{}
+		s := pipeSession(t, agent, Spec{})
+		s.client.onDropped = s.stopDropped
+		s.client.tasks.Apply(bgtask.Update{Kind: bgtask.KindSpawned, ID: "b1"})
+		s.abandon(context.Background(), s.client.tasks.Live())
+		hear(s, turnStarted)
+		start := time.Now()
+		s.promptStarted(context.Background())
+		if took := time.Since(start); took != stopWait {
+			t.Errorf("the prompt opened after %v, want once the stop's stopWait ran out, %v", took, stopWait)
+		}
+		if n := agent.cancels.Load(); n != 1 {
+			t.Fatalf("%d session/cancel before the prompt opened, want 1", n)
+		}
+		s.stopDropped([]bgtask.Task{{ID: "autonomous-turn-2", Type: bgtask.TurnType}})
+		s.waitDropped(context.Background())
+		synctest.Wait()
+		if n := agent.cancels.Load(); n != 1 {
+			t.Errorf("%d session/cancel, want none sent once the prompt opened", n)
+		}
+		if len(s.dropStops) > 0 {
+			t.Errorf("%d stops left behind", len(s.dropStops))
+		}
+		log := s.client.log.(*syncBuffer).String()
+		for _, line := range []string{
+			"looprail: abandoned an autonomous turn the agent started after its tasks were stopped: cancelled, though the harness did not report the turn ended\n",
+			"looprail: abandoned an autonomous turn the agent started after its tasks were stopped: could not stop it: ",
+		} {
+			if !strings.Contains(log, line) {
+				t.Errorf("the log has no %q: %s", line, log)
+			}
+		}
+	})
+}

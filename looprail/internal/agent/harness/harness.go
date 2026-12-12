@@ -289,8 +289,9 @@ type Session struct {
 	// async is set when the harness advertised the AIR asyncTasks
 	// capability.
 	async bool
-	// dropStops holds a channel for each stop of a dropped turn, closed
-	// when the stop is done.
+	// dropStops holds a channel for each stop of a dropped turn still
+	// going, closed when it is done. dropMu also orders a stop's choice to
+	// cancel the turn against the next prompt's start, as stopDropped says.
 	dropMu    sync.Mutex
 	dropStops []chan struct{}
 	// Agent and Version are the name and version the harness gave in
@@ -680,7 +681,7 @@ func (s *Session) Prompt(ctx context.Context, text string) (Turn, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	s.client.begin(s.id, func(err error) { cancel(err) })
-	s.client.tasks.PromptStarted()
+	s.promptStarted(ctx)
 	resp, err := call(ctx, s, "session/prompt", func(ctx context.Context) (acp.PromptResponse, error) {
 		return s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: []acp.ContentBlock{acp.TextBlock(text)}})
 	})
@@ -769,6 +770,7 @@ func (s *Session) Close() error {
 		<-s.exited
 	}
 	s.group.Release()
+	s.waitDropped(context.Background())
 	return s.stderr.Close()
 }
 
@@ -779,6 +781,7 @@ func (s *Session) Kill() error {
 	s.group.Kill()
 	<-s.exited
 	s.group.Release()
+	s.waitDropped(context.Background())
 	return s.stderr.Close()
 }
 

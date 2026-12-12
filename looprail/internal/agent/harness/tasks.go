@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 	"time"
 
@@ -372,7 +373,9 @@ func (s *Session) abandon(ctx context.Context, live []bgtask.Task) {
 	notes := make([]string, len(live))
 	var wg sync.WaitGroup
 	for i, task := range live {
-		wg.Go(func() { notes[i] = s.stop(ctx, task) })
+		// No prompt is open: abandon runs after session/prompt returned,
+		// and the next is sent only once Prompt returns.
+		wg.Go(func() { notes[i] = s.stop(ctx, task, true) })
 	}
 	wg.Wait()
 	for i, task := range live {
@@ -390,27 +393,36 @@ func (s *Session) abandon(ctx context.Context, live []bgtask.Task) {
 // started after a turn abandoned its tasks, outside a prompt, as a stop's
 // answer: the turn holds no wait, but what it does would land after the
 // step that abandoned it ended. Each stop has its own stopWait, and the log
-// says how it went.
+// says how it went. The next prompt is sent only once the stops started
+// before it are done, and Close and Kill wait for them too. A stop started
+// once the next prompt is open does not cancel the turn, which would cancel
+// that prompt's turn.
 func (s *Session) stopDropped(turns []bgtask.Task) {
+	s.dropMu.Lock()
+	defer s.dropMu.Unlock()
+	mayCancel := !s.client.tasks.Prompting()
 	for _, task := range turns {
 		done := make(chan struct{})
-		s.dropMu.Lock()
 		s.dropStops = append(s.dropStops, done)
-		s.dropMu.Unlock()
 		go func() {
-			defer close(done)
+			defer func() {
+				s.dropMu.Lock()
+				s.dropStops = slices.DeleteFunc(s.dropStops, func(c chan struct{}) bool { return c == done })
+				s.dropMu.Unlock()
+				close(done)
+			}()
 			ctx, cancel := context.WithTimeout(context.Background(), stopWait)
 			defer cancel()
-			s.client.logf("looprail: abandoned an autonomous turn the agent started after its tasks were stopped: %s\n", s.stop(ctx, task))
+			s.client.logf("looprail: abandoned an autonomous turn the agent started after its tasks were stopped: %s\n", s.stop(ctx, task, mayCancel))
 		}()
 	}
 }
 
-// waitDropped waits for the stops stopDropped started, until ctx ends.
+// waitDropped waits for the stops stopDropped started so far, until ctx
+// ends. Each has its own stopWait, so the wait is bounded.
 func (s *Session) waitDropped(ctx context.Context) {
 	s.dropMu.Lock()
-	stops := s.dropStops
-	s.dropStops = nil
+	stops := slices.Clone(s.dropStops)
 	s.dropMu.Unlock()
 	for _, done := range stops {
 		select {
@@ -421,34 +433,53 @@ func (s *Session) waitDropped(ctx context.Context) {
 	}
 }
 
+// promptStarted opens a prompt for the tracker, then waits for the stops of
+// dropped turns started before it: once it is open, no new stop cancels a
+// turn, and the session/cancel of an earlier one goes out, and is waited
+// for, before session/prompt does.
+func (s *Session) promptStarted(ctx context.Context) {
+	s.dropMu.Lock()
+	s.client.tasks.PromptStarted()
+	s.dropMu.Unlock()
+	s.waitDropped(ctx)
+}
+
 // stop asks the harness to stop one abandoned task, and says how that went.
-// An autonomous turn, when the harness does not stop it, is cancelled,
-// unless a prompt is open, whose turn session/cancel would end.
-func (s *Session) stop(ctx context.Context, task bgtask.Task) string {
-	err := s.stopTask(ctx, task.ID)
+// An autonomous turn the harness does not stop is cancelled when mayCancel
+// is set, which is when no prompt is open whose turn session/cancel would
+// end. A turn's stop has half of ctx's time, and session/cancel the rest:
+// it goes out only while time is left, and the turn's end is waited for.
+func (s *Session) stop(ctx context.Context, task bgtask.Task, mayCancel bool) string {
+	cancelling := task.Turn() && mayCancel
+	stopCtx := ctx
+	if deadline, ok := ctx.Deadline(); ok && cancelling {
+		var cancel context.CancelFunc
+		stopCtx, cancel = context.WithTimeout(ctx, time.Until(deadline)/2)
+		defer cancel()
+	}
+	err := s.stopTask(stopCtx, task.ID)
 	if err == nil {
 		return "stopped"
 	}
-	if !task.Turn() || s.client.tasks.Prompting() {
+	if !cancelling || ctx.Err() != nil {
 		return "could not stop it: " + err.Error()
 	}
 	end, done := s.client.awaitEnd(task.ID)
 	defer done()
-	// session/cancel is a notification: sending it waits for no answer, so
-	// it goes out also when the stop used up stopWait.
-	if s.conn.Cancel(context.WithoutCancel(ctx), acp.CancelNotification{SessionId: s.id}) != nil {
+	if s.conn.Cancel(ctx, acp.CancelNotification{SessionId: s.id}) != nil {
 		return "could not stop it: " + err.Error()
 	}
 	// A harness may read session/cancel after a prompt sent next, and
 	// cancel that prompt instead, as acp-go-sdk's agents do: it queues
 	// notifications but serves each request at once. The turn's end shows
-	// the cancel was read, so it is waited for, within stopWait.
+	// the cancel was read, so it is waited for, within ctx.
 	select {
 	case <-end:
 		return "cancelled"
 	case <-ctx.Done():
-		return "cancelled, though the harness did not report the turn ended"
+	case <-s.conn.Done():
 	}
+	return "cancelled, though the harness did not report the turn ended"
 }
 
 // stopTask asks the harness to stop one background task, as claude-agent-acp
