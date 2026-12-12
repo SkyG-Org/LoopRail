@@ -36,7 +36,10 @@
 // with no key or a repeated one, and too few or too many items are flagged
 // in place, on the cell or the column's key, and listed under the grid,
 // with the list's JSON as it stands; live-ask.js sends nothing while one
-// shows. Edit as JSON edits the whole list in the editor instead, where an
+// shows. A pattern is checked in the page only when it is cheap to run:
+// one with a repeat that holds a repeat or a |, a value it would take too
+// many tries on, and the cells past the tries a check of the whole list may
+// spend are left to the server. Edit as JSON edits the whole list in the editor instead, where an
 // item the grid cannot show is written; Edit as a grid goes back when the
 // JSON is a list the grid can show. It is looprail.grid:
 //
@@ -217,22 +220,120 @@ namespace looprail.grid {
     return values.map(quoted).join(', ');
   }
 
+  // Pattern is a schema's pattern compiled for the page, with the choices
+  // a backtracking engine makes on it, which shape counts.
+  interface Pattern extends Shape {
+    re: RegExp;
+  }
+
   // patterns holds each pattern compiled, and null for one only the
   // server checks, with Go's RE2.
-  const patterns = new Map<string, RegExp | null>();
+  const patterns = new Map<string, Pattern | null>();
 
-  function pattern(p: string): RegExp | null {
-    let re = patterns.get(p);
-    if (re === undefined) {
+  function pattern(p: string): Pattern | null {
+    let pt = patterns.get(p);
+    if (pt === undefined) {
       const js = asJS(p);
+      const s = js === null ? null : shape(js);
       try {
-        re = js === null ? null : new RegExp(js, 'u');
+        pt = js === null || s === null ? null : { ...s, re: new RegExp(js, 'u') };
       } catch {
-        re = null;
+        pt = null;
       }
-      patterns.set(p, re);
+      patterns.set(p, pt);
     }
-    return re;
+    return pt;
+  }
+
+  // Shape is what a backtracking engine may try on a pattern: its repeats
+  // that leave a choice of count, such as *, + and {2,}, and its |.
+  export interface Shape {
+    repeats: number;
+    bars: number;
+  }
+
+  // shape counts the choices of a pattern given as JavaScript, or gives
+  // null when a repeat holds a repeat or a |, as ^(a+)+$ and (a|a)*$ do:
+  // the browser's engine backtracks through such a pattern in time that
+  // grows exponentially with the value, and the page must not hang on an
+  // agent's pattern, so only the server, whose RE2 runs in linear time,
+  // checks it. Patterns that reach the page compile in RE2, so they hold
+  // no backreference and no lookaround.
+  export function shape(js: string): Shape | null {
+    const open: boolean[] = []; // whether each open group holds a choice
+    const s: Shape = { repeats: 0, bars: 0 };
+    const mark = (): void => {
+      if (open.length) open[open.length - 1] = true;
+    };
+    for (let i = 0; i < js.length; i++) {
+      const ch = js[i];
+      let held = false;
+      if (ch === '\\') i++;
+      else if (ch === '[') {
+        if (js[i + 1] === '^') i++;
+        for (i++; i < js.length && js[i] !== ']'; i++) if (js[i] === '\\') i++;
+      } else if (ch === '(') {
+        open.push(false);
+        continue;
+      } else if (ch === ')') held = open.pop() ?? false;
+      else if (ch === '|') {
+        s.bars++;
+        mark();
+        continue;
+      }
+      const q = quantifier(js, i + 1);
+      if (q) {
+        if (held) return null;
+        if (q.choice) {
+          s.repeats++;
+          mark();
+        }
+        i += q.len;
+      }
+      if (held) mark();
+    }
+    return s;
+  }
+
+  // quantifier reads the quantifier at js[i], if there is one: its length,
+  // with a lazy ?, and whether it leaves a choice of count, as {3} does not.
+  function quantifier(js: string, i: number): { len: number; choice: boolean } | null {
+    let q: { len: number; choice: boolean } | null = null;
+    if ('*+?'.indexOf(js[i]) >= 0) q = { len: 1, choice: true };
+    else if (js[i] === '{') {
+      const m = /^\{(\d+)(,(\d*))?\}/.exec(js.slice(i));
+      if (m) q = { len: m[0].length, choice: m[2] !== undefined && m[3] !== m[1] };
+    }
+    if (q && js[i + q.len] === '?') q.len++;
+    return q;
+  }
+
+  // valueTries is the most tries the page lets a pattern make on one
+  // value, and checkTries the most it lets the patterns make on all the
+  // values of one check of the list, which runs on every keystroke. V8
+  // spends about 0.5 to 1 ns a try on a laptop, and the 5.4 s that
+  // ^(a+)+$ takes on 30 characters is about 5 ns a step: at that slower
+  // rate a value costs at most 0.5 ms and a whole check at most 5 ms, however
+  // many rows the grid has.
+  const valueTries = 1e5;
+  const checkTries = 1e6;
+
+  // Budget is the tries the patterns of one check have left.
+  export interface Budget {
+    tries: number;
+  }
+
+  // tries is the most tries the engine makes testing a pattern on a value
+  // of n characters, or Infinity above valueTries. With no repeat holding
+  // a choice, it tries at most every start, every split of the value among
+  // the repeats and every side of each |: (n+1) · C(n+repeats, repeats) ·
+  // 2^bars. A value it cannot afford only the server checks, so a long
+  // value, a pattern of many repeats or a grid of many rows cannot stall
+  // the page either.
+  export function tries(s: Shape, n: number): number {
+    let t = (n + 1) * Math.pow(2, s.bars);
+    for (let k = 1; k <= s.repeats && t <= valueTries; k++) t = (t * (n + k)) / k;
+    return t <= valueTries ? t : Infinity;
   }
 
   // asJS gives an RE2 pattern as a JavaScript one of the same meaning, or
@@ -296,8 +397,9 @@ namespace looprail.grid {
   }
 
   // rule is what a value breaks of its column's enum and bounds, worded as
-  // the server words it, or '' when it keeps them.
-  function rule(v: unknown, col: Value): string {
+  // the server words it, or '' when it keeps them. Its pattern is tested
+  // only while the tries it needs fit in what budget has left.
+  function rule(v: unknown, col: Value, budget: Budget): string {
     if (typeof v === 'number') {
       if (col.minimum !== undefined && v < col.minimum) return v + ' is below minimum ' + col.minimum;
       if (col.maximum !== undefined && v > col.maximum) return v + ' is above maximum ' + col.maximum;
@@ -309,16 +411,20 @@ namespace looprail.grid {
       const n = Array.from(v).length;
       if (col.min_length !== undefined && n < col.min_length) return quoted(v) + ' is ' + n + ' characters, below minLength ' + col.min_length;
       if (col.max_length !== undefined && n > col.max_length) return quoted(v) + ' is ' + n + ' characters, above maxLength ' + col.max_length;
-      const re = col.pattern ? pattern(col.pattern) : null;
-      if (re && col.pattern && !re.test(v)) return quoted(v) + ' does not match pattern ' + quoted(col.pattern);
+      const pt = col.pattern ? pattern(col.pattern) : null;
+      const t = pt ? tries(pt, n) : Infinity;
+      if (pt && col.pattern && t <= budget.tries) {
+        budget.tries -= t;
+        if (!pt.re.test(v)) return quoted(v) + ' does not match pattern ' + quoted(col.pattern);
+      }
     }
     return '';
   }
 
-  export function cell(text: string, col: Value): Cell {
+  export function cell(text: string, col: Value, budget: Budget = { tries: valueTries }): Cell {
     const c = parse(text, col);
     if (c.err !== undefined || 'blank' in c) return c;
-    const msg = rule(c.v, col);
+    const msg = rule(c.v, col, budget);
     return msg ? { err: msg } : c;
   }
 
@@ -341,8 +447,8 @@ namespace looprail.grid {
     return '';
   }
 
-  function valueProblem(v: unknown, col: Value): string {
-    return typeProblem(v, col) || rule(v, col);
+  function valueProblem(v: unknown, col: Value, budget: Budget): string {
+    return typeProblem(v, col) || rule(v, col, budget);
   }
 
   function isObject(v: unknown): v is Record<string, unknown> {
@@ -405,11 +511,12 @@ namespace looprail.grid {
     const problems: Problem[] = [];
     const items: unknown[] = [];
     const rowOf: number[] = [];
+    const budget: Budget = { tries: checkTries };
     if (spec.type === 'object') keyProblems(cols, rows, problems);
     rows.forEach((row, r) => {
       if (blankRow(row)) return;
       if (spec.type !== 'object') {
-        const c = cell(row[0] || '', cols[0]);
+        const c = cell(row[0] || '', cols[0], budget);
         if (c.err !== undefined) problems.push({ row: r, col: 0, msg: c.err });
         items.push(c.err !== undefined ? row[0] : c.v);
         rowOf.push(r);
@@ -418,7 +525,7 @@ namespace looprail.grid {
       const item: Record<string, unknown> = {};
       cols.forEach((col, i) => {
         if (col.free && !col.name.trim()) return;
-        const c = cell(row[i] || '', col);
+        const c = cell(row[i] || '', col, budget);
         if (c.err !== undefined) problems.push({ row: r, col: i, msg: c.err });
         else if (c.v !== undefined) item[col.name] = c.v;
         else if (col.required) problems.push({ row: r, col: i, msg: 'needs ' + (col.title || col.name) });
@@ -434,9 +541,10 @@ namespace looprail.grid {
     if (!Array.isArray(v)) return [{ row: -1, col: -1, msg: 'must be a list, in [ ]' }];
     const cols = spec.type === 'object' ? spec.columns || [] : columns(spec);
     const problems: Problem[] = [];
+    const budget: Budget = { tries: checkTries };
     v.forEach((item, r) => {
       if (spec.type !== 'object') {
-        const msg = valueProblem(item, cols[0]);
+        const msg = valueProblem(item, cols[0], budget);
         if (msg) problems.push({ row: r, col: 0, msg });
         return;
       }
@@ -450,7 +558,7 @@ namespace looprail.grid {
           problems.push({ row: r, col: -1, msg: 'has ' + quoted(k) + ', which is not one of its properties' });
           continue;
         }
-        const msg = valueProblem(item[k], spec.extra);
+        const msg = valueProblem(item[k], spec.extra, budget);
         if (msg) problems.push({ row: r, col: -1, msg: quoted(k) + ': ' + msg });
       }
       cols.forEach((col, i) => {
@@ -458,7 +566,7 @@ namespace looprail.grid {
           if (col.required) problems.push({ row: r, col: i, msg: 'needs ' + (col.title || col.name) });
           return;
         }
-        const msg = valueProblem(item[col.name], col);
+        const msg = valueProblem(item[col.name], col, budget);
         if (msg) problems.push({ row: r, col: i, msg });
       });
     });
