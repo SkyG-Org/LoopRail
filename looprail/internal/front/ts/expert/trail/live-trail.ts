@@ -932,21 +932,6 @@ namespace looprail.trail {
       .join(' ▸ ');
   }
 
-  // said is what the index names an item episode e by: its value when the
-  // run cut an object or a list short, which looprail.trailNames reads
-  // field by field, else its title, so a string cut short is named as its
-  // item is, never by its cut JSON.
-  function said(e: Episode): string {
-    const r = e.item && e.item.raw;
-    if (typeof r !== 'string') return e.title;
-    try {
-      JSON.parse(r);
-      return e.title;
-    } catch {
-      return looprail.loopback.cutShort(r) ? r : e.title;
-    }
-  }
-
   // index is the failures and send-backs of the run grouped as the jump
   // index lists them: a failure under the step that failed, a send-back
   // under the step it sent the run back to, the groups by their first
@@ -976,7 +961,7 @@ namespace looprail.trail {
         by.set(id, g);
         groups.push(g);
       }
-      const item = TN.named(at ? said(at) : '');
+      const item = TN.named(at ? TN.said(at.item && at.item.raw, at.title) : '');
       g.rows.push({
         id: back ? e.id + '~back' : e.id,
         ep: e.id,
