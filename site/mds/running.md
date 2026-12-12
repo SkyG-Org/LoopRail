@@ -20,7 +20,7 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 - With none of `--web`, `--tui`, `--std` and `--detach`, at a terminal, `run` asks `Follow the run how [1-3, Enter for web]?` before it starts the runner. `1` or Enter alone runs it as `--web` does, `2` as `--tui` and `3` as `--detach`. Anything else, the end of stdin or Ctrl-C is exit 2, and no runner starts.
 - A call passes at most one mode flag. The choice is not remembered, so a script at a terminal passes one, such as `--tui`.
 - It asks once, after the pick of a looprail when a name matches two, after the offer to [update an older file](#updating-an-older-file), and before the [Nix shell](nix-shell.md). `run --continue`, `run --fresh` and `runs resume` ask too, and `runs resume` passes its mode flag to `run`.
-- It asks nothing when `CI` is set or the looprail comes from stdin, and `run` goes to the terminal UI as before.
+- It asks nothing when `CI` is set or the looprail comes from stdin. With `CI` set at a terminal, `run` opens the terminal UI. A looprail on stdin is exit 2 with no mode flag, since the terminal UI needs a file: pass `--std`, as in `cat x.toml | looprail run --std`.
 - It asks nothing either when stdin or stdout is not a terminal, such as a pipe or `/dev/null`. Then `run` with no mode flag exits 2 and says to pass `--std`.
 
 ## Updating an older file
@@ -40,7 +40,7 @@ A file of the current major that does not load gets the same offer when moving i
 | ------------------ | --------- |
 | `--web`, `--tui`, with stdin a terminal | In the front end: a modal on the page, the box of the terminal UI. |
 | No mode flag, at a terminal | As text, before the mode prompt. With `CI` set, the text offer is skipped, as the mode prompt is, and the run goes on to the terminal UI, which offers in its box as `--tui` does. `--web`, `--tui` and `--std --offer-migrate` ask for the offer, so `CI` does not stop it. |
-| `--std` with [`--offer-migrate`](../../docs/reference/cli/run.md#flags) | As a [`migrate` event](../../docs/reference/protocol/events/migrate.md), before any step and any `inputs` event, for the program driving the run to show a person. The run waits for the [`migrate` reply](../../docs/reference/protocol/replies/migrate.md). |
+| `--std` with [`--offer-migrate`](../../docs/reference/cli/run.md#flags) | As a [`migrate` event](../../docs/reference/protocol/events/migrate.md), before any step and any `inputs` event, for the program driving the run to show a person. The run waits for the [`migrate` reply](../../docs/reference/protocol/replies/migrate.md). A looprail on stdin gets none, exit 2. |
 | [`--migrate`](../../docs/reference/cli/run.md#flags) | Never asked: the files are updated in any mode, and the run starts. With a step left by hand nothing is written, exit 2, and `--web` opens no page. |
 | `--std` without `--offer-migrate`, `--detach`, `--yes`, [`--unattended`](run-control.md#running-unattended), no terminal, a run of an MCP server | Never, and nothing is written: the run fails, exit 2, naming the files, their counts and `looprail migrate --write <file>`. A looprail on stdin is never rewritten either. |
 | `--continue`, `runs resume` | Never: a run does not continue across a major, so the error names `looprail run --fresh`. |
