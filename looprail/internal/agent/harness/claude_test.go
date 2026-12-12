@@ -36,7 +36,8 @@ func startClaude(t *testing.T, api *fakeClaude) (*Session, string) {
 }
 
 // startClaudeSpec is startClaude with the session's spec, whose command,
-// model, directory, environment and stderr it sets.
+// model, directory, environment and stderr it sets. A spec whose stderr is
+// a *syncBuffer keeps it.
 func startClaudeSpec(t *testing.T, api *fakeClaude, spec Spec) (*Session, string) {
 	t.Helper()
 	bin := acptest.ClaudeACP(t)
@@ -50,7 +51,10 @@ func startClaudeSpec(t *testing.T, api *fakeClaude, spec Spec) (*Session, string
 		t.Fatal(err)
 	}
 	env := acptest.ClaudeEnv(home, srv.URL)
-	stderr := &syncBuffer{}
+	stderr, ok := spec.Stderr.(*syncBuffer)
+	if !ok {
+		stderr = &syncBuffer{}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
 	if spec.Command == nil {
@@ -187,4 +191,45 @@ func TestClaudeWaitsForABackgroundCommand(t *testing.T) {
 	if tasks := s.Tasks(); len(tasks) < 1 || slices.ContainsFunc(tasks, func(task bgtask.Task) bool { return !task.Terminal() }) {
 		t.Errorf("tasks %+v", tasks)
 	}
+}
+
+// TestClaudeStopsTheAgentsOwnTurn runs the real claude-agent-acp through an
+// abandon of the agent's own turn: the prompt's turn starts a background
+// command and answers with its JSON, then the turn the command's
+// notification starts runs a foreground command that would sleep ten
+// minutes. At the idle limit, looprail stops that turn as a task, the
+// harness says it stopped it, and the command is gone.
+func TestClaudeStopsTheAgentsOwnTurn(t *testing.T) {
+	stderr := &syncBuffer{}
+	api := &fakeClaude{Answers: []string{`Started. {"ok":true}`}, Answer: "Nothing more."}
+	s, work := startClaudeSpec(t, api, Spec{IdleLimit: 3 * time.Second, Final: endsWithJSON, Stderr: stderr})
+	pidFile := filepath.Join(work, "pid")
+	api.Script(fakeCall{Tool: "Bash", Input: `{"command":"sleep 1","description":"Sleep a second","run_in_background":true}`})
+	api.Later = []fakeCall{{Tool: "Bash", Input: fmt.Sprintf(`{"command":"echo $$ > %s; exec sleep 600","description":"Sleep ten minutes"}`, pidFile)}}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	turn, err := s.Prompt(ctx, "code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(turn.Text) != `Started. {"ok":true}` {
+		t.Errorf("last message %q", turn.Text)
+	}
+	if !slices.ContainsFunc(turn.Abandoned, bgtask.Task.Turn) {
+		t.Fatalf("the agent's own turn was not abandoned: %+v", turn.Abandoned)
+	}
+	if line := "looprail: abandoned the agent's own turn: stopped\n"; !strings.Contains(stderr.String(), line) {
+		t.Errorf("the log has no %q", line)
+	}
+	b, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("the turn's command did not run: %v", err)
+	}
+	var pid int
+	if _, err := fmt.Sscan(string(b), &pid); err != nil {
+		t.Fatalf("pid %q: %v", b, err)
+	}
+	waitfor.WaitFor(t, "the stopped turn's command to end", func() bool {
+		return syscall.Kill(pid, 0) != nil
+	})
 }

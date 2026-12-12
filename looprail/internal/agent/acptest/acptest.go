@@ -186,7 +186,7 @@ func (a *agent) script(id acp.SessionId, script string) error {
 			u = map[string]any{"sessionUpdate": "async_task_state_update", "asyncTaskId": arg(0), "state": arg(1), "toolCallId": "tc-" + arg(0)}
 		case "turn":
 			u = map[string]any{"sessionUpdate": "async_task_spawned", "asyncTaskId": "autonomous-turn-" + arg(0), "name": "Claude is working", "taskType": "turn",
-				"showInTranscript": false, "canStop": false}
+				"showInTranscript": false, "canStop": true}
 		case "turn-end":
 			u = map[string]any{"sessionUpdate": "async_task_state_update", "asyncTaskId": "autonomous-turn-" + arg(0), "state": "completed"}
 		case "compact":
@@ -685,7 +685,9 @@ func countCall(path string) (int, error) {
 }
 
 // HandleExtensionMethod answers bgtask.StopMethod as claude-agent-acp does:
-// it reports the task stopped, to an AIR client, and answers {stopped}. With
+// it reports the task stopped, to an AIR client, and answers {stopped}. It
+// stops an autonomous turn's task too, as claude-agent-acp does from 0.99 by
+// interrupting the turn. With
 // -keep-tasks it stops none. With -stop-turn it then starts an autonomous
 // turn for the stop, which never ends.
 func (a *agent) HandleExtensionMethod(_ context.Context, method string, params json.RawMessage) (any, error) {

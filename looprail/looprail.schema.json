@@ -1600,7 +1600,7 @@
               "pattern": "^(unlimited|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$"
             }
           ],
-          "description": "Longest silent wait on background tasks, or `unlimited`; unset, `1h`. Past it, a JSON reply [stops them](#background-tasks), and none fails.",
+          "description": "How long the step may wait for its background tasks with no update from the harness: a duration such as `30m`, or `unlimited`. Unset, it is `1h`. When the wait runs out, a step whose last message ends with its JSON stops the tasks and goes on to its outputs, and one whose last message has none fails.",
           "type": "string"
         },
         "input": {

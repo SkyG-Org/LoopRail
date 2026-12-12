@@ -101,8 +101,9 @@ type Spec struct {
 	// the harness has yet to report. Nil takes every message as final.
 	Final func(text string) bool
 	// Grace is how long the turn waits for an autonomous turn after a
-	// background task ends, or for a task to be reported. Zero is
-	// bgtask.DefaultGrace.
+	// background task ends, or for a task to be reported once nothing is
+	// live: from the prompt's end, or from the last time something was.
+	// Zero is bgtask.DefaultGrace.
 	Grace time.Duration
 	// Quiet is how long an autonomous turn the harness does not announce may
 	// go silent before it is taken to have ended. Zero is bgtask.DefaultQuiet.
@@ -257,8 +258,9 @@ type Turn struct {
 	// it asked for them. The agent saw each as a failed call and went on.
 	Refused []Refusal
 	// Abandoned is the background tasks still live when the turn, its last
-	// message Final, went IdleLimit with no update: looprail stopped them, or
-	// tried to, and no later turn waits for them. Text is then that Final
+	// message Final, went IdleLimit with no update, the agent's own
+	// autonomous turn among them: looprail stopped them, or tried to, and no
+	// later turn waits for them. Text is then that Final
 	// message, not what the agent said of the stop.
 	Abandoned []bgtask.Task
 }

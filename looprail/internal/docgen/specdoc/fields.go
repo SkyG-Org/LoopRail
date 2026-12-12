@@ -17,7 +17,11 @@ import (
 // static input, an output or a state entry, and only an input and a state entry have a
 // default.
 type field struct {
+	// Desc is the field's description, in the schema and in the spec's table
+	// of fields, and Cell, when set, the shorter text the table shows
+	// instead, for a Desc too long for one of its cells.
 	Desc     string
+	Cell     string
 	Required bool
 	// Not is set where the loader rejects the field at this place, and
 	// says why. The schema leaves the field out.
@@ -372,7 +376,8 @@ var fields = map[string]field{
 		Desc: "The verdict that passes the gate. The agent's JSON holds `verdict`, and any other value rejects the gate.",
 	},
 	"step.idle_limit": {
-		Desc:   "Longest silent wait on background tasks, or `unlimited`; unset, `1h`. Past it, a JSON reply [stops them](#background-tasks), and none fails.",
+		Desc:   "How long the step may wait for its background tasks with no update from the harness: a duration such as `30m`, or `unlimited`. Unset, it is `1h`. When the wait runs out, a step whose last message ends with its JSON stops the tasks and goes on to its outputs, and one whose last message has none fails.",
+		Cell:   "How long the step may wait for its background tasks with no update. Unset, it is `1h`. See [Background tasks](#background-tasks).",
 		Schema: map[string]any{"pattern": `^(unlimited|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`}, Blank: true,
 		Rules: []string{durationRule},
 	},

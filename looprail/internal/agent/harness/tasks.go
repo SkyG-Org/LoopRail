@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
@@ -211,11 +212,13 @@ func (s *Session) Tasks() []bgtask.Task {
 // waitTasks keeps the session's turn going after session/prompt returned
 // while a background task or an autonomous turn is live, so their updates
 // and the autonomous turns' messages are heard. When the last message is
-// not Final, it waits a moment more for a task that is yet to be reported.
+// not Final, it waits for a task that is yet to be reported until a
+// deadline: the grace from the wait's start, or from the last time
+// something was live. An update that leaves nothing live does not move it.
 // A wait that goes IdleLimit with no update is an IdleError, unless the
-// last message is Final: the turn has its answer, so the tasks still live
-// are abandoned and returned, with that answer, which what the agent says
-// of their stop does not replace.
+// last message is Final: the turn has its answer, so the tasks still live,
+// the agent's own turn among them, are stopped and returned, with that
+// answer, which what the agent says of their stop does not replace.
 func (s *Session) waitTasks(ctx context.Context) (*abandonment, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -237,7 +240,12 @@ func (s *Session) waitTasks(ctx context.Context) (*abandonment, error) {
 	}()
 	s.client.setWaiting(true)
 	defer s.client.setWaiting(false)
+	deadline := time.Now().Add(s.grace())
 	for {
+		// A task reported between this look and Wait's own is waited for
+		// with the deadline left as it was: its end sets the tracker's own
+		// grace for the turn it starts, which Wait sits out.
+		busy := s.client.tasks.Busy()
 		err := s.client.tasks.Wait(ctx, s.spec.IdleLimit)
 		s.client.handled()
 		if err != nil {
@@ -254,28 +262,32 @@ func (s *Session) waitTasks(ctx context.Context) (*abandonment, error) {
 			}
 			return nil, fmt.Errorf("waiting for background tasks: %w", err)
 		}
+		if busy {
+			deadline = time.Now().Add(s.grace())
+		}
 		s.client.reportWaiting()
 		if s.spec.Final == nil || s.spec.Final(s.client.lastText()) || !s.BackgroundTasks() {
 			return nil, nil
 		}
-		busy, err := s.settle(ctx)
+		busy, err = s.settle(ctx, deadline)
 		if err != nil || !busy {
 			return nil, err
 		}
 	}
 }
 
-// settle waits up to the grace for a background task to be reported, and
+// settle waits until deadline for a background task to be reported, and
 // reports whether one was. Any task update applied counts, also one whose
 // task has already ended: a task can be reported, end and have its
 // autonomous turn end between the caller's look at the last message and
 // this wait, which leaves nothing live, and the caller looks again. An
-// update applied before that look may wake it once for nothing.
-func (s *Session) settle(ctx context.Context) (bool, error) {
+// update applied before that look may wake it once for nothing. At the
+// deadline, a task that is live counts though no update woke the wait.
+func (s *Session) settle(ctx context.Context, deadline time.Time) (bool, error) {
 	if s.client.tasks.Busy() {
 		return true, nil
 	}
-	timer := time.NewTimer(s.grace())
+	timer := time.NewTimer(time.Until(deadline))
 	defer timer.Stop()
 	select {
 	case <-s.client.applied:
@@ -304,39 +316,62 @@ type abandonment struct {
 	text  string
 }
 
-// stopWait is how long the harness has to stop one abandoned task.
+// stopWait is how long the harness has to stop the abandoned tasks, which
+// it is asked to stop all at once.
 const stopWait = 5 * time.Second
 
 // abandon gives up on the live tasks of a turn that has its answer: it
 // forgets them all, so no later turn waits for them, stopped or not, then
-// asks the harness to stop each task, an autonomous turn aside, which would
-// cut off what the agent says. Until the next prompt, an autonomous turn the
-// harness starts for a stopped task is forgotten too. The log names each
-// task, and whether it stopped.
+// asks the harness to stop each, all at once and within one stopWait. The
+// agent's own turn is stopped too, with session/cancel when the harness
+// does not stop it as a task: the turn's text is already its last message,
+// and what the agent goes on to do would land after the step ended. Until
+// the next prompt, an autonomous turn the harness starts for a stopped task
+// is forgotten too. The log names each task, and whether it stopped. It
+// returns once no task update is being handled.
 func (s *Session) abandon(ctx context.Context, live []bgtask.Task) {
 	ids := make([]string, 0, len(live))
 	for _, task := range live {
 		ids = append(ids, task.ID)
 	}
 	s.client.tasks.Abandon(ids...)
-	for _, task := range live {
-		if task.Turn() {
-			s.client.logf("looprail: abandoned %s\n", task.Label())
-			continue
-		}
-		if err := s.stopTask(ctx, task.ID); err != nil {
-			s.client.logf("looprail: abandoned background task %q: could not stop it: %v\n", task.Label(), err)
-		} else {
-			s.client.logf("looprail: abandoned background task %q: stopped\n", task.Label())
-		}
+	ctx, cancel := context.WithTimeout(ctx, stopWait)
+	defer cancel()
+	notes := make([]string, len(live))
+	var wg sync.WaitGroup
+	for i, task := range live {
+		wg.Go(func() { notes[i] = s.stop(ctx, task) })
 	}
+	wg.Wait()
+	for i, task := range live {
+		name := fmt.Sprintf("background task %q", task.Label())
+		if task.Turn() {
+			name = task.Label()
+		}
+		s.client.logf("looprail: abandoned %s: %s\n", name, notes[i])
+	}
+	s.client.handled()
+}
+
+// stop asks the harness to stop one abandoned task, and says how that went.
+// The agent's own turn, when the harness does not stop it, is cancelled.
+func (s *Session) stop(ctx context.Context, task bgtask.Task) string {
+	err := s.stopTask(ctx, task.ID)
+	if err == nil {
+		return "stopped"
+	}
+	// session/cancel is a notification: sending it waits for no answer, so
+	// it goes out also when the stop used up stopWait.
+	if task.Turn() && s.conn.Cancel(context.WithoutCancel(ctx), acp.CancelNotification{SessionId: s.id}) == nil {
+		return "cancelled"
+	}
+	return "could not stop it: " + err.Error()
 }
 
 // stopTask asks the harness to stop one background task, as claude-agent-acp
-// takes it: {sessionId, asyncTaskId}, answered {stopped}.
+// takes it: {sessionId, asyncTaskId}, answered {stopped}. It stops an
+// autonomous turn's task by interrupting the turn.
 func (s *Session) stopTask(ctx context.Context, id string) error {
-	ctx, cancel := context.WithTimeout(ctx, stopWait)
-	defer cancel()
 	raw, err := s.conn.CallExtension(ctx, bgtask.StopMethod, map[string]string{"sessionId": string(s.id), "asyncTaskId": id})
 	if err != nil {
 		return err
