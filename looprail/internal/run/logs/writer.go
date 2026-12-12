@@ -384,6 +384,15 @@ func (w *Writer) Dir() string {
 	return w.p.dir
 }
 
+// Session is the session of the Log the writer writes to, 0 for a nil
+// writer.
+func (w *Writer) Session() int {
+	if w == nil {
+		return 0
+	}
+	return w.log.Session()
+}
+
 // Write writes one record. It ends the block a Thought or Message started.
 func (w *Writer) Write(e Entry) {
 	if w == nil {

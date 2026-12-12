@@ -143,6 +143,9 @@ func notes(s engine.StepState) []string {
 	if s.Failover != "" {
 		out = append(out, "failover: "+s.Failover)
 	}
+	if s.Session != "" {
+		out = append(out, "session: "+s.Session)
+	}
 	if len(s.Items) > 0 {
 		count := map[string]int{}
 		for _, it := range s.Items {

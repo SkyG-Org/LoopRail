@@ -79,7 +79,7 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 		u.asker = newAsker(ctx, stop, t, servers, runDir)
 		defer u.asker.end()
 	}
-	s, own, err := a.session(ctx, u, failure)
+	s, own, kept, err := a.session(ctx, u, failure)
 	if err != nil {
 		var limited *harness.LimitedError
 		return engine.Result{Err: err, Limited: errors.As(err, &limited)}
@@ -93,6 +93,12 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 			s.b.bind(nil)
 		}
 	}()
+	if note := ResumePrompt(t, kept); note != "" {
+		prompt += note
+		if err := os.WriteFile(filepath.Join(t.Dir, "prompt.md"), []byte(prompt), 0o644); err != nil {
+			warn(u, fmt.Errorf("writing prompt.md: %w", err))
+		}
+	}
 	s.SetIdleLimit(t.Step.IdleWait())
 	res := turns(turnCtx, t, s.conversation, prompt, u.asker)
 	for switches := 1; res.Limited && s.agent != nil && turnCtx.Err() == nil; switches++ {
@@ -250,7 +256,8 @@ type conversation interface {
 // live is a started session and the unit it reports to, which changes when
 // the engine keeps the session for a later unit, and the bridges its state
 // tools and ask_human reach the run through, nil for a session without
-// them. A named agent's session knows its agent and the llm row it runs on.
+// them. A named agent's session knows its agent and the llm row it runs on,
+// and cwd the directory it opened in.
 type live struct {
 	conversation
 	b     *binding
@@ -258,6 +265,27 @@ type live struct {
 	asks  *askBridge
 	agent *spec.NamedAgent
 	row   int
+	cwd   string
+}
+
+// Record is what the run folder keeps of a named agent's session, so that a
+// run that continues can load it again. It makes live an engine.Recorder.
+func (l *live) Record() (engine.SessionRecord, bool) {
+	c, ok := l.conversation.(interface{ ID() string })
+	if !ok || l.agent == nil || c.ID() == "" {
+		return engine.SessionRecord{}, false
+	}
+	row := l.agent.Row(l.row)
+	return engine.SessionRecord{Agent: l.agent.Name, ID: c.ID(), Row: l.row, Provider: row.Provider, Model: row.Model, Cwd: l.cwd}, true
+}
+
+// notLoaded says why the session the unit asked to continue is a new one, ""
+// when it continued.
+func (l *live) notLoaded() string {
+	if c, ok := l.conversation.(interface{ NotLoaded() string }); ok {
+		return c.NotLoaded()
+	}
+	return "the harness's session cannot say whether it continued"
 }
 
 // Close ends the session, then its tools' bridges.
@@ -305,12 +333,13 @@ func (l *live) Talk(ctx context.Context, t *engine.Task, text string) (string, e
 // session gives the unit its session. own says the unit closes it: that of a
 // named agent the engine keeps no lease for. A
 // failover closes the lease's session and starts a new one, which the
-// lease then keeps.
-func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool, error) {
+// lease then keeps. The first unit of a key in a run that continues
+// another loads the session the run folder kept, as carried says.
+func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool, carried, error) {
 	t := u.t
 	named := t.File.NamedAgent(t.Step.Agent.Name)
 	if named == nil {
-		return nil, false, fmt.Errorf("agent.name: no named agent is called %s", t.Step.Agent.Name)
+		return nil, false, carried{}, fmt.Errorf("agent.name: no named agent is called %s", t.Step.Agent.Name)
 	}
 	again := -1
 	if r := t.Retry; r != nil && r.Limited && failure == nil {
@@ -321,7 +350,7 @@ func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool,
 	lease := t.Session
 	if lease == nil {
 		s, err := a.startNamed(ctx, u, named, again)
-		return s, true, err
+		return s, true, carried{}, err
 	}
 	if failure != nil {
 		lease.Drop()
@@ -334,15 +363,22 @@ func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool,
 		if names := lease.Unseen(sessSpec); len(names) > 0 {
 			fmt.Fprintf(u.log, "looprail: the %s session started without the temp folders %s, so it does not see them\n", named.Name, strings.Join(names, ", "))
 		}
-		return held, false, nil
+		return held, false, carried{}, nil
 	}
 	if ok {
 		// Another step hit a usage limit on the row the held session runs on.
 		lease.Drop()
 	}
-	s, err := a.startNamed(ctx, u, named, again)
-	if err != nil {
-		return nil, false, err
+	var s *live
+	var c carried
+	if !ok && failure == nil {
+		s, c = a.reload(ctx, u, lease, named, again)
+	}
+	if s == nil {
+		var err error
+		if s, err = a.startNamed(ctx, u, named, again); err != nil {
+			return nil, false, c, err
+		}
 	}
 	lease.Keep(sessSpec, s)
 	if ok {
@@ -350,7 +386,81 @@ func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool,
 		u.log.Write([]byte("looprail: " + why + "\n"))
 		lease.Renewed(why)
 	}
-	return s, false, nil
+	return s, false, c, nil
+}
+
+// carried is what a unit's session kept from the run its run continues:
+// loaded when it is that run's session, lost when that run had one that
+// could not be continued.
+type carried struct {
+	loaded, lost bool
+}
+
+// reload continues the session of named that the run folder kept from the
+// run this one continues, on the llm row it ran on. When there was one and
+// it could not be continued, the step's event and log say why, and the
+// session reload returns, if any, is a new one on that row. It returns no
+// session when there was none to continue.
+func (a Agent) reload(ctx context.Context, u unit, lease *engine.Lease, named *spec.NamedAgent, again int) (*live, carried) {
+	rec, ok := lease.Earlier()
+	if !ok {
+		if lease.Continued() && u.t.Resume && named.Lifetime == spec.LifetimeRun {
+			lostSession(u, lease, named, "the run folder kept no id of it")
+			return nil, carried{lost: true}
+		}
+		return nil, carried{}
+	}
+	why := reloadable(u, named, rec, again)
+	var s *live
+	if why == "" {
+		var err error
+		if s, err = a.startRow(ctx, u, named.Row(rec.Row), rec.ID); err != nil {
+			why = err.Error()
+		} else {
+			s.agent, s.row = named, rec.Row
+			liveModel(u.t, s)
+			why = s.notLoaded()
+		}
+	}
+	if why != "" {
+		lostSession(u, lease, named, why)
+		return s, carried{lost: true}
+	}
+	line := fmt.Sprintf("looprail: step %s: the %s session %s continues from before the run stopped\n", u.t.Step.Name, named.Name, rec.ID)
+	u.log.Write([]byte(line))
+	if u.t.Output != nil {
+		io.WriteString(u.t.Output, line)
+	}
+	return s, carried{loaded: true}
+}
+
+// reloadable says why the session rec records cannot serve the unit, ""
+// when it can.
+func reloadable(u unit, named *spec.NamedAgent, rec engine.SessionRecord, again int) string {
+	if rec.Agent != named.Name || rec.ID == "" {
+		return "the run folder's record of it is not this agent's"
+	}
+	if rec.Row < 0 || rec.Row >= len(named.LLM) || !slices.Contains(named.Rows(), rec.Row) {
+		return fmt.Sprintf("the agent no longer runs on its llm row, llm[%d]", rec.Row)
+	}
+	row := named.Row(rec.Row)
+	switch {
+	case row.Provider != rec.Provider || row.Model != rec.Model:
+		return fmt.Sprintf("its llm row, llm[%d], changed", rec.Row)
+	case rec.Row != again && u.exhausted.Has(row):
+		return fmt.Sprintf("its llm row, llm[%d], hit a usage limit or an API error earlier in this run", rec.Row)
+	case rec.Cwd != u.t.Cwd:
+		return fmt.Sprintf("it ran in %s, and the step runs in %s", rec.Cwd, u.t.Cwd)
+	}
+	return ""
+}
+
+// lostSession tells the step's event and log that the session of named from
+// before the run stopped could not be continued, and why.
+func lostSession(u unit, lease *engine.Lease, named *spec.NamedAgent, why string) {
+	note := fmt.Sprintf("a new %s session: its session from before the run stopped could not be continued (%s), so the agent has no context from the steps before", named.Name, why)
+	u.log.Write([]byte("looprail: " + note + "\n"))
+	lease.Renewed(note)
 }
 
 func sessionSpec(u unit) engine.SessionSpec {
@@ -390,7 +500,7 @@ func (a Agent) startNamed(ctx context.Context, u unit, named *spec.NamedAgent, a
 			continue
 		}
 		tried = true
-		s, err := a.startRow(ctx, u, row)
+		s, err := a.startRow(ctx, u, row, "")
 		if err == nil {
 			s.agent, s.row = named, i
 			liveModel(u.t, s)
@@ -414,7 +524,9 @@ func liveModel(t *engine.Task, s *live) {
 	}
 }
 
-func (a Agent) startRow(ctx context.Context, u unit, row spec.LLM) (*live, error) {
+// startRow starts a session of row, continuing the session load names when
+// it is not "".
+func (a Agent) startRow(ctx context.Context, u unit, row spec.LLM, load string) (*live, error) {
 	command, err := harness.ResolveCommand(row.Provider, row.Command, harnessCommands(u.t.File))
 	if err != nil {
 		return nil, err
@@ -435,7 +547,7 @@ func (a Agent) startRow(ctx context.Context, u unit, row spec.LLM) (*live, error
 	for k, v := range row.Config {
 		config[k] = fmt.Sprint(v)
 	}
-	s, err := a.startHarness(ctx, u, command, model, config, env)
+	s, err := a.startHarness(ctx, u, command, model, config, env, load)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", command[0], err)
 	}
@@ -620,8 +732,8 @@ func LastJSON(text string) (map[string]any, error) {
 // startHarness starts a harness that reports to u's unit, with env, the
 // row's own variables, under the step's env. A gate's session is not
 // read-only for now: the brief and the prompt ask it to change nothing, and
-// nothing enforces it.
-func (a Agent) startHarness(ctx context.Context, u unit, command []string, model string, config, env map[string]string) (*live, error) {
+// nothing enforces it. load is the session to continue, "" for a new one.
+func (a Agent) startHarness(ctx context.Context, u unit, command []string, model string, config, env map[string]string, load string) (*live, error) {
 	t, b := u.t, &binding{}
 	b.bind(&u)
 	servers, bridge, err := a.withStateTools(u, b)
@@ -640,7 +752,7 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 		spawn = startSession
 	}
 	s, err := spawn(ctx, harness.Spec{
-		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: servers, ReadOnly: u.readOnly, ServerTools: u.serverTools, Instead: u.instead, Redact: u.redact,
+		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: servers, Load: load, ReadOnly: u.readOnly, ServerTools: u.serverTools, Instead: u.instead, Redact: u.redact,
 		Env:       append(harness.MergeEnv(harness.MergeEnv(harness.MergeEnv(os.Environ(), t.Tmpdirs.Env()), env), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
 		Stderr:    b,
 		IdleLimit: t.Step.IdleWait(),
@@ -695,7 +807,7 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 			}
 		},
 	})
-	l := &live{conversation: s, b: b, state: bridge, asks: asks}
+	l := &live{conversation: s, b: b, state: bridge, asks: asks, cwd: t.Cwd}
 	if err != nil {
 		l.closeState()
 		return nil, err

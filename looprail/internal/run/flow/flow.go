@@ -376,6 +376,15 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		cfg.Opened(rec)
 	}
 	fmt.Fprintf(cfg.Output, "looprail: run folder %s\n", cfg.Dir)
+	if cfg.Pool == nil {
+		var earlier map[string]engine.SessionRecord
+		if resume != nil {
+			if earlier, err = rundir.ReadSessions(cfg.Dir); err != nil {
+				fmt.Fprintf(cfg.Output, "looprail: reading the agent sessions of the run before: %v\n", err)
+			}
+		}
+		pool.Persist(rundir.Sessions{Dir: cfg.Dir}, earlier, resume != nil)
+	}
 	if !cfg.child {
 		defer keepTitles(cfg.Dir, f, rec, cfg.Front)()
 	}

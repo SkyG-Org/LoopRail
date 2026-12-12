@@ -164,6 +164,18 @@ What a step does while a background task runs is in [`agent` steps](../../docs/L
 - The step's `idle_limit` is 1h by default, and may be `unlimited`.
 - looprail does not declare `backgroundSubagents`. So a background subagent still holds `session/prompt` open until it settles.
 
+### A step that was running
+
+A run whose process died, or that a person cancelled, continues with `runs resume` or `run --continue`. A step that was running then runs again from its start, in the same loop and retry.
+
+- A shell step skips the commands that exited 0, and runs the rest again from the one that was running.
+- A `step` [lifetime](glossary.md#lifetime) agent starts a new session, with the step's prompt as it was.
+- The run folder's `sessions.json` keeps the ACP session id of each `run` and `item` agent's session as it opens. On resume, the first step of such an agent loads that session with `session/load`, so the agent keeps its conversation. It does so only when the harness advertises `loadSession`, as claude-agent-acp does.
+- The step's output and log then say `the <agent> session <id> continues from before the run stopped`.
+- A `run` or `item` agent's step that was running is told, after its prompt, that it was interrupted, when, and that its working directory may hold part of the first attempt.
+- A session that cannot be loaded is replaced by a new one. That happens when the harness does not offer `session/load` or no longer has the session, or when its llm row or cwd changed. It also happens when its llm row hit a usage limit or an API error earlier in this run, when the run folder's record of it names another agent, or when the run folder kept no id of a `run` agent's session.
+- The step's `session` then says why, as `a new <agent> session: its session from before the run stopped could not be continued (<why>)`. It shows in the events and under the step in `runs status`. The agent's prompt says it has no context from the steps before.
+
 ### Limiting agents from outside
 
 Two variables in looprail's own environment limit agent steps. A step's `env` can't set them. A program that starts runs can.

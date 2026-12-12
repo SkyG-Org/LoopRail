@@ -87,6 +87,13 @@ func runAgentsWith(t *testing.T, runners map[string]engine.Runner, text string, 
 // parsed file before the run.
 func runAgentsOn(t *testing.T, runners map[string]engine.Runner, text string, flags map[string][]string, prepare func(*spec.File) error, answers ...string) agentRun {
 	t.Helper()
+	return runEngine(t, runners, text, flags, prepare, nil, answers...)
+}
+
+// runEngine is runAgentsOn with configure, when it is not nil, given the
+// engine before it runs.
+func runEngine(t *testing.T, runners map[string]engine.Runner, text string, flags map[string][]string, prepare func(*spec.File) error, configure func(*engine.Engine), answers ...string) agentRun {
+	t.Helper()
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	dir := t.TempDir()
 	prompts := filepath.Join(dir, "prompts")
@@ -115,6 +122,10 @@ func runAgentsOn(t *testing.T, runners map[string]engine.Runner, text string, fl
 	}
 	defer tmp.Close()
 	e := &engine.Engine{File: f, Inputs: map[string]any{"issue": int64(7)}, Runners: runners, Observer: st, Attention: asks, RunDir: runDir, Output: &out, Tmpdirs: tmp}
+	if configure != nil {
+		configure(e)
+		runDir = e.RunDir
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	code := e.Run(ctx)

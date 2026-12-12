@@ -745,3 +745,52 @@ func TestAReadOnlySessionCallsItsServersToolsAndNothingElse(t *testing.T) {
 		t.Errorf("stderr %q", got)
 	}
 }
+
+func TestASessionToLoadContinuesOrOpensAnew(t *testing.T) {
+	sessions := filepath.Join(t.TempDir(), "sessions")
+	first, _, err := start(t, "big", false, "-models", "small,big", "-sessions", sessions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := first.ID()
+	first.Close()
+	for _, c := range []struct {
+		name, load string
+		flags      []string
+		why        string
+	}{
+		{name: "loaded", load: id, flags: []string{"-sessions", sessions}},
+		{name: "unknown to the harness", load: "s-0", flags: []string{"-sessions", sessions}, why: "session/load: Resource not found: s-0"},
+		{name: "not offered", load: id, why: "the harness does not offer session/load"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			log := filepath.Join(t.TempDir(), "calls")
+			var heard syncBuffer
+			s, _, err := startSpec(t, Spec{Model: "big", Load: c.load, OnMessage: func(text string) { heard.Write([]byte(text)) }},
+				append([]string{"-models", "small,big", "-reply", "ok", "-log", log}, c.flags...)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.NotLoaded() != c.why || (c.why == "") != (s.ID() == c.load) {
+				t.Fatalf("not loaded %q, id %s; want %q", s.NotLoaded(), s.ID(), c.why)
+			}
+			want := []string{"session/new", "session/set_config_option model=big"}
+			if c.why == "" {
+				want = []string{"session/load " + id, "session/set_config_option model=big"}
+			} else if len(c.flags) > 0 {
+				want = append([]string{"session/load " + c.load}, want...)
+			}
+			if got := acptest.Calls(t, log); !slices.Equal(got, want) {
+				t.Errorf("calls %q, want %q", got, want)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if _, err := s.Prompt(ctx, "go on"); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(heard.String(), "replayed") {
+				t.Errorf("the replayed history reached OnMessage: %q", heard.String())
+			}
+		})
+	}
+}
