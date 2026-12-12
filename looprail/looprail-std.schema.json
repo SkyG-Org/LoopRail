@@ -353,7 +353,7 @@
         },
         "question": {
           "type": "string",
-          "description": "The event the reply answers, checkpoint or proceed. Absent, it is checkpoint, so a proceed event needs it. While the other one waits, the reply gets not waiting. Any other value gets bad input."
+          "description": "The event the reply answers, checkpoint or proceed. Absent, the reply answers the question that is open. Named, it gets not waiting while the other one waits. Any other value gets bad input."
         }
       },
       "description": "Answers a checkpoint or proceed event.",
