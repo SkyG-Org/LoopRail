@@ -156,8 +156,8 @@ type Update struct {
 	Icon  string            `json:"icon"`
 	End   string            `json:"end"`
 	Needs int               `json:"needs"`
-	// Asking is what the latest open request asks, which the page
-	// announces when a new one waits.
+	// Asking is what the page announces when it changes, as View.Asking
+	// says.
 	Asking string `json:"asking,omitempty"`
 }
 

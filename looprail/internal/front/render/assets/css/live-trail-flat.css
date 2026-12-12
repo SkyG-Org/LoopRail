@@ -30,8 +30,8 @@
 .fl .fl-r .tr-cr:hover { color: var(--accent); text-decoration-color: var(--accent) }
 .fl-run { color: var(--fg); font-weight: 600 }
 .fl-in { color: var(--muted) }
-/* The inputs cell cuts its value, so it is always a chip that opens it
-   whole; the line under a selected row has room to wrap it. */
+/* The inputs cell cuts a line wider than it; the line under a selected row
+   has room to wrap it. */
 .fl-in .jv { font: inherit; color: inherit; white-space: nowrap }
 .fl-min .jv { font: inherit; color: inherit }
 .fl-in .jv-chip, .fl-min .jv-chip { padding: 0 .3rem; line-height: 1.3 }
