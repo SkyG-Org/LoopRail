@@ -31,6 +31,34 @@ func TestKillAfterIsNotInheritedByTheSteps(t *testing.T) {
 	}
 }
 
+// A run with its looprail on stdin ignores LOOPRAIL_KILL_AFTER and takes
+// only the grace of run --std --stop-with-parent; a run of a file takes
+// LOOPRAIL_KILL_AFTER first. Neither leaves it for the steps.
+func TestKillGraceOfAStdinRunIgnoresTheEnv(t *testing.T) {
+	const flag, env = 2 * time.Second, 50 * time.Millisecond
+	for _, tc := range []struct {
+		name, path, env string
+		flag, want      time.Duration
+	}{
+		{"stdin with the env", "-", "50ms", flag, flag},
+		{"stdin with the env and no flag", "", "50ms", 0, 0},
+		{"stdin with no env", "-", "", flag, flag},
+		{"a file with the env", "w.toml", "50ms", flag, env},
+		{"a file with the env and no flag", "w.toml", "50ms", 0, env},
+		{"a file with no env", "w.toml", "", flag, flag},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(EnvKillAfter, tc.env)
+			if got := killGrace(Options{Path: tc.path, KillAfter: tc.flag}); got != tc.want {
+				t.Errorf("killGrace = %s, want %s", got, tc.want)
+			}
+			if v, ok := os.LookupEnv(EnvKillAfter); ok {
+				t.Errorf("%s is still %q for the run's steps", EnvKillAfter, v)
+			}
+		})
+	}
+}
+
 func TestSupervisedRunStopsWhenItsServerGoes(t *testing.T) {
 	r, w := io.Pipe()
 	killed := make(chan string, 1)
