@@ -209,7 +209,7 @@ A brief is hashed by its absolute path with its symlinks resolved, so a project 
 | `--continue` | Skips what the checkpoint marks finished, and picks up the state. A step that was still running runs again, as [A step that was running](run-control.md#a-step-that-was-running) says. The logs start a new session folder. With no checkpoint, it is exit 2 before any step, in every mode. |
 | `--force`, with `--continue` | Continues even when the looprail, a brief or the inputs differ, and prints what differed. |
 | `--redo <step>`, with `--continue` | Runs that step, and every step that needs it, again. The state is kept: a step that runs again does not undo what it changed. |
-| `--fresh` | Starts from the first step and the state's defaults, and moves the old record, `logs/` and the earlier sessions' events and replies included, into `previous/`. |
+| `--fresh` | Starts from the first step and the state's defaults, and moves the old record, `logs/` and the earlier sessions' events and replies included, into `previous/`, leaving `sessions.json`: it is read only beside a checkpoint, and the new run's first save replaces it. |
 
 - Without `--force`, a difference is exit 2, before any step, unless a person says to continue anyway: the TUI and the web page ask, and `--std` sends the `proceed` event and waits for a `continue` reply whose `question` is `proceed` or absent. An [unattended](run-control.md#running-unattended) run and `--detach` ask nobody, and are exit 2 here too.
 - When a file moved to another spec version, `--continue` names both: `the looprail changed from spec 0.1.0 to 0.2.0 since the checkpoint`.
