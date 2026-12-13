@@ -1060,7 +1060,7 @@ namespace looprail.trail {
   function set(el: HTMLElement, h: string): void {
     if (el.dataset.h !== h) {
       const back = looprail.json.held(el);
-      el.innerHTML = h;
+      looprail.markup.put(el, h);
       el.dataset.h = h;
       back(el);
     }
@@ -1158,7 +1158,7 @@ namespace looprail.trail {
   export function peekOf(cls: string, kind: string | null | undefined, words: string): HTMLSpanElement {
     const span = document.createElement('span');
     span.className = cls;
-    span.innerHTML = (kind ? shape(kind, 22) : '') + '<span class="tr-peek-t">' + esc(words) + '</span>';
+    looprail.markup.put(span, (kind ? shape(kind, 22) : '') + '<span class="tr-peek-t">' + esc(words) + '</span>');
     return span;
   }
 
@@ -1619,10 +1619,12 @@ namespace looprail.trail {
     if (!m) return;
     const head = m.head;
     const body = m.body;
-    head.innerHTML =
+    looprail.markup.put(
+      head,
       '<div class="tr-l1"><span class="tr-title">Trail</span><nav class="tr-scope" aria-label="What the trail shows"></nav>' +
       '<span class="tr-views" role="group" aria-label="Views" hidden></span><button type="button" class="tr-b tr-follow" data-act="follow">following</button></div>' +
-      '<div class="tr-slot"></div><div class="tr-jumps"></div>';
+      '<div class="tr-slot"></div><div class="tr-jumps"></div>',
+    );
     body.innerHTML = '<div class="tr-host"></div><button type="button" class="tr-pill" data-act="pill" hidden></button>';
     const part = (root: HTMLElement, sel: string): HTMLElement => root.querySelector(sel) as HTMLElement;
     ui = {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -236,5 +237,72 @@ func TestASchemaNumberWrittenAsAFractionOrAnExponentIsRead(t *testing.T) {
 		if got := d.Errors["n"]; got != want {
 			t.Errorf("%s: error %q, want %q", text, got, want)
 		}
+	}
+}
+
+// schemaCase is a case of ts/common/schema.cases.json, which kit.test.js
+// runs through the page's kit.schema too: what an input's text is read as,
+// the JSON the page writes of its value, or the run's error. A case the page leaves
+// "unchecked" has a pattern only Go reads, so the page lets the text by
+// where the run refuses it.
+type schemaCase struct {
+	Name   string          `json:"name"`
+	Schema json.RawMessage `json:"schema"`
+	Text   string          `json:"text"`
+	JSON   *string         `json:"json"`
+	Error  string          `json:"error"`
+	Page   string          `json:"page"`
+}
+
+func TestAnInputsTextIsReadByTheSharedSchemaCases(t *testing.T) {
+	b, err := os.ReadFile("../ts/common/schema.cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []schemaCase
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) == 0 {
+		t.Fatal("no schema case")
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			if (c.JSON == nil) == (c.Error == "") {
+				t.Fatal("a case holds one of json and error")
+			}
+			line, err := events.Decode([]byte(`{"event":"confirm","inputs":[{"name":"v","schema":` + string(c.Schema) + `,"source":"required"}]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := New(line.Value.(*events.Confirm))
+			d.Set("v", c.Text)
+			ch, errs := d.Choice()
+			if c.Error != "" {
+				if got := d.Errors["v"]; got != c.Error {
+					t.Fatalf("%q: error %q, want %q", c.Text, got, c.Error)
+				}
+				return
+			}
+			if len(errs) > 0 {
+				t.Fatalf("%q: %v", c.Text, errs)
+			}
+			// The page writes a number as typed and the run reads it as a
+			// float, so the two are held to the same value, not the same text.
+			raw, err := json.Marshal(ch.Inputs["v"])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got, want any
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal([]byte(*c.JSON), &want); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%q: read as %s, want %s", c.Text, raw, *c.JSON)
+			}
+		})
 	}
 }

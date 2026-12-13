@@ -305,8 +305,9 @@ func (d *Draft) choice() (events.ConfirmChoice, []Error) {
 				}
 				continue
 			}
+			// Digits only, as the page reads them: Atoi alone takes a sign.
 			n, err := strconv.Atoi(t)
-			if err != nil || n < 1 {
+			if !digits(t) || err != nil || n < 1 {
 				errs = append(errs, Error{field(l.Key), fmt.Sprintf("%q is not a whole number of at least 1", t)})
 				continue
 			}
@@ -316,6 +317,20 @@ func (d *Draft) choice() (events.ConfirmChoice, []Error) {
 	limits(d.Ev.Limits, d.Text.Limits, LimitField, ch.Limits)
 	limits(d.Ev.Kinds, d.Text.Kinds, KindField, ch.Kinds)
 	return ch, errs
+}
+
+// digits says whether s is one or more of 0-9 and nothing else: a limit's
+// text as live-confirm.ts's limitProblem reads it, with no sign.
+func digits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // Apply keeps what the run said was wrong with the latest reply, one

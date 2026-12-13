@@ -580,10 +580,12 @@ namespace looprail.liveDesign {
     const m = model(d);
     looprail.page.tabName(d.looprail);
     const h = head(d);
-    document.querySelector('header.top .toprow')?.insertAdjacentHTML('afterbegin', h.title);
-    document.querySelector('header.top .lrwrap')?.insertAdjacentHTML('beforeend', h.under);
+    const row = document.querySelector('header.top .toprow');
+    if (row) looprail.markup.add(row, 'afterbegin', h.title);
+    const wrap = document.querySelector('header.top .lrwrap');
+    if (wrap) looprail.markup.add(wrap, 'beforeend', h.under);
     const at = document.querySelector('.railhost');
-    if (at) at.insertAdjacentHTML('beforebegin', view(m, briefs));
+    if (at) looprail.markup.add(at, 'beforebegin', view(m, briefs));
     const foot = document.querySelector('.foot');
     if (foot && d.path) foot.textContent = 'Served by looprail run --web from ' + d.path + '.';
     looprail.design.put(VIEW, line(m, briefs));

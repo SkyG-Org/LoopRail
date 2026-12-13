@@ -217,7 +217,7 @@ function restorePlace(el: HTMLElement, k: Kept): void {
 // server drew and a change that draws it the same read alike.
 function canon(html: string): string {
   const t = document.createElement('template');
-  t.innerHTML = html;
+  looprail.markup.put(t, html);
   t.content.querySelectorAll('time.tk[data-since]').forEach((c) => {
     c.textContent = '';
   });
@@ -261,7 +261,7 @@ function swap(name: PartName, html: string): void {
   if (name === 'detail') drawnFor = pinOf();
   const tree = looprail.json.held(el);
   redrawing = true;
-  el.innerHTML = html;
+  looprail.markup.put(el, html);
   redrawing = false;
   keepOpen(el);
   looprail.json.restore(el);

@@ -11,7 +11,7 @@
 // is happening and how long it will take. The server renders the page from
 // the run's model, and each change as the HTML of the parts it changed,
 // which the page's script swaps in. Its script is TypeScript, in
-// ../ts/simple/, compiled to assets/gen/.
+// ../ts/simple/, compiled to builtDir.
 //
 // What a person answers or does is the Expert page's, drawn by the Expert
 // page's own scripts, which the page carries (render.SimpleScript) and
@@ -74,29 +74,34 @@ import (
 	"bytes"
 	"embed"
 	"html/template"
+	"path"
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ts/tsbuild"
 )
 
-// The page's TypeScript, in ../ts/simple/ and ../ts/common/, compiles to
-// assets/gen/, which Git does not track: run go generate ./... in looprail/
-// first. Until then the build fails with
-// "undefined: run_go_generate_in_looprail_first", so the compiler's own
-// message names the command. ts_gen.go declares it once the scripts are built.
+// The page's scripts are not built in a fresh clone: run "go generate ./..."
+// in looprail/ (or looprail-dev gen). The page's TypeScript, in ../ts/simple/
+// and ../ts/common/, compiles to the outDir of ../ts/simple/tsconfig.json,
+// which Git does not track. Until it is built the build fails with
+// "undefined: run_go_generate_in_looprail_first": an undefined symbol carries
+// no prose, so its name says the command. ts_gen.go declares it, with
+// builtDir, where the scripts are, and builtFrom, the hash of their sources,
+// which pageScript holds them to in a test binary (tsbuild.Fresh).
 //
 //go:generate tsc -p ../ts/simple
-//go:generate go run ../ts/stamp ../ts assets/gen
+//go:generate go run ../ts/stamp ../ts/simple
 var _ = run_go_generate_in_looprail_first
 
 //go:embed assets
 var assets embed.FS
 
 // scripts are the compiled scripts the page carries, in order, under
-// assets/gen/: the shared modules, then the Expert page's scripts that
+// builtDir: the shared modules, then the Expert page's scripts that
 // draw its modals, render.SimpleScript, then its own.
 var (
-	common  = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/values.js", "common/json.js", "common/content.js", "common/markdown.js", "common/live-chips.js", "common/live-header.js", "common/live-modal.js", "common/live-opctl.js"}
+	common  = []string{"common/escape.js", "common/markup.js", "common/format.js", "common/kit.js", "common/values.js", "common/json.js", "common/content.js", "common/markdown.js", "common/live-chips.js", "common/live-header.js", "common/live-modal.js", "common/live-opctl.js"}
 	scripts = []string{"simple/page.js"}
 )
 
@@ -108,14 +113,29 @@ func read(name string) string {
 	return string(b)
 }
 
+// built is the compiled script name, its path under builtDir.
+func built(name string) string {
+	b, err := assets.ReadFile(path.Join(builtDir, name))
+	if err != nil {
+		panic("web2: " + tsbuild.NotBuilt + " (" + err.Error() + ")")
+	}
+	return string(b)
+}
+
+// pageScript is the page's script. In a test binary it holds the compiled
+// scripts to their sources first (tsbuild.Fresh); render holds the Expert
+// page's scripts it carries to theirs as it loads them.
 func pageScript() string {
+	if err := tsbuild.Fresh(builtSources, builtFrom); err != nil {
+		panic("web2: " + err.Error())
+	}
 	var parts []string
 	for _, name := range common {
-		parts = append(parts, read("gen/"+name))
+		parts = append(parts, built(name))
 	}
 	parts = append(parts, render.SimpleScript())
 	for _, name := range scripts {
-		parts = append(parts, read("gen/"+name))
+		parts = append(parts, built(name))
 	}
 	return strings.Join(parts, "\n")
 }

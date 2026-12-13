@@ -12,7 +12,7 @@
 // only that box's text is sent. R, S, F, B and A press Retry, Skip, Run
 // fix, Feedback and Ask when no text box has focus, and Esc closes the box
 // or the modal. A failure answered elsewhere, as status --web shows one,
-// shows with no decision bar. Every answer goes through looprail.live.answer;
+// shows with no decision bar. Every answer goes through looprail.requests.post;
 // while it is in flight the modal is busy, its choices disabled and focus
 // on its close button, so Esc still closes it; once sent the shell's toast
 // says what was sent, and looprail.requests moves on to the next open
@@ -473,21 +473,22 @@ namespace looprail.failure {
     tell();
     if (shown === r.id && parts) parts.modal.busy(true);
     paint();
-    void live.answer(r.id, body).then((res) => {
-      if (req.taken(res)) {
+    req.post(r.id, body, {
+      taken: () => {
         looprail.modal.toast('Sent: ' + what + '.');
         delete drafts[r.id];
         delete composer[r.id];
         delete fixes[r.id];
         if (shown === r.id) req.moveOn(r.id);
-        return;
-      }
-      sent.delete(r.id);
-      tell();
-      if (shown !== r.id) return;
-      paint();
-      say(req.refusal(res));
-      if (parts) req.refocus(parts.sheet, first());
+      },
+      refused: (_res, words) => {
+        sent.delete(r.id);
+        tell();
+        if (shown !== r.id) return;
+        paint();
+        say(words);
+        if (parts) req.refocus(parts.sheet, first());
+      },
     });
   }
 

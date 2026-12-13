@@ -56,7 +56,7 @@ namespace looprail.liveRows {
     const E = looprail.escape.esc;
     const F = looprail.format;
     const STRIP = 40;
-    root.insertAdjacentHTML('afterbegin', '<svg class="rl-tdefs" width="0" height="0" aria-hidden="true">' + Kit.defs('rl-t') + '</svg>');
+    looprail.markup.add(root, 'afterbegin', '<svg class="rl-tdefs" width="0" height="0" aria-hidden="true">' + Kit.defs('rl-t') + '</svg>');
 
     function count(n: number, one: string, many?: string): string {
       return n + ' ' + (n === 1 ? one : many || one + 's');
@@ -569,7 +569,7 @@ namespace looprail.liveRows {
         focus = a.dataset.tog ? '[data-tog="' + a.dataset.tog + '"]' : a.dataset.io ? '[data-io="' + a.dataset.io + '"]' : a.dataset.filter ? '[data-filter="' + a.dataset.filter + '"]' : null;
         caret = a.selectionStart;
       }
-      host.innerHTML = html;
+      looprail.markup.put(host, html);
       host.querySelectorAll<HTMLElement>('[data-started]').forEach((t) => {
         t.textContent = F.elapsed(t.dataset.started);
       });

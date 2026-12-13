@@ -202,7 +202,7 @@ namespace looprail.header {
         shown[name] = html;
         const on = document.activeElement;
         const to = on instanceof HTMLElement && at.contains(on) ? on.dataset.to : undefined;
-        at.innerHTML = html;
+        looprail.markup.put(at, html);
         if (name === 'views') paint();
         if (to) at.querySelector<HTMLElement>('[data-to="' + to + '"]')?.focus({ preventScroll: true });
         document.dispatchEvent(new CustomEvent('looprail-header', { detail: name }));

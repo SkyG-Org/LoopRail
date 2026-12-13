@@ -98,7 +98,7 @@ namespace looprail.chooser {
         if (top.length) h += '<h3>Top level</h3>' + rows(top);
         if (used.length) h += '<h3>Used inside other looprails</h3>' + rows(used);
       }
-      list.innerHTML = h;
+      looprail.markup.put(list, h);
     }
 
     function open(from: HTMLElement | null): void {

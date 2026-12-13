@@ -137,6 +137,11 @@ web = [
 "looprail/internal/front/confirm/testdata/limits.json" = [
   "looprail/internal/front/render"
 ]
+"looprail/internal/front/ts/common/schema.cases.json" = [
+  "looprail/internal/front/confirm"
+]
+"looprail/internal/front/biome.json" = ["looprail/internal/front/render"]
+"looprail/internal/front/lint/" = ["looprail/internal/front/render"]
 "looprail/internal/front/parity.toml" = ["looprail/internal/front/parity"]
 "looprail/internal/front/parity/testdata/" = [
   "looprail/internal/front/mcpserver",

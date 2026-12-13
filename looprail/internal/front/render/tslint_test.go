@@ -3,10 +3,12 @@ package render
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -32,7 +34,7 @@ func TestPageScriptsLint(t *testing.T) {
 // exceptions the config states, wherever under front/ the file lies.
 func TestPageScriptsLintCatchesEachRule(t *testing.T) {
 	biome := lookBiome(t)
-	page := simplePageScript(t)
+	markup := markupScript(t)
 	unusedVariable := "const unused = 1;\n"
 	cases := []struct {
 		name, path, src, want string
@@ -51,13 +53,24 @@ func TestPageScriptsLintCatchesEachRule(t *testing.T) {
 		{"a namespace written with module", "ts/common/case.ts", "module looprail {\n  export const x = 1;\n}\nconsole.log(looprail.x);\n", "lint/suspicious/useNamespaceKeyword"},
 		{"a reference by types", "ts/common/case.ts", "/// <reference types=\"node\" />\nconsole.log(1);\n", "a reference names a file"},
 		{"a reference by path", "ts/common/case.ts", "/// <reference path=\"format.ts\" />\nconsole.log(1);\n", ""},
+		{"a literal private use character", "ts/common/case.ts", "const mark = '\uE000';\nconsole.log(mark);\n", "a literal U+E000"},
+		{"a private use character as an escape", "ts/common/case.ts", "const mark = '\\uE001';\nconsole.log(mark);\n", ""},
 		{"a suppression of another rule", "ts/common/case.ts", "// biome-ignore lint/correctness/noUnusedVariables: kept\nconst unused = 1;\n", "suppresses a rule in the source"},
 		{"innerHTML fed with a variable", "ts/common/case.ts", "function f(el: HTMLElement, s: string): void {\n  el.innerHTML = s;\n}\nf(document.body, location.hash);\n", "HTML sink"},
 		{"outerHTML added to", "ts/common/case.ts", "document.body.outerHTML += location.hash;\n", "HTML sink"},
 		{"insertAdjacentHTML fed with a template", "ts/common/case.ts", "document.body.insertAdjacentHTML('beforeend', `<b>${location.hash}</b>`);\n", "HTML sink"},
 		{"static markup in the sinks", "ts/common/case.ts", "document.body.innerHTML = '<p>x</p>';\ndocument.body.insertAdjacentHTML('beforeend', `<br>`);\n", ""},
-		{"the simple page at its new path", "ts/simple/page.ts", page, ""},
-		{"the simple page anywhere else", "ts/expert/page/page.ts", page, "HTML sink"},
+		{"innerHTML by its quoted name", "ts/common/case.ts", "function f(el: HTMLElement, s: string): void {\n  el['innerHTML'] = s;\n}\nf(document.body, location.hash);\n", "HTML sink"},
+		{"outerHTML by its name in a template, added to", "ts/common/case.ts", "document.body[`outerHTML`] += location.hash;\n", "HTML sink"},
+		{"insertAdjacentHTML by its quoted name", "ts/common/case.ts", "document.body['insertAdjacentHTML']('beforeend', location.hash);\n", "HTML sink"},
+		{"insertAdjacentHTML after optional chaining", "ts/common/case.ts", "document.querySelector('p')?.insertAdjacentHTML('beforeend', location.hash);\n", "HTML sink"},
+		{"static markup by a quoted name", "ts/common/case.ts", "document.body['innerHTML'] = '<p>x</p>';\n", ""},
+		{"another key by its quoted name", "ts/common/case.ts", "document.body['textContent'] = location.hash;\n", ""},
+		{"document.write", "ts/common/case.ts", "document.write('<p>x</p>');\n", "document.write"},
+		{"document.writeln of the window", "ts/common/case.ts", "window.document.writeln(location.hash);\n", "document.write"},
+		{"document.write by its quoted name", "ts/common/case.ts", "document['write'](location.hash);\n", "document.write"},
+		{"the markup helper at its path", "ts/common/markup.ts", markup, ""},
+		{"the markup helper anywhere else", "ts/expert/page/markup.ts", markup, "HTML sink"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -136,12 +149,17 @@ var (
 	suppression = regexp.MustCompile(`biome-ignore(\S*)\s+(\S+)`)
 	tripleSlash = regexp.MustCompile(`(?m)^\s*///\s*<.*$`)
 	pathRef     = regexp.MustCompile(`^\s*///\s*<reference path="[^"]+"\s*/>\s*$`)
+	// privateUse is a character of the Unicode private use area, which no
+	// font draws and an editor may strip, as markdown.ts's ref marks.
+	privateUse = regexp.MustCompile(`[\x{E000}-\x{F8FF}]`)
 )
 
 // sourceRules holds files, relative to dir, to the rules biome has no rule
 // for: no // @ts-nocheck; no suppression but of an any, with its reason,
 // since every other exception goes in biome.json; and a reference names a
-// file by path, as tsconfig sets the types and the libs.
+// file by path, as tsconfig sets the types and the libs; and no character
+// of the private use area, which shows as nothing and an editor may strip,
+// so a source spells it as an escape, .
 func sourceRules(t *testing.T, dir string, files []string) []string {
 	t.Helper()
 	var problems []string
@@ -162,6 +180,10 @@ func sourceRules(t *testing.T, dir string, files []string) []string {
 			if !pathRef.MatchString(line) {
 				problems = append(problems, fmt.Sprintf("%s: %q; a reference names a file with path=, and tsconfig sets the types and the libs", name, strings.TrimSpace(line)))
 			}
+		}
+		for _, c := range privateUse.FindAllString(string(src), -1) {
+			r := []rune(c)[0]
+			problems = append(problems, fmt.Sprintf("%s: a literal U+%04X, which shows as nothing and an editor may strip; write it as the escape \\u%04X", name, r, r))
 		}
 	}
 	return problems
@@ -218,15 +240,96 @@ func lintScratch(t *testing.T) string {
 	return dir
 }
 
-// simplePageScript is the simple page's script, at its path before or after
-// the move to ts/simple/.
-func simplePageScript(t *testing.T) string {
+// markupScript is ts/common/markup.ts, the one script the HTML sink lint
+// leaves out.
+func markupScript(t *testing.T) string {
 	t.Helper()
-	for _, p := range []string{"../ts/simple/page.ts", "../web2/ts/page.ts"} {
-		if b, err := os.ReadFile(p); err == nil {
-			return string(b)
+	b, err := os.ReadFile("../ts/common/markup.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// markupCalls are the scripts that hand a string they built to the page
+// through looprail.markup, ts/common/markup.ts, by their path under front/,
+// with how many calls each makes. Each is a row of lint/README.md, which
+// says why its HTML is safe: a new call fails until someone has read it
+// and changed both.
+var markupCalls = map[string]int{
+	"ts/common/json.ts":                      2,
+	"ts/common/live-header.ts":               1,
+	"ts/common/markdown.ts":                  1,
+	"ts/expert/line/live-io.ts":              3,
+	"ts/expert/line/live-rows.ts":            2,
+	"ts/expert/line/live-runs.ts":            1,
+	"ts/expert/notes/live-notes.ts":          1,
+	"ts/expert/page/chooser.ts":              1,
+	"ts/expert/page/line.ts":                 6,
+	"ts/expert/state/live-design.ts":         3,
+	"ts/expert/trail/live-trail-episodes.ts": 1,
+	"ts/expert/trail/live-trail-flat.ts":     2,
+	"ts/expert/trail/live-trail.ts":          3,
+	"ts/simple/page.ts":                      2,
+}
+
+var (
+	markupCall = regexp.MustCompile(`\blooprail\.markup\.(put|add)\(`)
+	markupUse  = regexp.MustCompile(`\blooprail\.markup\b`)
+	readmeRow  = regexp.MustCompile("(?m)^\\| `(ts/[^`]+)` \\| (\\d+) \\|")
+)
+
+// Every script that calls looprail.markup is a row of markupCalls and of
+// lint/README.md, with the number of its calls, and calls it by name, so
+// that the count sees each call.
+func TestEveryMarkupCallIsARowOfTheLintReadme(t *testing.T) {
+	got := map[string]int{}
+	err := filepath.WalkDir("../ts", func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".ts") {
+			return err
+		}
+		name := filepath.ToSlash(strings.TrimPrefix(p, "../"))
+		if name == "ts/common/markup.ts" {
+			return nil
+		}
+		src, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if uses, calls := len(markupUse.FindAllIndex(src, -1)), len(markupCall.FindAllIndex(src, -1)); uses != calls {
+			t.Errorf("%s names looprail.markup %d times but calls put or add %d: call them by name, so each call is counted", name, uses, calls)
+		}
+		if n := len(markupCall.FindAllIndex(src, -1)); n > 0 {
+			got[name] = n
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, n := range got {
+		if markupCalls[name] != n {
+			t.Errorf("%s calls looprail.markup %d times, and markupCalls says %d: read each call, and say in lint/README.md why its HTML is safe", name, n, markupCalls[name])
 		}
 	}
-	t.Fatal("the simple page's page.ts is at neither ts/simple/ nor web2/ts/")
-	return ""
+	for name := range markupCalls {
+		if _, ok := got[name]; !ok {
+			t.Errorf("markupCalls names %s, which calls looprail.markup no more", name)
+		}
+	}
+	readme, err := os.ReadFile("../lint/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]int{}
+	for _, m := range readmeRow.FindAllStringSubmatch(string(readme), -1) {
+		n, err := strconv.Atoi(m[2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows[m[1]] = n
+	}
+	if !maps.Equal(rows, markupCalls) {
+		t.Errorf("lint/README.md's rows are %v, and markupCalls %v", rows, markupCalls)
+	}
 }

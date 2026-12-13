@@ -81,6 +81,23 @@ test('a reference is a placeholder only where refs says so', () => {
   }
 });
 
+// A reference's mark is invisible, so only these show it is gone: with no
+// mark around it, the mark's pattern is every number in the text.
+test('a reference holds its place in code, beside digits and in a link', () => {
+  const tab = ' target="_blank" rel="noopener noreferrer"';
+  const refs = (ref) => ({ 'inputs.v': '**two** <i>bugs</i>' })[ref];
+  const cases = [
+    { name: 'with no value in inline code', src: '`{{ inputs.x }}`', want: '<p><code><span class="ph">{{ inputs.x }}</span></code></p>' },
+    { name: 'with no value in a fence', src: '```\n{{ inputs.x }}\n```', want: '<pre><code><span class="ph">{{ inputs.x }}</span>\n</code></pre>' },
+    { name: 'its value in inline code, literal and escaped', src: '`{{ inputs.v }}`', want: '<p><code>**two** &lt;i&gt;bugs&lt;/i&gt;</code></p>' },
+    { name: 'its value in a fence, literal and escaped', src: '```\n{{ inputs.v }}\n```', want: '<pre><code>**two** &lt;i&gt;bugs&lt;/i&gt;\n</code></pre>' },
+    { name: 'digits beside it', src: 'a1{{ inputs.x }}2 3 and 10', want: '<p>a1<span class="ph">{{ inputs.x }}</span>2 3 and 10</p>' },
+    { name: 'in a link and its title, as its text', src: '[a]({{ inputs.x }} "{{ inputs.y }}")', want: '<p><a href="%7B%7B%20inputs.x%20%7D%7D" title="{{ inputs.y }}"' + tab + '>a</a></p>' },
+  ];
+  for (const c of cases) assert.equal(md.html(c.src, { refs }), c.want, c.name);
+  assert.equal(md.html('1 22 333', { refs }), '<p>1 22 333</p>', 'digits with no reference');
+});
+
 test('prose is text to render, not data', () => {
   const cases = [
     { v: 'Two **bugs** found.', want: true },
