@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -136,8 +135,7 @@ type replyLines struct {
 // runner when the replies do not take it, and ends the runner's stdin with
 // the end of stdin.
 func (r *replyLines) copy(stdin io.Reader) {
-	sc := bufio.NewScanner(stdin)
-	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	sc := events.NewScanner(stdin)
 	for sc.Scan() {
 		if r.answer(sc.Text()) {
 			continue

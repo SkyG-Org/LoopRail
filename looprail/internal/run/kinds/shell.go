@@ -2,7 +2,6 @@
 package kinds
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -408,8 +407,7 @@ func parseOutputs(data []byte, decls map[string]*spec.Declaration) (map[string]a
 		return values, nil
 	}
 	values := map[string]any{}
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	sc.Buffer(nil, 16<<20)
+	sc := newPipeScanner(bytes.NewReader(data))
 	for n := 1; sc.Scan(); n++ {
 		line := sc.Text()
 		if strings.TrimSpace(line) == "" {
@@ -524,8 +522,7 @@ func readUpdates(f *spec.File, updates string) ([]engine.StateOp, []int, error) 
 	}
 	var ops []engine.StateOp
 	var lines []int
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	sc.Buffer(nil, 16<<20)
+	sc := newPipeScanner(bytes.NewReader(data))
 	for n := 1; sc.Scan(); n++ {
 		line := sc.Text()
 		if strings.TrimSpace(line) == "" {

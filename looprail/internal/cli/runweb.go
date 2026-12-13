@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,6 +16,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -247,7 +247,7 @@ type typedLines struct {
 func newTypedLines(stdin io.Reader) *typedLines {
 	t := &typedLines{}
 	go func() {
-		sc := bufio.NewScanner(stdin)
+		sc := events.NewScanner(stdin)
 		for sc.Scan() {
 			t.mu.Lock()
 			if t.asked != nil {

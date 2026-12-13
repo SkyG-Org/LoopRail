@@ -204,9 +204,12 @@ func same(a, b Run) bool {
 	return reflect.DeepEqual(a, b)
 }
 
+// maxOutputLine is the longest line of the runner's stderr readOutput keeps.
+const maxOutputLine = 16 << 20
+
 func (s *Supervisor) readOutput(r *run, errOut io.Reader) {
 	sc := bufio.NewScanner(errOut)
-	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	sc.Buffer(make([]byte, 64<<10), maxOutputLine)
 	for sc.Scan() {
 		s.mu.Lock()
 		r.addOutput(sc.Text())

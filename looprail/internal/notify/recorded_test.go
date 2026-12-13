@@ -1,7 +1,6 @@
 package notify
 
 import (
-	"bufio"
 	"flag"
 	"fmt"
 	"os"
@@ -72,8 +71,7 @@ func recorded(t *testing.T, path string, keys []string) []string {
 	defer f.Close()
 	st := NewState(Settings{Events: keys, Started: StartedStd}, "", time.Time{})
 	var out []string
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), 16<<20)
+	sc := events.NewScanner(f)
 	for sc.Scan() {
 		line, err := events.Decode(sc.Bytes())
 		if err != nil {
