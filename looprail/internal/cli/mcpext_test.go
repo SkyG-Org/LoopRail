@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -94,8 +93,7 @@ func startRawMCPOn(t *testing.T, dir, caps, client, protocol string) (*rawMCP, m
 }
 
 func (c *rawMCP) read(out io.Reader) {
-	sc := bufio.NewScanner(out)
-	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	sc := events.NewScanner(out)
 	for sc.Scan() {
 		var msg struct {
 			ID     *int   `json:"id"`

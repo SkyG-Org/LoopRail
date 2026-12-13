@@ -74,8 +74,7 @@ func (sb *stateBridge) server(self []string) harness.MCPServer {
 
 func (sb *stateBridge) serve(conn net.Conn) {
 	defer conn.Close()
-	sc := bufio.NewScanner(conn)
-	sc.Buffer(nil, 16<<20)
+	sc := newPipeScanner(conn)
 	enc := json.NewEncoder(conn)
 	for sc.Scan() {
 		var req stateRequest
@@ -144,8 +143,7 @@ func DialStateTools(socket string) (*StateTools, error) {
 	if err != nil {
 		return nil, err
 	}
-	sc := bufio.NewScanner(conn)
-	sc.Buffer(nil, 16<<20)
+	sc := newPipeScanner(conn)
 	return &StateTools{conn: conn, sc: sc}, nil
 }
 
