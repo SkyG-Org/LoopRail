@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 )
 
 // The outcomes of a turn, as its record holds them.
@@ -120,7 +122,7 @@ func (f *Folder) WriteTurn(r TurnRecord) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(f.TurnDir(r.N), turnFile), append(b, '\n'))
+	return fsx.Replace(filepath.Join(f.TurnDir(r.N), turnFile), append(b, '\n'), fsx.Options{})
 }
 
 // Turns reads every turns/<n>/turn.json, oldest first. A turn folder with

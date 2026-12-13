@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/feature"
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
@@ -178,7 +179,7 @@ func updateConfig(dir string, change func(*config)) error {
 	if err != nil {
 		return err
 	}
-	return feature.WriteFile(configPath(dir), append(data, '\n'))
+	return fsx.Replace(configPath(dir), append(data, '\n'), fsx.Options{DirMode: 0o700})
 }
 
 func readID(dir string) string {
@@ -205,7 +206,7 @@ func ensureID(dir string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	tmp, err := feature.WriteTemp(dir, "id.*.tmp", []byte(id+"\n"))
+	tmp, err := fsx.CreateTemp(dir, "id", []byte(id+"\n"), 0)
 	if err != nil {
 		return "", err
 	}

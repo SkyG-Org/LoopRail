@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 )
 
 // TitleFile is the title a person gave the run, in the run folder beside
@@ -46,7 +48,7 @@ func writePersonTitle(dir, title string) error {
 		}
 		return nil
 	}
-	return writeAtomic(path, []byte(title+"\n"))
+	return fsx.Replace(path, []byte(title+"\n"), fsx.Options{Sync: true})
 }
 
 // ShownTitle is the run's title in force and who set it: a person's, else
@@ -130,7 +132,7 @@ func SetPersonTitle(dir, title string) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	if err := writeAtomic(filepath.Join(dir, StateFile), append(b, '\n')); err != nil {
+	if err := fsx.Replace(filepath.Join(dir, StateFile), append(b, '\n'), fsx.Options{Sync: true}); err != nil {
 		return State{}, err
 	}
 	shown, by := st.ShownTitle()

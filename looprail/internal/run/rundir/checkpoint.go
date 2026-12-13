@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -216,7 +217,7 @@ func (w *CheckpointWriter) Save(cp engine.Checkpoint) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(w.Dir, CheckpointFile), append(b, '\n'))
+	return fsx.Replace(filepath.Join(w.Dir, CheckpointFile), append(b, '\n'), fsx.Options{Sync: true})
 }
 
 // RemoveCheckpoint removes the checkpoint of a run that passed, so running

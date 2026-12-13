@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/feature"
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 )
 
 // cacheEntry is latest.json: when the check last asked, whether it got an
@@ -84,7 +84,7 @@ func writeCache(dir string, e cacheEntry) error {
 	if err != nil {
 		return err
 	}
-	return feature.WriteFile(cachePath(dir), append(data, '\n'))
+	return fsx.Replace(cachePath(dir), append(data, '\n'), fsx.Options{DirMode: 0o700})
 }
 
 // readShown is when the stderr notice was last shown.
@@ -98,5 +98,5 @@ func readShown(dir string) (time.Time, bool) {
 }
 
 func writeShown(dir string, now time.Time) error {
-	return feature.WriteFile(shownPath(dir), []byte(now.UTC().Format(time.RFC3339)+"\n"))
+	return fsx.Replace(shownPath(dir), []byte(now.UTC().Format(time.RFC3339)+"\n"), fsx.Options{DirMode: 0o700})
 }

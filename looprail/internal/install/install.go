@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/install/pi"
 )
 
@@ -615,8 +616,6 @@ func Install(o Options) Report {
 // while it was writing, as ~/.claude.json does under a running session.
 const writeTries = 3
 
-var errChanged = errors.New("it changed while looprail was writing it")
-
 // write merges into the file at path and writes the result only when it
 // differs, and says what it did. The file is replaced only while it still
 // has the size and mtime it had when it was read.
@@ -629,7 +628,7 @@ func write(path string, merge func(old []byte) ([]byte, error)) (string, string)
 		switch {
 		case err == nil:
 			return status, ""
-		case !errors.Is(err, errChanged):
+		case !errors.Is(err, fsx.ErrChanged):
 			return Failed, err.Error()
 		case try == writeTries:
 			return Failed, fmt.Sprintf("%v, %d times: close the sessions that use it and run looprail install again", err, writeTries)
@@ -658,7 +657,7 @@ func writeOnce(path string, merge func(old []byte) ([]byte, error)) (string, err
 	if before != nil {
 		mode = before.Mode().Perm()
 	}
-	if err := writeAtomic(path, data, mode, func() bool { return sameStat(path, before) }); err != nil {
+	if err := fsx.Replace(path, data, fsx.Options{Mode: mode, DirMode: 0o755, Before: func() bool { return sameStat(path, before) }}); err != nil {
 		return "", err
 	}
 	if exists {
@@ -675,33 +674,4 @@ func sameStat(path string, before fs.FileInfo) bool {
 		return errors.Is(err, fs.ErrNotExist)
 	}
 	return err == nil && now.Size() == before.Size() && now.ModTime().Equal(before.ModTime())
-}
-
-// writeAtomic writes data to a temporary file beside path and renames it
-// over path, unless unchanged reports false just before the rename.
-func writeAtomic(path string, data []byte, mode fs.FileMode, unchanged func() bool) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(mode); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if !unchanged() {
-		return errChanged
-	}
-	return os.Rename(tmp.Name(), path)
 }
