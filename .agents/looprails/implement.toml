@@ -182,10 +182,17 @@ description = "Formats the code, tidies go.mod and regenerates the generated fil
 needs = ["unblocked"]
 looprail = ".agents/looprails/auto-fix.toml"
 
+[[step.stage]]
+kind = "shell"
+description = "Stages every change, new files included, so the Nix flake build in the checks sees them. It commits nothing: the code loop commits after implement."
+needs = ["auto-fixes"]
+cwd = "{{ inputs.worktree }}"
+run = ["git add -A"]
+
 [[step.checks]]
 kind = "looprail"
 description = "Runs every check and the tests on the checkout, and sets the state's failures to what failed."
-needs = ["auto-fixes"]
+needs = ["stage"]
 looprail = ".agents/looprails/checks.toml"
 state_update = { set = { failures = "{{ outputs.failures }}" } }
 
