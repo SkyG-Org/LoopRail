@@ -88,9 +88,9 @@ func TestMigrateShowsAndChangesNothing(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q\n%s", code, errOut, out)
 	}
 	for _, want := range []string{
-		"Can be updated to " + spec.Version + ", with --write:\n",
+		"Can be updated to " + lastGuide + ", with --write:\n",
 		"1 automatic, 1 by hand   (run by step code)",
-		"+spec_version = \"" + spec.Version + "\"",
+		"+spec_version = \"" + lastGuide + "\"",
 		"\nLeft by hand:\n",
 		child + ":10  agents.local.llm[1]",
 		"guide step llm-removed-provider: for each llm row of a removed provider",
@@ -127,7 +127,7 @@ func TestMigrateWriteFolder(t *testing.T) {
 	}
 	for _, path := range []string{a, b} {
 		text := readText(t, path)
-		if !strings.Contains(text, "spec_version = \""+spec.Version+"\" # the old spec") || !strings.Contains(text, "# The one step.") {
+		if !strings.Contains(text, "spec_version = \""+lastGuide+"\" # the old spec") || !strings.Contains(text, "# The one step.") {
 			t.Errorf("%s lost its comments or was not updated:\n%s", path, text)
 		}
 		if readText(t, path+".0.10.0.bak") != old[path] || !strings.Contains(out, "with a copy in "+path+".0.10.0.bak") {
@@ -151,6 +151,7 @@ func TestMigrateJSONSaysWhatWasWritten(t *testing.T) {
 		To    string `json:"to"`
 		Files []struct {
 			Status  string `json:"status"`
+			To      string `json:"to"`
 			Written bool   `json:"written"`
 			Backup  string `json:"backup"`
 		} `json:"files"`
@@ -158,7 +159,7 @@ func TestMigrateJSONSaysWhatWasWritten(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &r); err != nil {
 		t.Fatal(err)
 	}
-	if code != 0 || r.To != spec.Version || len(r.Files) != 1 || !r.Files[0].Written || r.Files[0].Backup != path+".0.10.0.bak" {
+	if code != 0 || r.To != spec.Version || len(r.Files) != 1 || r.Files[0].To != lastGuide || !r.Files[0].Written || r.Files[0].Backup != path+".0.10.0.bak" {
 		t.Errorf("exit %d, %+v", code, r)
 	}
 }

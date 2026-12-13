@@ -122,8 +122,8 @@ func addPlanned(res *migrate.Result, seen map[string]int, f migrate.File) {
 }
 
 // planStdin plans the looprail on stdin, in memory, when it declares an
-// older spec major, and returns it as the migrators leave it, which names
-// the looprails it runs.
+// older spec major, with the guides it goes through, and returns it as the
+// migrators leave it, which names the looprails it runs.
 func planStdin(data []byte) (*migrate.File, []byte) {
 	d, err := migrate.Parse("", data)
 	if err != nil {
@@ -136,6 +136,12 @@ func planStdin(data []byte) (*migrate.File, []byte) {
 	f := &migrate.File{Path: "-", From: from, Status: migrate.Rewrite}
 	if chain, err := migrate.Path(from, spec.Version); err == nil {
 		f.Changes, f.ByHand, _ = migrate.Run(d, chain)
+		for _, m := range chain {
+			f.Hops = append(f.Hops, m.To)
+		}
+		if len(f.Hops) > 0 {
+			f.To = f.Hops[len(f.Hops)-1]
+		}
 	}
 	return f, d.Bytes()
 }
@@ -158,7 +164,7 @@ func versionOfOlderMajor(version string) bool {
 // updated, with the step that runs it and why. It runs nothing and touches
 // no file: NoteWrites adds what writing each file meets.
 func MigrateEvent(res *migrate.Result, file string) events.Migrate {
-	ev := events.Migrate{Event: "migrate", File: file, To: res.To}
+	ev := events.Migrate{Event: "migrate", File: file, To: res.Reaches()}
 	steps := res.StepPaths()
 	for _, f := range res.Files {
 		if w, ok := MigrateWarning(f, steps[f.Path], res.To); ok {
@@ -344,9 +350,9 @@ func older(ev events.Migrate) string {
 		name = "the looprail on stdin"
 	}
 	if len(ev.Files) > 0 && ev.Files[0].Step == "" {
-		return fmt.Sprintf("%s declares spec %s, and this looprail reads %s", name, ev.Files[0].Version, ev.To)
+		return fmt.Sprintf("%s declares spec %s, and this looprail reads %s", name, ev.Files[0].Version, spec.Version)
 	}
-	return fmt.Sprintf("%s runs a looprail of an older spec major, and this looprail reads %s", name, ev.To)
+	return fmt.Sprintf("%s runs a looprail of an older spec major, and this looprail reads %s", name, spec.Version)
 }
 
 // summary lists each file of ev with its counts, each place left by hand,
@@ -392,7 +398,7 @@ func updated(res *migrate.Result) string {
 		if f.Backup != "" {
 			kept = ", the old file kept as " + f.Backup
 		}
-		fmt.Fprintf(&b, "looprail: updated %s from spec %s to %s%s\n", f.Path, f.From, res.To, kept)
+		fmt.Fprintf(&b, "looprail: updated %s from spec %s to %s%s\n", f.Path, f.From, f.Reaches(), kept)
 	}
 	return b.String()
 }

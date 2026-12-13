@@ -10,7 +10,12 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 )
+
+// lastGuide is the version an updated file declares: that of the last
+// migration guide, which may be below the current spec.
+var lastGuide = migrate.Migrators()[len(migrate.Migrators())-1].To
 
 const noMetadataText = "name = \"old\"\ndescription = \"An old file.\"\n\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n"
 
@@ -214,7 +219,7 @@ func TestMigrateShowsTheDiffThenWrites(t *testing.T) {
 	file := ".agents/looprails/old.toml"
 
 	got, isErr := h.call("migrate_looprail", map[string]any{"file": file})
-	if isErr || !strings.Contains(got, `+spec_version = "`+spec.Version+`"`) || !strings.Contains(lastSection(got), `migrate_looprail {"file":".agents/looprails/old.toml","write":true}`) {
+	if isErr || !strings.Contains(got, `+spec_version = "`+lastGuide+`"`) || !strings.Contains(lastSection(got), `migrate_looprail {"file":".agents/looprails/old.toml","write":true}`) {
 		t.Fatalf("got %s", got)
 	}
 	if data, _ := os.ReadFile(path); string(data) != oldText {

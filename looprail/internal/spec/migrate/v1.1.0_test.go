@@ -33,8 +33,8 @@ state = "s"
 type = "yes-no"
 `
 
-// A 1.0.0 file that names jev moves to the current spec with typesafe, its limit key
-// and the model it ran, and loads.
+// A 1.0.0 file that names jev moves to 1.1.0, its last guide, with
+// typesafe, its limit key and the model it ran, and loads.
 func TestMigrateJevToTypesafe(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "triage.toml")
@@ -48,7 +48,7 @@ func TestMigrateJevToTypesafe(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 	for _, want := range []string{
-		"spec_version = \"" + spec.Version + "\"",
+		"spec_version = \"1.1.0\"",
 		"[[decision-models.triage.llm]]\nprovider = \"typesafe\"\nmodel = \"jev-latest\"\n",
 		"[[decision-models.triage.llm]]\nprovider = \"typesafe\"\nmodel = \"jev-1.13.0\"\n",
 		"[limits.decision-model.typesafe]\nmax_parallel = 4\n",

@@ -277,13 +277,24 @@ func TestPath(t *testing.T) {
 	if chain, err := Path("1.0.0", "1.0.0"); err != nil || len(chain) != 0 {
 		t.Errorf("Path(1.0.0, 1.0.0) = %v, %v", chain, err)
 	}
-	// Past the last guide, one more hop only sets spec_version, and a file
-	// no guide moves stays.
-	if chain, err := Path("0.10.0", "1.0.5"); err != nil || len(chain) != 2 || chain[1].From != "1.0.0" || chain[1].To != "1.0.5" || len(chain[1].Fixes) != 1 {
-		t.Errorf("Path(0.10.0, 1.0.5) = %v, %v", chain, err)
-	}
-	if chain, err := Path("1.0.0", "1.0.5"); err != nil || len(chain) != 0 {
-		t.Errorf("Path(1.0.0, 1.0.5) = %v, %v", chain, err)
+	// A file moves only by guides: it stops at the last one, and a file no
+	// guide reaches stays.
+	for _, c := range []struct {
+		from string
+		want []string
+	}{
+		{"1.0.0", []string{"1.1.0"}},
+		{"0.10.0", []string{"1.0.0", "1.1.0"}},
+		{"1.1.0", nil},
+	} {
+		chain, err := Path(c.from, "1.2.5")
+		var got []string
+		for _, m := range chain {
+			got = append(got, m.To)
+		}
+		if err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("Path(%s, 1.2.5) = %v, %v; want %v", c.from, got, err, c.want)
+		}
 	}
 
 	// The repo's looprails name their looprails from the top of the repo,

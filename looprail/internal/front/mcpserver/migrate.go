@@ -72,7 +72,7 @@ func (h *handlers) rel(path string) string {
 }
 
 func (h *handlers) writeDryRun(b *strings.Builder, file string, res *migrate.Result) {
-	fmt.Fprintf(b, "# Migrating %s to %s\n\nNothing was written.\n\n", file, res.To)
+	fmt.Fprintf(b, "# Migrating %s to %s\n\nNothing was written.\n\n", file, res.Reaches())
 	h.writePlan(b, res)
 	if !rewrites(res) {
 		fmt.Fprintf(b, "\n## Next\nNo file needs a migrator. Call validate_looprail %s to see whether anything else is wrong.\n", call(map[string]any{"file": file}))
@@ -93,7 +93,7 @@ func (h *handlers) writeDryRun(b *strings.Builder, file string, res *migrate.Res
 }
 
 func (h *handlers) writeWritten(b *strings.Builder, file string, res *migrate.Result) {
-	fmt.Fprintf(b, "# Migrated %s to %s\n\n", file, res.To)
+	fmt.Fprintf(b, "# Migrated %s to %s\n\n", file, res.Reaches())
 	rewrote := false
 	for _, f := range res.Files {
 		if f.Status != migrate.Rewrite {
@@ -107,11 +107,11 @@ func (h *handlers) writeWritten(b *strings.Builder, file string, res *migrate.Re
 		case !f.Written:
 			fmt.Fprintf(b, "- %s needed no change.\n", name)
 		case f.Backup != "":
-			fmt.Fprintf(b, "- %s: %s, from %s to %s. Its copy as it was is %s.\n", name, count(len(f.Changes), "change"), f.From, res.To, h.rel(f.Backup))
+			fmt.Fprintf(b, "- %s: %s, from %s to %s. Its copy as it was is %s.\n", name, count(len(f.Changes), "change"), f.From, f.Reaches(), h.rel(f.Backup))
 		case f.Uncommitted:
-			fmt.Fprintf(b, "- %s: %s, from %s to %s. git tracks it, and it had changes not yet committed, which are in it still.\n", name, count(len(f.Changes), "change"), f.From, res.To)
+			fmt.Fprintf(b, "- %s: %s, from %s to %s. git tracks it, and it had changes not yet committed, which are in it still.\n", name, count(len(f.Changes), "change"), f.From, f.Reaches())
 		default:
-			fmt.Fprintf(b, "- %s: %s, from %s to %s. git tracks it, so git can undo it.\n", name, count(len(f.Changes), "change"), f.From, res.To)
+			fmt.Fprintf(b, "- %s: %s, from %s to %s. git tracks it, so git can undo it.\n", name, count(len(f.Changes), "change"), f.From, f.Reaches())
 		}
 	}
 	if !rewrote {
@@ -154,7 +154,7 @@ func (h *handlers) writePlan(b *strings.Builder, res *migrate.Result) {
 		status := string(f.Status)
 		switch f.Status {
 		case migrate.Rewrite:
-			status = "rewrite to " + res.To
+			status = "rewrite to " + f.Reaches()
 		case migrate.Newer:
 			status = "newer than " + res.To + "; upgrade looprail"
 		case migrate.Failed:
@@ -284,7 +284,7 @@ func (h *handlers) olderMajor(file string) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s is, or runs, %s, and this looprail reads spec %s. No run started, and no file changed.\n\n", file, why, spec.Version)
 	h.writePlan(&b, res)
-	fmt.Fprintf(&b, "\n## Next\nTell the user, and call migrate_looprail %s for the diff that moves every file to spec %s. It changes nothing until they agree and you call it with write true; then start the looprail again.\n", call(map[string]any{"file": file}), res.To)
+	fmt.Fprintf(&b, "\n## Next\nTell the user, and call migrate_looprail %s for the diff that moves every file to spec %s. It changes nothing until they agree and you call it with write true; then start the looprail again.\n", call(map[string]any{"file": file}), res.Reaches())
 	return errors.New(b.String())
 }
 
