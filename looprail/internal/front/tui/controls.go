@@ -15,7 +15,7 @@ import (
 // table's p pauses a running run and resumes a paused one, and K kills it
 // after a confirm in the box. It is open only while the run takes
 // controls, so the keys do nothing, and the footer does not list them, on
-// a run that ended or one replayed read-only. Its line says what came of
+// a run that ended. Its line says what came of
 // the latest control: a refusal, or why it could not be appended.
 func init() {
 	panes.Register(PaneDef{Name: "controls", Place: PlaceHeader, Order: 10,

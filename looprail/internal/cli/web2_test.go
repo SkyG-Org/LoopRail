@@ -59,7 +59,7 @@ func TestStatusWebServesTheFirstPage(t *testing.T) {
 			hold, urls, codes := make(chan struct{}), make(chan string, 1), make(chan int, 1)
 			var out lockedBuffer
 			go func() {
-				codes <- statusWith(ctx, []string{tc.flag, dir}, nil, io.Discard, &out, 5*time.Millisecond, webHooks{
+				codes <- statusWith(ctx, []string{tc.flag, dir}, nil, io.Discard, &out, webHooks{
 					open:    func(string) error { return errors.New("no browser here") },
 					serving: func(u string) { urls <- u; <-hold },
 				})
@@ -111,7 +111,7 @@ func TestWebFirstPageIsSimpleOrExpert(t *testing.T) {
 		t.Fatalf("run exit %d", code)
 	}
 	var out bytes.Buffer
-	if code := statusWith(context.Background(), []string{"--web", dir}, nil, io.Discard, &out, 0, webHooks{}); code != 2 ||
+	if code := statusWith(context.Background(), []string{"--web", dir}, nil, io.Discard, &out, webHooks{}); code != 2 ||
 		!strings.Contains(out.String(), "LOOPRAIL_WEB_FIRST_PAGE=fancy: web.first_page: takes simple or expert") {
 		t.Errorf("exit %d: %s", code, out.String())
 	}
@@ -123,7 +123,7 @@ func TestWebFirstPageIsSimpleOrExpert(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if code := statusWith(context.Background(), []string{"--web", dir}, nil, io.Discard, &out, 0, webHooks{}); code != 2 ||
+	if code := statusWith(context.Background(), []string{"--web", dir}, nil, io.Discard, &out, webHooks{}); code != 2 ||
 		!strings.Contains(out.String(), "web.first_page: takes simple or expert") {
 		t.Errorf("exit %d: %s", code, out.String())
 	}

@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 // flagRuleBase is how the test runs one command with the flags a rule of
@@ -114,7 +113,7 @@ func flagRuleBases(t *testing.T) map[string]flagRuleBase {
 					open:   func(string) error { return errors.New("flagRule: no browser") },
 					listen: func(string, string) (net.Listener, error) { return nil, errors.New("flagRule: no listener") },
 				}
-				code := statusWith(ctx, append(slices.Clone(flags), runDir), strings.NewReader(""), &out, &errOut, time.Millisecond, h)
+				code := statusWith(ctx, append(slices.Clone(flags), runDir), strings.NewReader(""), &out, &errOut, h)
 				return code, errOut.String()
 			},
 			allow: func(t *testing.T, flags []string) (string, string) {

@@ -22,8 +22,6 @@ type attached struct {
 
 	mu      sync.Mutex
 	replies []map[string]any
-	// refuse, when set, is what appending a reply fails with.
-	refuse error
 }
 
 func attachTo(t *testing.T, dir string) *attached {
@@ -35,9 +33,6 @@ func attachTo(t *testing.T, dir string) *attached {
 	w.Attached(func(b []byte) error {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		if a.refuse != nil {
-			return a.refuse
-		}
 		var r map[string]any
 		if err := json.Unmarshal(b, &r); err != nil {
 			t.Errorf("a reply that is not JSON: %s", b)

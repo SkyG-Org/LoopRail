@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -78,17 +77,6 @@ func TestARefusedAnswerSaysWhy(t *testing.T) {
 	a.feed(t, events.Error{Event: "error", Error: events.BadInput, Field: "action", Message: "retry is gone", Reply: r["id"].(string)})
 	if p := answer(t, got); p.code != http.StatusConflict || !strings.Contains(fmt.Sprint(p.body["error"]), "retry is gone") {
 		t.Errorf("a refused answer: %d %v", p.code, p.body)
-	}
-}
-
-// A run folder an older looprail wrote takes no reply: an answer to it is
-// a conflict that says so.
-func TestARunFolderWithNoEventsTakesNoAnswer(t *testing.T) {
-	a := attachTo(t, t.TempDir())
-	a.refuse = attach.ErrNoReplies
-	a.feed(t, events.Question{Event: "question", ID: "q1", Step: "ask", Ask: "Go on?"})
-	if p := answer(t, a.post("answer", `{"id":"q1","text":"yes"}`, nil)); p.code != http.StatusConflict || !strings.Contains(fmt.Sprint(p.body["error"]), "older looprail") {
-		t.Errorf("an answer to a replayed run: %d %v", p.code, p.body)
 	}
 }
 

@@ -56,7 +56,6 @@ type State struct {
 	// Asking is the id of the request the box shows.
 	Asking string
 	// Reply appends a reply to the run's replies, nil before attach began.
-	// It returns attach.ErrNoReplies for a run no runner holds.
 	Reply func(reply []byte) error
 }
 

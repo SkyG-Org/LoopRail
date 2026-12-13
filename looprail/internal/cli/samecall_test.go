@@ -159,7 +159,7 @@ func TestRunAndStatusReachTheirFrontEndsThroughTheSameCall(t *testing.T) {
 	watched := make(chan int, 1)
 	var watchOut lockedBuffer
 	go func() {
-		watched <- statusWith(ctx, []string{"--watch", "--project", project, id}, nil, &watchOut, io.Discard, 5*time.Millisecond, webHooks{front: wrap})
+		watched <- statusWith(ctx, []string{"--watch", "--project", project, id}, nil, &watchOut, io.Discard, webHooks{front: wrap})
 	}()
 	// Each waits on what it shows, so a command that reaches its front
 	// end some other way fails at the comparison, not here.

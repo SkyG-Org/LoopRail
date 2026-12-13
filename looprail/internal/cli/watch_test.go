@@ -31,7 +31,7 @@ func startWatch(t *testing.T, args ...string) *watchRun {
 	ctx, cancel := context.WithCancel(context.Background())
 	w := &watchRun{out: &lockedBuffer{}, errOut: &lockedBuffer{}, code: make(chan int, 1), cancel: cancel}
 	go func() {
-		w.code <- statusWith(ctx, append([]string{"--watch"}, args...), nil, w.out, w.errOut, 5*time.Millisecond, webHooks{})
+		w.code <- statusWith(ctx, append([]string{"--watch"}, args...), nil, w.out, w.errOut, webHooks{})
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -222,7 +222,7 @@ func TestWatchAtATerminalShowsTheLastRecords(t *testing.T) {
 	run.step("build", engine.Passed)
 	run.done(0, rundir.EndPassed)
 	var out lockedBuffer
-	w := &watcher{dir: dir, out: &out, live: true, screen: screenOn(&out, true), poll: 5 * time.Millisecond}
+	w := &watcher{dir: dir, out: &out, live: true, screen: screenOn(&out, true)}
 	if code := w.run(context.Background()); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
@@ -308,27 +308,22 @@ func TestWatchExitsOnARunnerThatDied(t *testing.T) {
 }
 
 // A run folder an older looprail wrote, with a state.json and no
-// events.jsonl, still shows its state and ends.
-func TestWatchFollowsARunFolderWithNoEvents(t *testing.T) {
+// events.jsonl, is refused at once, with what wrote it.
+func TestWatchRefusesARunFolderWithNoEvents(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "run")
-	steps := []engine.StepState{{Name: "build", Kind: "shell", Status: engine.Passed, Loops: 1}, {Name: "test", Kind: "shell", Status: engine.Failed, Loops: 1, Error: "exit 1"}}
-	rec, err := rundir.Open(dir, rundir.State{Looprail: "wf", Started: time.Now().UTC(), Steps: steps}, false)
+	rec, err := rundir.Open(dir, rundir.State{Looprail: "wf", Started: time.Now().UTC()}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec.Changed(engine.Event{Step: "test", Status: engine.Failed}, steps)
 	if err := rec.Finish(1, rundir.EndFailed); err != nil {
 		t.Fatal(err)
 	}
 	w := startWatch(t, dir)
-	if got := w.exit(t); got != 1 {
-		t.Fatalf("exit %d, want 1; output:\n%s", got, w.out.String())
+	if got := w.exit(t); got != 2 {
+		t.Fatalf("exit %d, want 2; output:\n%s%s", got, w.out.String(), w.errOut.String())
 	}
-	out := w.out.String()
-	for _, want := range []string{"watching wf in", stepLine("build", engine.Passed), stepLine("test", engine.Failed), "wf  run run  failed (exit 1)", "STATUS"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("no %q:\n%s", want, out)
-		}
+	if out := w.out.String() + w.errOut.String(); !strings.Contains(out, "an older looprail wrote this run folder; it has no events.jsonl") {
+		t.Errorf("no word of the older looprail:\n%s", out)
 	}
 }
 
@@ -376,6 +371,19 @@ func writeDeadRun(t *testing.T, dir string) {
 	if err := os.WriteFile(filepath.Join(dir, rundir.CheckpointFile), []byte(`{"inputs":{}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// The events the runner wrote before it died: build runs, and no done.
+	w, err := rundir.OpenEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	abs, _ := filepath.Abs(dir)
+	now := time.Now().UTC()
+	emitEvents(t, w,
+		events.Design{Event: "design", Looprail: "wf", Steps: []events.DesignStep{{Step: "build", Kind: "shell"}}},
+		events.Run{Event: "run", State: events.RunRunning, Dir: abs, Logs: "logs", Checkpoint: rundir.CheckpointFile},
+		events.Step{Event: "step", Step: "build", Status: engine.Running, Loops: 1, Started: &now, Log: "logs/0001/build~1"},
+	)
 }
 
 func TestStatusTakesARunID(t *testing.T) {
@@ -477,7 +485,7 @@ func TestARunThatDiedPausedIsNotShownAsPaused(t *testing.T) {
 		run.claim.Release()
 		for _, live := range []bool{false, true} {
 			var out lockedBuffer
-			w := &watcher{dir: dir, out: &out, live: live, screen: screenOn(&out, live), poll: 5 * time.Millisecond}
+			w := &watcher{dir: dir, out: &out, live: live, screen: screenOn(&out, live)}
 			if code := w.run(context.Background()); code != 1 {
 				t.Fatalf("exit %d, want 1; output:\n%s", code, out.String())
 			}
@@ -515,7 +523,7 @@ func TestWatchShowsTheOperatorsNotesAndResponse(t *testing.T) {
 	var out lockedBuffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := &watcher{dir: dir, out: &out, live: true, screen: screenOn(&out, true), poll: 5 * time.Millisecond}
+	w := &watcher{dir: dir, out: &out, live: true, screen: screenOn(&out, true)}
 	code := make(chan int, 1)
 	go func() { code <- w.run(ctx) }()
 	waitfor.WaitFor(t, "the note and the response", func() bool {
@@ -577,7 +585,7 @@ func TestWatchShowsAnAgentsQuestion(t *testing.T) {
 	var out lockedBuffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	screen := &watcher{dir: dir, out: &out, live: true, screen: screenOn(&out, true), poll: 5 * time.Millisecond}
+	screen := &watcher{dir: dir, out: &out, live: true, screen: screenOn(&out, true)}
 	code := make(chan int, 1)
 	go func() { code <- screen.run(ctx) }()
 	waitfor.WaitFor(t, "the agent's question on the screen", func() bool {
@@ -615,7 +623,7 @@ func TestWatchShowsAStepsTypedQuestion(t *testing.T) {
 	var out lockedBuffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	screen := &watcher{dir: dir, out: &out, live: true, screen: screenOn(&out, true), poll: 5 * time.Millisecond}
+	screen := &watcher{dir: dir, out: &out, live: true, screen: screenOn(&out, true)}
 	code := make(chan int, 1)
 	go func() { code <- screen.run(ctx) }()
 	waitfor.WaitFor(t, "the step's question on the screen", func() bool {
@@ -668,7 +676,7 @@ func TestWatchKeepsTheAnswerOnASmallScreen(t *testing.T) {
 		var out lockedBuffer
 		ctx, cancel := context.WithCancel(context.Background())
 		screen := &ui.Out{W: &out, Live: true, Width: c.width, Rows: c.rows}
-		w := &watcher{dir: dir, out: &out, live: true, screen: screen, poll: 5 * time.Millisecond}
+		w := &watcher{dir: dir, out: &out, live: true, screen: screen}
 		code := make(chan int, 1)
 		go func() { code <- w.run(ctx) }()
 		waitfor.WaitFor(t, fmt.Sprintf("the answer on a %dx%d screen", c.width, c.rows), func() bool {

@@ -225,7 +225,7 @@ func operatorCode(err error) int {
 	var r refusal
 	switch {
 	case errors.Is(err, errNoOperator), errors.Is(err, errRunGoes), errors.Is(err, errReflecting), errors.Is(err, errNoReflect), errors.Is(err, errNoAsk),
-		errors.Is(err, errNotWaiting), errors.Is(err, errReadOnly), errors.As(err, &r):
+		errors.Is(err, errNotWaiting), errors.As(err, &r):
 		return http.StatusConflict
 	case errors.Is(err, errNoNoteFound):
 		return http.StatusNotFound

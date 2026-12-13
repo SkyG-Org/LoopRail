@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -12,7 +11,6 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
@@ -45,25 +43,6 @@ func deafRunner(dir string) {
 	}
 }
 
-// inProcessRunEnv makes the test binary run the looprail at its first
-// argument in the run folder of its second in its own process, with no
-// runner, as an older looprail's terminal UI ran it: it writes no
-// events.jsonl. Stdin is a pipe that never ends, and SIGINT stops the run.
-const inProcessRunEnv = "LR_TEST_IN_PROCESS_RUN"
-
-func inProcessRun(path, dir string) int {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	never, keep, err := os.Pipe()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 2
-	}
-	defer keep.Close()
-	code, _ := runner.Run(ctx, runner.Options{Path: path, Dir: dir, Inputs: "{}"}, never, std.New(never, io.Discard), os.Stderr, os.Stderr, nil)
-	return code
-}
-
 // runDirOwnedEnv holds the runs folder the top-level test process made. A test
 // binary that a test starts again reuses the folder in LOOPRAIL_RUN_DIR only
 // when this marker holds the same path, so a folder set from outside is never
@@ -80,9 +59,6 @@ const runDirOwnedEnv = "LR_TEST_RUN_DIR_OWNED"
 // Telemetry stays off unless a test turns it on with telemetrytest, and so
 // does it in a test binary that test starts again.
 func TestMain(m *testing.M) {
-	if os.Getenv(inProcessRunEnv) != "" {
-		os.Exit(inProcessRun(os.Args[1], os.Args[2]))
-	}
 	if dir := os.Getenv(deafRunnerEnv); dir != "" {
 		deafRunner(dir)
 	}

@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"sync"
-	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
@@ -19,9 +18,9 @@ import (
 
 // statusTUI shows the run in dir on the terminal until a person leaves,
 // and says the run goes on when they leave it running.
-func statusTUI(ctx context.Context, dir string, in, out *os.File, stderr io.Writer, poll time.Duration, wrap frontWrap) int {
+func statusTUI(ctx context.Context, dir string, in, out *os.File, stderr io.Writer, wrap frontWrap) int {
 	followed, err := tui.Follow(ctx, dir, in, out, screenVersion(), func(ctx context.Context, dir string, front attach.Front) error {
-		return attachFront(ctx, followStatus, dir, front, wrap, attach.ReplayPoll(poll))
+		return attachFront(ctx, followStatus, dir, front, wrap)
 	})
 	if err != nil {
 		recordError(telemetry.ClassRunDirUnreadable, whereStatus)

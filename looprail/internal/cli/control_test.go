@@ -163,56 +163,6 @@ func TestWebPausesResumesAndKillsTheRun(t *testing.T) {
 	}
 }
 
-// A run another looprail process runs in its own, as an older looprail's
-// TUI did, writes no events.jsonl: status --web shows it read-only, with
-// no controls, and takes no answer, and looprail runs answer says to answer it
-// where it started.
-func TestStatusWebShowsARunInItsOwnProcessReadOnly(t *testing.T) {
-	wf, work := controlled(t)
-	dir := filepath.Join(t.TempDir(), "run")
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(self, wf, dir)
-	cmd.Env = append(os.Environ(), inProcessRunEnv+"=1")
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	ended := make(chan error, 1)
-	go func() { ended <- cmd.Wait() }()
-	t.Cleanup(func() {
-		cmd.Process.Kill()
-		<-ended
-	})
-	waitfor.WaitFor(t, "the run to hold its folder", func() bool {
-		_, err := rundir.Owner(dir)
-		return err == nil && exists(filepath.Join(dir, "state.json"))
-	})
-	group(t, work, "hold")
-	r := startStatusWeb(t, nil, dir)
-	ev := follow(t, r.url)
-	ev.find(t, "hold running", stepIs("hold", engine.Running))
-	snap := snapshotOf(t, r.url)
-	if run, _ := snap["run"].(map[string]any); run["controls"] != nil {
-		t.Errorf("the page of a run with no events.jsonl offers its controls: %v", run)
-	}
-	if code, body := control(t, r.url, events.ControlPause); code != http.StatusConflict {
-		t.Errorf("a pause of a run with no events.jsonl: %d %v", code, body)
-	}
-	if code, _, errOut := cli("answer", dir, "retry"); code != 1 || !strings.Contains(errOut, "answered where it was started") {
-		t.Errorf("an answer to a run with no events.jsonl: exit %d, %s", code, errOut)
-	}
-	if exists(filepath.Join(dir, rundir.RepliesFile)) {
-		t.Error("status --web wrote to a run folder with no events.jsonl")
-	}
-	writeFile(t, filepath.Join(work, "go"), "")
-	cmd.Process.Signal(os.Interrupt)
-	if code := r.exit(t); code == 0 {
-		t.Error("status --web of an interrupted run exited 0")
-	}
-}
-
 // TestStatusWebControlsARunner pauses, resumes and kills a run --std,
 // which a runner runs, from status --web, and checks each went to the
 // run's replies.jsonl as a control reply.

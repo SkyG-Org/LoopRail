@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
@@ -585,10 +586,11 @@ func jsonBlocks(content []struct{ Type, Text string }) int {
 // otherProcessRun is a run another process runs in the shared runs folder,
 // for which the test's process holds run.lock.
 type otherProcessRun struct {
-	t     *testing.T
-	dir   string
-	st    rundir.State
-	claim *rundir.Claim
+	t      *testing.T
+	dir    string
+	st     rundir.State
+	claim  *rundir.Claim
+	events *rundir.EventsWriter
 }
 
 func startOtherProcessRun(t *testing.T, project string) *otherProcessRun {
@@ -603,6 +605,16 @@ func startOtherProcessRun(t *testing.T, project string) *otherProcessRun {
 	r.claim = claim
 	t.Cleanup(func() { claim.Release() })
 	r.write()
+	w, err := rundir.OpenEvents(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.events = w
+	t.Cleanup(func() { w.Close() })
+	abs, _ := filepath.Abs(r.dir)
+	emitEvents(t, w,
+		events.Design{Event: "design", Looprail: "code", Steps: []events.DesignStep{{Step: "ci", Kind: "shell"}}},
+		events.Run{Event: "run", State: events.RunRunning, Dir: abs, Logs: "logs", Checkpoint: rundir.CheckpointFile})
 	return r
 }
 
@@ -628,6 +640,7 @@ func (r *otherProcessRun) ask() {
 	if err := l.Close(); err != nil {
 		r.t.Fatal(err)
 	}
+	emitEvents(r.t, r.events, events.Question{Event: "question", ID: "1-1", Step: "ci", Ask: "Go on?"})
 }
 
 // end has the run pass, and its process let go of the folder.
@@ -635,6 +648,7 @@ func (r *otherProcessRun) end() {
 	now, exit := time.Now().UTC(), 0
 	r.st.Finished, r.st.Exit, r.st.End = &now, &exit, rundir.EndPassed
 	r.write()
+	emitEvents(r.t, r.events, events.Run{Event: "run", State: events.RunDone}, events.Done{Event: "done", Exit: 0, End: rundir.EndPassed})
 	r.claim.Release()
 }
 

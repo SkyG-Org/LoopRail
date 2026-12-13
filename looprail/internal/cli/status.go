@@ -72,30 +72,26 @@ func statusFlags(fs *flag.FlagSet) *statusOptions {
 }
 
 func statusCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	return statusWith(ctx, args, stdin, stdout, stderr, 0, webHooks{})
+	return statusWith(ctx, args, stdin, stdout, stderr, webHooks{})
 }
 
-// statusWith is runs status with poll, how often the watcher, the page or
-// the screen reads the record of a run folder with no events.jsonl again
-// while a process holds it, as attach.ReplayPoll says: zero keeps attach's
-// 500ms. The events of any other run wake them, so nothing else polls.
-func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, poll time.Duration, h webHooks) int {
-	return statusCall{env: processEnviron(), poll: poll, hooks: h}.run(ctx, args, stdin, stdout, stderr)
+// statusWith is runs status with the hooks h a test gives.
+func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, h webHooks) int {
+	return statusCall{env: processEnviron(), hooks: h}.run(ctx, args, stdin, stdout, stderr)
 }
 
 // statusCall is one call of runs status: the environment it draws by, old
 // when it was called by its old name, status, whose deprecated --dir names
-// the run, and the poll and hooks of statusWith.
+// the run, and the hooks of statusWith.
 type statusCall struct {
 	env   environ
 	old   bool
-	poll  time.Duration
 	hooks webHooks
 }
 
 func (s statusCall) run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	errs := ui.New(stderr, s.env.get)
-	poll, h := s.poll, s.hooks
+	h := s.hooks
 	fs := newFlags("runs status", stderr)
 	o := statusFlags(fs)
 	if s.old {
@@ -127,15 +123,15 @@ func (s statusCall) run(ctx context.Context, args []string, stdin io.Reader, std
 			errs.Error(err.Error())
 			return 2
 		}
-		return statusWeb(ctx, found, o.addr, first, errs, poll, h)
+		return statusWeb(ctx, found, o.addr, first, errs, h)
 	}
 	if o.watch {
 		screen := ui.New(stdout, s.env.get)
-		w := &watcher{dir: found, out: stdout, live: screen.Live, screen: screen, poll: poll, wrap: h.front}
+		w := &watcher{dir: found, out: stdout, live: screen.Live, screen: screen, wrap: h.front}
 		return w.run(ctx)
 	}
 	if in, out, ok := terminals(stdin, stdout); ok && !o.asJSON {
-		return statusTUI(ctx, found, in, out, stderr, poll, h.front)
+		return statusTUI(ctx, found, in, out, stderr, h.front)
 	}
 	st, err := rundir.Read(found)
 	if err != nil {
