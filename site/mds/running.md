@@ -27,7 +27,7 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 
 A looprail of an older spec major does not load. When the file you run, or a file its `looprail` steps run at any depth, declares one, or is of the current major and loads only once moved, `run` offers to update them all, by the automatic steps of each [migrator](glossary.md#migrator). It offers before the [confirmation](#confirming-a-new-run) and before any step, and [`looprail migrate`](../../docs/reference/cli/migrate.md) makes the same update with no run.
 
-A file of the current major that does not load gets the same offer when moving it to the current spec makes it load, such as a 1.0.0 file whose decision model names `jev`, which 1.1.0 renamed `typesafe`. `looprail migrate` moves any file of an older spec, of either major.
+A file of the current major that does not load gets the same offer when moving it by the migration guides makes it load. A file moves by the guides up to the current spec, and ends at the last guide's version, which may be below the current spec: a 1.0.0 file whose decision model names `jev`, which 1.1.0 renamed `typesafe`, loads once moved to 1.1.0, its last guide. `looprail migrate` moves any file of an older spec, of either major.
 
 - The offer lists each file with the step that runs it, its counts of automatic steps and steps by hand, and what git knows of it.
 - After those files, it names each file the run loads that still will not load once updated, with why: one above the spec, one that could not be read or planned, and one that is rewritten and still fails to load. In the `migrate` event they are its `warnings`, apart from its `files`. A run that does not offer names them on stderr too.
@@ -50,7 +50,7 @@ A file of the current major that does not load gets the same offer when moving i
 
 ### With no run
 
-`validate`, `doctor` and `render` load a file without running it. They offer to update it when it, or a file it runs, is of an older spec major, or of the current major and loads only once moved to the current spec. The offer needs stdin and stdout to be terminals, and no flag that prints for a program. It shows each file with its counts, then `[u] update the files   [d] show the diff   [c] cancel`.
+`validate`, `doctor` and `render` load a file without running it. They offer to update it when it, or a file it runs, is of an older spec major, or of the current major and loads only once moved by the guides toward the current spec, ending at the last guide's version, which may be below it. The offer needs stdin and stdout to be terminals, and no flag that prints for a program. It shows each file with its counts, then `[u] update the files   [d] show the diff   [c] cancel`.
 
 - `u` writes the files as `migrate --write` does, and the command goes on with them. `d` prints the diff and asks again. `c`, the end of stdin or Ctrl-C changes nothing, and the command ends as it did before, exit 2.
 - With a step left by hand, the offer lists each place, and `u` is `update what is automatic and stop`: it writes the automatic steps, and the command ends, exit 2.
