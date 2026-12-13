@@ -54,7 +54,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | `looprail/internal/procgroup` | The process group each shell command, MCP server and harness runs in, which dies with looprail. |
 | `looprail/internal/front/` | The front ends. |
 | `looprail/internal/docgen/specdoc` | The file format's docs: the spec's pages, which `looprail spec` serves and the site's Spec page shows, their templates in `pages/`, the field descriptions and examples, and the format's JSON Schema. |
-| `looprail/lrp` | The proposals, LRPs, in `proposals/`, and the migration guides in `migrations/`, embedded so the binary serves them, as [Proposals in the code](#proposals-in-the-code) says. |
+| `looprail/lrp` | The proposals, LRPs, in `proposals/`, and the migration guides in `migrations/`, embedded so the binary serves them, as [Proposals in the code](#proposals-in-the-code) says. It also holds the one spec-version parser and order: `Version`, `ParseVersion`, `Version.Compare` and `CompareVersionStrings`, which `internal/spec`, `internal/spec/migrate`, `internal/runner` and `internal/front/mcpserver` use. |
 | `looprail/internal/systemone` | The client for the decision-model providers: their presets and the three wire formats. |
 | `looprail/internal/telemetry` | The anonymous usage telemetry: its switches, events, queue and background sender. |
 | `looprail/internal/update` | The update check: whether a newer release is out, its switches, its cache and the notice. [Installing looprail](../../site/mds/install.md) says what a person sees. |
