@@ -1,0 +1,603 @@
+event design	{
+  "agents": [
+    {
+      "files": [
+        "/w/.agents/looprails/change.toml",
+        "/w/.agents/looprails/review.toml"
+      ],
+      "lifetime": "run",
+      "llm": [
+        {
+          "model": "opus",
+          "provider": "claude-agent-acp"
+        }
+      ],
+      "name": "coder"
+    }
+  ],
+  "description": "Changes the code and checks it.",
+  "event": "design",
+  "limits": {
+    "agent.claude-agent-acp": 2
+  },
+  "looprail": "change",
+  "path": "/w/.agents/looprails/change.toml",
+  "state": [
+    {
+      "default": "quick",
+      "description": "How careful the review is.",
+      "name": "mode",
+      "schema": {
+        "enum": [
+          "quick",
+          "deep"
+        ],
+        "type": "string"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "agents": [
+        "coder"
+      ],
+      "brief": "/w/.agents/briefs/code.md",
+      "description": "Writes the change.",
+      "kind": "agent",
+      "step": "code"
+    },
+    {
+      "description": "Reviews the change.",
+      "for_each": "{{ steps.code.outputs.parts }}",
+      "kind": "looprail",
+      "needs": [
+        "code"
+      ],
+      "runs": {
+        "description": "Reviews one part.",
+        "looprail": "review",
+        "path": "/w/.agents/looprails/review.toml",
+        "state": [
+          {
+            "description": "The problems not yet fixed.",
+            "name": "errors",
+            "schema": {
+              "items": {
+                "properties": {
+                  "file": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "message"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "state_outputs": {
+          "open": "errors"
+        }
+      },
+      "state": [
+        "mode"
+      ],
+      "step": "review",
+      "takes": [
+        {
+          "output": "parts",
+          "step": "code"
+        }
+      ]
+    },
+    {
+      "agents": [
+        "coder"
+      ],
+      "brief": "/w/.agents/briefs/check.md",
+      "description": "Checks the part.",
+      "kind": "agent-gate",
+      "on_fail": "review/fix",
+      "state": [
+        "errors"
+      ],
+      "step": "review/check"
+    },
+    {
+      "brief": "/w/.agents/briefs/fix.md",
+      "description": "Fixes what the check found.",
+      "kind": "agent",
+      "needs": [
+        "review/check"
+      ],
+      "step": "review/fix"
+    },
+    {
+      "description": "Passes once no problem is left.",
+      "kind": "shell-gate",
+      "max_loops": 5,
+      "needs": [
+        "review/fix"
+      ],
+      "on_fail": "review/check",
+      "state_file": true,
+      "step": "review/clean"
+    },
+    {
+      "description": "The CI build of the pull request",
+      "kind": "wait",
+      "needs": [
+        "review"
+      ],
+      "step": "ci",
+      "wait": {
+        "api": {
+          "fail_status": [
+            401
+          ],
+          "max_unanswered": 5,
+          "method": "GET",
+          "poll": "30s",
+          "url": "https://ci.example/builds/{{ env.BUILD }}",
+          "wait_status": [
+            404
+          ]
+        },
+        "retries": 2,
+        "retry_delay": "5m",
+        "timeout": "90m",
+        "until": "api"
+      }
+    }
+  ]
+}
+event run	{
+  "checkpoint": "checkpoint.json",
+  "controls": true,
+  "dir": "/work/.tmp/agents/looprail/runs/change-ab12cd34",
+  "event": "run",
+  "inputs": {
+    "": {
+      "slug": "fix-login"
+    },
+    "checks[1]/": {
+      "target": "unit"
+    }
+  },
+  "logs": "logs",
+  "operator": true,
+  "pause": "paused",
+  "state": "running",
+  "title": "Fix the login fixture",
+  "title_by": "person"
+}
+event migrate	{
+  "event": "migrate",
+  "file": "looprail.toml",
+  "files": [
+    {
+      "automatic": 14,
+      "by_hand": 0,
+      "diff": "--- looprail.toml\n+++ looprail.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
+      "dirty": false,
+      "path": "looprail.toml",
+      "tracked": true,
+      "version": "0.9.0",
+      "writable": true
+    },
+    {
+      "automatic": 6,
+      "backup": "review.toml.bak",
+      "by_hand": 1,
+      "diff": "--- review.toml\n+++ review.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
+      "dirty": false,
+      "path": "review.toml",
+      "places": [
+        {
+          "field": "agents.reviewer.llm[0].provider",
+          "fix": "llm-removed-provider",
+          "line": 12,
+          "text": "Replace an llm row of a removed provider with a harness and a model."
+        }
+      ],
+      "step": "code/review",
+      "tracked": false,
+      "version": "0.9.0",
+      "writable": true
+    }
+  ],
+  "from_version": "0.9.0",
+  "to_version": "1.0.0",
+  "warnings": [
+    {
+      "kind": "newer",
+      "messages": [
+        "above 1.0.0: no migrator takes a file back"
+      ],
+      "path": "deploy.toml",
+      "step": "ship",
+      "version": "2.0.0"
+    }
+  ]
+}
+event migrated	{
+  "by_hand": 1,
+  "event": "migrated",
+  "file": "looprail.toml",
+  "files": [
+    {
+      "by_hand": 0,
+      "path": "looprail.toml"
+    },
+    {
+      "backup": "review.toml.0.9.0.bak",
+      "by_hand": 1,
+      "path": "review.toml"
+    }
+  ],
+  "to_version": "1.0.0"
+}
+event confirm	{
+  "agents": [
+    {
+      "models": [
+        "claude opus-5-5",
+        "codex gpt-5"
+      ],
+      "name": "coder",
+      "pinned": 3
+    }
+  ],
+  "event": "confirm",
+  "file": "looprail.toml",
+  "inputs": [
+    {
+      "description": "A short name for the branch.",
+      "name": "slug",
+      "schema": {
+        "type": "string"
+      },
+      "source": "given",
+      "value": "fix-login"
+    },
+    {
+      "default": 2,
+      "name": "count",
+      "schema": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "source": "default",
+      "value": 2
+    }
+  ],
+  "kinds": [
+    {
+      "key": "agent",
+      "max": 30,
+      "source": "default"
+    }
+  ],
+  "limits": [
+    {
+      "key": "agent.claude-agent-acp",
+      "max": 2,
+      "source": "file"
+    },
+    {
+      "key": "shell",
+      "source": "none"
+    }
+  ]
+}
+event inputs	{
+  "event": "inputs",
+  "fields": [
+    {
+      "description": "A short name for the branch.",
+      "name": "slug",
+      "schema": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    {
+      "default": 2,
+      "description": "How many to make.",
+      "name": "count",
+      "schema": {
+        "minimum": 1,
+        "type": "integer"
+      }
+    }
+  ]
+}
+event error	{
+  "error": "older spec",
+  "event": "error",
+  "message": "looprail.toml declares spec 0.9.0, and this looprail reads 1.0.0; update it before it runs. Update the files with looprail migrate --write looprail.toml",
+  "migrate": {
+    "event": "migrate",
+    "file": "looprail.toml",
+    "files": [
+      {
+        "automatic": 14,
+        "by_hand": 0,
+        "diff": "--- looprail.toml\n+++ looprail.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
+        "path": "looprail.toml",
+        "version": "0.9.0"
+      }
+    ],
+    "from_version": "0.9.0",
+    "to_version": "1.0.0"
+  }
+}
+event checkpoint	{
+  "dir": "/work/.tmp/agents/looprail/runs/change-ab12cd34",
+  "event": "checkpoint",
+  "finished": [
+    "branch"
+  ],
+  "saved": "2026-11-09T10:00:00Z"
+}
+event proceed	{
+  "dir": "/work/.tmp/agents/looprail/runs/change-ab12cd34",
+  "event": "proceed",
+  "why": "the looprail file changed since the checkpoint"
+}
+event step	{
+  "accepted": true,
+  "brief": "/w/briefs/check.md",
+  "changes": {
+    "added": 231,
+    "files_edited": 3,
+    "files_read": 12,
+    "removed": 23
+  },
+  "event": "step",
+  "files": {
+    "commands": [
+      "go test ./internal/check"
+    ],
+    "edited": [
+      "internal/check/check.go"
+    ],
+    "read": [
+      "go.mod",
+      "internal/check/check.go"
+    ]
+  },
+  "finished_at": "2026-11-09T10:03:07Z",
+  "input": "brief check.md",
+  "item": 2,
+  "label": "\"internal/check\"",
+  "log": "logs/0001/check~1~2",
+  "loops": 1,
+  "model": "claude-agent-acp opus",
+  "output": "verdict=pass",
+  "outputs": {
+    "verdict": "pass"
+  },
+  "run_changes": {
+    "added": 1231,
+    "files_edited": 17,
+    "files_read": 42,
+    "removed": 123
+  },
+  "started_at": "2026-11-09T10:00:00Z",
+  "status": "passed",
+  "step": "check",
+  "tokens": {
+    "in": 120400,
+    "out": 6100
+  },
+  "tools": 14
+}
+event state	{
+  "change": {
+    "at": "2026-11-09T10:00:00Z",
+    "loop": 1,
+    "name": "failures",
+    "op": "append",
+    "step": "ticket[1]/checks/lint"
+  },
+  "event": "state",
+  "loop_path": "ticket@1[1]/checks@2/",
+  "run": "ticket[1]/checks/",
+  "values": {
+    "checked": 1,
+    "failures": [
+      {
+        "file": "cmd/billing/main.go",
+        "message": "imported and not used: fmt"
+      }
+    ]
+  }
+}
+event question	{
+  "ask": "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin. Continue, or stop?",
+  "choices": [
+    "retry",
+    "skip",
+    "stop",
+    "feedback",
+    "ask"
+  ],
+  "event": "question",
+  "failure": {
+    "error": "run[0] (sh ci.sh) exited 1",
+    "log": "/w/.tmp/agents/looprail/runs/x/logs/0001/ci~1",
+    "output": "FAIL TestLogin",
+    "reply": "The login fixture is missing from testdata.",
+    "summary": "TestLogin fails"
+  },
+  "id": "q3",
+  "step": "ci",
+  "waiting_on": "human"
+}
+event closed	{
+  "event": "closed",
+  "id": "q3",
+  "reply": "r2"
+}
+event signal	{
+  "event": "signal",
+  "outcome": "taken",
+  "reply": "r5",
+  "signal": "deploy-ready"
+}
+event operator	{
+  "event": "operator",
+  "kind": "investigation",
+  "seconds": 41.5,
+  "step": "test",
+  "text": "The fixture testdata/login.json was never copied to .tmp/.",
+  "tokens": {
+    "in": 18200,
+    "out": 900
+  },
+  "verdict": "answer"
+}
+event operator_work	{
+  "current": {
+    "dir": "operator/turns/3",
+    "id": "t3",
+    "item": 1,
+    "kind": "investigation",
+    "queued": "2026-11-09T10:00:00Z",
+    "started": "2026-11-09T10:00:01Z",
+    "step": "test"
+  },
+  "event": "operator_work",
+  "queue": [
+    {
+      "ask": "Why does the login test need a fixture?",
+      "id": "t4",
+      "kind": "answer",
+      "queued": "2026-11-09T10:03:07Z",
+      "reply": "r3"
+    }
+  ],
+  "running": [
+    {
+      "dir": "operator/turns/3",
+      "id": "t3",
+      "item": 1,
+      "kind": "investigation",
+      "queued": "2026-11-09T10:00:00Z",
+      "started": "2026-11-09T10:00:01Z",
+      "step": "test"
+    },
+    {
+      "dir": "operator/turns/4",
+      "id": "t5",
+      "kind": "note",
+      "queued": "2026-11-09T10:00:00Z",
+      "started": "2026-11-09T10:00:01Z",
+      "step": "lint",
+      "steps": [
+        "lint",
+        "build"
+      ]
+    }
+  ]
+}
+event operator_turn	{
+  "event": "operator_turn",
+  "turn": {
+    "ask": "Why does the login test need a fixture?",
+    "dir": "operator/turns/4",
+    "ended": "2026-11-09T10:03:07Z",
+    "id": "t4",
+    "kind": "answer",
+    "outcome": "done",
+    "queued": "2026-11-09T10:00:00Z",
+    "reply": "r3",
+    "started": "2026-11-09T10:00:01Z"
+  }
+}
+event limits	{
+  "event": "limits",
+  "limits": {
+    "agent.claude-agent-acp": {
+      "in_use": 2,
+      "max": 2,
+      "waiting": 1
+    },
+    "shell": {
+      "in_use": 1
+    }
+  }
+}
+event done	{
+  "changes": {
+    "added": 1231,
+    "files_edited": 17,
+    "files_read": 42,
+    "removed": 123
+  },
+  "end": "passed",
+  "event": "done",
+  "exit": 0,
+  "outputs": {
+    "artifact": "out/app"
+  },
+  "wait_ms": 2700000
+}
+reply migrate	{
+  "migrate": {
+    "update": true
+  }
+}
+reply confirm	{
+  "confirm": {
+    "inputs": {
+      "slug": "fix-login"
+    },
+    "limits": {
+      "shell": 4
+    },
+    "models": {
+      "coder": 3
+    },
+    "start": true
+  }
+}
+reply inputs	{
+  "inputs": {
+    "slug": "fix-login"
+  }
+}
+reply continue	{
+  "continue": true,
+  "question": "checkpoint"
+}
+reply answer	{
+  "action": "feedback",
+  "answer": "q3",
+  "text": "The login fixture is in testdata; use it."
+}
+reply control	{
+  "control": "pause",
+  "id": "r2"
+}
+reply operator	{
+  "id": "r3",
+  "operator": "ask",
+  "question": "Why does the login test need a fixture?"
+}
+reply title	{
+  "id": "r4",
+  "title": "Fix the login fixture"
+}
+reply signal	{
+  "id": "r5",
+  "message": "The staging deploy is up.",
+  "signal": "deploy-ready"
+}

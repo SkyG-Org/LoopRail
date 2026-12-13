@@ -20,6 +20,7 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -79,12 +80,87 @@ type Tokens struct {
 	Unknown bool `json:"unknown,omitempty"`
 }
 
-// Changes is what agents changed and read, counted from their tool calls.
+// Add returns the sum of t and o.
+func (t Tokens) Add(o Tokens) Tokens {
+	return Tokens{In: t.In + o.In, Out: t.Out + o.Out, Context: t.Context + o.Context, Unknown: t.Unknown || o.Unknown}
+}
+
+// String is the tokens as a table shows them: "120.4k in / 6.1k out", with
+// ", 45.2k context" while a turn runs, or "-" for none. A cut-off turn's
+// unknown spend reads "unknown (cut off)" alone, or " + unknown" after the
+// figures.
+func (t *Tokens) String() string {
+	if t == nil {
+		return "-"
+	}
+	var parts []string
+	switch {
+	case t.In > 0 || t.Out > 0:
+		spent := CountTokens(t.In) + " in / " + CountTokens(t.Out) + " out"
+		if t.Unknown {
+			spent += " + unknown"
+		}
+		parts = append(parts, spent)
+	case t.Unknown:
+		parts = append(parts, "unknown (cut off)")
+	}
+	if t.Context > 0 {
+		parts = append(parts, CountTokens(t.Context)+" context")
+	}
+	if len(parts) == 0 {
+		return "-"
+	}
+	return strings.Join(parts, ", ")
+}
+
+// CountTokens writes a token count short: 850, 12.3k, 1.24M.
+func CountTokens(n int) string {
+	switch {
+	case n < 1000:
+		return strconv.Itoa(n)
+	case n < 1_000_000:
+		return strconv.FormatFloat(float64(n)/1000, 'f', 1, 64) + "k"
+	}
+	return strconv.FormatFloat(float64(n)/1_000_000, 'f', 2, 64) + "M"
+}
+
+// Changes is what agents changed and read, counted from their tool calls:
+// the lines their edits added and removed, and how many distinct files they
+// edited and read.
 type Changes struct {
 	Added       int `json:"added"`
 	Removed     int `json:"removed"`
 	FilesEdited int `json:"files_edited,omitempty"`
 	FilesRead   int `json:"files_read"`
+}
+
+// String is the changes as a table shows them: "+12 -3, 4 files read", or
+// "-" for none.
+func (c *Changes) String() string {
+	if c == nil || *c == (Changes{}) {
+		return "-"
+	}
+	edited := ""
+	if c.FilesEdited > 0 {
+		edited = FilesEdited(c.FilesEdited) + ", "
+	}
+	return "+" + strconv.Itoa(c.Added) + " -" + strconv.Itoa(c.Removed) + ", " + edited + FilesRead(c.FilesRead)
+}
+
+// FilesEdited is a count of files edited: "1 file edited", "4 files edited".
+func FilesEdited(n int) string {
+	if n == 1 {
+		return "1 file edited"
+	}
+	return strconv.Itoa(n) + " files edited"
+}
+
+// FilesRead is a count of files read: "1 file read", "4 files read".
+func FilesRead(n int) string {
+	if n == 1 {
+		return "1 file read"
+	}
+	return strconv.Itoa(n) + " files read"
 }
 
 // ReplyMeta is what any reply may carry beside its own key. Every reply's

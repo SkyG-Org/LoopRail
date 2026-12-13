@@ -303,7 +303,7 @@ func stateGroup(id, head string, st *model.State, decls []events.DesignState) *G
 		case e == nil:
 			r.Note = "never changed"
 		default:
-			r.Note = changes(e.Changes, &e.Last)
+			r.Note = changeNote(e.Changes, &e.Last)
 		}
 		g.Rows = append(g.Rows, r)
 	}
@@ -320,9 +320,9 @@ func entryOf(st *model.State, name string) *model.StateEntry {
 	return st.Entries[name]
 }
 
-// changes is how often an entry changed and the step that changed it
+// changeNote is how often an entry changed and the step that changed it
 // last, as looprail.values.changes says it.
-func changes(n int, last *events.StateChange) string {
+func changeNote(n int, last *events.StateChange) string {
 	count := plural(n, "change", "changes")
 	if last == nil || last.Step == "" {
 		return count

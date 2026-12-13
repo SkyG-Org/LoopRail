@@ -30,6 +30,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/SkyG-Org/Looprail/looprail/bgtask"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // Version is the format version every record holds in v.
@@ -162,21 +163,12 @@ type StepData struct {
 	Feedback   string     `json:"feedback,omitempty"`
 }
 
-// Tokens is what a step's agents spent.
-type Tokens struct {
-	In      int  `json:"in"`
-	Out     int  `json:"out"`
-	Context int  `json:"context,omitempty"`
-	Unknown bool `json:"unknown,omitempty"`
-}
-
-// Changes is what a step's agents changed and read.
-type Changes struct {
-	Added       int `json:"added"`
-	Removed     int `json:"removed"`
-	FilesEdited int `json:"files_edited,omitempty"`
-	FilesRead   int `json:"files_read"`
-}
+// Tokens is what a step's agents spent, and Changes what they changed and
+// read, as the --std protocol holds them.
+type (
+	Tokens  = events.Tokens
+	Changes = events.Changes
+)
 
 // QuestionData is the data of a question: its id, the choices it offers,
 // and the failure it asks about: its error, and the rest of what the run

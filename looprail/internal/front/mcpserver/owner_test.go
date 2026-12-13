@@ -7,7 +7,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 // owner is the operator and the answer commands of Runs as cli/mcp.go
@@ -44,55 +43,31 @@ func (owner) CommandAnswers(dir, id string) (string, string, string) {
 
 func (owner) DeclineCommand(dir, id string) string { return rundir.DeclineCommand(dir, id) }
 
+// SupervisorRuns is what a real supervisor does of Runs, and Shutdown.
+type SupervisorRuns interface {
+	Discover()
+	RunsDir() string
+	Start(ctx context.Context, file string, inputs map[string]any, mode Mode, unattended bool) (Facts, error)
+	Resume(ctx context.Context, id string, unattended bool) (Facts, error)
+	Cancel(ctx context.Context, id string) (Facts, error)
+	Runs(id string) ([]Facts, error)
+	Known() []Facts
+	Refresh()
+	Watching() bool
+	PollEvery() time.Duration
+	Changed() <-chan struct{}
+	Capacity() Capacity
+	Shutdown()
+}
+
+// Supervise starts a real supervisor of the runs of scope, which starts
+// command in cwd. run/supervisor imports this package, so
+// supervise_test.go, outside it, sets it.
+var Supervise func(scope, cwd string, command []string) SupervisorRuns
+
 // supervised is a real supervisor as the server reads it, as cli/mcp.go
 // wires one in.
 type supervised struct {
 	owner
-	sup *supervisor.Supervisor
-}
-
-func (r supervised) Discover()                { r.sup.Discover() }
-func (r supervised) RunsDir() string          { return r.sup.RunsDir() }
-func (r supervised) Refresh()                 { r.sup.Refresh() }
-func (r supervised) Watching() bool           { return r.sup.Watching() }
-func (r supervised) PollEvery() time.Duration { return r.sup.PollEvery() }
-func (r supervised) Changed() <-chan struct{} { return r.sup.Changed() }
-
-func (r supervised) Start(ctx context.Context, file string, inputs map[string]any, mode Mode, unattended bool) (Facts, error) {
-	f, err := r.sup.Start(ctx, file, inputs, supervisor.Mode(mode), unattended)
-	return Facts(f), err
-}
-
-func (r supervised) Resume(ctx context.Context, id string, unattended bool) (Facts, error) {
-	f, err := r.sup.Resume(ctx, id, unattended)
-	return Facts(f), err
-}
-
-func (r supervised) Cancel(ctx context.Context, id string) (Facts, error) {
-	f, err := r.sup.Cancel(ctx, id)
-	return Facts(f), err
-}
-
-func (r supervised) Runs(id string) ([]Facts, error) {
-	all, err := r.sup.Runs(id)
-	return factsOf(all), err
-}
-
-func (r supervised) Known() []Facts { return factsOf(r.sup.Known()) }
-
-func (r supervised) Capacity() Capacity {
-	c := r.sup.Capacity()
-	out := Capacity{Active: c.Active, Kinds: map[string]KindCapacity{}}
-	for kind, k := range c.Kinds {
-		out.Kinds[kind] = KindCapacity(k)
-	}
-	return out
-}
-
-func factsOf(all []supervisor.Run) []Facts {
-	out := make([]Facts, len(all))
-	for i, f := range all {
-		out[i] = Facts(f)
-	}
-	return out
+	SupervisorRuns
 }

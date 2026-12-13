@@ -187,7 +187,7 @@ func investigationPrompt(q engine.Question, seconds, tokens int) string {
 		if f.Summary != "" {
 			fmt.Fprintf(&b, "\nWhat the step's agent said of it: %s\n", f.Summary)
 		}
-		b.WriteString(fixFailedText(f.FixFailed))
+		b.WriteString(fixFailedText(q.FixFailed))
 	}
 	fmt.Fprintf(&b, `
 Investigate while the question stays open. Find what happened and its

@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
@@ -112,44 +111,10 @@ func questionID(n int) string {
 }
 
 func questionEvent(id string, q engine.Question) events.Question {
-	return events.Question{Event: "question", ID: id, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: failure(q.Failure), About: q.About,
-		Command: commandAsk(q.Command), Source: q.Source, Kind: q.Kind, Options: attach.OptionsOf(q.Options), Schema: q.Schema, Default: q.Default,
-		Attachments: attach.AttachmentsOf(q.Attachments), Proposal: attach.ProposalOf(q.Proposal),
+	return events.Question{Event: "question", ID: id, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: q.Failure, About: q.About,
+		Command: q.Command, Source: q.Source, Kind: q.Kind, Options: q.Options, Schema: q.Schema, Default: q.Default,
+		Attachments: q.Attachments, Proposal: q.Proposal,
 		WaitingOn: events.WaitingOnHuman}
-}
-
-func commandAsk(c *engine.CommandAsk) *events.CommandAsk {
-	if c == nil {
-		return nil
-	}
-	return &events.CommandAsk{Run: c.Run, Cwd: c.Cwd, Why: c.Why}
-}
-
-func failure(f *engine.Failure) *events.Failure {
-	if f == nil {
-		return nil
-	}
-	return &events.Failure{Error: f.Error, Output: f.Output, Log: f.Log, Summary: f.Summary, Reply: f.Reply,
-		SessionError: f.SessionError, Operator: operatorResponse(f.Operator)}
-}
-
-func operatorResponse(o *engine.OperatorResponse) *events.OperatorResponse {
-	if o == nil {
-		return nil
-	}
-	out := &events.OperatorResponse{Verdict: o.Verdict, WhatHappened: o.WhatHappened, LikelyCause: o.LikelyCause, Confidence: o.Confidence,
-		WouldHelp: o.WouldHelp, LookedAt: o.LookedAt, RuledOut: o.RuledOut}
-	if r := o.Recommended; r != nil {
-		out.Recommended = &events.Recommendation{Choice: r.Choice, Text: r.Text, Evidence: r.Evidence}
-	}
-	if f := o.Fix; f != nil {
-		out.Fix = &events.FixProposal{Number: f.Number, Kind: f.Kind, Description: f.Description, Commands: f.Commands, Script: f.Script,
-			Verify: f.Verify, Brief: f.Brief, Reverts: f.Reverts, Checked: f.Checked}
-	}
-	for _, a := range o.AccessMissing {
-		out.AccessMissing = append(out.AccessMissing, events.AccessRequest{What: a.What, Why: a.Why})
-	}
-	return out
 }
 
 // answerReply hands an answer to the question it names. An answer that

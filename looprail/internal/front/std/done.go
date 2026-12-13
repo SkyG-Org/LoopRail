@@ -16,5 +16,5 @@ import (
 func (s *Std) Done(exit int, end string, outputs map[string]any) {
 	s.endLimits()
 	s.endRun(end == rundir.EndCancelled || end == rundir.EndInterrupted)
-	s.write(events.Done{Event: "done", Exit: exit, End: end, Changes: changes(s.runChanges()), Outputs: outputs, WaitMs: s.waitMs.Load()}, true)
+	s.write(events.Done{Event: "done", Exit: exit, End: end, Changes: s.runChanges(), Outputs: outputs, WaitMs: s.waitMs.Load()}, true)
 }

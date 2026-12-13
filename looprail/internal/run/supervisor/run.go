@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 )
@@ -24,57 +25,10 @@ const (
 )
 
 // Run is what the server knows of one run as the owner of its process, or
-// as the reader of its run folder, and what no event of the run says. A
-// front end follows the run's events from Events for the rest.
-type Run struct {
-	ID   string
-	Dir  string
-	File string
-	// Note is what the server says about the run, such as where it found
-	// it.
-	Note string
-	// Started is when the server started the run's runner, or when the
-	// run's record says it started; Finished when the runner ended, or
-	// when the record says the run did.
-	Started  time.Time
-	Finished *time.Time
-	// Events is the folder the events of the run's latest runner begin in:
-	// the folder that runner started in, which goes on in Dir, or Dir
-	// itself for a run the server did not start.
-	Events string
-	// Gen counts the runners the server started for the run, so a front end
-	// that followed one follows the next.
-	Gen uint64
-	// Live says a process runs the run: a runner of this server, or the
-	// process of a foreign run.
-	Live bool
-	// Foreign says a process this server did not start runs the run: the
-	// server reports it from its run folder and cannot cancel, resume or
-	// answer it. PID is the process of the run, this server's runner or the
-	// foreign one, while it runs.
-	Foreign bool
-	PID     int
-	// Exit is how the server's latest runner of the run exited, nil while
-	// it runs and for a run it did not start; ExitErr says why it ended,
-	// empty when it exited 0.
-	Exit    *int
-	ExitErr string
-	// Cancelled says cancel_looprail stopped the latest runner, and
-	// StartErr why the server could not start it.
-	Cancelled bool
-	StartErr  string
-	// Checkpoint says the run folder holds a checkpoint, and Resumable
-	// that resume_looprail can continue the run from it: no process runs
-	// it, and it records its looprail file.
-	Checkpoint bool
-	Resumable  bool
-	// Output is the last lines the runner wrote to stderr, and Errors what
-	// went wrong in the server itself, such as a runner that did not start.
-	Output []string
-	Errors []string
-	// Given is the inputs the latest runner was started with.
-	Given map[string]any
-}
+// as the reader of its run folder, and what no event of the run says: the
+// MCP server's Facts, declared there so the server reaches no run package.
+// A front end follows the run's events from Events for the rest.
+type Run = mcpserver.Facts
 
 // proc is a run's runner, which the supervisor started.
 type proc struct {

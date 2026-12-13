@@ -14,7 +14,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry/telemetrytest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
@@ -49,7 +48,7 @@ func (c tapConn) Write(ctx context.Context, msg jsonrpc.Message) error {
 
 type telemetryHarness struct {
 	t    *testing.T
-	sup  *supervisor.Supervisor
+	sup  SupervisorRuns
 	ss   *mcp.ServerSession
 	sess *mcp.ClientSession
 	out  *syncBuffer
@@ -63,8 +62,8 @@ type telemetryHarness struct {
 func startSession(t *testing.T, project, home, client string, every time.Duration) *telemetryHarness {
 	t.Helper()
 	h := &telemetryHarness{t: t, out: &syncBuffer{}}
-	h.sup = supervisor.New(supervisor.Config{Scope: project, Cwd: project, Command: []string{"false"}})
-	s := New(Options{Version: "test", Dir: project, Home: home, Runs: supervised{sup: h.sup}, Log: &syncBuffer{}, DefaultWait: time.Millisecond, TelemetryEvery: every, CLI: stubCLI,
+	h.sup = Supervise(project, project, []string{"false"})
+	s := New(Options{Version: "test", Dir: project, Home: home, Runs: supervised{SupervisorRuns: h.sup}, Log: &syncBuffer{}, DefaultWait: time.Millisecond, TelemetryEvery: every, CLI: stubCLI,
 		onTelemetryTick: func() { h.ticks.Add(1) }})
 	st, ct := mcp.NewInMemoryTransports()
 	var err error

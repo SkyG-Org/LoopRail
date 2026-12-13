@@ -15,6 +15,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -448,7 +449,7 @@ func totalTok(steps []engine.StepState) string {
 	case t.In+t.Out+t.Context == 0:
 		return "tokens unknown (cut off)"
 	case t.Unknown:
-		return engine.CountTokens(t.In+t.Out+t.Context) + " tok + unknown"
+		return events.CountTokens(t.In+t.Out+t.Context) + " tok + unknown"
 	}
-	return engine.CountTokens(t.In+t.Out+t.Context) + " tok"
+	return events.CountTokens(t.In+t.Out+t.Context) + " tok"
 }

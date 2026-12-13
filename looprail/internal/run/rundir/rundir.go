@@ -300,21 +300,11 @@ func stepData(ev engine.Event) logs.StepData {
 	d := logs.StepData{Status: ev.Status, Loops: ev.Loops, Error: ev.Error, Outcome: ev.Outcome,
 		Started: ev.Started, Finished: ev.Finished, Model: ev.Model, Brief: ev.Brief, Input: ev.Input, Output: ev.Output,
 		Waiting: ev.Waiting, Retry: ev.Retry, Feedback: ev.Feedback,
-		Changes: changes(ev.Changes), RunChanges: changes(ev.Run)}
+		Changes: ev.Changes, RunChanges: ev.Run, Tokens: ev.Tokens}
 	if ev.Kind == spec.KindShellGate || ev.Kind == spec.KindAgentGate {
 		d.Accepted = &ev.Accepted
 	}
-	if ev.Tokens != nil {
-		d.Tokens = &logs.Tokens{In: ev.Tokens.In, Out: ev.Tokens.Out, Context: ev.Tokens.Context, Unknown: ev.Tokens.Unknown}
-	}
 	return d
-}
-
-func changes(c *engine.Changes) *logs.Changes {
-	if c == nil {
-		return nil
-	}
-	return &logs.Changes{Added: c.Added, Removed: c.Removed, FilesEdited: c.FilesEdited, FilesRead: c.FilesRead}
 }
 
 // Question records q being asked, and returns the id its answer names:

@@ -206,9 +206,22 @@ func TestAQuestionWithNoOperatorIsUnchanged(t *testing.T) {
 	}
 }
 
-// A failure, with the operator's whole response, is written as the engine's
-// JSON of it writes it.
+// A failure, with the operator's whole response, is written in the question
+// event as the engine's JSON of it writes it.
 func TestAFailureIsWrittenAsTheEngineWritesIt(t *testing.T) {
+	failure := func(f *engine.Failure) json.RawMessage {
+		var buf bytes.Buffer
+		q := failureQuestion()
+		q.Failure = f
+		New(strings.NewReader(""), &buf).Ask(context.Background(), q)
+		var ev struct {
+			Failure json.RawMessage `json:"failure"`
+		}
+		if err := json.Unmarshal(buf.Bytes(), &ev); err != nil {
+			t.Fatal(err)
+		}
+		return ev.Failure
+	}
 	for _, f := range []*engine.Failure{
 		{Error: "exit 1"},
 		{Error: "e", Output: "o", Log: "l", Summary: "s", Reply: "r", SessionError: "se", Operator: &engine.OperatorResponse{
@@ -223,11 +236,7 @@ func TestAFailureIsWrittenAsTheEngineWritesIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := json.Marshal(failure(f))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(got) != string(want) {
+		if got := failure(f); string(got) != string(want) {
 			t.Errorf("got  %s\nwant %s", got, want)
 		}
 	}

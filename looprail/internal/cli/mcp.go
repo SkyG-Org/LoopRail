@@ -178,25 +178,25 @@ func (r mcpRuns) Changed() <-chan struct{} { return r.sup.Changed() }
 
 func (r mcpRuns) Start(ctx context.Context, file string, inputs map[string]any, mode mcpserver.Mode, unattended bool) (mcpserver.Facts, error) {
 	f, err := r.sup.Start(ctx, file, inputs, supervisor.Mode(mode), unattended)
-	return mcpserver.Facts(f), mcpErr(err)
+	return f, mcpErr(err)
 }
 
 func (r mcpRuns) Resume(ctx context.Context, id string, unattended bool) (mcpserver.Facts, error) {
 	f, err := r.sup.Resume(ctx, id, unattended)
-	return mcpserver.Facts(f), mcpErr(err)
+	return f, mcpErr(err)
 }
 
 func (r mcpRuns) Cancel(ctx context.Context, id string) (mcpserver.Facts, error) {
 	f, err := r.sup.Cancel(ctx, id)
-	return mcpserver.Facts(f), mcpErr(err)
+	return f, mcpErr(err)
 }
 
 func (r mcpRuns) Runs(id string) ([]mcpserver.Facts, error) {
 	all, err := r.sup.Runs(id)
-	return mcpFacts(all), mcpErr(err)
+	return all, mcpErr(err)
 }
 
-func (r mcpRuns) Known() []mcpserver.Facts { return mcpFacts(r.sup.Known()) }
+func (r mcpRuns) Known() []mcpserver.Facts { return r.sup.Known() }
 
 func (r mcpRuns) Capacity() mcpserver.Capacity {
 	c := r.sup.Capacity()
@@ -235,14 +235,6 @@ func (mcpRuns) CommandAnswers(dir, id string) (string, string, string) {
 }
 
 func (mcpRuns) DeclineCommand(dir, id string) string { return rundir.DeclineCommand(dir, id) }
-
-func mcpFacts(all []supervisor.Run) []mcpserver.Facts {
-	out := make([]mcpserver.Facts, len(all))
-	for i, f := range all {
-		out[i] = mcpserver.Facts(f)
-	}
-	return out
-}
 
 // mcpErr is err as the MCP server tells it: one that wraps the
 // supervisor's ErrNoRun or ErrNotRunning wraps the server's too, with the

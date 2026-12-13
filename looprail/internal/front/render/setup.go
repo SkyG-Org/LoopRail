@@ -86,13 +86,13 @@ func (b *builder) setupOf(f *spec.File, u *unit) *setup {
 // docs/stale.
 func (c *card) at() link { return link{ID: c.ID, Name: c.where} }
 
-// files lists f and every looprail it runs, each once, in the order their
+// looprailFiles lists f and every looprail it runs, each once, in the order their
 // steps show.
-func files(f *spec.File) []*spec.File {
+func looprailFiles(f *spec.File) []*spec.File {
 	out := []*spec.File{f}
 	for _, s := range f.Steps {
 		if s.Child != nil {
-			for _, c := range files(s.Child) {
+			for _, c := range looprailFiles(s.Child) {
 				if !slices.Contains(out, c) {
 					out = append(out, c)
 				}
@@ -110,7 +110,7 @@ func (b *builder) where(root, f *spec.File) definedIn {
 // again, the same, which shows once with both files.
 func (b *builder) agentsOf(st *setup, root *spec.File, cards []*card) {
 	by := map[*spec.NamedAgent]*namedAgentInfo{}
-	for _, f := range files(root) {
+	for _, f := range looprailFiles(root) {
 		for _, name := range slices.Sorted(maps.Keys(f.NamedAgents)) {
 			a := f.NamedAgents[name]
 			i := slices.IndexFunc(st.Agents, func(n *namedAgentInfo) bool {
@@ -213,7 +213,7 @@ func pins(s *spec.AgentSet) []string {
 
 func (b *builder) modelsOf(st *setup, root *spec.File, cards []*card) {
 	by := map[*spec.DecisionModel]*modelInfo{}
-	for _, f := range files(root) {
+	for _, f := range looprailFiles(root) {
 		for _, name := range slices.Sorted(maps.Keys(f.DecisionModels)) {
 			m := f.DecisionModels[name]
 			i := slices.IndexFunc(st.Models, func(n *modelInfo) bool { return n.Name == name && reflect.DeepEqual(n.model.LLM, m.LLM) })

@@ -389,8 +389,8 @@ func TestAFailedFixLeadsToOneMoreInvestigationAndFixStep(t *testing.T) {
 		t.Errorf("the second response offers %v, %+v", rq.Choices, rq.Failure.Operator)
 	}
 	op.mu.Lock()
-	if len(op.asked) != 2 || op.asked[0].Failure.FixFailed != nil || op.asked[1].Step != "ci" ||
-		!reflect.DeepEqual(op.asked[1].Failure.FixFailed, &FailedFix{Number: 1, Step: "fix-1", Error: "run[0] (cp) exited 1", Log: log, Tried: 1}) {
+	if len(op.asked) != 2 || op.asked[0].FixFailed != nil || op.asked[1].Step != "ci" ||
+		!reflect.DeepEqual(op.asked[1].FixFailed, &FailedFix{Number: 1, Step: "fix-1", Error: "run[0] (cp) exited 1", Log: log, Tried: 1}) {
 		t.Errorf("investigated %+v", op.asked)
 	}
 	op.again = third
