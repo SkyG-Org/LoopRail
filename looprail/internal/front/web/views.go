@@ -535,7 +535,7 @@ func (w *Web) refreshRun() {
 	if w.over {
 		r.State, r.Exit, r.Verdict, r.Pause = events.RunDone, w.exit, w.verdict, ""
 		if w.exit != nil {
-			r.End = endOf(st.end, *w.exit)
+			r.End = events.EndOf(st.end, w.exit)
 			r.Verdict = verdict(*w.exit, r.End)
 		}
 	}

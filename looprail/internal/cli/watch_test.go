@@ -712,3 +712,13 @@ func lastScreen(out string) string {
 	last := screens[len(screens)-1]
 	return strings.NewReplacer("\x1b[2K", "", "\x1b[J", "", "\x1b[?25h", "").Replace(last)
 }
+
+// The header of a run whose process died before it finished says it was
+// interrupted, as the status line does, and not that it runs.
+func TestWatchHeaderOfADeadRun(t *testing.T) {
+	dir := filepath.Join(rundir.RunsDir(t.TempDir()), "wf-abc")
+	writeDeadRun(t, dir)
+	if header := watchHeader(dir, model.New(), time.Now()); !strings.Contains(header, "wf-abc  interrupted") {
+		t.Errorf("the header of a dead run: %q", header)
+	}
+}

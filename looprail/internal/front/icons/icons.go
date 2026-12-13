@@ -4,7 +4,11 @@
 // shows them in its tab, and the desktop notifier on a notification.
 package icons
 
-import "embed"
+import (
+	"embed"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+)
 
 //go:embed running.svg waiting.svg passed.svg failed.svg cancelled.svg interrupted.svg
 var files embed.FS
@@ -13,10 +17,10 @@ var files embed.FS
 const (
 	Running     = "running"
 	Waiting     = "waiting"
-	Passed      = "passed"
-	Failed      = "failed"
-	Cancelled   = "cancelled"
-	Interrupted = "interrupted"
+	Passed      = events.EndPassed
+	Failed      = events.EndFailed
+	Cancelled   = events.EndCancelled
+	Interrupted = events.EndInterrupted
 )
 
 // Names are the icons' names.

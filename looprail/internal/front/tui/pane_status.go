@@ -168,13 +168,7 @@ func runBar(st *State) (state, pill, words string) {
 
 // verdict is how the run ended, as its done event says.
 func verdict(run *runmodel.Run) string {
-	if run.End != "" {
-		return run.End
-	}
-	if *run.Exit == 0 {
-		return runmodel.Passed
-	}
-	return runmodel.Failed
+	return events.EndOf(run.End, run.Exit)
 }
 
 // barParts are the step counts, tokens, changes, limits and answers the

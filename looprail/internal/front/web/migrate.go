@@ -79,7 +79,7 @@ func migrateEndOf(ev *events.Migrate, done *events.Migrated, end string) *migrat
 	switch {
 	case done != nil:
 		v.Chose = events.MigrateUpdate
-	case end == endCancelled:
+	case end == events.EndCancelled:
 		v.Chose = events.MigrateCancel
 	}
 	return v

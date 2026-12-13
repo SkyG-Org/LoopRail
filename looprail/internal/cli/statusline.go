@@ -340,12 +340,10 @@ func runsRoot(dir, home string) string {
 // runState is a run's state as its record and locks tell it.
 func runState(dir string, st rundir.State, act rundir.Activity) string {
 	switch {
-	case st.Exit != nil && *st.Exit == 0:
-		return "passed"
 	case st.Exit != nil:
-		return fmt.Sprintf("failed (exit %d)", *st.Exit)
+		return endState(st.End, st.Exit)
 	case rundir.Dead(dir, st):
-		return "interrupted"
+		return events.EndInterrupted
 	case len(openQuestions(st, act)) > 0:
 		return "waiting for an answer"
 	case slices.ContainsFunc(act.Open, rundir.Question.Waits) && !slices.ContainsFunc(st.Steps, func(s engine.StepState) bool {

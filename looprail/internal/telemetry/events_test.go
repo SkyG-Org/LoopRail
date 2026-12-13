@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry/telemetrytest"
 )
@@ -60,5 +61,19 @@ func TestCleanKeepsAnglesAndRejectsTheRest(t *testing.T) {
 	}
 	if got := events[len(events)-1]["calls"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("calls = %v, want %v", got, want)
+	}
+}
+
+// The outcomes a run's end gives are the end words the run records.
+func TestOutcomesAreTheEndWords(t *testing.T) {
+	for outcome, end := range map[telemetry.Outcome]string{
+		telemetry.OutcomePassed:      events.EndPassed,
+		telemetry.OutcomeFailed:      events.EndFailed,
+		telemetry.OutcomeCancelled:   events.EndCancelled,
+		telemetry.OutcomeInterrupted: events.EndInterrupted,
+	} {
+		if string(outcome) != end {
+			t.Errorf("outcome %q, end %q", outcome, end)
+		}
 	}
 }

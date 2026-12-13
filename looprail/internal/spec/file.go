@@ -61,7 +61,27 @@ func decisionFormats() []string {
 	return out
 }
 
-var Statuses = []string{"pending", "running", "passed", "failed", "skipped"}
+// Status is the status of a step, which its status variable holds.
+type Status string
+
+const (
+	Pending Status = "pending"
+	Running Status = "running"
+	Passed  Status = "passed"
+	Failed  Status = "failed"
+	Skipped Status = "skipped"
+)
+
+var Statuses = []string{string(Pending), string(Running), string(Passed), string(Failed), string(Skipped)}
+
+// The outcomes of a failed step: it hit a usage or rate limit, its gate
+// rejected it, or a wait step's last attempt failed as its timeout ran out
+// (LRP-0041).
+const (
+	OutcomeLimited  = "limited"
+	OutcomeRejected = "rejected"
+	OutcomeTimedOut = "timed_out"
+)
 
 const (
 	FailoverHuman = "human"

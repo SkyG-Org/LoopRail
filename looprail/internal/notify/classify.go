@@ -378,18 +378,12 @@ func (st *State) done(v *events.Done) []Notification {
 	if v.Exit == 2 && !st.sawRun {
 		return append(out, st.raise("done.invalid", Notification{})...)
 	}
-	end := v.End
-	if end == "" {
-		end = "passed"
-		if v.Exit != 0 {
-			end = "failed"
-		}
-	}
+	end := events.EndOf(v.End, &v.Exit)
 	n := Notification{Resume: st.resume}
 	switch end {
-	case "passed":
+	case events.EndPassed:
 		n.Changes = v.Changes
-	case "failed":
+	case events.EndFailed:
 		n.Failed = st.lastFailed
 	}
 	return append(out, st.raise("done."+end, n)...)

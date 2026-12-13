@@ -23,7 +23,7 @@ func init() {
 			"end says how the run ended, which exit alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.",
 			"end is interrupted when the process that started the run went away: its server, or, with run --std --stop-with-parent, its parent or its stdin's end.",
 		},
-		example: Done{Event: "done", Exit: 0, End: "passed", Changes: &Changes{Added: 1231, Removed: 123, FilesEdited: 17, FilesRead: 42}, Outputs: map[string]any{"artifact": "out/app"}, WaitMs: 2700000},
+		example: Done{Event: "done", Exit: 0, End: EndPassed, Changes: &Changes{Added: 1231, Removed: 123, FilesEdited: 17, FilesRead: 42}, Outputs: map[string]any{"artifact": "out/app"}, WaitMs: 2700000},
 		fields: map[string]Doc{
 			"event": {Type: "string", What: "Always done."},
 			"exit":  {Type: "integer", What: "The run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong."},
@@ -39,4 +39,29 @@ func init() {
 			"wait_ms": {Type: "integer", What: "How long the session's wait steps waited on their condition, in milliseconds, summed over the steps: apart from time waiting for a person and time at work. Absent when none waited."},
 		},
 	})
+}
+
+// How a run ended, as the done event's end and the run's record say it.
+const (
+	EndPassed      = "passed"
+	EndFailed      = "failed"
+	EndCancelled   = "cancelled"
+	EndInterrupted = "interrupted"
+)
+
+// EndOf is how a run ended: end when it is one of the End values, else, as
+// for a producer or a record that sends no end, passed for exit 0 and failed
+// for another exit. It is empty while the run goes, with exit nil.
+func EndOf(end string, exit *int) string {
+	switch end {
+	case EndPassed, EndFailed, EndCancelled, EndInterrupted:
+		return end
+	}
+	switch {
+	case exit == nil:
+		return ""
+	case *exit == 0:
+		return EndPassed
+	}
+	return EndFailed
 }

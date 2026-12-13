@@ -12,6 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
@@ -126,9 +127,9 @@ var runFilters = []struct {
 	keep func(runInfo) bool
 }{
 	{"all", func(runInfo) bool { return true }},
-	{"unfinished", func(r runInfo) bool { return r.State != "passed" && !strings.HasPrefix(r.State, "failed") }},
-	{"passed", func(r runInfo) bool { return r.State == "passed" }},
-	{"failed", func(r runInfo) bool { return strings.HasPrefix(r.State, "failed") }},
+	{"unfinished", func(r runInfo) bool { return r.State != events.EndPassed && !endedBadly(r.State) }},
+	{"passed", func(r runInfo) bool { return r.State == events.EndPassed }},
+	{"failed", func(r runInfo) bool { return endedBadly(r.State) }},
 	{"resumable", func(r runInfo) bool { return r.Resumable }},
 }
 
