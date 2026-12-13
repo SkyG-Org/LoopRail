@@ -12,6 +12,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // The detail levels of a status answer.
@@ -177,7 +178,7 @@ func (o *StatusOutput) result(hint string) *mcp.CallToolResult {
 	if trailer.Len() > 0 {
 		parts = append(parts, trailer.String())
 	}
-	return text(parts...)
+	return textResult(parts...)
 }
 
 func machineLine(rv runView) string {
@@ -731,10 +732,10 @@ func waitOutput(w *model.Wait, now time.Time) WaitOutput {
 		Attempt: w.Attempt, Attempts: w.Attempts, Timeout: w.Timeout, TimeoutAt: w.TimeoutAt, RetryAt: w.RetryAt,
 		TakesSignal: w.TakesSignal, Runs: w.Runs}
 	if w.Since != nil {
-		wo.Waited = model.Elapsed(w.Since, nil, now)
+		wo.Waited = text.Elapsed(w.Since, nil, now)
 	}
 	if w.TimeoutAt != nil {
-		wo.TimeoutLeft = model.Elapsed(&now, w.TimeoutAt, now)
+		wo.TimeoutLeft = text.Elapsed(&now, w.TimeoutAt, now)
 	}
 	if w.API != nil {
 		api := WaitAPI(*w.API)
@@ -765,7 +766,7 @@ func stepOutput(s *model.Step, now time.Time, files bool) StepOutput {
 		out.Files = s.Files
 	}
 	if s.Started != nil {
-		out.Elapsed = model.Elapsed(s.Started, s.Finished, now)
+		out.Elapsed = text.Elapsed(s.Started, s.Finished, now)
 	}
 	if s.Status == model.Passed {
 		out.Accepted = s.Accepted

@@ -20,6 +20,7 @@ import (
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // The failure pane is the page's failure view and the operator's status on
@@ -350,10 +351,10 @@ func (p *failurePane) answers(st *State, r *runmodel.Request) bool {
 	return st.Reader != nil && !st.Over && st.Run.Exit == nil && p.sent[r.ID] == ""
 }
 
-// answer appends the answer reply to r with action and text.
-func (p *failurePane) answer(st *State, r *runmodel.Request, action, text string) tea.Cmd {
+// answer appends the answer reply to r with action and typed.
+func (p *failurePane) answer(st *State, r *runmodel.Request, action, typed string) tea.Cmd {
 	id := attach.NewID()
-	reply, err := json.Marshal(events.AnswerReply{ReplyMeta: events.ReplyMeta{ID: id}, Answer: r.ID, Action: action, Text: text})
+	reply, err := json.Marshal(events.AnswerReply{ReplyMeta: events.ReplyMeta{ID: id}, Answer: r.ID, Action: action, Text: typed})
 	if err != nil {
 		p.msg = err.Error()
 		return nil
@@ -668,7 +669,7 @@ func (p *failurePane) title(st *State, r *runmodel.Request, width int) []string 
 			sub = append(sub, s.Kind+" step")
 		}
 		if s.Started != nil && s.Finished != nil {
-			sub = append(sub, "ran "+elapsed(*s.Started, *s.Finished))
+			sub = append(sub, "ran "+text.Elapsed(s.Started, s.Finished, time.Time{}))
 		}
 	}
 	switch {
@@ -711,21 +712,21 @@ func (p *failurePane) evidence(st *State, r *runmodel.Request, width, height int
 		return p.tail.View(width, height)
 	}
 	f := r.Failure
-	var text string
+	var body string
 	switch tab {
 	case tabSummary:
-		text = Markdown(f.Summary, width)
+		body = Markdown(f.Summary, width)
 	case tabReply:
-		text = Markdown(f.Reply, width)
+		body = Markdown(f.Reply, width)
 	case tabOutput, tabLog:
-		text = faint.Render("The run folder is not read yet.")
+		body = faint.Render("The run folder is not read yet.")
 	default:
-		text = errorText(r, width)
+		body = errorText(r, width)
 	}
 	key := r.ID + "|" + tab
 	// A short tab takes no more lines than it has.
-	p.body.Width, p.body.Height = width, min(height, lipgloss.Height(text))
-	p.body.SetContent(text)
+	p.body.Width, p.body.Height = width, min(height, lipgloss.Height(body))
+	p.body.SetContent(body)
 	if key != p.bodyFor {
 		p.bodyFor = key
 		if tab == tabError {
@@ -784,7 +785,7 @@ func (p *failurePane) operator(st *State, r *runmodel.Request, width int) []stri
 	head := func(words string) string { return sectionHead.Render("Operator") + " · " + words }
 	stops := st.Run.Ask && t != nil && t.ID != "" && st.Reader != nil && !st.Over
 	var out []string
-	add := func(text string) { out = append(out, strings.Split(wrap(text, width), "\n")...) }
+	add := func(s string) { out = append(out, strings.Split(wrap(s, width), "\n")...) }
 	switch state {
 	case opQueued:
 		behind := "another turn"
@@ -797,13 +798,13 @@ func (p *failurePane) operator(st *State, r *runmodel.Request, width int) []stri
 	case opWorking:
 		h := head("investigating")
 		if !st.Now.IsZero() {
-			h += " " + faint.Render(elapsed(*t.Started, st.Now))
+			h += " " + faint.Render(text.Elapsed(t.Started, nil, st.Now))
 		}
 		out = append(out, h)
 		if p.linesOf == t.Dir {
 			ls := p.lines[max(len(p.lines)-turnLines, 0):]
 			for i, l := range ls {
-				out = append(out, lipgloss.NewStyle().MaxWidth(width).Render(turnMark(l, i == len(ls)-1)+" "+firstLine(l.Text)))
+				out = append(out, lipgloss.NewStyle().MaxWidth(width).Render(turnMark(l, i == len(ls)-1)+" "+text.FirstLine(l.Text)))
 			}
 		}
 	case opAnswer:
@@ -930,7 +931,7 @@ func took(t *events.Turn) string {
 	if t == nil || t.Started == nil || t.Ended == nil {
 		return ""
 	}
-	return " in " + elapsed(*t.Started, *t.Ended)
+	return " in " + text.Elapsed(t.Started, t.Ended, time.Time{})
 }
 
 func access(o *events.OperatorResponse) []string {
@@ -984,9 +985,9 @@ func (p *failurePane) bar(st *State, r *runmodel.Request, width int) []string {
 }
 
 // wrap is text wrapped to width.
-func wrap(text string, width int) string {
+func wrap(s string, width int) string {
 	if width <= 0 {
-		return text
+		return s
 	}
-	return lipgloss.NewStyle().Width(width).Render(text)
+	return lipgloss.NewStyle().Width(width).Render(s)
 }

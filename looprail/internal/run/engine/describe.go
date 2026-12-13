@@ -6,12 +6,25 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
+// summaryWidth is how many characters a step's input and output keep on
+// their line, before the ellipsis of a longer one.
 const summaryWidth = 100
+
+// summaryLine is s on one line, cut to summaryWidth characters plus the
+// ASCII "...". The --std protocol carries this line as a step's input and
+// output, so its ellipsis stays "..." and not text.Ellipsis.
+func summaryLine(s string) string {
+	s = text.OneLine(s)
+	if r := []rune(s); len(r) > summaryWidth {
+		return string(r[:summaryWidth]) + "..."
+	}
+	return s
+}
 
 // describe says what a step runs on and is given, from its definition.
 func describe(f *spec.File, s *spec.Step) (model, brief, input string) {
@@ -52,7 +65,7 @@ func describe(f *spec.File, s *spec.Step) (model, brief, input string) {
 	if len(s.Needs) > 0 {
 		input = strings.TrimSpace(input + " [needs " + strings.Join(s.Needs, ", ") + "]")
 	}
-	return model, brief, oneLine(input)
+	return model, brief, summaryLine(input)
 }
 
 // summarize is a one-line view of a step's outputs.
@@ -69,34 +82,5 @@ func summarize(st StepState) string {
 	for i, k := range keys {
 		parts[i] = fmt.Sprintf("%s=%v", k, st.Outputs[k])
 	}
-	return oneLine(strings.Join(parts, "; "))
-}
-
-func oneLine(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if r := []rune(s); len(r) > summaryWidth {
-		return string(r[:summaryWidth]) + "..."
-	}
-	return s
-}
-
-// Elapsed says how long a step ran as 1h02m, 3m07s or 12s: until end, or
-// until now while it has not ended. It is "-" for a step that has not
-// started.
-func Elapsed(start, end *time.Time, now time.Time) string {
-	if start == nil {
-		return "-"
-	}
-	to := now
-	if end != nil {
-		to = *end
-	}
-	d := max(to.Sub(*start), 0).Round(time.Second)
-	switch {
-	case d >= time.Hour:
-		return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
-	case d >= time.Minute:
-		return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
-	}
-	return fmt.Sprintf("%ds", int(d.Seconds()))
+	return summaryLine(strings.Join(parts, "; "))
 }

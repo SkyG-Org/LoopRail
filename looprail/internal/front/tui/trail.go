@@ -702,9 +702,9 @@ func (p *trailPane) rowLine(st *State, r trailRow) string {
 	}
 	rec := p.recs[r.rec].rec
 	if p.flat {
-		return fmt.Sprintf("%s  %-14s %-8s %-8s %s", clockOf(rec), stepLabel(rec), rec.Source, rec.Kind, oneLine(recordText(rec)))
+		return fmt.Sprintf("%s  %-14s %-8s %-8s %s", clockOf(rec), stepLabel(rec), rec.Source, rec.Kind, flatten(recordText(rec)))
 	}
-	return fmt.Sprintf("    %s  %-6s %s", clockOf(rec), recordTag(rec), oneLine(recordText(rec)))
+	return fmt.Sprintf("    %s  %-6s %s", clockOf(rec), recordTag(rec), flatten(recordText(rec)))
 }
 
 // episodeLine is an episode's header: whether it is folded, its step and
@@ -782,9 +782,9 @@ func clockOf(r content.Record) string { return r.At.Local().Format("15:04:05") }
 // lines under it, as live.Lines gives it.
 func recordText(r content.Record) string { return strings.Join(live.Lines(r), "\n") }
 
-// oneLine is text on one line, its line ends marked.
-func oneLine(text string) string {
-	return strings.ReplaceAll(strings.TrimSpace(text), "\n", " ⏎ ")
+// flatten is s on one line, its line ends marked.
+func flatten(s string) string {
+	return strings.ReplaceAll(strings.TrimSpace(s), "\n", " ⏎ ")
 }
 
 // wholeView is the record o opened, whole: its time, step, source and

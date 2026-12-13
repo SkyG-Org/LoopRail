@@ -9,6 +9,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // Presence is the run's operator on the page: the control of the title
@@ -102,7 +103,7 @@ func (b *builder) presence(v *View) *Presence {
 		line = op.Note
 	}
 	p.Title = plain(line)
-	p.Line = clip(p.Title, mostPresenceLine)
+	p.Line = text.Clip(p.Title, mostPresenceLine)
 	if !over {
 		p.Left = "unknown"
 		if op.Status != nil {

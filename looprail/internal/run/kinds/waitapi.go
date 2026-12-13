@@ -13,6 +13,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // apiWait is until.api (LRP-0045): the request of an api step, rendered
@@ -159,11 +160,11 @@ func (a *apiWait) judge(r *reply) (v verdict, why string) {
 	}
 	switch {
 	case slices.Contains(api.FailStatus, r.code):
-		return fails, fmt.Sprintf("until.api: %s answered %s, which fail_status names: %s", a.req.line, r.status, clip(r.text, 300))
+		return fails, fmt.Sprintf("until.api: %s answered %s, which fail_status names: %s", a.req.line, r.status, text.ClipHard(text.OneLine(r.text), quoteMost))
 	case slices.Contains(api.WaitStatus, r.code) || r.ok():
 		return keepWaiting, ""
 	}
-	return fails, fmt.Sprintf("until.api: %s answered %s, a status the step does not expect, as neither wait_status nor fail_status names it: %s", a.req.line, r.status, clip(r.text, 300))
+	return fails, fmt.Sprintf("until.api: %s answered %s, a status the step does not expect, as neither wait_status nor fail_status names it: %s", a.req.line, r.status, text.ClipHard(text.OneLine(r.text), quoteMost))
 }
 
 // testHolds tells whether every part the test sets holds for the answer,
@@ -190,9 +191,9 @@ func testHolds(test *spec.WaitTest, r *reply) (string, bool) {
 // jsonPath is the value path leads to in the JSON text: keys joined by
 // dots, a whole number picking an entry of a list, from 0. It is false
 // when text is not JSON or the path leads nowhere.
-func jsonPath(text, path string) (any, bool) {
+func jsonPath(body, path string) (any, bool) {
 	var v any
-	if err := decodeJSONValue(text, &v); err != nil {
+	if err := decodeJSONValue(body, &v); err != nil {
 		return nil, false
 	}
 	for key := range strings.SplitSeq(path, ".") {

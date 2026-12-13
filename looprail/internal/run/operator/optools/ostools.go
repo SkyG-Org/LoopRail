@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/redact"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 type osProcessesIn struct {
@@ -86,7 +87,7 @@ func (s *Server) osProcesses(ctx context.Context, in osProcessesIn) (any, error)
 	all = slices.DeleteFunc(all, func(p processView) bool { return re != nil && !re.MatchString(p.Command) })
 	slices.SortFunc(all, func(a, b processView) int { return cmp.Compare(a.PID, b.PID) })
 	page, next, more, err := pageItems(all, in.Offset, in.Max, Name("os.processes"), "processes", func(_ int, p processView) processView {
-		p.Command = cut(p.Command, maxLineBytes)
+		p.Command = text.ClipBytes(p.Command, maxLineBytes, text.CutBytes)
 		return p
 	})
 	if err != nil {
@@ -376,7 +377,7 @@ func version(ctx context.Context, program string, args []string) string {
 	_ = cmd.Run()
 	for line := range strings.Lines(out.buf.String()) {
 		if line = strings.TrimSpace(line); line != "" {
-			return cut(line, 200)
+			return text.ClipBytes(line, 200, text.CutBytes)
 		}
 	}
 	return ""

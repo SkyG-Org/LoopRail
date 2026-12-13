@@ -16,6 +16,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // Wait waits until the step's condition holds (LRP-0041): one attempt after
@@ -268,12 +269,12 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 	} else {
 		sh.change(func(w *engine.Wait) { *w = wt })
 	}
-	text := "waiting for: " + s.Description
+	waiting := "waiting for: " + s.Description
 	if a.of > 1 {
-		text += fmt.Sprintf(" (attempt %d of %d)", a.n, a.of)
+		waiting += fmt.Sprintf(" (attempt %d of %d)", a.n, a.of)
 	}
-	block := t.Log.Start(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindCall, Text: text})
-	fmt.Fprintf(t.Output, "looprail: %s %s\n", s.Name, text)
+	block := t.Log.Start(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindCall, Text: waiting})
+	fmt.Fprintf(t.Output, "looprail: %s %s\n", s.Name, waiting)
 
 	actx, cancel := ctx, context.CancelFunc(func() {})
 	if a.limit > 0 {
@@ -315,7 +316,7 @@ func (w Wait) attempt(ctx context.Context, t *engine.Task, cond condition, a att
 		return engine.Result{Err: err, TimedOut: timedOutNow}
 	}
 	t.Log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindResult, Block: block, Text: "done"})
-	fmt.Fprintf(t.Output, "looprail: %s: the wait ended after %s\n", s.Name, engine.Elapsed(&started, nil, time.Now().Add(a.before)))
+	fmt.Fprintf(t.Output, "looprail: %s: the wait ended after %s\n", s.Name, text.Elapsed(&started, nil, time.Now().Add(a.before)))
 	return engine.Result{Outputs: outputs}
 }
 

@@ -32,14 +32,14 @@ func (h *handlers) migrateFile(_ context.Context, _ *mcp.CallToolRequest, in mig
 	var b strings.Builder
 	if !in.Write {
 		h.writeDryRun(&b, in.File, res)
-		return text(b.String(), asJSON(planJSON(res))), nil, nil
+		return textResult(b.String(), asJSON(planJSON(res))), nil, nil
 	}
 	werr := migrate.Write(res)
 	h.writeWritten(&b, in.File, res)
 	if werr != nil {
 		return nil, nil, errors.New(b.String())
 	}
-	return text(b.String(), asJSON(planJSON(res))), nil, nil
+	return textResult(b.String(), asJSON(planJSON(res))), nil, nil
 }
 
 // plan plans the file, relative to the project folder, and every looprail

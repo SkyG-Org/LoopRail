@@ -39,8 +39,9 @@ const (
 )
 
 // The bounds of a status event's texts: its detail is cut to DetailMax
-// characters, it keeps the first WorriesMax worries, and each worry, as
-// its headline and the estimate's basis, is cut to LineMax.
+// characters plus an ellipsis, it keeps the first WorriesMax worries, and
+// each worry, as its headline and the estimate's basis, is cut as LineMax
+// says.
 const (
 	DetailMax  = 1000
 	WorriesMax = 5

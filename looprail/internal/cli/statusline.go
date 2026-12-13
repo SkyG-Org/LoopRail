@@ -19,6 +19,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // maxHookInput caps what statusline and hook read from stdin, so a stray
@@ -195,7 +196,7 @@ func runSummary(r activeRun, now time.Time) string {
 		if s.Model != "" {
 			step += " (" + s.Model + ")"
 		}
-		step += " " + engine.Elapsed(s.Started, s.Finished, now)
+		step += " " + text.Elapsed(s.Started, s.Finished, now)
 		if len(running) > 1 {
 			step += fmt.Sprintf(" +%d more", len(running)-1)
 		}

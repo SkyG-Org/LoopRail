@@ -11,6 +11,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 type proposeAnswerIn struct {
@@ -252,14 +253,12 @@ func (s *Server) requestAccess(_ context.Context, in accessIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := operator.AccessRequest{What: oneLine(in.What), Why: oneLine(in.Why)}
+	a := operator.AccessRequest{What: text.OneLine(in.What), Why: text.OneLine(in.Why)}
 	if err := j.Append(operator.Entry{Kind: operator.EntryAccessRequest, Access: &a}); err != nil {
 		return nil, err
 	}
 	return done{Done: "added to the access the operator did not have"}, nil
 }
-
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 type endOut struct {
 	Done     string `json:"done"`

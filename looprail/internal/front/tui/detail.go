@@ -16,6 +16,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // The detail pane is the page's detail and run switcher: the step the
@@ -428,7 +429,7 @@ func spent(f facet, now time.Time) string {
 	if to.IsZero() {
 		return ""
 	}
-	return elapsed(*f.started, to)
+	return text.Elapsed(f.started, nil, to)
 }
 
 // attemptLines list the attempts, the one shown marked, once there are

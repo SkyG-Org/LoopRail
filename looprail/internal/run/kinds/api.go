@@ -13,6 +13,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // maxResponse caps how much of a response an api step reads.
@@ -48,7 +49,7 @@ func request(ctx context.Context, t *engine.Task, sec *secrets, a attempt) (engi
 	}
 	if !ans.ok() {
 		logOutput(t, logs.SourceAPI, ans.text)
-		return engine.Result{Err: failed(t, fmt.Errorf("%s answered %s: %s", req.line, ans.status, clip(ans.text, 300)))}, true
+		return engine.Result{Err: failed(t, fmt.Errorf("%s answered %s: %s", req.line, ans.status, text.ClipHard(text.OneLine(ans.text), quoteMost)))}, true
 	}
 	outputs, err := ans.outputs(t)
 	if err != nil {
@@ -95,11 +96,11 @@ func renderRequest(f requestFields, sec *secrets, r tmpl.Resolver) (*apiRequest,
 	switch b := f.body.(type) {
 	case nil:
 	case string:
-		text, err := spec.RenderText(b, sc)
+		rendered, err := spec.RenderText(b, sc)
 		if err != nil {
 			return nil, fmt.Errorf("body: %w", err)
 		}
-		req.body = []byte(text)
+		req.body = []byte(rendered)
 	default:
 		v, err := spec.RenderValue(b, sc)
 		if err != nil {

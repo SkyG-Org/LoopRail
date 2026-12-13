@@ -29,7 +29,7 @@ func (h *handlers) readPart(id string, ref runRef) (*mcp.CallToolResult, any, er
 	if err != nil {
 		return nil, nil, err
 	}
-	return text(asJSON(v)), nil, nil
+	return textResult(asJSON(v)), nil, nil
 }
 
 // partValue is the value runPart gives as JSON.
@@ -111,7 +111,7 @@ func (h *handlers) steps(_ context.Context, _ *mcp.CallToolRequest, in stepsIn) 
 	out.Cursor = &rv.version
 	if !ok {
 		out.Expired = &since
-		return text(asJSON(out)), nil, nil
+		return textResult(asJSON(out)), nil, nil
 	}
 	var changed []string
 	for _, d := range changes {
@@ -121,7 +121,7 @@ func (h *handlers) steps(_ context.Context, _ *mcp.CallToolRequest, in stepsIn) 
 	}
 	keep := func(s StepRowOutput) bool { return !slices.Contains(changed, s.Name) }
 	out.Since, out.Steps, out.Earlier = &since, slices.DeleteFunc(out.Steps, keep), slices.DeleteFunc(out.Earlier, keep)
-	return text(asJSON(out)), nil, nil
+	return textResult(asJSON(out)), nil, nil
 }
 
 type requestsIn struct {
@@ -174,7 +174,7 @@ func (h *handlers) trail(_ context.Context, _ *mcp.CallToolRequest, in trailIn) 
 	if err != nil {
 		return nil, nil, err
 	}
-	return text(asJSON(out)), nil, nil
+	return textResult(asJSON(out)), nil, nil
 }
 
 type logsIn struct {
@@ -197,7 +197,7 @@ func (h *handlers) logs(_ context.Context, _ *mcp.CallToolRequest, in logsIn) (*
 	if err != nil {
 		return nil, nil, err
 	}
-	return text(asJSON(out)), nil, nil
+	return textResult(asJSON(out)), nil, nil
 }
 
 type outputIn struct {
@@ -225,7 +225,7 @@ func (h *handlers) output(_ context.Context, _ *mcp.CallToolRequest, in outputIn
 	if err != nil {
 		return nil, nil, err
 	}
-	return text(asJSON(out)), nil, nil
+	return textResult(asJSON(out)), nil, nil
 }
 
 // latestOutput is the step, or the item, of the run m that started last of

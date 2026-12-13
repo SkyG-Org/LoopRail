@@ -277,9 +277,9 @@ func TestClickOnlyWithAPage(t *testing.T) {
 	}
 }
 
-func TestFirstLineIsCut(t *testing.T) {
+func TestDetailOfIsCut(t *testing.T) {
 	long := strings.Repeat("x", 400)
-	if got := []rune(firstLine("\n  " + long + "\nsecond")); len(got) != detailMax {
+	if got := []rune(detailOf("\n  " + long + "\nsecond")); len(got) != detailMax {
 		t.Errorf("got %d characters, want %d", len(got), detailMax)
 	}
 }

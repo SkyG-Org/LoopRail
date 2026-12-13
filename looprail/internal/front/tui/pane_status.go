@@ -12,6 +12,7 @@ import (
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // The status pane is the page's header and run bar: the title, run folder,
@@ -45,8 +46,8 @@ func (statusPane) View(st *State, width, _ int) string {
 	if where := where(st.Run); where != "" {
 		lines = append(lines, faint.Render(where))
 	}
-	state, pill, text := runBar(st)
-	bar := pillStyles[state].Render("["+pill+"]") + " " + text
+	state, pill, words := runBar(st)
+	bar := pillStyles[state].Render("["+pill+"]") + " " + words
 	if c := runClock(st.Run, st.Now); c != "" {
 		bar = spread(bar, faint.Render(c), width)
 	}
@@ -113,8 +114,8 @@ func spread(left, right string, width int) string {
 
 // runBar is the run bar as the page draws it: the state its pill is
 // painted in, the pill's word, which names how a run that ended ended,
-// and the text beside it.
-func runBar(st *State) (state, pill, text string) {
+// and the words beside it.
+func runBar(st *State) (state, pill, words string) {
 	run := st.Run
 	switch {
 	case run.Exit != nil:
@@ -122,20 +123,20 @@ func runBar(st *State) (state, pill, text string) {
 		if *run.Exit == 0 {
 			state = runmodel.Passed
 		}
-		text = fmt.Sprintf("The run is over: exit %d, %s.", *run.Exit, verdict(run))
+		words = fmt.Sprintf("The run is over: exit %d, %s.", *run.Exit, verdict(run))
 		if run.Changes != nil {
-			text += " Changes: " + changesText(run.Changes) + "."
+			words += " Changes: " + changesText(run.Changes) + "."
 		}
 		if run.Resume != "" {
-			text += " To continue it, run " + run.Resume
+			words += " To continue it, run " + run.Resume
 		}
 		if kept := run.KeptSignalsText(); kept != "" {
 			if run.Resume != "" {
-				text += "."
+				words += "."
 			}
-			text += " " + kept
+			words += " " + kept
 		}
-		return state, verdict(run), text
+		return state, verdict(run), words
 	case st.Over:
 		return runmodel.Pending, "not followed", "looprail stopped following the run: no process runs it."
 	}
@@ -272,18 +273,5 @@ func runClock(run *runmodel.Run, now time.Time) string {
 		}
 		to = now
 	}
-	return elapsed(from, to)
-}
-
-// elapsed is the time between from and to as the page shows it: 42s, 3m
-// 5s, 2h 10m.
-func elapsed(from, to time.Time) string {
-	s := max(int(to.Sub(from).Round(time.Second)/time.Second), 0)
-	switch {
-	case s < 60:
-		return fmt.Sprintf("%ds", s)
-	case s < 3600:
-		return fmt.Sprintf("%dm %ds", s/60, s%60)
-	}
-	return fmt.Sprintf("%dh %dm", s/3600, s/60%60)
+	return text.Elapsed(&from, nil, to)
 }

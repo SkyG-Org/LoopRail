@@ -13,6 +13,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 type activityIn struct {
@@ -89,7 +90,7 @@ func (s *Server) runProgress(context.Context, struct{}) (any, error) {
 	p := snap.Progress()
 	out := progressOut{Done: p.Done, Total: p.Total, Step: p.Key, State: p.State, Others: p.Others, Ended: snap.Ended}
 	for _, pl := range p.Items {
-		out.Items = append(out.Items, placeView{Step: pl.Key, Name: pl.Step, Item: pl.Item, Label: cut(pl.Label, maxLineBytes), Passed: pl.Passed, Of: pl.Of})
+		out.Items = append(out.Items, placeView{Step: pl.Key, Name: pl.Step, Item: pl.Item, Label: text.ClipBytes(pl.Label, maxLineBytes, text.CutBytes), Passed: pl.Passed, Of: pl.Of})
 	}
 	for _, r := range p.Rounds {
 		out.Rounds = append(out.Rounds, roundView{Step: r.Key, Round: r.Round})
@@ -146,7 +147,7 @@ func viewStepTime(st progress.StepTiming) stepTimeView {
 		v.Passes = append(v.Passes, passView{Started: p.Started.UTC(), Finished: p.Finished.UTC(), Took: seconds(p.Took), Waited: seconds(p.Waited), Held: seconds(p.Held)})
 	}
 	for _, it := range st.Items {
-		v.Items = append(v.Items, itemTimeView{Item: it.Item, Label: cut(it.Label, maxLineBytes), Took: seconds(it.Took), Waited: seconds(it.Waited), Held: seconds(it.Held)})
+		v.Items = append(v.Items, itemTimeView{Item: it.Item, Label: text.ClipBytes(it.Label, maxLineBytes, text.CutBytes), Took: seconds(it.Took), Waited: seconds(it.Waited), Held: seconds(it.Held)})
 	}
 	return v
 }
@@ -355,7 +356,7 @@ func (s *Server) stepActivity(_ context.Context, in activityIn) (any, error) {
 		}
 	}
 	for _, r := range calls[max(len(calls)-recentCalls, 0):] {
-		out.Calls = append(out.Calls, callView{At: r.At.UTC(), Source: r.Source, Text: cut(r.Text, maxLineBytes)})
+		out.Calls = append(out.Calls, callView{At: r.At.UTC(), Source: r.Source, Text: text.ClipBytes(r.Text, maxLineBytes, text.CutBytes)})
 	}
 	if len(recs) > 0 {
 		last := recs[len(recs)-1].At.UTC()
@@ -507,5 +508,5 @@ func limited(step string, item *int, errText string) limitedView {
 	if m := resetText.FindString(errText); m != "" {
 		reset = strings.TrimSpace(m)
 	}
-	return limitedView{Step: step, Item: item, Error: cut(errText, maxLimitErrorBytes), Resets: reset}
+	return limitedView{Step: step, Item: item, Error: text.ClipBytes(errText, maxLimitErrorBytes, text.CutBytes), Resets: reset}
 }

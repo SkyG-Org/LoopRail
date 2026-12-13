@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // Value draws a value on the server as looprail.json.value, of
@@ -78,15 +80,15 @@ func valueHTML(v any, o ValueOpts) string {
 // bounds says the viewer shows v as a bounded tree: it is no string, and
 // its compact JSON is longer than ValueMost.
 func bounds(v any) bool {
-	_, text := v.(string)
-	return !text && len(compactJSON(v)) > ValueMost
+	_, isText := v.(string)
+	return !isText && len(compactJSON(v)) > ValueMost
 }
 
 // viewed is v as the viewer shows it, as compact JSON: a string cut to
 // ValueText, and a value bounds says is too long as Bounded cuts it.
 func viewed(v any) string {
 	if s, ok := v.(string); ok {
-		return compactJSON(Clip(s, ValueText))
+		return compactJSON(text.Clip(s, ValueText))
 	}
 	if bounds(v) {
 		return compactJSON(Bounded(v))
@@ -128,24 +130,6 @@ func ValueTextOf(v any) string {
 	return compactJSON(plainJSON(v))
 }
 
-// Clip cuts s to n characters, at a word when it can, with an ellipsis,
-// as looprail.json.clip.
-func Clip(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	r := []rune(s)[:max(n-1, 0)]
-	for i := len(r) - 1; i >= 0; i-- {
-		if r[i] == ' ' {
-			if float64(i) > float64(n)/2 {
-				r = r[:i]
-			}
-			break
-		}
-	}
-	return strings.TrimRight(string(r), " ,;:.") + "…"
-}
-
 // Items is how many items a list holds, in words.
 func Items(n int) string {
 	if n == 0 {
@@ -176,14 +160,14 @@ func Words(v any, schema map[string]any) string {
 func Summary(v any, n int, schema map[string]any) string {
 	l, ok := v.([]any)
 	if !ok || len(l) == 0 {
-		return Clip(Words(v, schema), n)
+		return text.Clip(Words(v, schema), n)
 	}
 	head := Items(len(l)) + ": "
 	hw := utf8.RuneCountInString(head)
 	var shown []string
 	used := hw
 	for _, x := range l {
-		t := Clip(ValueTextOf(x), max(n-hw, 8))
+		t := text.Clip(ValueTextOf(x), max(n-hw, 8))
 		w := utf8.RuneCountInString(t)
 		if len(shown) > 0 && used+w+2 > n {
 			break
@@ -242,13 +226,13 @@ func Bounded(v any) any {
 
 // cutValue is v with at most items entries in each list and object, the
 // last of them saying how many more it leaves out, each string and key
-// cut to text characters, and each list or object at depth said in
+// cut to chars characters, and each list or object at depth said in
 // words. The value of a secret's key whose cut no longer names a secret
 // is the mask, as HideJSON masks it.
-func cutValue(v any, items, text, depth int) any {
+func cutValue(v any, items, chars, depth int) any {
 	switch x := v.(type) {
 	case string:
-		return Clip(x, text)
+		return text.Clip(x, chars)
 	case []any:
 		if depth == 0 {
 			return "[" + jsonCount(len(x), "item", "items") + "]"
@@ -259,7 +243,7 @@ func cutValue(v any, items, text, depth int) any {
 		}
 		out := make([]any, 0, keep+1)
 		for _, e := range x[:keep] {
-			out = append(out, cutValue(e, items, text, depth-1))
+			out = append(out, cutValue(e, items, chars, depth-1))
 		}
 		if keep < len(x) {
 			out = append(out, fmt.Sprintf("… %d more not shown", len(x)-keep))
@@ -277,7 +261,7 @@ func cutValue(v any, items, text, depth int) any {
 		out := make(map[string]any, keep+1)
 		left := len(keys) - keep
 		for _, k := range keys[:keep] {
-			short := Clip(k, text)
+			short := text.Clip(k, chars)
 			if _, taken := out[short]; taken {
 				left++
 				continue
@@ -288,7 +272,7 @@ func cutValue(v any, items, text, depth int) any {
 				out[short] = Mask
 				continue
 			}
-			out[short] = cutValue(x[k], items, text, depth-1)
+			out[short] = cutValue(x[k], items, chars, depth-1)
 		}
 		if left > 0 {
 			out["…"] = strconv.Itoa(left) + " more not shown"

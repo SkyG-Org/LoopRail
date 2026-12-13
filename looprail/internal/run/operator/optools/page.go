@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // The caps on every result: a tool returns a page and says how to get the
@@ -77,7 +78,7 @@ func pageLines(all []string, from, max int, call string) (Lines, error) {
 	var size pageSize
 	n := from
 	for ; n <= len(all) && n < from+max; n++ {
-		line := Line{N: n, Text: cut(all[n-1], maxLineBytes)}
+		line := Line{N: n, Text: text.ClipBytes(all[n-1], maxLineBytes, text.CutBytes)}
 		if !size.fits(line) {
 			break
 		}
@@ -142,19 +143,6 @@ func pageItems[T, V any](list []T, offset, limit int, call, what string, view fu
 	return page, next, more, nil
 }
 
-// cut keeps the first n bytes of s, on a rune boundary, and says how much
-// it left out.
-func cut(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	keep := n
-	for keep > 0 && !utf8.RuneStart(s[keep]) {
-		keep--
-	}
-	return fmt.Sprintf("%s… (cut: %d more bytes)", s[:keep], len(s)-keep)
-}
-
 // capValue is v as JSON when it fits in maxValueBytes, and otherwise the
 // start of its JSON text, marked as cut.
 func capValue(v any) any {
@@ -165,7 +153,7 @@ func capValue(v any) any {
 	if len(b) <= maxValueBytes {
 		return json.RawMessage(b)
 	}
-	return cut(string(b), maxValueBytes)
+	return text.ClipBytes(string(b), maxValueBytes, text.CutBytes)
 }
 
 // items is the part of a list that offset and limit ask for, and the offset
@@ -191,9 +179,9 @@ func items(n, offset, limit int) (int, int, int, error) {
 
 // splitLines splits a file's text into its lines, with no empty last one
 // for the final newline.
-func splitLines(text string) []string {
-	if text == "" {
+func splitLines(s string) []string {
+	if s == "" {
 		return nil
 	}
-	return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 }

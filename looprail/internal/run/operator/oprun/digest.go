@@ -5,13 +5,13 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/optools"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // The caps of the digest a session starts with: the whole of it, and its
@@ -79,7 +79,7 @@ func (o *Operator) digest(j *job) string {
 				if t.Kind != operator.TurnInvestigation || t.Ended == nil {
 					continue
 				}
-				fmt.Fprintf(&lines, "- Turn %d, on step %s: %s. %s\n", t.N, t.Step, orText(t.Verdict, t.Outcome), oneLine(t.Result, digestLine))
+				fmt.Fprintf(&lines, "- Turn %d, on step %s: %s. %s\n", t.N, t.Step, orText(t.Verdict, t.Outcome), folded(t.Result, digestLine))
 			}
 			if lines.Len() > 0 {
 				b.WriteString("\n### Earlier investigations of this run\n\nGive one response when the causes match.\n\n")
@@ -92,7 +92,7 @@ func (o *Operator) digest(j *job) string {
 		if len(questions) > 0 {
 			b.WriteString("\n### The open questions\n\n")
 			for _, q := range questions {
-				fmt.Fprintf(&b, "- %s, on step %s: %s\n", q.ID, stepKey(q.Step, q.Item), oneLine(q.Ask, digestLine))
+				fmt.Fprintf(&b, "- %s, on step %s: %s\n", q.ID, stepKey(q.Step, q.Item), folded(q.Ask, digestLine))
 			}
 		}
 		if len(questions) < len(a.Open) {
@@ -101,7 +101,7 @@ func (o *Operator) digest(j *job) string {
 				if !q.Waits() {
 					continue
 				}
-				fmt.Fprintf(&b, "- Step %s, waiting for: %s", stepKey(q.Step, q.Item), oneLine(q.Description, digestLine))
+				fmt.Fprintf(&b, "- Step %s, waiting for: %s", stepKey(q.Step, q.Item), folded(q.Description, digestLine))
 				if q.Since != nil {
 					fmt.Fprintf(&b, ", since %s", q.Since.UTC().Format(time.RFC3339))
 				}
@@ -116,7 +116,7 @@ func (o *Operator) digest(j *job) string {
 // posted, its headline, its estimate and confidence, and its worries.
 func statusLines(s operator.Status) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "- Posted %s: %s\n", s.Time.UTC().Format(time.RFC3339), oneLine(s.Headline, digestLine))
+	fmt.Fprintf(&b, "- Posted %s: %s\n", s.Time.UTC().Format(time.RFC3339), folded(s.Headline, digestLine))
 	if e := s.ETA; e != nil {
 		by := "looprail's, computed"
 		if e.Own() {
@@ -127,7 +127,7 @@ func statusLines(s operator.Status) string {
 		fmt.Fprintf(&b, "- Estimate: unknown, %s confidence\n", s.Confidence)
 	}
 	for _, w := range s.Worries {
-		fmt.Fprintf(&b, "- Worry: %s\n", oneLine(w, digestLine))
+		fmt.Fprintf(&b, "- Worry: %s\n", folded(w, digestLine))
 	}
 	return b.String()
 }
@@ -142,7 +142,7 @@ func stepLine(s engine.StepState) string {
 		line += ", outcome " + s.Outcome
 	}
 	if s.Error != "" {
-		line += ", error: " + oneLine(s.Error, digestLine)
+		line += ", error: " + folded(s.Error, digestLine)
 	}
 	return line
 }
@@ -152,9 +152,9 @@ func noteLine(n operator.Note) string {
 	if n.Step != "" {
 		on = n.Step
 	}
-	line := on + ": " + oneLine(n.Text, digestLine)
+	line := on + ": " + folded(n.Text, digestLine)
 	if len(n.Issues) > 0 {
-		line += " Issues: " + oneLine(strings.Join(n.Issues, "; "), digestLine)
+		line += " Issues: " + folded(strings.Join(n.Issues, "; "), digestLine)
 	}
 	return line
 }
@@ -166,21 +166,12 @@ func orText(s, or string) string {
 	return s
 }
 
-// oneLine folds s onto one line of at most most bytes.
-func oneLine(s string, most int) string {
-	return cutText(strings.Join(strings.Fields(s), " "), most)
-}
+// folded is s on one line, cut as cutText cuts it.
+func folded(s string, most int) string { return cutText(text.OneLine(s), most) }
 
 // cutText is s cut to at most most bytes on a rune, saying so when it is.
 func cutText(s string, most int) string {
-	if len(s) <= most {
-		return s
-	}
-	keep := most
-	for keep > 0 && !utf8.RuneStart(s[keep]) {
-		keep--
-	}
-	return s[:keep] + fmt.Sprintf("… (cut: %d more bytes)\n", len(s)-keep)
+	return text.ClipBytes(s, most, func(m int) string { return text.CutBytes(m) + "\n" })
 }
 
 // The caps of what a note turn's prompt holds of each step: its failure
@@ -213,7 +204,7 @@ func (o *Operator) stepFacts(ev engine.Event) string {
 		fmt.Fprintf(&b, " Its outcome: %s.", ev.Outcome)
 	}
 	if ev.Error != "" {
-		fmt.Fprintf(&b, " Its error: %s", oneLine(ev.Error, factSummary))
+		fmt.Fprintf(&b, " Its error: %s", folded(ev.Error, factSummary))
 	}
 	b.WriteString("\n")
 	for _, s := range o.summaries(ev.Step) {
@@ -252,7 +243,7 @@ func (o *Operator) logTail(step string) string {
 		if r.Step != step {
 			continue
 		}
-		lines = append(lines, oneLine(fmt.Sprintf("%s %s %s: %s", r.At.UTC().Format("15:04:05.000"), r.Source, r.Kind, r.Text), digestLine)+"\n")
+		lines = append(lines, folded(fmt.Sprintf("%s %s %s: %s", r.At.UTC().Format("15:04:05.000"), r.Source, r.Kind, r.Text), digestLine)+"\n")
 		if len(lines) == factLogLines {
 			break
 		}

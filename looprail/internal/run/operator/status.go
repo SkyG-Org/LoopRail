@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // statusFile holds the operator's status updates, one JSON line each,
@@ -61,24 +62,24 @@ func (e *Estimate) Own() bool { return e != nil && e.Source == events.ETAOperato
 // tidy is s with its headline and worries each on one line, the worries
 // with none empty, and its detail trimmed.
 func (s Status) tidy() Status {
-	s.Headline, s.Detail = oneLine(s.Headline), strings.TrimSpace(s.Detail)
+	s.Headline, s.Detail = text.OneLine(s.Headline), strings.TrimSpace(s.Detail)
 	var worries []string
 	for _, w := range s.Worries {
-		if w = oneLine(w); w != "" {
+		if w = text.OneLine(w); w != "" {
 			worries = append(worries, w)
 		}
 	}
 	s.Worries = worries
 	if s.ETA != nil {
 		e := *s.ETA
-		e.Basis, e.Check = oneLine(e.Basis), oneLine(e.Check)
+		e.Basis, e.Check = text.OneLine(e.Basis), text.OneLine(e.Check)
 		s.ETA = &e
 	}
 	return s
 }
 
 func (s Status) check() error {
-	if oneLine(s.Headline) == "" {
+	if text.OneLine(s.Headline) == "" {
 		return errors.New("a status update needs a headline")
 	}
 	if !slices.Contains(confidences, s.Confidence) {
