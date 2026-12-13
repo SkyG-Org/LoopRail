@@ -15,9 +15,16 @@ import (
 // their line, before the ellipsis of a longer one.
 const summaryWidth = 100
 
-// summaryLine is s on one line, cut to summaryWidth characters plus an
-// ellipsis.
-func summaryLine(s string) string { return text.ClipHard(text.OneLine(s), summaryWidth+1) }
+// summaryLine is s on one line, cut to summaryWidth characters plus the
+// ASCII "...". The --std protocol carries this line as a step's input and
+// output, so its ellipsis stays "..." and not text.Ellipsis.
+func summaryLine(s string) string {
+	s = text.OneLine(s)
+	if r := []rune(s); len(r) > summaryWidth {
+		return string(r[:summaryWidth]) + "..."
+	}
+	return s
+}
 
 // describe says what a step runs on and is given, from its definition.
 func describe(f *spec.File, s *spec.Step) (model, brief, input string) {
