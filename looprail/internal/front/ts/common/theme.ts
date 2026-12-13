@@ -162,7 +162,6 @@ namespace looprail.theme {
       look = read(root);
       paint();
       place();
-      if (!status.textContent) savedSay();
       dlg.showModal();
       opener.setAttribute('aria-expanded', 'true');
       sel.mode.focus();

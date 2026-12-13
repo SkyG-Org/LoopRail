@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
     btn.click();
     if (!dlg.open || document.activeElement !== $('#thm-mode') || btn.getAttribute('aria-expanded') !== 'true') fail('the dialog did not open with focus on Mode');
     if ($('#thm-mode').value !== 'auto' || $('#thm-style').value !== 'moss' || $('#thm-vision').value !== 'none') fail('the dialog shows ' + $('#thm-mode').value + ' ' + $('#thm-style').value + ' ' + $('#thm-vision').value);
-    if (status.textContent !== 'Saved to ~/.looprail/config.toml') fail('the status says ' + status.textContent);
+    if (status.textContent !== '') fail('before any change the status says ' + status.textContent);
     dlg.getAnimations().forEach(function (an) { an.finish(); });
     var d = dlg.getBoundingClientRect(), w = document.documentElement.clientWidth;
     if (narrow) {

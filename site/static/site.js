@@ -112,7 +112,6 @@
         look = read();
         paint();
         place();
-        if (!status.textContent) say("saved", "Saved in this browser");
         dlg.showModal();
         opener.setAttribute("aria-expanded", "true");
         sel.mode.focus();

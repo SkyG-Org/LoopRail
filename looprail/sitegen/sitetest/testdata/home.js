@@ -162,7 +162,7 @@ window.addEventListener('load', async function () {
   click(opener);
   check(dialog.open && document.activeElement === $('#thm-mode') && opener.getAttribute('aria-expanded') === 'true', 'the dialog did not open with focus on Mode');
   check($$('#thm-mode option').length === 3 && $$('#thm-style option').length === 11 && $$('#thm-vision option').length === 4, 'the dialog does not offer the three choices');
-  check($('[data-thm-status]', dialog).textContent === 'Saved in this browser', 'the status says ' + $('[data-thm-status]', dialog).textContent);
+  check($('[data-thm-status]', dialog).textContent === '', 'before any change the status says ' + $('[data-thm-status]', dialog).textContent);
   check($('#thm-mode-hint').textContent === 'This device is in ' + (dark ? 'dark' : 'light') + ' mode now.', 'the Mode hint says ' + $('#thm-mode-hint').textContent);
   // The dialog is measured where it stays, once it has slid in.
   dialog.getAnimations().forEach(a => a.finish());

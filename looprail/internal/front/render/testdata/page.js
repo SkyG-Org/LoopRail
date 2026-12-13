@@ -189,7 +189,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   click(themeOpener);
   check(themeDialog.open && document.activeElement === $('#thm-mode') && themeOpener.getAttribute('aria-expanded') === 'true', 'the dialog did not open with focus on Mode');
   check($$('#thm-style option').length === 11 && $$('#thm-mode option').length === 3 && $$('#thm-vision option').length === 4, 'the dialog does not offer the three choices');
-  check($('[data-thm-status]', themeDialog).textContent === 'Saved in this browser', 'the status says ' + $('[data-thm-status]', themeDialog).textContent);
+  check($('[data-thm-status]', themeDialog).textContent === '', 'before any change the status says ' + $('[data-thm-status]', themeDialog).textContent);
   check($('#thm-mode-hint').textContent === 'This device is in light mode now.', 'the Mode hint says ' + $('#thm-mode-hint').textContent);
   const pick = (choice, value) => { const s = $('#thm-' + choice); s.value = value; s.dispatchEvent(new Event('change', { bubbles: true })); };
   const bg = () => getComputedStyle(document.body).backgroundColor;
