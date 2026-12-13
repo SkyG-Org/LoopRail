@@ -18,7 +18,7 @@ func init() {
 			"With no flag it changes nothing: it prints the diff of the automatic steps of each file, and the steps left by hand with their file, line, field and the migration guide's step.",
 			"A file brings the files its looprail steps run, at any depth, each once. A folder brings every .toml and .json file under it with a spec_version, skipping dot folders but .agents.",
 			"--write rewrites each file in place, whole or not at all: a file git tracks is left to git to undo, and any other first gets a copy beside it, <file>.<version>.bak, which it names.",
-			"--to picks the spec version to update to, the one this looprail reads by default. --json prints the plan, and what --write did, as JSON; a wrong invocation is still a looprail: line on stderr.",
+			"--to picks the version to move toward, this looprail's by default, by the guides up to it. --json prints the plan, and what --write did, as JSON; a wrong invocation is a looprail: line on stderr.",
 			"validate, doctor and render offer the same update at a terminal, for a file that does not load because it is of an older major, or because moving it to the current spec makes it load.",
 			"A file already at the target prints nothing to do, so a second --write prints only that, and exits 0.",
 		},
@@ -38,8 +38,8 @@ func init() {
 // migrateFlags registers the flags of migrate on fs.
 func migrateFlags(fs *flag.FlagSet) (write *bool, to *string, asJSON *bool) {
 	write = fs.Bool("write", false, "rewrite the files in place, each whole or not at all; a file that changed since it was planned, or cannot be written, is left as it was, and the others are still written")
-	to = fs.String("to", spec.Version, "`version` the spec version to update the files to")
-	asJSON = fs.Bool("json", false, "print the plan, and what --write did, as JSON: to, and files, each with path, from, status (rewrite, current, newer or failed), hops, run_by, changes, by_hand, load_errors, before, after, diff and error, and after --write also written, backup, tracked, uncommitted and write_error")
+	to = fs.String("to", spec.Version, "`version` the spec version to update the files toward; each ends at the last migration guide up to it")
+	asJSON = fs.Bool("json", false, "print the plan, and what --write did, as JSON: to, the target, and files, each with path, from, status (rewrite, current, newer or failed), to, hops, run_by, changes, by_hand, load_errors, before, after, diff and error, and after --write also written, backup, tracked, uncommitted and write_error")
 	return write, to, asJSON
 }
 
@@ -122,9 +122,9 @@ func writeMigrateText(o *ui.Out, r *migrate.Result, target string, written bool)
 		return
 	}
 	if written {
-		o.Heading("Updated to " + r.To + ":")
+		o.Heading("Updated to " + r.Reaches() + ":")
 	} else {
-		o.Heading("Can be updated to " + r.To + ", with " + o.Command("--write") + ":")
+		o.Heading("Can be updated to " + r.Reaches() + ", with " + o.Command("--write") + ":")
 	}
 	writeMigrateFiles(o, ev)
 	if written {

@@ -301,11 +301,11 @@ func writeWritten(o *ui.Out, r *migrate.Result) {
 		}
 		switch {
 		case f.Backup != "":
-			o.Line(fmt.Sprintf("%s %s to spec %s, with a copy in %s", updated, shownPath(f.Path), r.To, shownPath(f.Backup)))
+			o.Line(fmt.Sprintf("%s %s to spec %s, with a copy in %s", updated, shownPath(f.Path), f.Reaches(), shownPath(f.Backup)))
 		case f.Uncommitted:
-			o.Line(fmt.Sprintf("%s %s to spec %s; git tracks it, and it had changes not yet committed", updated, shownPath(f.Path), r.To))
+			o.Line(fmt.Sprintf("%s %s to spec %s; git tracks it, and it had changes not yet committed", updated, shownPath(f.Path), f.Reaches()))
 		default:
-			o.Line(fmt.Sprintf("%s %s to spec %s; git tracks it", updated, shownPath(f.Path), r.To))
+			o.Line(fmt.Sprintf("%s %s to spec %s; git tracks it", updated, shownPath(f.Path), f.Reaches()))
 		}
 	}
 }
@@ -349,7 +349,7 @@ func (m *migrateAsk) offer(target string, paths ...string) (updated bool, hint s
 	}
 	var b strings.Builder
 	writeNotUpdated(&ui.Out{W: &b, Width: 80}, r)
-	fmt.Fprintf(&b, "Run looprail migrate %s to update it to spec %s.\n", target, r.To)
+	fmt.Fprintf(&b, "Run looprail migrate %s to update it to spec %s.\n", target, r.Reaches())
 	return false, b.String()
 }
 

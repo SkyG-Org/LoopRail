@@ -68,10 +68,10 @@ func Migrators() []Migrator {
 	return out
 }
 
-// Path is the migrators a file at from runs, in order, to reach to: one for
-// each migration guide between them. When the last guide stops below to, as
-// a version that broke nothing does, one more sets spec_version to to, so a
-// file that is moved at all is moved to to. A file no guide moves stays.
+// Path is the migrators a file at from runs, in order, toward to: one for
+// each migration guide between them. A file moves only by those guides, so
+// it ends at the last guide's version, which may be below to, and a file no
+// guide reaches stays where it is.
 func Path(from, to string) ([]Migrator, error) {
 	guides, err := lrp.MigrationsBetween(from, to)
 	if err != nil {
@@ -84,9 +84,6 @@ func Path(from, to string) ([]Migrator, error) {
 			return nil, fmt.Errorf("no migrator goes to %s; migrations/%s.md says how to move a file there by hand", g.To, g.To)
 		}
 		out = append(out, m)
-	}
-	if last := len(out) - 1; last >= 0 && compareVersions(out[last].To, to) < 0 {
-		out = append(out, Migrator{From: out[last].To, To: to, Fixes: []Fix{specVersion(to)}})
 	}
 	return out, nil
 }

@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -449,6 +450,43 @@ run = [
 	d := parse(t, "writes.toml", []byte(file))
 	if got, want := shellWrites(d, Key{"step", "s", 0}), []string{"ok", "count", "list", "set"}; !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want))) {
 		t.Errorf("shellWrites = %v, want %v", got, want)
+	}
+
+	// Each run also writes list. An assignment that reaches no write is
+	// none, a computed name may be any entry, and a block's output is what
+	// it holds.
+	for _, c := range []struct{ line, want string }{
+		{`local ok=1`, "list"},
+		{`done=$(cat f)`, "list"},
+		{`env mode=x cmd`, "list"},
+		{`echo "$K=true" >> $LOOPRAIL_STATE_UPDATES`, "done list mode ok"},
+		{`[ mode==fast ] || [ $mode==fast ] && echo ok=true >> $LOOPRAIL_STATE_UPDATES`, "list ok"},
+		{`echo 'list+=[1]' >> $LOOPRAIL_STATE_UPDATES`, "list"},
+		{`{ echo ok=true; echo done=false; } >> $LOOPRAIL_STATE_UPDATES`, "done list ok"},
+	} {
+		file := fmt.Sprintf(`[metadata]
+spec_version = "1.0.0"
+name = "writes"
+description = "Writes state."
+
+[state.done]
+schema = { type = "boolean" }
+[state.ok]
+schema = { type = "boolean" }
+[state.mode]
+schema = { type = "boolean" }
+[state.list]
+schema = { type = "array" }
+
+[[step.s]]
+kind = "shell"
+description = "Writes."
+run = ['echo list=[] >> $LOOPRAIL_STATE_UPDATES', %q]
+`, c.line)
+		d := parse(t, "writes.toml", []byte(file))
+		if got := strings.Join(slices.Sorted(slices.Values(shellWrites(d, Key{"step", "s", 0}))), " "); got != c.want {
+			t.Errorf("%s: shellWrites = %q, want %q", c.line, got, c.want)
+		}
 	}
 }
 

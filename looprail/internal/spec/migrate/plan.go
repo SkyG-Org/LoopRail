@@ -16,7 +16,9 @@ import (
 
 // Result is a plan of one or more files, and once written, what writing did.
 // It is what `looprail migrate --json`, the MCP tools and the migrate event
-// share.
+// share. To is the target, the spec version the files move toward: a file
+// moves only by the migration guides up to it, so each rewritten file's own
+// To says the version it declares once written, which may be below this.
 type Result struct {
 	To    string `json:"to"`
 	Files []File `json:"files"`
@@ -36,13 +38,15 @@ const (
 	Failed Status = "failed"
 )
 
-// File is the plan of one file. Before, After and Diff are set when it
-// changes, and Loads lists what fails when After is loaded, when this
-// looprail reads the target. The fields after Error say what Write did.
+// File is the plan of one file. To, Hops, Before, After and Diff are set
+// when it changes: To is the spec version it declares once rewritten, that
+// of the last guide in Hops. Loads lists what fails when After is loaded at
+// To. The fields after Error say what Write did.
 type File struct {
 	Path    string   `json:"path"`
 	From    string   `json:"from,omitempty"`
 	Status  Status   `json:"status"`
+	To      string   `json:"to,omitempty"`
 	Hops    []string `json:"hops,omitempty"`
 	RunBy   []RunBy  `json:"run_by,omitempty"`
 	Changes []Change `json:"changes,omitempty"`
@@ -67,8 +71,8 @@ type RunBy struct {
 	Step string `json:"step"`
 }
 
-// Options says where to plan to. To is the spec version to reach, the one
-// this looprail reads when empty. Base is the folder a looprail step's path
+// Options says where to plan to. To is the target, the one this looprail
+// reads when empty: a file moves by the guides up to it. Base is the folder a looprail step's path
 // is relative to, the working directory when empty, as for looprail run.
 type Options struct {
 	To   string
@@ -264,14 +268,13 @@ func (p *planner) planFile(path string) (File, *Doc) {
 		return f, d
 	}
 	for _, m := range chain {
-		if _, guided := migrators[m.To]; guided {
-			f.Hops = append(f.Hops, m.To)
-		}
+		f.Hops = append(f.Hops, m.To)
 	}
+	f.To = f.Hops[len(f.Hops)-1]
 	f.Status = Rewrite
 	f.Before, f.After = string(data), work.String()
 	f.Diff = unifiedDiff(path, f.Before, f.After)
-	f.Loads = loadErrors(path, work, p.opts.To)
+	f.Loads = loadErrors(path, work, f.Reaches())
 	return f, d
 }
 
@@ -375,6 +378,27 @@ func (r *Result) StepPaths() map[string]string {
 // is not mended by moving its spec_version.
 func (r *Result) Mends() bool {
 	return r.OlderMajor() || !slices.ContainsFunc(r.Files, func(f File) bool { return f.Status == Rewrite && len(f.Loads) > 0 })
+}
+
+// Reaches is the spec version the file declares once rewritten, its To. A
+// file not rewritten keeps its own.
+func (f File) Reaches() string {
+	if f.To == "" {
+		return f.From
+	}
+	return f.To
+}
+
+// Reaches is the spec version the files the plan rewrites declare once
+// written: that of the last guide at or below To, the same for each. A plan
+// that rewrites nothing reaches To.
+func (r *Result) Reaches() string {
+	for _, f := range r.Files {
+		if f.Status == Rewrite {
+			return f.Reaches()
+		}
+	}
+	return r.To
 }
 
 // Reason says why an update to the spec version to leaves the file as it

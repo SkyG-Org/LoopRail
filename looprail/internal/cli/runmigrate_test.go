@@ -12,9 +12,13 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
+
+// lastGuide is the version an updated file declares: that of the last
+// migration guide, which may be below the current spec.
+var lastGuide = migrate.Migrators()[len(migrate.Migrators())-1].To
 
 // run with no mode flag at a terminal offers to update a file of an older
 // major before the mode prompt: u updates it and the prompt follows, and c
@@ -36,10 +40,10 @@ func TestRunTextOfferComesBeforeTheModePrompt(t *testing.T) {
 	if code != 2 || !strings.Contains(errOut, "no mode picked: stdin ended") {
 		t.Errorf("u: exit %d, stderr %q\n%s", code, errOut, out)
 	}
-	if !strings.Contains(out, "updated "+path+" to spec "+spec.Version) || strings.Index(out, "updated ") > strings.Index(out, "Follow the run how") {
+	if !strings.Contains(out, "updated "+path+" to spec "+lastGuide) || strings.Index(out, "updated ") > strings.Index(out, "Follow the run how") {
 		t.Errorf("no update before the mode prompt:\n%s", out)
 	}
-	if !strings.Contains(readText(t, path), "spec_version = \""+spec.Version+"\"") {
+	if !strings.Contains(readText(t, path), "spec_version = \""+lastGuide+"\"") {
 		t.Error("the file was not updated")
 	}
 }
@@ -71,7 +75,7 @@ func TestRunTextOfferSkipsCIAndStopsOnAStepByHand(t *testing.T) {
 	if code != 2 || strings.Contains(out, "Follow the run how") {
 		t.Errorf("by hand: exit %d, stderr %q\n%s", code, errOut, out)
 	}
-	if !strings.Contains(readText(t, main), "spec_version = \""+spec.Version+"\"") || !strings.Contains(readText(t, child), `provider = "ollama"`) {
+	if !strings.Contains(readText(t, main), "spec_version = \""+lastGuide+"\"") || !strings.Contains(readText(t, child), `provider = "ollama"`) {
 		t.Errorf("the automatic steps were not written, or a step by hand was:\n%s", readText(t, child))
 	}
 }
@@ -104,7 +108,7 @@ func TestTUIOfferCancelsAndMigrateRuns(t *testing.T) {
 	if c := exitOf(t, code, term, &migrateErr); c != 0 {
 		t.Errorf("--migrate: exit %d\nterminal: %s\nstderr: %s", c, term.shown(), migrateErr.String())
 	}
-	if !strings.Contains(readText(t, path), "spec_version = \""+spec.Version+"\"") {
+	if !strings.Contains(readText(t, path), "spec_version = \""+lastGuide+"\"") {
 		t.Errorf("--migrate did not update the file:\n%s", readText(t, path))
 	}
 }
@@ -168,7 +172,7 @@ func TestRunMigrateUpdatesUnasked(t *testing.T) {
 	path := filepath.Join(dir, "hello.toml")
 	writeFile(t, path, oldHello)
 	code, _, errOut := typed(t, "", "run", "--std", "--migrate", "--dir", filepath.Join(dir, "run"), path, "{}")
-	if code != 0 || !strings.Contains(readText(t, path), "spec_version = \""+spec.Version+"\"") {
+	if code != 0 || !strings.Contains(readText(t, path), "spec_version = \""+lastGuide+"\"") {
 		t.Errorf("exit %d, stderr %q\n%s", code, errOut, readText(t, path))
 	}
 
@@ -207,7 +211,7 @@ func TestWebOfferUpdatesAndStarts(t *testing.T) {
 		t.Fatalf("exit %d: %s", res.code, res.stderr)
 	}
 	for _, p := range []string{child, main} {
-		if !strings.Contains(readText(t, p), "spec_version = \""+spec.Version+"\"") {
+		if !strings.Contains(readText(t, p), "spec_version = \""+lastGuide+"\"") {
 			t.Errorf("%s was not updated:\n%s", p, readText(t, p))
 		}
 	}
@@ -229,7 +233,7 @@ func TestWebOfferStopsOnAStepByHand(t *testing.T) {
 	if res := r.exit(); res.code != 2 || !strings.Contains(res.stderr, "left by hand") || !strings.Contains(res.stderr, "agents.local.llm[1]") {
 		t.Errorf("exit %d, stderr %q", res.code, res.stderr)
 	}
-	if !strings.Contains(readText(t, main), "spec_version = \""+spec.Version+"\"") || !strings.Contains(readText(t, child), `provider = "ollama"`) {
+	if !strings.Contains(readText(t, main), "spec_version = \""+lastGuide+"\"") || !strings.Contains(readText(t, child), `provider = "ollama"`) {
 		t.Errorf("the automatic steps were not written, or a step by hand was:\n%s", readText(t, child))
 	}
 }
@@ -272,7 +276,7 @@ func TestWebMigrateUpdatesUnaskedAndStarts(t *testing.T) {
 	if res := r.exit(); res.code != 0 {
 		t.Fatalf("exit %d: %s", res.code, res.stderr)
 	}
-	if !strings.Contains(readText(t, path), "spec_version = \""+spec.Version+"\"") {
+	if !strings.Contains(readText(t, path), "spec_version = \""+lastGuide+"\"") {
 		t.Errorf("the file was not updated:\n%s", readText(t, path))
 	}
 }
@@ -316,7 +320,7 @@ func TestStdOfferMigrate(t *testing.T) {
 		t.Errorf("true: exit %d, steps %v\n%s", code, s.steps(), s.stderr)
 	}
 	for _, p := range []string{child, main} {
-		if !strings.Contains(readText(t, p), "spec_version = \""+spec.Version+"\"") {
+		if !strings.Contains(readText(t, p), "spec_version = \""+lastGuide+"\"") {
 			t.Errorf("%s was not updated:\n%s", p, readText(t, p))
 		}
 	}
@@ -328,7 +332,7 @@ func TestStdOfferMigrate(t *testing.T) {
 	if code := ended(s); code != 2 || !strings.Contains(s.stderr.String(), "left by hand") || !strings.Contains(s.stderr.String(), "agents.local.llm[1]") {
 		t.Errorf("by hand: exit %d, stderr %q", code, s.stderr)
 	}
-	if !strings.Contains(readText(t, main), "spec_version = \""+spec.Version+"\"") {
+	if !strings.Contains(readText(t, main), "spec_version = \""+lastGuide+"\"") {
 		t.Errorf("the automatic steps were not written:\n%s", readText(t, main))
 	}
 }
