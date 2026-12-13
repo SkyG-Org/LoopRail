@@ -1,12 +1,9 @@
 package cli
 
 import (
-	"context"
 	"flag"
 	"fmt"
-	"io"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/update"
 )
@@ -36,8 +33,8 @@ func init() {
 			{versionUncheckable, "The invocation was wrong, or --check could not reach GitHub or read its answer."},
 		},
 		output: outputOf[versionReport],
-		flags:  func(fs *flag.FlagSet) { versionFlags(fs) },
-		run:    func(c *call) int { return versionCmd(c.ctx, c.env, c.args, c.stdout, c.stderr) },
+		flags:  versionFlags,
+		run:    versionCmd,
 	})
 }
 
@@ -51,46 +48,43 @@ type versionReport struct {
 	Outdated *bool `json:"outdated,omitempty" jsonschema:"with --check, whether a newer release is out; false for a build that is no release"`
 }
 
-// versionFlags registers the flags of version on fs.
-func versionFlags(fs *flag.FlagSet) (check, asJSON *bool) {
-	check = fs.Bool("check", false, "ask GitHub now whether a newer release is out, whatever the cache and LOOPRAIL_UPDATE_CHECK say")
-	asJSON = fs.Bool("json", false, "print the version, the spec version and, with --check, the latest release and whether this build is outdated as JSON")
-	return check, asJSON
+// versionOptions are the flags of version.
+type versionOptions struct{ check, asJSON bool }
+
+func versionFlags(fs *flag.FlagSet) any {
+	o := &versionOptions{}
+	fs.BoolVar(&o.check, "check", false, "ask GitHub now whether a newer release is out, whatever the cache and LOOPRAIL_UPDATE_CHECK say")
+	fs.BoolVar(&o.asJSON, "json", false, "print the version, the spec version and, with --check, the latest release and whether this build is outdated as JSON")
+	return o
 }
 
 // versionCmd prints the version, as release.nu reads it. With --check it
 // then asks GitHub at once whether a newer release is out.
-func versionCmd(ctx context.Context, env environ, args []string, stdout, stderr io.Writer) int {
-	errs := ui.New(stderr, env.get)
-	fs := newFlags("version", stderr)
-	check, asJSON := versionFlags(fs)
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return 2
-	}
-	if len(pos) > 0 {
+func versionCmd(c *call) int {
+	stdout, errs, o := c.stdout, c.errs(), c.opts.(*versionOptions)
+	if len(c.pos) > 0 {
 		errs.Error("version takes no arguments")
-		return usageOn(errs, "version")
+		return c.usage()
 	}
 	r := versionReport{Version: version, Spec: spec.Version}
-	if !*asJSON {
+	if !o.asJSON {
 		fmt.Fprintf(stdout, "%s (spec %s)\n", version, spec.Version)
 	}
-	if !*check {
-		if *asJSON {
+	if !o.check {
+		if o.asJSON {
 			return printJSON(stdout, r, 0)
 		}
 		return 0
 	}
 	if !update.Release(version) {
-		if *asJSON {
+		if o.asJSON {
 			r.Outdated = new(bool)
 			return printJSON(stdout, r, versionCurrent)
 		}
 		fmt.Fprintf(stdout, "%s is not a release build, so it has no release to compare with.\n", version)
 		return versionCurrent
 	}
-	s, err := update.Check(ctx)
+	s, err := update.Check(c.ctx)
 	if err != nil {
 		errs.Error(fmt.Sprintf("could not check for a newer release: %v", err))
 		return versionUncheckable
@@ -99,7 +93,7 @@ func versionCmd(ctx context.Context, env environ, args []string, stdout, stderr 
 	if s.Outdated {
 		code = versionOutdated
 	}
-	if *asJSON {
+	if o.asJSON {
 		r.Latest, r.Outdated = s.Latest, &s.Outdated
 		return printJSON(stdout, r, code)
 	}

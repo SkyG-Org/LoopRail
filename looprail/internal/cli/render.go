@@ -47,32 +47,32 @@ func init() {
 			{1, "The page could not be written, printed or served."},
 			{2, "The invocation was wrong, the looprail did not load, or no looprail of the folder rendered."},
 		},
-		flags: func(fs *flag.FlagSet) { renderFlags(fs) },
-		run: func(c *call) int {
-			return renderCmd(c.ctx, c.args, c.stdout, c.stderr, renderHooks{stdin: c.stdin})
-		},
+		flags: renderFlags,
+		run:   func(c *call) int { return renderCmd(c, renderHooks{stdin: c.stdin}) },
 	})
 }
 
-// renderFlags registers the flags of render on fs.
-func renderFlags(fs *flag.FlagSet) (out *string, raw *bool) {
-	out = fs.String("out", "", "`file` write the page here and open nothing")
-	raw = fs.Bool("raw", false, "print the page to stdout, and write and open nothing")
-	return out, raw
+// renderOptions are the flags of render.
+type renderOptions struct {
+	out string
+	raw bool
 }
 
-func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h renderHooks) int {
-	fs := newFlags("render", stderr)
-	out, raw := renderFlags(fs)
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return 2
-	}
+func renderFlags(fs *flag.FlagSet) any {
+	o := &renderOptions{}
+	fs.StringVar(&o.out, "out", "", "`file` write the page here and open nothing")
+	fs.BoolVar(&o.raw, "raw", false, "print the page to stdout, and write and open nothing")
+	return o
+}
+
+func renderCmd(c *call, h renderHooks) int {
+	ctx, stdout, stderr, pos := c.ctx, c.stdout, c.stderr, c.pos
+	o := c.opts.(*renderOptions)
 	if len(pos) > 1 {
 		drawOn(stderr).Error("render takes one looprail file or folder")
-		return usageError(stderr, "render")
+		return c.usage()
 	}
-	if *raw && *out != "" {
+	if o.raw && o.out != "" {
 		drawOn(stderr).Error("render takes --raw or --out, not both")
 		return 2
 	}
@@ -81,26 +81,26 @@ func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h r
 		target = pos[0]
 	} else if st, err := os.Stat(target); err != nil || !st.IsDir() {
 		drawOn(stderr).Error(target + " is not a folder here: name a looprail file or folder")
-		return usageError(stderr, "render")
+		return c.usage()
 	}
-	ask := newMigrateAsk(ctx, h.stdin, stdout, stderr, !*raw && *out == "", true)
+	ask := newMigrateAsk(ctx, h.stdin, stdout, stderr, !o.raw && o.out == "", true)
 	page, name, code := buildPage(target, stderr, ask)
 	if page == nil {
 		return code
 	}
 	switch {
-	case *raw:
+	case o.raw:
 		if _, err := stdout.Write(page); err != nil {
 			drawOn(stderr).Error(err.Error())
 			return 1
 		}
 		return 0
-	case *out != "":
-		if err := os.WriteFile(*out, page, 0o644); err != nil {
+	case o.out != "":
+		if err := os.WriteFile(o.out, page, 0o644); err != nil {
 			drawOn(stderr).Error(err.Error())
 			return 1
 		}
-		drawOn(stdout).Line("wrote " + *out)
+		drawOn(stdout).Line("wrote " + o.out)
 		return 0
 	}
 	path, err := writeTempPage(name, page)

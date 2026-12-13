@@ -16,8 +16,12 @@ const configFileExit = "the config file cannot be used: other users can read or 
 
 var keyArgument = argument{name: "key", required: true, complete: completeSettingKey, about: "A setting such as notify.events or global_limits.agent, as config list names it."}
 
-func configJSON(fs *flag.FlagSet, what string) *bool {
-	return fs.Bool("json", false, "print "+what+" as JSON: the value, its source, the file's own value and the default, with the file's path")
+// configJSON registers --json, which prints what, as a config command's one
+// flag.
+func configJSON(what string) func(*flag.FlagSet) any { return jsonFlag(configJSONUsage(what)) }
+
+func configJSONUsage(what string) string {
+	return "print " + what + " as JSON: the value, its source, the file's own value and the default, with the file's path"
 }
 
 func init() {
@@ -32,8 +36,8 @@ func init() {
 		},
 		exits:  []exitCode{{0, "Done."}, {2, "The invocation was wrong, or " + configFileExit + "."}},
 		output: outputOf[configReport],
-		flags:  func(fs *flag.FlagSet) { configJSON(fs, "every setting") },
-		run:    func(c *call) int { return configListCmd(c, "config") },
+		flags:  configJSON("every setting"),
+		run:    configListCmd,
 	})
 	register(&node{
 		name: "list", parent: "config", position: 10,
@@ -44,8 +48,8 @@ func init() {
 		},
 		exits:  []exitCode{{0, "Done."}, {2, "The invocation was wrong, or " + configFileExit + "."}},
 		output: outputOf[configReport],
-		flags:  func(fs *flag.FlagSet) { configJSON(fs, "every setting") },
-		run:    func(c *call) int { return configListCmd(c, "config list") },
+		flags:  configJSON("every setting"),
+		run:    configListCmd,
 	})
 	register(&node{
 		name: "get", parent: "config", position: 20, usage: "<key>",
@@ -56,7 +60,7 @@ func init() {
 		arguments: []argument{keyArgument},
 		exits:     []exitCode{{0, "Done."}, {2, "The invocation or the key was wrong, or " + configFileExit + "."}},
 		output:    outputOf[configReport],
-		flags:     func(fs *flag.FlagSet) { configGetFlags(fs) },
+		flags:     configGetFlags,
 		run:       configGetCmd,
 	})
 	register(&node{
@@ -73,7 +77,8 @@ func init() {
 			{1, "It could not write the file."},
 			{2, "The invocation, the key or the value was wrong, or " + configFileExit + ", or it is managed and read-only."},
 		},
-		run: configSetCmd,
+		literal: func(_ *flag.FlagSet, args []string) bool { return len(args) == 2 },
+		run:     configSetCmd,
 	})
 	register(&node{
 		name: "unset", parent: "config", position: 40, usage: "<key>",
@@ -96,7 +101,7 @@ func init() {
 			"Prints the file, the file a link leads to, and whether it is managed or not written yet. It loads no settings, so it works on a file that does not load.",
 		},
 		exits: []exitCode{{0, "Done."}, {2, "The invocation was wrong, there is no home folder, or " + configFileExit + "."}},
-		flags: func(fs *flag.FlagSet) { configPathFlags(fs) },
+		flags: configPathFlags,
 		run:   configPathCmd,
 	})
 	register(&node{
@@ -111,14 +116,23 @@ func init() {
 	})
 }
 
-func configGetFlags(fs *flag.FlagSet) (asJSON, verbose *bool) {
-	asJSON = configJSON(fs, "the setting")
-	verbose = fs.Bool("verbose", false, "add the source, the file's own value, the default, the order of the sources and what the setting does")
-	return asJSON, verbose
+// configGetOptions are the flags of config get.
+type configGetOptions struct{ asJSON, verbose bool }
+
+func configGetFlags(fs *flag.FlagSet) any {
+	o := &configGetOptions{}
+	fs.BoolVar(&o.asJSON, "json", false, configJSONUsage("the setting"))
+	fs.BoolVar(&o.verbose, "verbose", false, "add the source, the file's own value, the default, the order of the sources and what the setting does")
+	return o
 }
 
-func configPathFlags(fs *flag.FlagSet) (resolved *bool) {
-	return fs.Bool("resolved", false, "print only the file a link leads to")
+// configPathOptions are the flags of config path.
+type configPathOptions struct{ resolved bool }
+
+func configPathFlags(fs *flag.FlagSet) any {
+	o := &configPathOptions{}
+	fs.BoolVar(&o.resolved, "resolved", false, "print only the file a link leads to")
+	return o
 }
 
 // configSubcommands are config's actions, which completion offers.
@@ -162,38 +176,29 @@ func settingJSON(s userconfig.Setting) configSetting {
 		File: s.File, FileSource: s.FileSource, Default: s.Key.Default, Env: s.Key.Env, Flag: s.Key.Flag, Doc: s.Key.Doc}
 }
 
-// configRun is one config command: the environment it reads, the file as
-// loaded and its output.
+// configRun is one config command: its call, the environment it reads, the
+// file as loaded and its output.
 type configRun struct {
-	env  environ
-	home string
-	// path is the command's path, whose usage a wrong invocation prints.
-	path           string
+	call           *call
+	env            environ
+	home           string
 	cfg            *userconfig.File
 	stdout, stderr io.Writer
 	out, errOut    *ui.Out
 }
 
-func newConfigRun(c *call, path string) *configRun {
+func newConfigRun(c *call) *configRun {
 	home, _ := c.env.home()
-	return &configRun{env: c.env, home: home, path: path, stdout: c.stdout, stderr: c.stderr,
-		out: ui.New(c.stdout, c.env.get), errOut: ui.New(c.stderr, c.env.get)}
+	return &configRun{call: c, env: c.env, home: home, stdout: c.stdout, stderr: c.stderr,
+		out: ui.New(c.stdout, c.env.get), errOut: c.errs()}
 }
 
-// startConfig parses c's arguments with the flags of the config command
-// path, and checks it got from least to most of them.
-func startConfig(c *call, path string, flags func(*flag.FlagSet), least, most int) (*configRun, []string, int) {
-	r := newConfigRun(c, path)
-	fs := newFlags(path, c.stderr)
-	if flags != nil {
-		flags(fs)
-	}
-	pos, err := parseFlags(fs, c.args)
-	if err != nil {
-		return nil, nil, 2
-	}
+// startConfig checks c, a call of a config command, got from least to most
+// arguments.
+func startConfig(c *call, least, most int) (*configRun, []string, int) {
+	r, pos := newConfigRun(c), c.pos
 	if len(pos) < least || len(pos) > most {
-		if path == "config" && len(pos) > 0 {
+		if c.node.path == "config" && len(pos) > 0 {
 			// An action after a flag, as in config --json get <key>, is
 			// no action of the bare config: dispatch takes the action
 			// only as the word after config.
@@ -216,12 +221,7 @@ func (r *configRun) load() bool {
 	return ok
 }
 
-func (r *configRun) usage() int {
-	if n := commandNode(r.path); n != nil {
-		r.errOut.Usage(usageLine(n))
-	}
-	return 2
-}
+func (r *configRun) usage() int { return r.call.usage() }
 
 func (r *configRun) fail(err error) {
 	var cerr *userconfig.Error
@@ -259,9 +259,8 @@ func (r *configRun) key(name string) (userconfig.Key, bool) {
 	return k, ok
 }
 
-func configListCmd(c *call, path string) int {
-	var asJSON *bool
-	r, _, code := startConfig(c, path, func(fs *flag.FlagSet) { asJSON = configJSON(fs, "every setting") }, 0, 0)
+func configListCmd(c *call) int {
+	r, _, code := startConfig(c, 0, 0)
 	if r == nil {
 		return code
 	}
@@ -269,7 +268,7 @@ func configListCmd(c *call, path string) int {
 		return 2
 	}
 	settings := r.settings()
-	if *asJSON {
+	if c.asJSON() {
 		return printJSON(r.stdout, r.report(settings), 0)
 	}
 	r.list(settings)
@@ -318,8 +317,8 @@ func (r *configRun) shown(s userconfig.Setting) string {
 }
 
 func configGetCmd(c *call) int {
-	var asJSON, verbose *bool
-	r, pos, code := startConfig(c, "config get", func(fs *flag.FlagSet) { asJSON, verbose = configGetFlags(fs) }, 1, 1)
+	o := c.opts.(*configGetOptions)
+	r, pos, code := startConfig(c, 1, 1)
 	if r == nil {
 		return code
 	}
@@ -332,9 +331,9 @@ func configGetCmd(c *call) int {
 	}
 	s := r.setting(k)
 	switch {
-	case *asJSON:
+	case o.asJSON:
 		return printJSON(r.stdout, r.report([]userconfig.Setting{s}), 0)
-	case !*verbose:
+	case !o.verbose:
 		r.out.Line(s.Text())
 		return 0
 	}
@@ -358,16 +357,13 @@ func configGetCmd(c *call) int {
 }
 
 func configSetCmd(c *call) int {
-	// The value is taken as it is, so a value such as -done.passed is no
-	// flag. Dispatch has already printed the help for -h, -help or --help,
-	// as for every command, so a value that is one of them comes after --,
-	// which leaves three arguments for parseFlags to take apart.
-	r, pos := newConfigRun(c, "config set"), c.args
-	if len(pos) != 2 {
-		var code int
-		if r, pos, code = startConfig(c, "config set", nil, 2, 2); r == nil {
-			return code
-		}
+	// Two arguments are taken as they are, so a value such as -done.passed
+	// is no flag. Dispatch has already printed the help for -h, -help or
+	// --help, as for every command, so a value that is one of them comes
+	// after --, which leaves three arguments for dispatch to take apart.
+	r, pos, code := startConfig(c, 2, 2)
+	if r == nil {
+		return code
 	}
 	if !r.load() {
 		return 2
@@ -397,7 +393,7 @@ func configSetCmd(c *call) int {
 }
 
 func configUnsetCmd(c *call) int {
-	r, pos, code := startConfig(c, "config unset", nil, 1, 1)
+	r, pos, code := startConfig(c, 1, 1)
 	if r == nil {
 		return code
 	}
@@ -441,8 +437,7 @@ func (r *configRun) sayOutranked(s userconfig.Setting) {
 // whether it is managed. It loads no settings, so it works on a file that
 // fails to load.
 func configPathCmd(c *call) int {
-	var resolved *bool
-	r, _, code := startConfig(c, "config path", func(fs *flag.FlagSet) { resolved = configPathFlags(fs) }, 0, 0)
+	r, _, code := startConfig(c, 0, 0)
 	if r == nil {
 		return code
 	}
@@ -451,7 +446,7 @@ func configPathCmd(c *call) int {
 		r.errOut.Error("there is no home folder, so there is no config file")
 		return 2
 	}
-	if *resolved {
+	if c.opts.(*configPathOptions).resolved {
 		r.out.Line(f.Resolved)
 		return 0
 	}
@@ -473,7 +468,7 @@ func configPathCmd(c *call) int {
 
 // configEditCmd opens the settings on screen, at the key named.
 func configEditCmd(c *call) int {
-	r, pos, code := startConfig(c, "config edit", nil, 0, 1)
+	r, pos, code := startConfig(c, 0, 1)
 	if r == nil {
 		return code
 	}

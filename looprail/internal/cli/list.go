@@ -40,35 +40,35 @@ func init() {
 			{130, "A person cancelled the run the table started, before any step."},
 		},
 		output: outputOf[catalog.Listing],
-		flags:  func(fs *flag.FlagSet) { listFlags(fs) },
-		run:    func(c *call) int { return listCmd(c.ctx, c.env, c.args, c.stdin, c.stdout, c.stderr) },
+		flags:  listFlags,
+		run:    listCmd,
 	})
 }
 
-// listFlags registers the flags of list on fs. --dir is the deprecated name
-// of --project, and sets the same path.
-func listFlags(fs *flag.FlagSet) (asJSON *bool, project *string, global *bool) {
-	asJSON = fs.Bool("json", false, "print the list as JSON")
-	project = fs.String("project", ".", "`path` the project")
-	fs.StringVar(project, "dir", ".", "`path` deprecated: the old name of --project")
-	global = fs.Bool("global", false, "list only your home's looprails")
-	return asJSON, project, global
+// listOptions are the flags of list. --dir is the deprecated name of
+// --project, and sets the same path.
+type listOptions struct {
+	asJSON, global bool
+	project        string
 }
 
-func listCmd(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fs := newFlags("list", stderr)
-	asJSON, dir, global := listFlags(fs)
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return 2
-	}
-	errOut := ui.New(stderr, env.get)
-	if len(pos) > 0 {
+func listFlags(fs *flag.FlagSet) any {
+	o := &listOptions{}
+	fs.BoolVar(&o.asJSON, "json", false, "print the list as JSON")
+	fs.StringVar(&o.project, "project", ".", "`path` the project")
+	fs.StringVar(&o.project, "dir", ".", "`path` deprecated: the old name of --project")
+	fs.BoolVar(&o.global, "global", false, "list only your home's looprails")
+	return o
+}
+
+func listCmd(c *call) int {
+	ctx, env, stdin, stdout := c.ctx, c.env, c.stdin, c.stdout
+	errOut, o := c.errs(), c.opts.(*listOptions)
+	if len(c.pos) > 0 {
 		errOut.Error("list takes no arguments")
-		errOut.Usage(usageLine(commandNode("list")))
-		return 2
+		return c.usage()
 	}
-	project, err := env.abs(*dir)
+	project, err := env.abs(o.project)
 	if err != nil {
 		errOut.Error(err.Error())
 		return 2
@@ -78,12 +78,12 @@ func listCmd(ctx context.Context, env environ, args []string, stdin io.Reader, s
 		errOut.Error(err.Error())
 		return 2
 	}
-	res, err := catalog.List(project, home, *global)
+	res, err := catalog.List(project, home, o.global)
 	if err != nil {
 		errOut.Error(err.Error())
 		return 2
 	}
-	if *asJSON {
+	if o.asJSON {
 		stdout.Write(res.JSON())
 		return 0
 	}
@@ -92,7 +92,7 @@ func listCmd(ctx context.Context, env environ, args []string, stdin io.Reader, s
 		writeListing(ui.New(stdout, env.get), res, project, home)
 		return 0
 	}
-	return browseLooprails(ctx, project, home, *global, ui.New(out, env.get), in, out, errOut)
+	return browseLooprails(ctx, project, home, o.global, ui.New(out, env.get), in, out, errOut)
 }
 
 // writeListing prints the list as text: the looprails that load as a table,

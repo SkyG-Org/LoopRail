@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"io"
@@ -92,16 +91,24 @@ func init() {
 			{2, "The file or a file it runs is not valid, or the invocation was wrong."},
 		},
 		output: outputOf[catalog.Validation],
-		flags:  func(fs *flag.FlagSet) { validateFlags(fs, spec.Sets{}, io.Discard) },
-		run:    func(c *call) int { return validateCmd(c.ctx, c.args, c.stdin, c.stdout, c.stderr) },
+		flags:  validateFlags,
+		run:    validateCmd,
 	})
 }
 
-// validateFlags registers validate's flags on fs, its --sets going to
-// sets, and returns --json and what parses the --sets.
-func validateFlags(fs *flag.FlagSet, sets spec.Sets, stderr io.Writer) (asJSON *bool, parseSets func() error) {
-	asJSON = fs.Bool("json", false, "print the result as JSON: each error with its field, its message and the rule it breaks, as the spec's load rules list them")
-	return asJSON, setFlag(fs, sets, nil, stderr)
+// validateOptions are validate's flags: --json, and the --sets, which
+// parseSets parses into sets.
+type validateOptions struct {
+	asJSON    bool
+	sets      spec.Sets
+	parseSets func(stderr io.Writer) error
+}
+
+func validateFlags(fs *flag.FlagSet) any {
+	o := &validateOptions{sets: spec.Sets{}}
+	fs.BoolVar(&o.asJSON, "json", false, "print the result as JSON: each error with its field, its message and the rule it breaks, as the spec's load rules list them")
+	o.parseSets = setFlag(fs, o.sets, nil)
+	return o
 }
 
 // drawOn is the Out that draws on w, under this process's environment.
@@ -110,45 +117,35 @@ func drawOn(w io.Writer) *ui.Out { return ui.New(w, os.Getenv) }
 // validateCmd checks a looprail. As #1132 decided, a wrong invocation is a
 // looprail: line on stderr with its exit code even with --json: only the
 // result of the check is JSON.
-func validateCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fs := newFlags("validate", stderr)
-	sets := spec.Sets{}
-	asJSON, parseSets := validateFlags(fs, sets, stderr)
-	args, err := pairSets(args)
-	if err != nil {
-		drawOn(stderr).Error(err.Error())
-		return 2
-	}
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return 2
-	}
-	if err := parseSets(); err != nil {
+func validateCmd(c *call) int {
+	ctx, stdin, stdout, stderr := c.ctx, c.stdin, c.stdout, c.stderr
+	o, pos := c.opts.(*validateOptions), c.pos
+	if err := o.parseSets(stderr); err != nil {
 		drawOn(stderr).Error(err.Error())
 		return 2
 	}
 	if len(pos) != 1 {
 		drawOn(stderr).Error("validate needs one looprail file")
-		return usageError(stderr, "validate")
+		return c.usage()
 	}
 	f, v := catalog.Load(pos[0], ".")
 	hint := ""
 	if !v.Valid {
 		var updated bool
-		updated, hint = newMigrateAsk(ctx, stdin, stdout, stderr, !*asJSON, !*asJSON).offer(pos[0], pos[0])
+		updated, hint = newMigrateAsk(ctx, stdin, stdout, stderr, !o.asJSON, !o.asJSON).offer(pos[0], pos[0])
 		if updated {
 			f, v = catalog.Load(pos[0], ".")
 			hint = ""
 		}
 	}
 	if f != nil {
-		if err := f.ApplySets(sets); err != nil {
+		if err := f.ApplySets(o.sets); err != nil {
 			drawOn(stderr).Error(err.Error())
 			return 2
 		}
 	}
 	switch {
-	case *asJSON:
+	case o.asJSON:
 		stdout.Write(v.JSON())
 	case v.Valid:
 		io.WriteString(stdout, v.Text())

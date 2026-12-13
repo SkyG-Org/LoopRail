@@ -185,21 +185,27 @@ func TestTelemetryNamesCommandsFromTheFixedList(t *testing.T) {
 	}
 }
 
+// TestTelemetryRecordsAFlagError gives every command that parses its
+// arguments a flag it does not have: dispatch refuses it with exit 2 and
+// records one invalid invocation, and nothing for a quiet command.
 func TestTelemetryRecordsAFlagError(t *testing.T) {
-	for _, tt := range []struct {
-		args  []string
-		where string
-	}{
-		{[]string{"validate", "--nosuchflag"}, "validate"},
-		{[]string{"runs", "resume", "--nosuchflag"}, "runs_resume"},
-	} {
-		t.Run(tt.where, func(t *testing.T) {
+	for _, n := range allNodes() {
+		if n.run == nil || n.rawArgs {
+			continue
+		}
+		t.Run(n.path, func(t *testing.T) {
 			telemetryOn(t)
-			if code, _, _ := runCLI(t, tt.args...); code != 2 {
+			if code, _, _ := runCLI(t, append(strings.Fields(n.path), "--nosuchflag")...); code != 2 {
 				t.Fatalf("exit %d", code)
 			}
 			errs := eventsNamed(queued(t), "error")
-			if len(errs) != 1 || errs[0]["class"] != "invalid_invocation" || errs[0]["where"] != tt.where {
+			if n.isQuiet() {
+				if len(errs) != 0 {
+					t.Errorf("a quiet command recorded %v", errs)
+				}
+				return
+			}
+			if len(errs) != 1 || errs[0]["class"] != "invalid_invocation" || errs[0]["where"] != whereName(n.path) {
 				t.Errorf("errors %v", errs)
 			}
 		})

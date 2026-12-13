@@ -189,7 +189,7 @@ func TestOfferNamesUncommittedAndUnwritableFiles(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	code = renderCmd(context.Background(), []string{dir}, &stdout, &stderr, renderHooks{stdin: strings.NewReader("c\n"), open: func(string) error { return nil }})
+	code = renderWith(context.Background(), []string{dir}, &stdout, &stderr, renderHooks{stdin: strings.NewReader("c\n"), open: func(string) error { return nil }})
 	out = stdout.String()
 	for _, want := range []string{
 		offerChoices,
@@ -327,7 +327,7 @@ func TestRenderAndDoctorOfferUpdates(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hello.toml")
 	writeFile(t, path, oldHello)
 	var stdout, stderr bytes.Buffer
-	code := renderCmd(context.Background(), []string{path}, &stdout, &stderr, renderHooks{stdin: strings.NewReader("u\n"), open: func(string) error { return nil }})
+	code := renderWith(context.Background(), []string{path}, &stdout, &stderr, renderHooks{stdin: strings.NewReader("u\n"), open: func(string) error { return nil }})
 	if code != 0 || !strings.Contains(stdout.String(), offerChoices) || !strings.Contains(stdout.String(), "wrote ") {
 		t.Errorf("render: exit %d, stderr %q\n%s", code, stderr.String(), stdout.String())
 	}
@@ -335,7 +335,7 @@ func TestRenderAndDoctorOfferUpdates(t *testing.T) {
 	writeFile(t, path, oldHello)
 	stdout.Reset()
 	stderr.Reset()
-	code = doctorAt(context.Background(), []string{path}, strings.NewReader("c\n"), &stdout, &stderr)
+	code = runPath(context.Background(), processEnviron(), "doctor", []string{path}, strings.NewReader("c\n"), &stdout, &stderr)
 	if code != 2 || !strings.Contains(stdout.String(), offerChoices) || !strings.Contains(stderr.String(), "is not valid") || readText(t, path) != oldHello {
 		t.Errorf("doctor after c: exit %d, stderr %q\n%s", code, stderr.String(), stdout.String())
 	}

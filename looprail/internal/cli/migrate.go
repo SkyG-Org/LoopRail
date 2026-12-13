@@ -2,7 +2,6 @@ package cli
 
 import (
 	"flag"
-	"io"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -30,34 +29,35 @@ func init() {
 			{2, "The invocation was wrong, a file could not be read, planned or written, a file is of a spec above the target, or the folder holds no looprail file."},
 		},
 		output: outputOf[migrate.Result],
-		flags:  func(fs *flag.FlagSet) { migrateFlags(fs) },
-		run:    func(c *call) int { return migrateCmd(c.args, c.stdout, c.stderr) },
+		flags:  migrateFlags,
+		run:    migrateCmd,
 	})
 }
 
-// migrateFlags registers the flags of migrate on fs.
-func migrateFlags(fs *flag.FlagSet) (write *bool, to *string, asJSON *bool) {
-	write = fs.Bool("write", false, "rewrite the files in place, each whole or not at all; a file that changed since it was planned, or cannot be written, is left as it was, and the others are still written")
-	to = fs.String("to", spec.Version, "`version` the spec version to update the files toward; each ends at the last migration guide up to it")
-	asJSON = fs.Bool("json", false, "print the plan, and what --write did, as JSON: to, the target, and files, each with path, from, status (rewrite, current, newer or failed), to, hops, run_by, changes, by_hand, load_errors, before, after, diff and error, and after --write also written, backup, tracked, uncommitted and write_error")
-	return write, to, asJSON
+// migrateOptions are the flags of migrate.
+type migrateOptions struct {
+	write, asJSON bool
+	to            string
+}
+
+func migrateFlags(fs *flag.FlagSet) any {
+	o := &migrateOptions{}
+	fs.BoolVar(&o.write, "write", false, "rewrite the files in place, each whole or not at all; a file that changed since it was planned, or cannot be written, is left as it was, and the others are still written")
+	fs.StringVar(&o.to, "to", spec.Version, "`version` the spec version to update the files toward; each ends at the last migration guide up to it")
+	fs.BoolVar(&o.asJSON, "json", false, "print the plan, and what --write did, as JSON: to, the target, and files, each with path, from, status (rewrite, current, newer or failed), to, hops, run_by, changes, by_hand, load_errors, before, after, diff and error, and after --write also written, backup, tracked, uncommitted and write_error")
+	return o
 }
 
 // migrateCmd shows what updating a looprail, or every looprail of a folder,
 // and the looprails their looprail steps run, to a later spec does, and with
 // --write does it. The migrate package plans and writes; this prints.
-func migrateCmd(args []string, stdout, stderr io.Writer) int {
-	fs := newFlags("migrate", stderr)
-	write, to, asJSON := migrateFlags(fs)
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return 2
-	}
+func migrateCmd(c *call) int {
+	stdout, stderr, pos, o := c.stdout, c.stderr, c.pos, c.opts.(*migrateOptions)
 	if len(pos) != 1 {
 		drawOn(stderr).Error("migrate needs one looprail file or folder")
-		return usageError(stderr, "migrate")
+		return c.usage()
 	}
-	r, err := migrate.Plan(pos[0], migrate.Options{To: *to})
+	r, err := migrate.Plan(pos[0], migrate.Options{To: o.to})
 	if err != nil {
 		drawOn(stderr).Error(err.Error())
 		return 2
@@ -66,11 +66,11 @@ func migrateCmd(args []string, stdout, stderr io.Writer) int {
 		r.Files = []migrate.File{}
 	}
 	var writeErr error
-	if *write {
+	if o.write {
 		writeErr = migrate.Write(r)
 	}
 	code := migrateExit(r, writeErr)
-	if *asJSON {
+	if o.asJSON {
 		printJSON(stdout, r, code)
 		return code
 	}
@@ -78,7 +78,7 @@ func migrateCmd(args []string, stdout, stderr io.Writer) int {
 		drawOn(stderr).Error(pos[0] + " holds no looprail file: migrate looks for the .toml and .json files that declare a spec_version")
 		return 2
 	}
-	writeMigrateText(drawOn(stdout), r, pos[0], *write)
+	writeMigrateText(drawOn(stdout), r, pos[0], o.write)
 	if writeErr != nil {
 		drawOn(stderr).Error(writeErr.Error())
 	}

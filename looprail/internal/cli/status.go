@@ -45,10 +45,11 @@ func init() {
 		},
 		output:  outputOf[statusReport],
 		aliases: []alias{{path: "status", until: "2027-06-04"}},
-		flags:   func(fs *flag.FlagSet) { statusFlags(fs) },
-		run: func(c *call) int {
-			return statusCall{env: c.env, old: c.alias != nil}.run(c.ctx, c.args, c.stdin, c.stdout, c.stderr)
+		flags:   statusFlags,
+		oldFlags: func(fs *flag.FlagSet, opts any) {
+			fs.StringVar(&opts.(*statusOptions).dir, "dir", "", "`path` deprecated: the run folder, or the id of a run under the project, which looprail runs status takes as its argument")
 		},
+		run: func(c *call) int { return statusRun(c, webHooks{}) },
 	})
 }
 
@@ -60,7 +61,7 @@ type statusOptions struct {
 }
 
 // statusFlags registers the flags of runs status on fs.
-func statusFlags(fs *flag.FlagSet) *statusOptions {
+func statusFlags(fs *flag.FlagSet) any {
 	o := &statusOptions{}
 	fs.StringVar(&o.project, "project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
 	fs.BoolVar(&o.asJSON, "json", false, "print the record and checkpoint as JSON, with the open questions in waiting and, once the run ended, its outputs in state.outputs")
@@ -71,36 +72,20 @@ func statusFlags(fs *flag.FlagSet) *statusOptions {
 	return o
 }
 
-func statusCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	return statusWith(ctx, args, stdin, stdout, stderr, webHooks{})
-}
-
-// statusWith is runs status with the hooks h a test gives.
+// statusWith is runs status with args, under this process's environment,
+// with the hooks h a test gives.
 func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, h webHooks) int {
-	return statusCall{env: processEnviron(), hooks: h}.run(ctx, args, stdin, stdout, stderr)
-}
-
-// statusCall is one call of runs status: the environment it draws by, old
-// when it was called by its old name, status, whose deprecated --dir names
-// the run, and the hooks of statusWith.
-type statusCall struct {
-	env   environ
-	old   bool
-	hooks webHooks
-}
-
-func (s statusCall) run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	errs := ui.New(stderr, s.env.get)
-	h := s.hooks
-	fs := newFlags("runs status", stderr)
-	o := statusFlags(fs)
-	if s.old {
-		fs.StringVar(&o.dir, "dir", "", "`path` deprecated: the run folder, or the id of a run under the project, which looprail runs status takes as its argument")
-	}
-	pos, err := parseFlags(fs, args)
+	c, err := callOf(ctx, processEnviron(), "runs status", args, stdin, stdout, stderr)
 	if err != nil {
 		return 2
 	}
+	return statusRun(c, h)
+}
+
+// statusRun is the call c of runs status, with the hooks h.
+func statusRun(c *call, h webHooks) int {
+	ctx, stdin, stdout, stderr := c.ctx, c.stdin, c.stdout, c.stderr
+	errs, pos, o := c.errs(), c.pos, c.opts.(*statusOptions)
 	if o.dir == "" && len(pos) == 1 {
 		o.dir = pos[0]
 		pos = nil
@@ -111,14 +96,14 @@ func (s statusCall) run(ctx context.Context, args []string, stdin io.Reader, std
 	}
 	if o.dir == "" || len(pos) > 0 || moreThanOne(o.watch, o.asJSON, o.web) || (o.addr != "" && !o.web) {
 		recordError(telemetry.ClassInvalidInvocation, whereStatus)
-		return usageTo(errs, "runs status")
+		return c.usage()
 	}
 	found, ok := findRun(o.project, o.dir, whereStatus, errs)
 	if !ok {
 		return 2
 	}
 	if o.web {
-		first, err := webFirstPage(s.env)
+		first, err := webFirstPage(c.env)
 		if err != nil {
 			errs.Error(err.Error())
 			return 2
@@ -126,7 +111,7 @@ func (s statusCall) run(ctx context.Context, args []string, stdin io.Reader, std
 		return statusWeb(ctx, found, o.addr, first, errs, h)
 	}
 	if o.watch {
-		screen := ui.New(stdout, s.env.get)
+		screen := ui.New(stdout, c.env.get)
 		w := &watcher{dir: found, out: stdout, live: screen.Live, screen: screen, wrap: h.front}
 		return w.run(ctx)
 	}

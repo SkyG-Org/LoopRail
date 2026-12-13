@@ -178,7 +178,7 @@ func TestDoctorKeepsOutputWithTelemetry(t *testing.T) {
 	t.Chdir(t.TempDir())
 	doctor := func(args ...string) (int, string, string) {
 		var out, errOut lockedBuffer
-		code := doctorCmd(context.Background(), args, &out, &errOut)
+		code := runPath(context.Background(), processEnviron(), "doctor", args, nil, &out, &errOut)
 		return code, out.String(), errOut.String()
 	}
 	for _, args := range [][]string{nil, {"--json"}} {
@@ -201,7 +201,7 @@ func TestDoctorKeepsOutputWithTelemetry(t *testing.T) {
 func TestDoctorPrintsTheNoticeOnceOnATerminal(t *testing.T) {
 	doctor := func(args ...string) string {
 		var out, errOut lockedBuffer
-		doctorCmd(context.Background(), args, &out, &errOut)
+		runPath(context.Background(), processEnviron(), "doctor", args, nil, &out, &errOut)
 		return errOut.String()
 	}
 	fresh := func(t *testing.T) string {

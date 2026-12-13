@@ -29,7 +29,7 @@ func init() {
 			{2, "No such command."},
 		},
 		output: outputOf[HelpDoc],
-		flags:  func(fs *flag.FlagSet) { helpFlags(fs) },
+		flags:  helpFlags,
 		run:    helpCmd,
 	})
 }
@@ -237,12 +237,10 @@ func usageLine(n *node) string {
 	return line
 }
 
-// usageError prints the usage line of the command path names, as
-// looprail: usage: <line>, and is the exit code of a wrong invocation.
-func usageError(stderr io.Writer, path string) int {
-	if n := commandNode(path); n != nil {
-		helpOut(stderr, os.Getenv).Usage(usageLine(n))
-	}
+// usageError prints n's usage line, as looprail: usage: <line>, drawn
+// under getenv, and is the exit code of a wrong invocation.
+func usageError(stderr io.Writer, getenv func(string) string, n *node) int {
+	helpOut(stderr, getenv).Usage(usageLine(n))
 	return 2
 }
 
@@ -362,21 +360,20 @@ func helpTarget(args []string) *node {
 	return n
 }
 
-// helpFlags registers the flags of help on fs.
-func helpFlags(fs *flag.FlagSet) (asJSON *bool) {
-	return fs.Bool("json", false, "print every command, or the one named, as JSON")
+// helpOpts are the flags of help.
+type helpOpts struct{ json bool }
+
+func helpFlags(fs *flag.FlagSet) any {
+	o := &helpOpts{}
+	fs.BoolVar(&o.json, "json", false, "print every command, or the one named, as JSON")
+	return o
 }
 
 // helpCmd prints the overview, or the help of the command its arguments
 // name. With --json, it prints them as JSON instead.
 func helpCmd(c *call) int {
-	fs := newFlags("help", c.stderr)
-	asJSON := helpFlags(fs)
-	args, err := parseFlags(fs, c.args)
-	if err != nil {
-		return 2
-	}
-	if *asJSON {
+	args := c.pos
+	if c.opts.(*helpOpts).json {
 		return helpJSON(args, c.stdout)
 	}
 	if len(args) == 0 {

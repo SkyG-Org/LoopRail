@@ -93,8 +93,8 @@ func init() {
 		deprecated: []string{"dir"},
 		exits:      exitsDone,
 		output:     outputOf[[]runInfo],
-		flags:      func(fs *flag.FlagSet) { runsFlags(fs) },
-		run:        func(c *call) int { return runsCmd(c.ctx, c.env, c.args, c.stdin, c.stdout, c.stderr) },
+		flags:      runsFlags,
+		run:        runsCmd,
 	})
 	register(&node{
 		name: "resume", parent: "runs", position: 10, usage: "[--web | --tui | --std | --detach] [run]",
@@ -117,8 +117,8 @@ func init() {
 			{130, "A person declined the run's inputs, before any step."},
 		},
 		output: outputOf[resumedRun],
-		flags:  func(fs *flag.FlagSet) { resumeFlags(fs) },
-		run:    func(c *call) int { return resumeIn(c.ctx, c.env, c.args, c.stdin, c.stdout, c.stderr, runCmd) },
+		flags:  resumeFlags,
+		run:    func(c *call) int { return resumeRun(c, runCmd) },
 	})
 }
 
@@ -128,40 +128,33 @@ func projectFlags(fs *flag.FlagSet, project *string) {
 	fs.StringVar(project, "dir", ".", "`path` deprecated: the same as --project")
 }
 
+// runsOptions are the flags of runs.
+type runsOptions struct {
+	project string
+	asJSON  bool
+}
+
 // runsFlags registers the flags of runs on fs: --project and --json.
-func runsFlags(fs *flag.FlagSet) (project *string, asJSON *bool) {
-	project = new(string)
-	projectFlags(fs, project)
-	asJSON = fs.Bool("json", false, "print the runs as JSON")
-	return project, asJSON
+func runsFlags(fs *flag.FlagSet) any {
+	o := &runsOptions{}
+	projectFlags(fs, &o.project)
+	fs.BoolVar(&o.asJSON, "json", false, "print the runs as JSON")
+	return o
 }
 
-// usageOf writes the usage line of the command path to o, and is the exit
-// code of a wrong invocation.
-func usageOf(o *ui.Out, path string) int {
-	if n := commandNode(path); n != nil {
-		o.Usage(usageLine(n))
+func runsCmd(c *call) int {
+	env, stdout, stderr := c.env, c.stdout, c.stderr
+	errs, opts := c.errs(), c.opts.(*runsOptions)
+	project := opts.project
+	if len(c.pos) > 0 {
+		return c.usage()
 	}
-	return 2
-}
-
-func runsCmd(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	errs := ui.New(stderr, env.get)
-	fs := newFlags("runs", stderr)
-	project, asJSON := runsFlags(fs)
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return 2
-	}
-	if len(pos) > 0 {
-		return usageOf(errs, "runs")
-	}
-	runs, err := listRuns(*project)
+	runs, err := listRuns(project)
 	if err != nil {
 		errs.Error(err.Error())
 		return 2
 	}
-	if *asJSON {
+	if opts.asJSON {
 		if runs == nil {
 			runs = []runInfo{}
 		}
@@ -171,13 +164,13 @@ func runsCmd(ctx context.Context, env environ, args []string, stdin io.Reader, s
 	}
 	o := ui.New(stdout, env.get)
 	if len(runs) == 0 {
-		o.Text(0, "No runs under "+rundir.RunsDir(*project))
+		o.Text(0, "No runs under "+rundir.RunsDir(project))
 		return 0
 	}
-	if in, out, ok := terminals(stdin, stdout); ok {
-		return browseRuns(ctx, env, *project, runs, in, out, stderr)
+	if in, out, ok := terminals(c.stdin, stdout); ok {
+		return browseRuns(c.ctx, env, project, runs, in, out, stderr)
 	}
-	writeRuns(o, runs, *project)
+	writeRuns(o, runs, project)
 	return 0
 }
 
@@ -341,7 +334,7 @@ type resumeOptions struct {
 }
 
 // resumeFlags registers the flags of runs resume on fs.
-func resumeFlags(fs *flag.FlagSet) *resumeOptions {
+func resumeFlags(fs *flag.FlagSet) any {
 	o := &resumeOptions{}
 	projectFlags(fs, &o.project)
 	fs.BoolVar(&o.asJSON, "json", false, "with --detach, print the resumed run as JSON, its id and its folder")
@@ -361,28 +354,24 @@ func resumeFlags(fs *flag.FlagSet) *resumeOptions {
 	return o
 }
 
-// resumeCmd continues a run from its checkpoint: looprail run --continue with
-// the run's folder, looprail file and static inputs.
-func resumeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	return resumeWith(ctx, args, stdin, stdout, stderr, runCmd)
-}
-
-// resumeWith is resumeCmd, which hands the run command it builds to start.
+// resumeWith is runs resume with args, under this process's environment,
+// handing the run command it builds to start.
 func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, start func(context.Context, []string, io.Reader, io.Writer, io.Writer) int) int {
-	return resumeIn(ctx, processEnviron(), args, stdin, stdout, stderr, start)
-}
-
-// resumeIn is resumeWith in the environment env.
-func resumeIn(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer, start func(context.Context, []string, io.Reader, io.Writer, io.Writer) int) int {
-	errs := ui.New(stderr, env.get)
-	fs := newFlags("runs resume", stderr)
-	o := resumeFlags(fs)
-	pos, err := parseFlags(fs, args)
+	c, err := callOf(ctx, processEnviron(), "runs resume", args, stdin, stdout, stderr)
 	if err != nil {
 		return 2
 	}
+	return resumeRun(c, start)
+}
+
+// resumeRun continues a run from its checkpoint: looprail run --continue
+// with the run's folder, looprail file and static inputs, which it hands to
+// start.
+func resumeRun(c *call, start func(context.Context, []string, io.Reader, io.Writer, io.Writer) int) int {
+	ctx, env, stdin, stdout, stderr := c.ctx, c.env, c.stdin, c.stdout, c.stderr
+	errs, pos, o := c.errs(), c.pos, c.opts.(*resumeOptions)
 	if len(pos) > 1 {
-		return usageOf(errs, "runs resume")
+		return c.usage()
 	}
 	if o.web2 {
 		errs.Warning(web2Deprecated)
@@ -402,7 +391,7 @@ func resumeIn(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	}
 	if o.asJSON && !o.detach {
 		errs.Error("--json goes with --detach")
-		return usageOf(errs, "runs resume")
+		return c.usage()
 	}
 	// The run command loads the settings; a config file it would stop on
 	// stops the resume before it picks a run.
