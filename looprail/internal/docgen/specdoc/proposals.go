@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/anchor"
 	"github.com/SkyG-Org/Looprail/looprail/lrp"
 )
 
@@ -24,11 +25,11 @@ func proposalLink(byNumber map[int]lrp.Proposal, n int) string {
 	if !ok {
 		return lrp.ID(n)
 	}
-	return fmt.Sprintf("[%s](#%s)", lrp.ID(n), slug(proposalTitle(p)))
+	return fmt.Sprintf("[%s](#%s)", lrp.ID(n), anchor.Slug(proposalTitle(p)))
 }
 
 func migrationLink(version string) string {
-	return fmt.Sprintf("[%s](#%s)", migrationTitle(version), slug(migrationTitle(version)))
+	return fmt.Sprintf("[%s](#%s)", migrationTitle(version), anchor.Slug(migrationTitle(version)))
 }
 
 // embeddedRecords is the record pages of the LRPs built into the binary.
@@ -94,7 +95,7 @@ func anOrA(word string) string {
 
 func proposalIndex(s lrp.Set, byNumber map[int]lrp.Proposal) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Every change to the format is a proposal, an LRP, numbered from 0000 up. %s sets out how one is written, accepted and implemented. Each breaking version has a migration guide, and the [changelog](#%s) lists the LRPs each version implemented. `looprail spec <page>` prints each of them.\n\n", proposalLink(byNumber, 0), slug("Changelog"))
+	fmt.Fprintf(&b, "Every change to the format is a proposal, an LRP, numbered from 0000 up. %s sets out how one is written, accepted and implemented. Each breaking version has a migration guide, and the [changelog](#%s) lists the LRPs each version implemented. `looprail spec <page>` prints each of them.\n\n", proposalLink(byNumber, 0), anchor.Slug("Changelog"))
 	b.WriteString("| LRP | Title | Status | Type | Since | `page` |\n|---|---|---|---|---|---|\n")
 	for _, p := range s.Proposals() {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | `proposals/%04d` |\n", proposalLink(byNumber, p.Number), cell(p.Title), p.Status, p.Type, p.Since, p.Number)
@@ -151,14 +152,14 @@ func migrationPage(m lrp.Migration, byNumber map[int]lrp.Proposal) string {
 
 func changelog(releases []lrp.Release, byNumber map[int]lrp.Proposal) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "The LRPs each version of the spec implemented, the newest version first. [Proposals](#%s) lists every LRP, whatever its status.\n", slug("Proposals"))
+	fmt.Fprintf(&b, "The LRPs each version of the spec implemented, the newest version first. [Proposals](#%s) lists every LRP, whatever its status.\n", anchor.Slug("Proposals"))
 	if len(releases) == 0 {
 		b.WriteString("\nNo LRP is implemented yet.\n")
 	}
 	for _, r := range releases {
 		fmt.Fprintf(&b, "\n## Version %s\n\n", r.Version)
 		for _, p := range r.Proposals {
-			fmt.Fprintf(&b, "- [%s](#%s), %s", proposalTitle(p), slug(proposalTitle(p)), p.Type)
+			fmt.Fprintf(&b, "- [%s](#%s), %s", proposalTitle(p), anchor.Slug(proposalTitle(p)), p.Type)
 			if p.Migration != "" {
 				b.WriteString(", with the guide " + migrationLink(p.Migration))
 			}

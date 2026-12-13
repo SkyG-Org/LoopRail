@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/anchor"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -79,6 +80,14 @@ type MD struct {
 	// Relative keeps a relative link, such as ../guide/#steps, for a page
 	// served beside the pages and files it links.
 	Relative bool
+	// Link, when set, says where a link goes in place of Files, Prefix and
+	// Relative: dest is the href it draws, and ok false draws only the link's
+	// text. entering is true on the link's opening call and false on its
+	// closing one, so a Link that records links records each once. Link is
+	// also called, entering, with the src of an <img> in a block of raw HTML
+	// that draws no slot and no picture, so it can check that src; nothing is
+	// drawn for it.
+	Link func(href string, entering bool) (dest string, ok bool)
 }
 
 // a is the tag that opens a link to href.
@@ -137,7 +146,7 @@ func (m MD) Sections(markdown string) (string, []Block) {
 	var blocks []Block
 	for i, title := range titles {
 		body, sub := m.render(md, src, parts[i+1])
-		blocks = append(blocks, Block{ID: m.Prefix + Slug(title), Title: m.rewrite(stripInlines(title)), HTML: body, Sub: sub})
+		blocks = append(blocks, Block{ID: m.Prefix + anchor.Slug(title), Title: m.rewrite(anchor.StripInlines(title)), HTML: body, Sub: sub})
 	}
 	return intro, blocks
 }
@@ -154,7 +163,7 @@ func (m MD) render(md goldmark.Markdown, src []byte, doc ast.Node) (string, []Na
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if h, ok := n.(*ast.Heading); ok && entering && h.Level+m.Demote == 3 {
 			title := headingText(h, src)
-			nav = append(nav, Nav{ID: m.Prefix + Slug(title), Label: m.rewrite(stripInlines(title))})
+			nav = append(nav, Nav{ID: m.Prefix + anchor.Slug(title), Label: m.rewrite(anchor.StripInlines(title))})
 		}
 		return ast.WalkContinue, nil
 	})
@@ -206,7 +215,7 @@ func (r pageRenderer) heading(w util.BufWriter, src []byte, node ast.Node, enter
 	n := node.(*ast.Heading)
 	level := strconv.Itoa(min(n.Level+r.m.Demote, 6))
 	if entering {
-		_, _ = w.WriteString("<h" + level + " id=\"" + Esc(r.m.Prefix+Slug(headingText(n, src))) + "\">")
+		_, _ = w.WriteString("<h" + level + " id=\"" + Esc(r.m.Prefix+anchor.Slug(headingText(n, src))) + "\">")
 	} else {
 		_, _ = w.WriteString("</h" + level + ">\n")
 	}
@@ -238,11 +247,19 @@ func (r pageRenderer) text(w util.BufWriter, src []byte, node ast.Node, entering
 }
 
 // link keeps a link the page can follow, and draws only the text of one
-// that would be dead.
+// that would be dead, or that Link turns down.
 func (r pageRenderer) link(w util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-	href := r.m.href(string(node.(*ast.Link).Destination))
+	dest := string(node.(*ast.Link).Destination)
+	var href string
+	var ok bool
+	if r.m.Link != nil {
+		href, ok = r.m.Link(dest, entering)
+	} else {
+		href = r.m.href(dest)
+		ok = r.m.keep(href)
+	}
 	switch {
-	case !r.m.keep(href):
+	case !ok:
 	case entering:
 		_, _ = w.WriteString(r.m.a(href))
 	default:
@@ -311,10 +328,15 @@ func (r pageRenderer) htmlBlock(w util.BufWriter, src []byte, node ast.Node, ent
 			_, _ = w.WriteString(r.m.Slots[name] + "\n")
 		} else if figure := r.m.picture(line); figure != "" {
 			_, _ = w.WriteString(figure + "\n")
+		} else if img := imgSrcRE.FindStringSubmatch(line); img != nil && r.m.Link != nil {
+			_, _ = r.m.Link(img[1], true)
 		}
 	}
 	return ast.WalkSkipChildren, nil
 }
+
+// imgSrcRE is the src of an <img> in a line of raw HTML.
+var imgSrcRE = regexp.MustCompile(`<img\b[^>]*\bsrc="([^"]+)"`)
 
 var anchorRE = regexp.MustCompile(`^<a id="([^"]+)">$`)
 
@@ -376,7 +398,7 @@ func (m MD) picture(line string) string {
 	return "<figure class=\"diagram\">" + strings.TrimSpace(svg) + "<figcaption>" + Esc(label) + "</figcaption></figure>"
 }
 
-var langNames = map[string]string{"toml": "TOML", "json": "JSON", "markdown": "Markdown", "ini": "INI", "sh": "Shell", "bash": "Shell", "go": "Go"}
+var langNames = map[string]string{"toml": "TOML", "json": "JSON", "markdown": "Markdown", "ini": "INI", "sh": "Shell", "bash": "Shell", "shell": "Shell", "go": "Go"}
 
 // CodeOpen starts a code block in lang, "" for plain text. A block in a
 // language sits in a figure named for it, so a screen reader says what the
@@ -424,7 +446,7 @@ func (m MD) href(href string) string {
 	if !ok {
 		return href
 	}
-	if frag == "" || Slug(frag) == file.Home {
+	if frag == "" || anchor.Slug(frag) == file.Home {
 		return "#" + file.Home
 	}
 	return "#" + file.Prefix + frag
@@ -463,24 +485,6 @@ func safeHref(href string) bool {
 	return strings.HasPrefix(h, "http://") || strings.HasPrefix(h, "https://") || strings.HasPrefix(h, "mailto:") || strings.HasPrefix(h, "#")
 }
 
-var linkRE = regexp.MustCompile(`\[([^]]+)\]\(([^)\s]+)\)`)
-
-// stripInlines leaves the text of a heading's Markdown: no code marks, bold
-// marks or links.
-func stripInlines(s string) string {
-	s = strings.ReplaceAll(s, "`", "")
-	s = strings.ReplaceAll(s, "**", "")
-	s = linkRE.ReplaceAllString(s, "$1")
-	return s
-}
-
-var nonSlug = regexp.MustCompile(`[^a-z0-9_-]+`)
-
-// Slug is the anchor id of a heading. The spec generator's slug must match it,
-// or the links it checks break.
-func Slug(s string) string {
-	s = strings.ToLower(stripInlines(s))
-	s = strings.NewReplacer(".", "", "'", "", "’", "").Replace(s)
-	s = strings.Trim(nonSlug.ReplaceAllString(s, "-"), "-")
-	return s
-}
+// Slug is the anchor id of a heading. There is one slug, in internal/anchor,
+// which the spec generator writes its links with too.
+func Slug(s string) string { return anchor.Slug(s) }

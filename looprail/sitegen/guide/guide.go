@@ -33,6 +33,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/anchor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/cli"
 	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
@@ -246,7 +247,7 @@ func files(s sources) map[string]file {
 	// site/mds/ end with.
 	specKey := filepath.Base(specdoc.DirFromRoot) + "/"
 	for _, p := range specdoc.List() {
-		home := "format-" + slug(p.Title)
+		home := "format-" + anchor.Slug(p.Title)
 		if p.Name == specdoc.IndexName {
 			home = "format"
 		}

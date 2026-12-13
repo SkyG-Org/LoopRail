@@ -8,6 +8,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/anchor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/install"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -189,7 +190,7 @@ func (r *renderer) since(place string) string {
 	if !ok {
 		return s.Version
 	}
-	return fmt.Sprintf("[%s](#%s)", s.Version, slug(proposalTitle(p)))
+	return fmt.Sprintf("[%s](#%s)", s.Version, anchor.Slug(proposalTitle(p)))
 }
 
 // deprecated says when a field was deprecated, by which LRP, and what to
@@ -268,7 +269,7 @@ func (r *renderer) body(b *strings.Builder, e example) {
 // rule group shows each, under its rule.
 const ruleSection = ""
 
-func groupAnchor(g rules.Group) string { return slug(groupTitle(g)) }
+func groupAnchor(g rules.Group) string { return anchor.Slug(groupTitle(g)) }
 
 func byGroup() [][]*rules.Rule {
 	out := make([][]*rules.Rule, len(rules.Groups))
@@ -452,7 +453,7 @@ func (r *renderer) schemaColumn(id string) string {
 	return "yes"
 }
 
-func kindLink(k string) string { return fmt.Sprintf("[`%s`](#%s)", k, slug(kindTitle(k))) }
+func kindLink(k string) string { return fmt.Sprintf("[`%s`](#%s)", k, anchor.Slug(kindTitle(k))) }
 
 func (r *renderer) kinds() string {
 	var b strings.Builder
@@ -543,7 +544,7 @@ func (r *renderer) pageList() string {
 		if p.Name == IndexName {
 			continue
 		}
-		fmt.Fprintf(&b, "| [%s](#%s) | `%s` | `%s/%s` | %s |\n", p.Title, slug(p.Title), p.Name, ResourceURI, p.Name, cell(p.Summary))
+		fmt.Fprintf(&b, "| [%s](#%s) | `%s` | `%s/%s` | %s |\n", p.Title, anchor.Slug(p.Title), p.Name, ResourceURI, p.Name, cell(p.Summary))
 	}
 	return b.String()
 }
