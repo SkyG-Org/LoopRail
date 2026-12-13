@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/anchor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -34,7 +35,7 @@ type table struct {
 }
 
 func (t *table) Anchor() string {
-	return slug(t.Title + " fields")
+	return anchor.Slug(t.Title + " fields")
 }
 
 type model struct {
