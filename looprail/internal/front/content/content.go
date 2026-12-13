@@ -4,6 +4,7 @@
 // the state a step run started with.
 // It reads the run folder and writes nothing. A front end reads them through
 // it, so it imports none of run/logs' writers, run/rundir or run/operator.
+// content itself may import run/logs, run/rundir and run/operator.
 package content
 
 import (

@@ -1,7 +1,32 @@
 // Package specdoc generates the looprail file spec, the pages looprail spec
 // serves, and its JSON Schema from the schema structs in spec, the descriptions in
 // fields.go and the examples in examples.go. Every field must be described
-// and every example must load as it says, or the generation fails.
+// and every example must load as it says, or the generation fails. The
+// pages' templates are in pages/, and the site's Spec page shows the pages.
+//
+// It puts each LRP and migration guide of lrp into the pages. Beside two
+// LRPs with one number, an unknown status or type, an implemented LRP with
+// no since, a breaking LRP with no migration guide and a guide that names
+// an LRP that does not exist, it fails on:
+//
+//   - a field or kind with no since entry in spec.SinceTable;
+//   - a since that names an LRP that is missing, or is neither implemented
+//     nor accepted;
+//   - a since whose version differs from the LRP's since;
+//   - a spec.Version lower than the highest since;
+//   - an LRP that supersedes itself, or names in supersedes an LRP whose
+//     status is not superseded;
+//   - a superseded LRP that no LRP names in supersedes;
+//   - a breaking LRP whose guide does not list it;
+//   - a guide that lists an LRP that is not breaking, or whose migration is
+//     another version;
+//   - a guide whose from is not below its to;
+//   - a guide with no "## Steps" section, or whose "## Steps" lists no step;
+//   - a step with no fix id, or a fix id that is not lowercase words and
+//     digits joined by "-";
+//   - a step with no mark, no colon after its mark, or a mark that is
+//     neither "automatic" nor "by hand";
+//   - two steps of one guide with the same fix id.
 package specdoc
 
 import (

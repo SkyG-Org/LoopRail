@@ -1,6 +1,22 @@
 // Package browsertest runs page tests in one headless Chromium per test
 // binary: a page passes when its checks mark the body data-test="passed",
-// and fails with its data-failure text. Only tests import it.
+// and fails with its data-failure text. Only tests import it. Headless
+// Chromium for every page's tests goes through it.
+//
+// A test binary starts its Chromium on the first page a test opens and
+// drives it with chromedp. The TestMain of each package that opens pages
+// calls Run, which stops it when the tests end.
+//
+// Each page opens in a tab of a browser context of its own, so pages share
+// no storage unless a test opens them in one NewProfile, as a reload does.
+// Dark mode and reduced motion are emulated per tab with Dark and
+// ReducedMotion, never set as browser flags.
+//
+// A page test that shares no files, server or global state calls
+// t.Parallel(). At most half of GOMAXPROCS tabs, and at least two, run at
+// once. Under -race or with CI set, at most a quarter of GOMAXPROCS tabs,
+// and at least two, run at once, and a tab gets 8 times its virtual time
+// budget in real time rather than 4.5.
 package browsertest
 
 import (

@@ -2,7 +2,11 @@
 // and how long its running work has left, from the model of the run, the
 // waits no event times and a time. The Simple page of run --web draws it, and
 // the operator reads it from a run folder, so the two never disagree. It
-// holds numbers, never words: each reader says them its own way.
+// holds numbers, never words: each reader says them its own way. It holds
+// the tree of steps and items, the place that runs now and the waits for a
+// person; optools.RunProgress reads it from a run folder.
+//
+// It imports nothing under internal/run/.
 package progress
 
 import (

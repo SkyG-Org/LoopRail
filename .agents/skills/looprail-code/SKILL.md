@@ -9,7 +9,7 @@ Read these sections of `docs/contributing/development.md` before you write or mo
 
 | Question                                             | Section                          |
 | ---------------------------------------------------- | -------------------------------- |
-| Which package or folder does this code belong in?    | "Where code goes"                |
+| Which package or folder does this code belong in?    | "Where code goes", then the package's doc comment, with `go doc ./internal/<pkg>` |
 | Where do the package paths `looprail-dev` runs live? | "The packages looprail-dev runs" |
 | How should the code read?                            | "Code style"                     |
 | How is the version built?                            | "Versioning"                     |

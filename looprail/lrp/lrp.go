@@ -1,5 +1,8 @@
 // Package lrp holds the looprail spec proposals (LRPs) and the migration
-// guides of breaking versions, embedded so the binary can serve them.
+// guides of breaking versions, embedded so the binary can serve them: the
+// LRPs in proposals/ and the guides in migrations/. It also holds the one
+// spec-version parser and order: Version, ParseVersion, Version.Compare and
+// CompareVersionStrings.
 package lrp
 
 import (

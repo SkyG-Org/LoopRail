@@ -1,5 +1,6 @@
 // Package browser opens a page in the person's browser: $BROWSER, or the
-// desktop's opener when it is unset.
+// desktop's opener when it is unset, for render, run --web and the
+// notifier's click.
 package browser
 
 import (

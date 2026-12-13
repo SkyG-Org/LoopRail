@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -327,5 +329,165 @@ func inProcessCalls(t *testing.T, dir, path string) []string {
 func TestTheCLIRunsNoLooprailInItsOwnProcess(t *testing.T) {
 	for _, v := range inProcessCalls(t, filepath.Join("..", "..", "cli"), module+"runner") {
 		t.Error(v)
+	}
+}
+
+// importRule is what a package outside the front ends may import, as its doc
+// comment says: it reaches no package banned names, directly or through the
+// module's packages it imports. breaking is an import that breaks the rule.
+type importRule struct {
+	pkg, says, breaking string
+	banned              func(pkg string) bool
+}
+
+// under names the packages of the module at each of paths and below them.
+func under(paths ...string) func(pkg string) bool {
+	return func(pkg string) bool {
+		name := shortName(pkg)
+		return slices.ContainsFunc(paths, func(p string) bool { return name == p || strings.HasPrefix(name, p+"/") })
+	}
+}
+
+// ofLooprail names every package of the module.
+func ofLooprail(string) bool { return true }
+
+var importRules = []importRule{
+	{"spec/schema", "imports nothing of internal/spec, which imports it", "spec", under("spec")},
+	{"askhuman", "imports nothing under internal/run/ or internal/front/", "front/model", under("run", "front")},
+	{"feature", "imports nothing of looprail", "fsx", ofLooprail},
+	{"fsx", "imports nothing of looprail", "feature", ofLooprail},
+	{"text", "imports nothing of looprail", "feature", ofLooprail},
+	{"notify", "imports nothing under internal/run/", "run/logs", under("run")},
+	{"front/progress", "imports nothing under internal/run/", "run/rundir", under("run")},
+}
+
+// ruleViolations is each package of the module a rule's package reaches
+// that the rule bans, with the chain it reaches it by. importsOf gives a
+// package's imports.
+func ruleViolations(rules []importRule, importsOf func(pkg string) []string) []string {
+	var out []string
+	for _, r := range rules {
+		from := module + r.pkg
+		bans := func(pkg string) bool { return pkg != from && r.banned(pkg) }
+		for _, p := range walk(from, importsOf, bans) {
+			if bans(p.pkg) {
+				out = append(out, r.pkg+" reaches "+shortName(p.pkg)+": "+chain(p)+"; its doc comment says it "+r.says)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Each package of importRules reaches nothing its doc comment says it does
+// not import.
+func TestPackagesKeepTheirImportRules(t *testing.T) {
+	for _, v := range ruleViolations(importRules, importsOf(t)) {
+		t.Error(v)
+	}
+}
+
+// An import that breaks a rule fails it, naming the rule.
+func TestABrokenImportRuleIsNamed(t *testing.T) {
+	real := importsOf(t)
+	for _, r := range importRules {
+		with := func(p string) []string {
+			if p == module+r.pkg {
+				return append(real(p), module+r.breaking)
+			}
+			return real(p)
+		}
+		want := r.pkg + " reaches " + r.breaking + ": " + r.pkg + " -> " + r.breaking + "; its doc comment says it " + r.says
+		if got := ruleViolations([]importRule{r}, with); !slices.Contains(got, want) {
+			t.Errorf("with %s importing %s: %q, want %q among them", r.pkg, r.breaking, got, want)
+		}
+	}
+}
+
+// undocumented is each package under dir, the module's folder, whose
+// non-test Go files carry no doc comment: "Package <name> …", or
+// "Command <name> …" for a command. go doc reads it, and it says what the
+// package holds and what it may import.
+func undocumented(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() {
+			return nil
+		}
+		if name := d.Name(); path != dir && (name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
+			return filepath.SkipDir
+		}
+		files, err := filepath.Glob(filepath.Join(path, "*.go"))
+		if err != nil {
+			return err
+		}
+		pkg, documented := "", false
+		fset := token.NewFileSet()
+		for _, f := range files {
+			if strings.HasSuffix(f, "_test.go") {
+				continue
+			}
+			parsed, err := parser.ParseFile(fset, f, nil, parser.PackageClauseOnly|parser.ParseComments)
+			if err != nil {
+				return err
+			}
+			pkg = parsed.Name.Name
+			if parsed.Doc == nil {
+				continue
+			}
+			text := parsed.Doc.Text()
+			if strings.HasPrefix(text, "Package "+pkg+" ") || pkg == "main" && strings.HasPrefix(text, "Command ") {
+				documented = true
+			}
+		}
+		if pkg != "" && !documented {
+			rel, err := filepath.Rel(dir, path)
+			if err != nil {
+				return err
+			}
+			out = append(out, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// Every package of the module says in its doc comment what it holds, so
+// docs/contributing/development.md keeps no table of them.
+func TestEveryPackageHasADocComment(t *testing.T) {
+	for _, pkg := range undocumented(t, filepath.Join("..", "..", "..")) {
+		t.Errorf("%s has no doc comment: start one of its files with // Package <name> (// Command <name> for a command), saying what it holds and what it may import", pkg)
+	}
+}
+
+func TestAPackageWithNoDocCommentIsNamed(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"documented/a.go":      "// Package documented holds a.\npackage documented\n",
+		"documented/b.go":      "package documented\n",
+		"cmd/tool/main.go":     "// Command tool runs.\npackage main\n",
+		"bare/a.go":            "package bare\n",
+		"bare/a_test.go":       "// Package bare is documented only in a test.\npackage bare\n",
+		"wrong/a.go":           "// Holds things.\npackage wrong\n",
+		"bare/testdata/x/x.go": "package x\n",
+	}
+	for name, body := range files {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := undocumented(t, dir), []string{"bare", "wrong"}; !slices.Equal(got, want) {
+		t.Errorf("undocumented: %q, want %q", got, want)
 	}
 }

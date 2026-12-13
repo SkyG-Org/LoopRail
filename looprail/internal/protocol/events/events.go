@@ -9,6 +9,11 @@
 // when it is sent, and adds itself to the table with register, from that
 // file. Adding one needs no edit here. budget_test.go holds every text to
 // its length.
+//
+// A type the run sends as it is, such as Tokens, is declared here once and
+// aliased under run/, with no converter. front/std builds the lines from the
+// engine's events, and front/design builds the design event from a loaded
+// file, for front/std and for the page of looprail render.
 package events
 
 import (

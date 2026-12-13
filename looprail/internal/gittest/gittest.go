@@ -1,5 +1,10 @@
 // Package gittest keeps a test that runs git in a folder of its own away
 // from the repository the test binary was started in.
+//
+// A test that runs git, itself or through the code it tests, calls Isolate
+// first. Otherwise, run from a Git hook, it inherits GIT_DIR,
+// GIT_INDEX_FILE and the other variables that point git at the outer
+// repository, and writes to that repository's index.
 package gittest
 
 import (

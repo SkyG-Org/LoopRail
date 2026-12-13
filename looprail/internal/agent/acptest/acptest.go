@@ -1,7 +1,7 @@
 // Package acptest is a fake ACP agent for tests. A test binary serves it by
 // running itself again: Command gives the argument vector, and an entry test
 // calls Serve, which serves the fake and exits when the binary was started
-// that way.
+// that way. ACP test helpers go here.
 package acptest
 
 import (

@@ -1,4 +1,5 @@
-// Command looprail runs one looprail file and exits.
+// Command looprail runs one looprail file and exits. It holds only main,
+// which calls internal/cli.
 package main
 
 import (

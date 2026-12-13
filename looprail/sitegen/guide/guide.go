@@ -20,6 +20,11 @@
 // contents, on a page of site/mds/ the page neither shows nor leaves to the
 // docs page, on a looprail of docs/examples/ that does not load, and on a
 // command's section that does not match its node's flags and exit codes.
+//
+// The page keeps a link only to a section of the page or a web address, and
+// shows any other link as its text. Of raw HTML it draws only an <a id>
+// anchor, a slot, and an <img> of a diagram on a line of its own between
+// blank lines, and drops or escapes the rest.
 package guide
 
 import (

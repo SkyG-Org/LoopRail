@@ -35,7 +35,16 @@
 //
 // A consumer is a front end that reads the event stream: the model, the
 // page, the TUI and the MCP server. Each declares itself in Consumers, in
-// coverage_test.go.
+// coverage_test.go: the model there, the page in page_consumer_test.go, the
+// TUI in tui_consumer_test.go, and the MCP server by its std tags. A new
+// field of an event is consumed or ignored, with a reason, by each of them,
+// and a new element of the live page, by its data-el, or a new pane of the
+// TUI needs its entry in front/parity.toml, or the check fails.
+// docs/contributing/parity.md says where a change starts.
+//
+// layering_test.go also holds the import rules of the packages outside
+// front/ that their doc comments state, and that every package of the
+// module has a doc comment.
 package parity
 
 // Consumer is a front end that reads the --std events, and which of them it

@@ -1,6 +1,8 @@
 // Package text cuts, folds and times the text looprail shows, the one way
 // for every caller. Every function counts runes, never splits one, and
-// marks a cut with the one ellipsis, "…". It imports nothing of looprail.
+// marks a cut with the one ellipsis, "…": Clip for prose, ClipHard for a
+// fixed width, ClipBytes for a byte bound, FirstLine, OneLine and Elapsed.
+// Every caller cuts through it. It imports nothing of looprail.
 package text
 
 import (

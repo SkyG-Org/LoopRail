@@ -2,6 +2,7 @@
 // secret values, exactly, as [env.NAME], through the function a caller
 // gives, and text that looks like a secret, as [redacted]. It is best
 // effort: a secret in no known shape and not the run's own stays.
+// redacttest holds the fixture its callers' tests read.
 package redact
 
 import (

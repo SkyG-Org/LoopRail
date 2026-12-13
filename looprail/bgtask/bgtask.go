@@ -3,7 +3,7 @@
 // and Monitor tasks, and the autonomous turns that their notifications start
 // after the prompt has ended. looprail, and any other program that drives an
 // ACP agent, uses it to tell whether a turn is still live when session/prompt
-// returns.
+// returns. It sits outside internal/ because another repo imports it.
 //
 // Background subagents are not in it: the client never declares the AIR
 // backgroundSubagents capability, so a subagent keeps holding the prompt.

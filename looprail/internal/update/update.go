@@ -2,7 +2,9 @@
 // GitHub in the background and keeps the answer in a cache; Cached, Notice
 // and the front ends read only that cache, so nothing here can slow a
 // command, change its exit code or print anything but the notice. Check
-// alone asks at once, for looprail version --check.
+// alone asks at once, for looprail version --check. It also holds the
+// check's switches. The guide's Installing looprail page,
+// site/mds/install.md, says what a person sees.
 package update
 
 import (

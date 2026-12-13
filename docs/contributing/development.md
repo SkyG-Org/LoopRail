@@ -38,83 +38,29 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 
 ## Where code goes
 
-| Path | Holds |
-| ---- | ----- |
-| `looprail/` | The Go code, and where `go` commands run. It is the repo's only Go module. |
-| `looprail/cmd/looprail` | Only `main`, which calls `internal/cli`. |
-| `looprail/cmd/looprail-gen` | The generator of the two JSON Schemas, `looprail.schema.json` and `looprail-std.schema.json`, and nothing else. `looprail-dev gen` runs it. |
-| `looprail/internal/cli` | The commands: the registry, `registry.go`, and a file per command, as [Commands](#commands) says. |
-| `looprail/internal/spec` | The looprail file format. |
-| `looprail/internal/spec/schema` | The JSON Schema that an input, an output or a state entry declares: reading it, its load rules, and what the reference checks and the front ends ask of it. It imports nothing of `internal/spec`, which imports it. [Types](https://looprails.skyg.ca/guide/#format-types) says what an author writes. |
-| `looprail/internal/spec/migrate` | The [migrators](../../site/mds/glossary.md#migrator): they edit a looprail file in place, keeping comments and layout. Each breaking version's is `v<version>.go`. It also plans and writes the update of a file and what it runs. `looprail migrate`, the offer to update and `migrate_looprail` call it. |
-| `looprail/internal/askhuman` | The rules of the `ask_human` tool, for its bridge, the front ends, the MCP server and the operator: question kinds, the form schema subset, checking an answer, the legacy `ask` and `choices`, the tool's result, attachments and uploads. It imports nothing under `internal/run/` or `internal/front/`. |
-| `looprail/internal/agent/` | The agent harnesses and sessions. |
-| `looprail/internal/run/` | Running a looprail. |
-| `looprail/internal/runner` | The engine side of a run: reading the looprail, checking its harnesses, the inputs, the controls and telemetry. It offers to update the files of an older spec major before the run loads them. It is also the [runner](../../site/mds/glossary.md#runner) process that `run` and the MCP server start. |
-| `looprail/internal/procgroup` | The process group each shell command, MCP server and harness runs in, which dies with looprail. |
-| `looprail/internal/front/` | The front ends. |
-| `looprail/internal/docgen/specdoc` | The file format's docs: the spec's pages, which `looprail spec` serves and the site's Spec page shows, their templates in `pages/`, the field descriptions and examples, and the format's JSON Schema. |
-| `looprail/lrp` | The proposals, LRPs, in `proposals/`, and the migration guides in `migrations/`, embedded so the binary serves them, and the one spec-version parser and order, as [Proposals in the code](#proposals-in-the-code) says. |
-| `looprail/internal/systemone` | The client for the decision-model providers: their presets and the three wire formats. |
-| `looprail/internal/telemetry` | The anonymous usage telemetry: its switches, events, queue and background sender. |
-| `looprail/internal/update` | The update check: whether a newer release is out, its switches, its cache and the notice. [Installing looprail](../../site/mds/install.md) says what a person sees. |
-| `looprail/internal/feature` | What telemetry, the update check, the notifier, the config file, front/ui and front/tui share: the switch variables' values, the rule for a release build and whether a writer is a person's terminal. It imports nothing of looprail. |
-| `looprail/internal/fsx` | Replacing a file whole, through a temp file of its own beside it, named `.<base>.*.tmp`, and a rename, with its mode, folder, fsync and a last check before the rename. Every writer that replaces a file goes through `fsx.Replace`. It imports nothing of looprail. |
-| `looprail/internal/text` | Cutting, folding and timing the text looprail shows, rune by rune with one ellipsis: `Clip` for prose, `ClipHard` for a fixed width, `ClipBytes` for a byte bound, `FirstLine`, `OneLine` and `Elapsed`. Every caller cuts through it. It imports nothing of looprail. |
-| `looprail/internal/notify` | The notifier of a run: its settings, the classifier of `--std` events, the rate-limited dispatcher and its sinks: D-Bus on Linux, and the notify command. It imports `protocol/events` and nothing under `internal/run/`. [Notifications](../../site/mds/notifications.md) says what a person sees. |
-| `looprail/internal/userconfig` | A person's own settings in `~/.looprail/config.toml`: the schema, loading each value with its source, the owner and mode check, the move of older files, and locked atomic writes. Every feature reads its settings through it. [Configuration](../../site/mds/configuration.md) says what a person sees. |
-| `looprail/internal/browser` | Opening a page in the person's browser, for `render`, `run --web` and the notifier's click. |
-| `looprail/internal/front/icons` | The run's status icons, which the live page's tab and the notifier show. |
-| `looprail/internal/front/progress` | A run's progress, timings and estimate as numbers, with no words: the tree of steps and items, the place that runs now and the waits for a person. It imports nothing under `internal/run/`. The Simple page draws it, and `optools.RunProgress` reads it from a run folder. |
-| `looprail/internal/front/ui` | How the CLI draws what a person reads: the colour rules (`NO_COLOR`, `FORCE_COLOR`, a terminal, `TERM=dumb`, `CLICOLOR`), the ANSI-16 palette, the symbols, the helpers (`Title`, `Heading`, `Text`, `KeyValues`, `Terms`, `Table`, `Checks`, `Hints`, `Error`, `Warning`, `Usage`) and the live `Region`. |
-| `looprail/internal/redact` | Hiding secrets from what the operator reads: the run's own values, through the hider a caller gives, and text that looks like a secret, as `[redacted]`. `redacttest` holds the fixture its callers' tests read. |
-| `looprail/internal/scripting` | The Starlark engine the operator's scripts run in: validation, and in-process runs under limits, with only the language's built-ins. A copy of `safeg/scripting` from safety-harness that may diverge from it. |
-| `looprail/bgtask`, `looprail/lrinfo` | Outside `internal/`, because another repo imports them. `lrinfo` is what that repo reads of the spec, and the Markdown renderer the site builds on. |
-| `looprail/sitegen/` | The site generator `looprail-dev gen site` runs: `build` builds `site/` into `site/out/`, `guide` builds the Spec page's body from the code, `highlight` colours code at build time, `linkcheck` checks the built pages' links, and `sitetest` tests the built site. [The website](site.md) covers it. |
-| `nix/`, `flake.nix` | The Nix files. |
-| `nix/dev/looprail-dev/` | `looprail-dev`: one nushell module per use, and the helpers several uses share in `shared.nu`. |
-| `.githooks/` | The Git hooks, which call `looprail-dev hook`; [Git hooks](checks.md#git-hooks) covers them. |
-| `README.md`, `CONTRIBUTING.md`, `docs/` | The pitch, the way in for human contributors, the maintainers' docs in `docs/contributing/` and the examples in `docs/examples/`. [Updating the docs](updating-docs.md#the-layout) lays them out. |
-| `site/` | The site's sources: `templates/`, `static/` and the guides in `mds/`, which the generator builds into `out/`. [The website](site.md#the-layout) lays it out. |
+- `looprail/`: the Go code, and where `go` commands run. It is the repo's only Go module.
+- `looprail/cmd/`: the binaries, `looprail` and `looprail-gen`, which writes the two JSON Schemas.
+- `looprail/internal/spec`: the looprail file format.
+- `looprail/internal/agent/`: the agent harnesses and sessions.
+- `looprail/internal/run/`: running a looprail, which `internal/runner` starts.
+- `looprail/internal/front/`: the front ends, which follow a run through `--std`, as [Front-end parity](parity.md) says.
+- `looprail/lrp`: the LRPs and the migration guides, as [Proposals in the code](#proposals-in-the-code) says.
+- `looprail/sitegen/`: the site generator, which [The website](site.md) covers.
+- `looprail/bgtask` and `looprail/lrinfo`: outside `internal/`, because another repo imports them.
+- `nix/` and `flake.nix`: the Nix files. `nix/dev/looprail-dev/` is `looprail-dev`: one nushell module per use, and the helpers several uses share in `shared.nu`.
+- `.githooks/`: the Git hooks, which call `looprail-dev hook`, as [Git hooks](checks.md#git-hooks) says.
+- `README.md`, `CONTRIBUTING.md` and `docs/`: the pitch, the way in for human contributors, the maintainers' docs and the examples, as [Updating the docs](updating-docs.md#the-layout) lays out.
+- `site/`: the site's sources, which the generator builds into `out/`, as [The website](site.md#the-layout) lays out.
 
-- Each package does one job. Put new code where its job is, and don't create a package for a single function.
-- Packages under `looprail/internal/` stay internal. A front end may import `internal/askhuman`.
-- `internal/runner` imports no front end but `front/std`: a front end attaches to the runner through `internal/front/attach`. `looprail-dev check parity` fails on an import of `front/web`, `front/web2` or `front/tui`. The runner runs the notifier beside its events.
-- `internal/cli` runs no looprail in its own process: every mode of `run` starts the runner with `runner.Start` and attaches to it. `looprail-dev check parity` fails on a call of `runner.Run` there.
-- A front end reads what an event points to, such as a step's log or the operator's note, through `internal/front/content`, which may import `run/logs`, `run/rundir` and `run/operator` so the front end does not.
-- The lines of the `--std` protocol are the types of `internal/protocol/events`, which imports nothing under `internal/run/`. A new event or reply is one new file there, which registers itself in the protocol's table. Types the run sends as they are, such as `Tokens`, are declared there once and aliased under `run/`, with no converter. `internal/front/std` builds the lines from the engine's events, and `internal/front/design` builds the `design` event from a loaded file, for `front/std` and for `render`'s page, which draws a file's `[state]` from it.
-- `internal/front/model` is the view of a run every front end shows. It applies the `--std` events in order, and says what each event changed. It holds the run, its design, its steps with their items and attempts, the open requests, the limits and the operator. It keeps pointers to logs, never their content, and imports `protocol/events` and nothing under `internal/run/`.
-- `internal/front/live` is what every front end makes of a log record: the kind of live line it stands for, its text as lines or as one line, and the bounds of what a view keeps. It imports `run/logs` and nothing else under `internal/run/`, and each front end draws the lines its own way.
-- `internal/front/term`, the text of `looprail watch` and the TUI's shared helpers, draws `front/model` steps and imports nothing under `internal/run/` but `run/logs`.
-- `internal/front/ui` imports nothing of `internal/cli`, `internal/run/` or `internal/front/tui`, which its `TestImportsNoCaller` holds.
-- A front end that follows a runner wraps itself in `attach.Adapter`. That applies each event to a model and hands the model, the change and the content reader on. It lives in `front/attach`, so the model never reaches `internal/run/` through `front/content`.
-- A new field of an event is consumed or ignored, with a reason, by each consumer of `internal/front/parity` (the model in `coverage_test.go`, the page in `page_consumer_test.go`, the TUI in `tui_consumer_test.go` and the MCP server, which consumes it by a `std` tag), or `looprail-dev check parity` fails. [Front-end parity](parity.md#when-you-change-a-front-end) says what each needs.
-- A new element of the live page, named by its `data-el`, or a new pane of the TUI needs its entry in `internal/front/parity.toml`, or `looprail-dev check parity` fails. A command that follows a run reaches its front end through `attachFront` in `internal/cli/follow.go`, which calls `internal/front/follow`, the one call the MCP server follows each run through too, into a `model.Run` per run. An MCP answer's field names its `--std` names in a `std` tag, or is a server fact of `parity.toml`. [Front-end parity](parity.md#when-you-change-a-front-end) says where a change starts.
-- Shared test waits go in `internal/waitfor`.
-- A test that runs git, itself or through the code it tests, calls `gittest.Isolate` from `internal/gittest` first. Otherwise, run from a Git hook, it inherits `GIT_DIR`, `GIT_INDEX_FILE` and the other variables that point git at the outer repository, and writes to that repository's index.
-- The page's CSP allows no external host, so a library the page uses is vendored, unmodified, in `internal/front/render/assets/vendor/`, with its licence. Its README records each file's version, source and sha256, and a test fails when the file differs. `ts/common/markdown.ts` wraps markdown-it, and every view that shows agent text renders it through that wrapper.
-- The Simple page, which `--web` serves beside the Expert page, is `internal/front/web2`: the server renders its progress with `html/template` from `front/model`, and `front/web` serves both. It also draws the header's Ask Operator control, selector of the views, inputs and status bar that the Expert page follows through `view?parts=`.
-- What a person answers or does on the Simple page is the Expert page's. The page carries the Expert page's live core, headless, and the scripts that `render.SimpleScript` names, and draws from `events` the requests, failures, the offer to update, the controls, the Outputs modal and the Ask Operator view. The modal shell, `ts/common/live-modal.ts`, serves both pages.
-- The Simple page takes its progress, timings and estimate from `front/progress` and keeps only their words. `View.Text` gives the status bar's words as one line, which the MCP server's progress notifications send. Its tests replay trimmed copies of real runs' `events.jsonl`, in its `testdata/`, which the tests of `optools` read too. It renders agent text on the server through `lrinfo.MD`, in `web2/md.go`, and strips it to plain text with `plain` wherever it clips a line.
-- Both pages' scripts are TypeScript in `looprail/internal/front/ts/`, in three parts: `common/` for the modules both share, `simple/` for the Simple page and `expert/` for the Expert page and the page of `looprail render`. `common/live-header.ts` makes the one header both live pages share work: its folds, the `?open=` address and what stays pinned. It marks the current entry of the selector of the views, and on the Expert page changes the view in place from it. `go generate ./...` in `looprail/` compiles them to each page's `assets/gen/`, which Git ignores, so no compiled script is committed.
-- Every page draws a value through the one value component, `looprail.json.value` in `ts/common/json.ts`: its line, or a chip that opens the value viewer, a tree with its secrets masked. The server draws the same markup through `render.Value`, in `render/value.go`, for the Simple page and a page `looprail render` wrote. The MCP app carries the compiled script, inlined. `json.cases.json` holds the two alike, and [The pages' TypeScript](../../looprail/internal/front/ts/README.md) says who draws with which.
-- A fresh clone runs `go generate ./...` in `looprail/` before a plain `go build`, which fails until then with `undefined: run_go_generate_in_looprail_first`. `looprail-dev`, the nix packages and CI run it themselves. [The pages' TypeScript](../../looprail/internal/front/ts/README.md) says how the build works.
-- Headless Chromium for a page's tests goes through `internal/front/render/browsertest`. A test binary starts one Chromium on the first page a test opens and drives it with chromedp, and the `TestMain` of each package that opens pages calls `browsertest.Run`, which stops it when the tests end.
-- Each page opens in a tab of a browser context of its own, so pages share no storage unless a test opens them in one `browsertest.NewProfile`, as a reload does. Dark mode and reduced motion are emulated per tab with `browsertest.Dark` and `browsertest.ReducedMotion`, never set as browser flags.
-- A page test that shares no files, server or global state calls `t.Parallel()`. At most half of `GOMAXPROCS` tabs, and at least two, run at once. Under `-race` or with `CI` set, at most a quarter of `GOMAXPROCS` tabs, and at least two, run at once, and a tab gets 8 times its virtual time budget in real time rather than 4.5.
-- ACP test helpers go in `internal/agent/acptest`, and System One's, with the fake server, in `internal/systemone/systemonetest`.
-- Telemetry test helpers, with the fake collector, go in `internal/telemetry/telemetrytest`. The `TestMain` of a package whose code records events sets `LOOPRAIL_TELEMETRY=off`.
-- A test turns telemetry on with `telemetrytest.On`, which bounds each send to half a second, in the test and in the binaries it starts. `telemetrytest.Terminal` makes one writer count as a terminal, so the test sees the notice. The tests of telemetry's hard rules across every collector reply are in `internal/cli/telemetry_e2e_test.go`.
-- Notifications are off in a Go test binary, the runners it starts included, so no test reaches the desktop or runs a notify command it did not give. A test that checks what a run notifies sets `LOOPRAIL_NOTIFY_TEST_SINK` (`notify.EnvTestSink`) to a file, which the runner appends each notification to as a JSON line, as `internal/cli/notify_test.go` does.
+A Go package's doc comment, its `// Package <name>` line or a command's `// Command <name>`, says what it holds, what it may import and the rules for code in it. Read it with `go doc ./internal/<pkg>` from `looprail/` before you add code to a package, and update it in the same change. In `internal/front/parity/layering_test.go`, which `looprail-dev check parity` runs, `TestEveryPackageHasADocComment` fails on a package with none, and `TestPackagesKeepTheirImportRules` holds each package `importRules` names to the import rule its comment states.
+
+- Each package does one job, and those under `looprail/internal/` stay internal. Put new code where its job is, and don't create a package for a single function.
+- Test helpers several packages share have packages of their own: waits in `internal/waitfor`, git in `internal/gittest`, headless Chromium in `internal/front/render/browsertest`, and the fakes in `internal/agent/acptest`, `internal/systemone/systemonetest` and `internal/telemetry/telemetrytest`.
+- A fresh clone runs `go generate ./...` in `looprail/` before a plain `go build`, which fails until then with `undefined: run_go_generate_in_looprail_first`. [The pages' TypeScript](../../looprail/internal/front/ts/README.md) says how the build works.
 
 ### Commands
 
-- Each command of `looprail` is a `node` of the registry, `internal/cli/registry.go`, declared in a file of its own, which adds it with `register` from its `init`. A subcommand names its parent's path in `parent`. Dispatch, the help, `help --json`, the usage errors, the completions and the command line's pages of the guide page all read that tree, so a new command edits no shared table. A node's `flags` registers its flags and returns what holds their values, which dispatch parses into the call's `opts`, the other arguments in `pos`.
-- `TestEveryNodeIsComplete` asks each node, hidden ones included, for a summary, details, an example that calls it and exit codes, and a top-level one for a group and a position of its own. It also asks for a completion kind for each argument and each flag that takes a value, flag rules that name only its own flags, and a `--json` flag exactly when it has an output schema.
-- Every command prints through `internal/front/ui`: an `Out` made for its writer from the call's environment, and its helpers. A command writes no escape code, imports no lipgloss and writes no usage line by hand: `call.usage` prints it, through `usageError`, which builds it from the node. `TestSourceDrawsOnTheOutputPackage`, which the `generated` check runs, holds the rule: no non-test file of `internal/cli` writes an ANSI escape, imports lipgloss, or writes a usage line of its own outside `help.go`.
-- To rename a command, give its node the new name, and add the old path to its `aliases` with `until`, the date the hint says it works until. Nothing expires by the clock, and an alias marked `removed` runs nothing, names the new command and exits 2. A command replaced by another path (`replacedBy` on its node) can carry `until` too, which its hint prints the same way an alias's does, as `notify detail` and `notify command set`, `clear` and `show` do with `notifyMovesUntil`.
-- A call by an alias runs the command, and records the old name as `alias` on its telemetry command event. At a terminal it prints `looprail: "ask" is now "runs ask"; the old name works until <date>.` at most once a day, never for a quiet command. `help <old name>` shows the command's help. `TestOldNamesGuideGivesTheCLIsDates` holds [configuration.md](../../site/mds/configuration.md)'s "Old names" table to every old name the CLI still takes, with its date or "no date".
-- An alias works for at least 90 days and two releases. `status` and `answer`, now `runs status` and `runs answer`, keep theirs for 180 days, and until the `alias` field shows them in under about 5% of those commands' calls.
+Each command of `looprail` is a node of the registry, `internal/cli/registry.go`, declared in a file of its own, so a new command edits no shared table. `go doc ./internal/cli` says what each node declares, how a command prints, how to rename one and how long an old name works, and which tests hold each rule.
 
 ### The packages looprail-dev runs
 
@@ -123,7 +69,6 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 - `looprail-dev` reads it from the checkout on every command. A change that moves a package updates that file and needs no re-entry of the shell.
 - Never write a package path into the `.nu` sources.
 - `looprail-dev`'s bash, zsh, fish and nu completions are generated at package build: `nix/dev/looprail-dev.nix` writes them with `cli.nu`'s `looprail-dev-completions`, read from the commands' signatures, and `cli.nu` builds the help from them too. A new command or flag completes with no other change.
-- `looprail`'s own completions come from `looprail completion bash|zsh|fish|nushell` in `internal/cli/completion.go`, whose scripts ask the binary and walk its registry to complete commands, flags and values; the flake's package installs the bash, zsh, fish and nushell scripts.
 
 ## Code style
 
@@ -227,8 +172,7 @@ The spec and the reference are no files. `looprail spec` serves the spec's pages
 - Each reference page is built from its template in `looprail/sitegen/guide/pages/`. A template holds a page's prose, such as each README's and the telemetry page's, so edit the template to change it.
 - The MCP pages take each tool's summary and details from `internal/front/mcpserver/catalog.go`, its arguments from the `jsonschema` tags of the handler inputs, and the run states from `States()`. The protocol pages take one file per event and per reply of `internal/protocol/events`, with its summary, details, field descriptions and example. The telemetry page takes the event structs and their `desc` tags, `Envelope` and `ErrorClasses` from `internal/telemetry/events.go`.
 - The command line's index and the page per command take each command's summary, details, arguments, flags and exit codes from its node of the registry in `internal/cli`, as `looprail help --json` prints it, through the templates `cli.md.tmpl` and `command.md.tmpl`.
-- `lrinfo` holds the one Markdown renderer, goldmark as CommonMark and GitHub's tables, strikethrough, task lists and bare links. The site's pages and the Spec page render through it: `sitegen/guide` passes its own `Link`, which turns a link into the page's anchor and records each that goes nowhere. It names each heading with the one slug, `internal/anchor`'s, which `specdoc` writes its links with too, so a link the spec checks goes to an id the page has.
-- The Spec page keeps a link only to a section of the page or a web address, and shows any other link as its text. Of raw HTML it draws only an `<a id>` anchor, a slot, and an `<img>` of a diagram on a line of its own between blank lines, and drops or escapes the rest.
+- `lrinfo` holds the one Markdown renderer, which the site's pages and the Spec page render through, and `sitegen/guide` the rules of the Spec page's links and raw HTML, as their doc comments say.
 
 The spec's pages are built from the templates of `internal/docgen/specdoc/pages/`, keyed by the paths below:
 
@@ -249,25 +193,11 @@ A new load check adds a rule, in `internal/spec/rules.go` or `internal/spec/tmpl
 - The spec version is `spec.Version`. `looprail/lrp` holds the one spec-version parser and order: `Version`, `ParseVersion`, `Version.Compare` and `CompareVersionStrings`. `internal/spec`, `internal/spec/migrate`, `internal/runner` and `internal/front/mcpserver` use them.
 - A new or changed field or kind needs an entry in `spec.SinceTable`, keyed by its place (`KindPlace(kind)` for a kind). The entry names the LRP and the spec version, which must match the LRP's `since` once it is implemented. The implementing pull request adds these entries along with the `spec.Version` bump.
 
-`specdoc` puts each LRP and guide into the spec's pages, with an index of the LRPs and a changelog of the implemented ones by version. It adds the LRP's number to each heading of its body, and a guide's version to each of its headings, so their anchors stay unique across the spec. It fails on two LRPs with one number, an unknown status or type, an implemented LRP with no `since`, a breaking LRP with no migration guide, and a guide that names an LRP that does not exist. It also fails on:
-
-- a field or kind with no `since` entry;
-- a `since` that names an LRP that is missing, or is neither implemented nor accepted;
-- a `since` whose version differs from the LRP's `since`;
-- a `spec.Version` lower than the highest `since`;
-- an LRP that supersedes itself, or names in `supersedes` an LRP whose status is not `superseded`;
-- a `superseded` LRP that no LRP names in `supersedes`;
-- a breaking LRP whose guide does not list it;
-- a guide that lists an LRP that is not breaking, or whose `migration` is another version;
-- a guide whose `from` is not below its `to`;
-- a guide with no `## Steps` section, or whose `## Steps` lists no step;
-- a step with no fix id, or a fix id that is not lowercase words and digits joined by `-`;
-- a step with no mark, no colon after its mark, or a mark that is neither `automatic` nor `by hand`;
-- two steps of one guide with the same fix id.
+`specdoc` puts each LRP and guide into the spec's pages, with an index of the LRPs and a changelog of the implemented ones by version. It adds the LRP's number to each heading of its body, and a guide's version to each of its headings, so their anchors stay unique across the spec. `go doc ./internal/docgen/specdoc` lists what it fails on, such as a field or kind with no `since` entry, or a guide's step with no fix id or no mark.
 
 The pull request of a breaking LRP, a MAJOR version, holds, beside the LRP and the `spec.Version` bump:
 
-- the guide, `looprail/lrp/migrations/<version>.md`, with a fix id and a mark on each step, as above;
+- the guide, `looprail/lrp/migrations/<version>.md`, with a fix id and a mark on each step, as `specdoc` checks;
 - the migrator, `internal/spec/migrate/v<version>.go`, registered in `migrators`, with a [fix](../../site/mds/glossary.md#fix) per step of the guide: the same ids, marks and order;
 - a `before` and `after` pair per fix, in TOML and JSON, under `internal/spec/migrate/testdata/<version>/<fix id>/`, which that fix alone turns one into the other;
 - a corpus under `testdata/<version>/corpus/`, the repo's looprails copied from main before the change, and their copies moved by hand under `testdata/<version>/moved/`.

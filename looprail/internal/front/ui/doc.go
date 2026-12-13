@@ -2,7 +2,7 @@
 // wide to draw, the palette, the symbols and the helpers that lay out a
 // command's output. It is the only package of the CLI that holds an escape
 // sequence, and it imports nothing of internal/cli, internal/run/ or
-// internal/front/tui.
+// internal/front/tui, which its TestImportsNoCaller holds.
 //
 // # The decision
 //

@@ -1,5 +1,5 @@
 // Package waitfor is the tests' wait for something that happens in the
-// background.
+// background. Waits that tests share go here.
 package waitfor
 
 import (

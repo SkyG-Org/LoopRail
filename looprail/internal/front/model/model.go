@@ -4,10 +4,10 @@
 // requests and waits, the limits, the operator and each run's [state].
 // Apply says what changed, so a front end redraws only that.
 //
-// The model keeps pointers, not content: a step's log folder and output
-// log, a turn's dir. What it keeps of each list is bounded. It imports
-// protocol/events and nothing under run/: a front end that follows a runner
-// through attach drives it with attach.Adapter.
+// The model keeps pointers to logs, never their content: a step's log folder
+// and output log, a turn's dir. What it keeps of each list is bounded. It
+// imports protocol/events and nothing under run/: a front end that follows a
+// runner through attach drives it with attach.Adapter.
 package model
 
 import (

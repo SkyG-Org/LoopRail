@@ -99,7 +99,7 @@ Checks change nothing. To fix what they find (review the result yourself):
 - Setup hides key values. The default live page shows recorded questions and failures, and draws a run whose looprail file was deleted.
 - The Simple page's tests replay trimmed real runs and check the Now strip, counts and time line at chosen points, the page drawn on the server, and the Steps panel of a pinned step of each kind and state. Edits of the replays add a failure that asks, a question while pinned and a resumed run with no earlier `output.log`. The panel's headings and classes must stay the Expert page's.
 - In headless Chromium, the Simple page's script swaps in a change and pins a stop with no reload, moving the focus to the panel and back. Fed events by render's `live-prelude.js`, the Expert page's scripts it carries open the request, failure, Stop and Outputs modals, and the value viewer and the `+n` inputs modal open above a modal: the header's row of inputs stays pressable above the scrim of an open modal. Render's `live-inputs.js` checks the same `+n` on the Expert page run `--web` serves, its inputs drawn from the view stream.
-- Each test binary runs its page tests in parallel tabs of one shared headless Chromium, as [Where code goes](development.md#where-code-goes) says.
+- Each test binary runs its page tests in parallel tabs of one shared headless Chromium, as the doc comment of `internal/front/render/browsertest` says, which [Where code goes](development.md#where-code-goes) says how to read.
 - The site's tests are the tests of `looprail/sitegen/sitetest`, which build the site from `site/` and check every page: the header and footer, links, nothing loaded from another site, render's look, the release downloads, and each page in headless Chromium, as [The website](site.md#how-it-is-checked) says.
 
 ## Front-end parity
@@ -112,7 +112,7 @@ The page, the TUI and the MCP server show the same run, each from `front/model` 
 | Field provenance         | `check parity`: each field of an MCP answer names its `--std` names in a `std` tag, or is a server fact of `parity.toml`            |
 | Replies                  | `check parity`: each reply is sent by an MCP tool or ignored, and MCP writes to a run only by a reply or the `Runs` interface        |
 | Answers                  | `check mcp`: `mcpserver.Answers()` names every MCP tool and resource of runs, and each tool sends the replies its `Answer` names     |
-| Import rules             | `check parity`: the pages, the TUI and the MCP server reach none of `run/engine`, `run/flow`, `run/operator`, `run/supervisor` and `run/rundir` |
+| Import rules             | `check parity`: the pages, the TUI and the MCP server reach none of `run/engine`, `run/flow`, `run/operator`, `run/supervisor` and `run/rundir`. Each package `importRules` names keeps the import rule of its doc comment, and every package has a doc comment |
 | Element coverage         | `check parity`: each element of the page names its TUI pane and its MCP tools and resources, or an exemption                          |
 | Same facts, MCP and TUI  | `check parity`: each recorded run read through MCP's tools shows the TUI's facts, and each tool answers what its resource gives       |
 | Same facts, page and TUI | With the tests, in headless Chromium                                                                                                  |

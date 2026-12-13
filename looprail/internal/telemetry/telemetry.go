@@ -1,7 +1,14 @@
 // Package telemetry records anonymous usage events and sends them in the
 // background. Nothing in it can change how a command behaves: it never
 // blocks the process, never writes to stdout, writes to stderr only through
-// Notice, and drops every failure silently.
+// Notice, and drops every failure silently. It holds the switches, the
+// events, the queue and the background sender.
+//
+// Tests never send telemetry: the TestMain of a package whose code records
+// events sets LOOPRAIL_TELEMETRY=off. The helpers that turn it on in a test,
+// with the fake collector, are in telemetrytest. The tests of telemetry's
+// hard rules across every collector reply are in
+// internal/cli/telemetry_e2e_test.go.
 package telemetry
 
 import (

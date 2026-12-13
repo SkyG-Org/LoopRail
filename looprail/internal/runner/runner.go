@@ -2,7 +2,14 @@
 // its harnesses, collects the inputs and runs it through flow, whichever
 // front end shows it. Its hidden command, Command, is the runner process a
 // --std run starts, which speaks only the --std protocol, through the run
-// folder's events.jsonl and replies.jsonl.
+// folder's events.jsonl and replies.jsonl. run and the MCP server start it.
+// It also checks the controls, records telemetry, runs the notifier beside
+// its events, and offers to update the files of an older spec major before
+// the run loads them.
+//
+// It imports no front end but front/std: a front end attaches to the runner
+// through front/attach. looprail-dev check parity fails on an import of
+// front/web, front/web2 or front/tui.
 package runner
 
 import (

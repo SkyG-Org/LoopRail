@@ -1,5 +1,7 @@
 // Package telemetrytest is a fake telemetry collector, and the helpers a
-// test uses to turn telemetry on against it.
+// test uses to turn telemetry on against it. On turns it on, and bounds each
+// send to half a second, in the test and in the binaries it starts. Terminal
+// makes one writer count as a terminal, so the test sees the notice.
 package telemetrytest
 
 import (

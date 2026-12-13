@@ -2,6 +2,12 @@
 // looprail/: go run ./sitegen --version <YYYY.M.D>. With no version the
 // build is a dev build. It reads the examples and the guides of the checkout
 // the site folder is in. The build package says how a page is made.
+// looprail-dev gen site runs it, and docs/contributing/site.md covers it.
+//
+// Its packages: build builds site/ into site/out/, guide builds the Spec
+// page's body from the code, highlight colours code at build time,
+// linkcheck checks the built pages' links, and sitetest tests the built
+// site.
 package main
 
 import (
