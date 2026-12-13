@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 )
 
 const scriptExt = ".star"
@@ -51,7 +53,7 @@ func (f *Folder) WriteScript(name, source string) (string, error) {
 	if _, err := f.mkdir(scriptsDir); err != nil {
 		return "", err
 	}
-	return p, writeAtomic(p, []byte(f.hidden(source)))
+	return p, fsx.Replace(p, []byte(f.hidden(source)), fsx.Options{})
 }
 
 // WithSecrets is a saved script's source with each [env.NAME] whose NAME

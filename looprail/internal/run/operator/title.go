@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"unicode"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 )
 
 // TitleLimit caps a run's title, in characters.
@@ -60,7 +62,7 @@ func (f *Folder) WriteTitle(title string) (string, error) {
 	if err := os.MkdirAll(f.root, 0o755); err != nil {
 		return "", err
 	}
-	if err := writeAtomic(f.TitlePath(), []byte(title+"\n")); err != nil {
+	if err := fsx.Replace(f.TitlePath(), []byte(title+"\n"), fsx.Options{}); err != nil {
 		return "", err
 	}
 	return title, nil

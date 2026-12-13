@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -358,10 +359,7 @@ func writeProgress(file string, p progress) {
 	if err != nil {
 		return
 	}
-	tmp := file + ".tmp"
-	if os.WriteFile(tmp, data, 0o644) == nil {
-		os.Rename(tmp, file)
-	}
+	fsx.Replace(file, data, fsx.Options{Mode: 0o644})
 }
 
 // conditionOf is the condition the step's until holds, its templates

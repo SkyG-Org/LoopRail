@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -596,27 +597,7 @@ func (r *Record) write() error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(r.dir, StateFile), append(b, '\n'))
-}
-
-func writeAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".state-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return fsx.Replace(filepath.Join(r.dir, StateFile), append(b, '\n'), fsx.Options{Sync: true})
 }
 
 // Read reads the record in a run folder.

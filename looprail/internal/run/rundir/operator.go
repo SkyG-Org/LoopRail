@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 )
@@ -207,5 +208,5 @@ func AppendOperator(dir string, ev engine.OperatorEvent) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(dir, StateFile), append(b, '\n'))
+	return fsx.Replace(filepath.Join(dir, StateFile), append(b, '\n'), fsx.Options{Sync: true})
 }

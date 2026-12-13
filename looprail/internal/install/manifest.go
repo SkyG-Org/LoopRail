@@ -2,12 +2,13 @@ package install
 
 import (
 	"encoding/json"
-	"errors"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 )
 
 // StateDir is the folder in the home directory that holds the manifest,
@@ -70,7 +71,7 @@ func saveManifest(home string, change func(Manifest)) error {
 	if err != nil {
 		return err
 	}
-	return writeState(manifestPath(home), append(data, '\n'))
+	return fsx.Replace(manifestPath(home), append(data, '\n'), fsx.Options{DirMode: 0o700})
 }
 
 // Settings is ~/.looprail/install/config.json.
@@ -100,7 +101,7 @@ func SaveSettings(home string, s Settings) error {
 	if err != nil {
 		return err
 	}
-	return writeState(SettingsPath(home), append(data, '\n'))
+	return fsx.Replace(SettingsPath(home), append(data, '\n'), fsx.Options{DirMode: 0o700})
 }
 
 // noticeEvery is how often the notice about one install is shown.
@@ -138,28 +139,5 @@ func MarkNotice(home, key string, now time.Time) bool {
 	if err != nil {
 		return false
 	}
-	return writeState(noticePath(home), append(data, '\n')) == nil
-}
-
-// writeState replaces path whole, so a reader never sees half a file.
-func writeState(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	_, werr := f.Write(data)
-	cerr := f.Close()
-	if err := errors.Join(werr, cerr); err != nil {
-		os.Remove(f.Name())
-		return err
-	}
-	if err := os.Rename(f.Name(), path); err != nil {
-		os.Remove(f.Name())
-		return err
-	}
-	return nil
+	return fsx.Replace(noticePath(home), append(data, '\n'), fsx.Options{DirMode: 0o700}) == nil
 }

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 )
 
 // EventsFile is the first file of a run's events, the runner's stdout, one
@@ -181,12 +183,7 @@ func (w *EventsWriter) Move(dir string) error {
 		next.Close()
 		return err
 	}
-	tmp := filepath.Join(w.dir, MovedFile+".tmp")
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		next.Close()
-		return err
-	}
-	if err := os.Rename(tmp, filepath.Join(w.dir, MovedFile)); err != nil {
+	if err := fsx.Replace(filepath.Join(w.dir, MovedFile), b, fsx.Options{Mode: 0o644}); err != nil {
 		next.Close()
 		return err
 	}

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -92,12 +93,7 @@ func KeepSignal(dir string, sig engine.Signal) engine.SignalAnswer {
 	if exists(file) {
 		outcome = engine.SignalReplaced
 	}
-	tmp := file + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return engine.RefuseSignal("keeping the signal: %s", err)
-	}
-	if err := os.Rename(tmp, file); err != nil {
-		os.Remove(tmp)
+	if err := fsx.Replace(file, data, fsx.Options{Mode: 0o644}); err != nil {
 		return engine.RefuseSignal("keeping the signal: %s", err)
 	}
 	return engine.SignalAnswer{Outcome: outcome}

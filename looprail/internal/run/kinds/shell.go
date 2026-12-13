@@ -437,7 +437,7 @@ func stateFiles(t *engine.Task, changes bool) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	if err := writeState(t.State, stateFile); err != nil {
+	if err := writeStateFile(t.State, stateFile); err != nil {
 		return "", "", err
 	}
 	if !changes {
@@ -450,9 +450,9 @@ func stateFiles(t *engine.Task, changes bool) (string, string, error) {
 	return stateFile, updates, os.WriteFile(updates, nil, 0o644)
 }
 
-// writeState writes the state as the unit sees it into path: one JSON
+// writeStateFile writes the state as the unit sees it into path: one JSON
 // object, or nothing for a file that declares no state.
-func writeState(st *engine.State, path string) error {
+func writeStateFile(st *engine.State, path string) error {
 	if len(st.Declared()) == 0 {
 		return os.WriteFile(path, nil, 0o644)
 	}
@@ -499,7 +499,7 @@ func (r *shellRun) commandDone(i int) error {
 			bad = fmt.Errorf("line %d: %w", lines[min(n, len(lines)-1)], err)
 		}
 	}
-	if err := writeState(t.State, r.stateFile); err != nil {
+	if err := writeStateFile(t.State, r.stateFile); err != nil {
 		return err
 	}
 	if bad != nil {

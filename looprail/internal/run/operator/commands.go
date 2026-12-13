@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 )
 
 const commandsDir = "commands"
@@ -136,7 +138,7 @@ func (f *Folder) UpdateCommand(c Command) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(f.CommandPath(c.N), append(b, '\n'))
+	return fsx.Replace(f.CommandPath(c.N), append(b, '\n'), fsx.Options{})
 }
 
 // ReadCommand reads commands/<n>.json.
@@ -155,5 +157,5 @@ func (f *Folder) ReadCommand(n int) (Command, error) {
 // WriteCommandOutput writes the output of command n, its secrets already
 // hidden, to commands/<n>.log.
 func (f *Folder) WriteCommandOutput(n int, text string) error {
-	return writeAtomic(f.CommandOutputPath(n), []byte(text))
+	return fsx.Replace(f.CommandOutputPath(n), []byte(text), fsx.Options{})
 }
