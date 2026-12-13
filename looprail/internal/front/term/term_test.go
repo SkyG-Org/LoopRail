@@ -199,3 +199,11 @@ func TestAStatusLineIsTheOperatorsCutToTheWidth(t *testing.T) {
 		t.Errorf("with no update the table shows one:\n%s", strings.Join(lines, "\n"))
 	}
 }
+
+// Cut counts characters, so a long line of multi-byte ones ends in one
+// whole character and one ellipsis.
+func TestCutCutsCharactersWithOneEllipsis(t *testing.T) {
+	if got, want := Cut(strings.Repeat("é", 2*lineWidth)), strings.Repeat("é", lineWidth)+"…"; got != want {
+		t.Errorf("Cut = %q, want %q", got, want)
+	}
+}

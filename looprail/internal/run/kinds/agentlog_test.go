@@ -223,8 +223,8 @@ func TestAFailedToolCallsResultHoldsItsErrorWithTheSecretsHidden(t *testing.T) {
 		t.Fatalf("result %+v: %v", results[2], err)
 	}
 	end, _ := strings.CutPrefix(long.Error, pad)
-	if long.Error != pad+"[env.LO..." {
-		t.Errorf("the long error ends in %q, want %q", end, "[env.LO...")
+	if long.Error != pad+"[env.LOOP…" {
+		t.Errorf("the long error ends in %q, want %q", end, "[env.LOOP…")
 	}
 	if strings.Contains(string(results[2].Data), secret[:4]) {
 		t.Errorf("the cut error holds the start of the secret: %q", end)

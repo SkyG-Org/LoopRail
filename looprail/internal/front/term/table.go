@@ -12,6 +12,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // magenta is the one colour the helpers paint with that the output
@@ -76,13 +77,13 @@ func fit(s string, width int) string {
 
 // Wrap breaks text into lines of at most width columns at spaces, when
 // width is above 0.
-func Wrap(text string, width int) []string {
-	if width <= 0 || len([]rune(text)) <= width {
-		return []string{text}
+func Wrap(s string, width int) []string {
+	if width <= 0 || len([]rune(s)) <= width {
+		return []string{s}
 	}
 	var lines []string
 	line := ""
-	for _, w := range strings.Fields(text) {
+	for _, w := range strings.Fields(s) {
 		switch {
 		case line == "":
 			line = w
@@ -177,16 +178,16 @@ func buildTable(steps []*model.Step, now time.Time, o TableOpts, clipTo int) ([]
 				brief = Cell{Text: filepath.Base(s.Brief), Code: Blue, Link: "file://" + s.Brief}
 			}
 		}
-		elapsed := Cell{model.Elapsed(s.Started, s.Finished, now), Dim, ""}
+		elapsed := Cell{text.Elapsed(s.Started, s.Finished, now), Dim, ""}
 		if s.Status == model.Running {
 			elapsed.Code = Yellow
 		}
-		output := Cell{dash(clip(s.Output, clipTo)), Dim, ""}
+		output := Cell{dash(text.ClipHard(s.Output, clipTo+1)), Dim, ""}
 		if s.Output != "" {
 			output.Code = Green
 		}
 		if s.Status == model.Running && s.Waiting != "" {
-			output = Cell{clip("waiting for "+s.Waiting, clipTo), Yellow, ""}
+			output = Cell{text.ClipHard("waiting for "+s.Waiting, clipTo+1), Yellow, ""}
 		}
 		tokens := Cell{tokensText(s.Tokens), Dim, ""}
 		if s.Tokens != nil && s.Tokens.Context > 0 {
@@ -197,7 +198,7 @@ func buildTable(steps []*model.Step, now time.Time, o TableOpts, clipTo int) ([]
 		status := Cell{Marks[s.Status] + " " + s.Status, statusColor[s.Status], ""}
 		if w := o.Waits[s.Name]; w != nil && s.Status == model.Running {
 			status, elapsed.Code = Cell{Marks[model.Waiting] + " " + model.Waiting, Cyan, ""}, Dim
-			output = Cell{clip("waiting for: "+w.Description, clipTo), Cyan, ""}
+			output = Cell{text.ClipHard("waiting for: "+w.Description, clipTo+1), Cyan, ""}
 		}
 		name := Cell{Text: stepLabel(s)}
 		switch s.Status {
@@ -210,7 +211,7 @@ func buildTable(steps []*model.Step, now time.Time, o TableOpts, clipTo int) ([]
 		}
 		rows = append(rows, []Cell{
 			status, name, elapsed,
-			{dash(s.Model), Magenta, ""}, tokens, brief, {dash(clip(s.Input, clipTo)), "", ""}, output,
+			{dash(s.Model), Magenta, ""}, tokens, brief, {dash(text.ClipHard(s.Input, clipTo+1)), "", ""}, output,
 		})
 	}
 	lines, wide := Grid(rows, o.Color)
@@ -232,8 +233,8 @@ func buildTable(steps []*model.Step, now time.Time, o TableOpts, clipTo int) ([]
 const noteLimit = 300
 
 // noteText is an operator's note on one line, cut to noteLimit characters.
-func noteText(text string) string {
-	r := []rune(strings.Join(strings.Fields(Clean(text)), " "))
+func noteText(s string) string {
+	r := []rune(strings.Join(strings.Fields(Clean(s)), " "))
 	if len(r) <= noteLimit {
 		return string(r)
 	}
@@ -298,11 +299,11 @@ func Grid(rows [][]Cell, color bool) ([]string, int) {
 		var b strings.Builder
 		b.WriteString("  ")
 		for i, c := range r {
-			text := paint(c.Code, c.Text)
+			cell := paint(c.Code, c.Text)
 			if c.Link != "" && color {
-				text = "\x1b]8;;" + c.Link + "\x1b\\" + text + "\x1b]8;;\x1b\\"
+				cell = "\x1b]8;;" + c.Link + "\x1b\\" + cell + "\x1b]8;;\x1b\\"
 			}
-			b.WriteString(text)
+			b.WriteString(cell)
 			if i < len(r)-1 {
 				b.WriteString(strings.Repeat(" ", width[i]-len([]rune(c.Text))+2))
 			}
@@ -310,13 +311,6 @@ func Grid(rows [][]Cell, color bool) ([]string, int) {
 		lines = append(lines, b.String())
 	}
 	return lines, max(total-2, 0)
-}
-
-func clip(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n]) + "..."
-	}
-	return s
 }
 
 func dash(s string) string {
@@ -331,7 +325,7 @@ func dash(s string) string {
 func Compact(steps []*model.Step, now time.Time) string {
 	var rows [][]Cell
 	for _, s := range steps {
-		row := []Cell{{Text: Marks[s.Status] + " " + s.Status}, {Text: stepLabel(s)}, {Text: model.Elapsed(s.Started, s.Finished, now)}}
+		row := []Cell{{Text: Marks[s.Status] + " " + s.Status}, {Text: stepLabel(s)}, {Text: text.Elapsed(s.Started, s.Finished, now)}}
 		if s.Model != "" {
 			row = append(row, Cell{Text: s.Model})
 		}

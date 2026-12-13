@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // Note is what the operator wrote about a step: one short paragraph and the
@@ -22,22 +24,17 @@ const (
 	noIssues    = "Issues seen: none."
 )
 
-// oneLine folds s onto one line, so a note's parts cannot break its layout.
-func oneLine(s string) string {
-	return strings.Join(strings.Fields(s), " ")
-}
-
 func (n Note) markdown() string {
 	var b strings.Builder
 	if n.Step == "" {
 		fmt.Fprintf(&b, "## %s\n\n", runHeading)
 	} else {
-		fmt.Fprintf(&b, "## %s%s\n\n", stepHeading, oneLine(n.Step))
+		fmt.Fprintf(&b, "## %s%s\n\n", stepHeading, text.OneLine(n.Step))
 	}
-	fmt.Fprintf(&b, "%s\n\n", oneLine(n.Text))
+	fmt.Fprintf(&b, "%s\n\n", text.OneLine(n.Text))
 	var issues []string
 	for _, i := range n.Issues {
-		if i = oneLine(i); i != "" {
+		if i = text.OneLine(i); i != "" {
 			issues = append(issues, i)
 		}
 	}
@@ -61,7 +58,7 @@ func (n Note) Hidden(hide func(string) string) Note {
 
 // AppendNote adds a note, its secrets hidden, to the end of notes.md.
 func (f *Folder) AppendNote(n Note) error {
-	if oneLine(n.Text) == "" {
+	if text.OneLine(n.Text) == "" {
 		return errors.New("a note needs text")
 	}
 	n = n.Hidden(f.hidden)

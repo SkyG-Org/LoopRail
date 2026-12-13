@@ -5,13 +5,13 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // Print follows the run in dir with nothing to draw on: it writes one
@@ -65,11 +65,11 @@ func (p *printer) Changed(run *runmodel.Run, change runmodel.Change) {
 		if p.seen[name] = s.Status; was == s.Status {
 			continue
 		}
-		text := fmt.Sprintf("%s  %s", name, stepWords[s.Status])
+		msg := fmt.Sprintf("%s  %s", name, stepWords[s.Status])
 		if s.Started != nil && s.Finished != nil {
-			text += "  " + elapsed(*s.Started, *s.Finished)
+			msg += "  " + text.Elapsed(s.Started, s.Finished, time.Time{})
 		}
-		line("%s", text)
+		line("%s", msg)
 	}
 	if op := run.Operator; change.Operator && op != nil && op.Status != nil {
 		s := op.Status
@@ -100,15 +100,15 @@ func (p *printer) Changed(run *runmodel.Run, change runmodel.Change) {
 		}
 	}
 	if change.Run && run.Exit != nil {
-		text := fmt.Sprintf("run over: exit %d, %s", *run.Exit, verdict(run))
+		over := fmt.Sprintf("run over: exit %d, %s", *run.Exit, verdict(run))
 		if run.Resume != "" {
-			text += "; to continue it, run " + run.Resume
+			over += "; to continue it, run " + run.Resume
 		}
 		if kept := run.KeptSignalsText(); kept != "" {
-			text += ". " + kept
+			over += ". " + kept
 		}
-		if p.differs("\x00exit", text) {
-			line("%s", text)
+		if p.differs("\x00exit", over) {
+			line("%s", over)
 		}
 	}
 }
@@ -132,12 +132,7 @@ func requestLine(r *runmodel.Request) string {
 	case runmodel.KindCheckpoint:
 		return "run  asks whether to continue from its checkpoint"
 	case runmodel.KindProceed:
-		return "run  asks whether to go on: " + firstLine(r.Why)
+		return "run  asks whether to go on: " + text.FirstLine(r.Why)
 	}
-	return fmt.Sprintf("%s asks: %s", cmp.Or(r.Step, "run"), firstLine(r.Ask))
-}
-
-func firstLine(s string) string {
-	first, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
-	return first
+	return fmt.Sprintf("%s asks: %s", cmp.Or(r.Step, "run"), text.FirstLine(r.Ask))
 }

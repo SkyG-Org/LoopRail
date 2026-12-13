@@ -14,6 +14,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // Input is what the page is drawn from: the model of the run, and what the
@@ -377,7 +378,7 @@ func (b *builder) now1(v *View) Now {
 	case b.loose() != nil && (b.focus == nil || b.focus.Leaf == nil || !progress.Live(b.focus.Leaf.St)):
 		v.Icon, n.Class = icons.Waiting, "blocked"
 		n.Name, n.Verb = "The run", "is asking you"
-		n.Sub = clip(firstPlain(b.loose().Ask), 110)
+		n.Sub = text.Clip(firstPlain(b.loose().Ask), 110)
 	case b.focus == nil || b.focus.Leaf == nil:
 		v.Icon = icons.Running
 		n.Name = "Starting"
@@ -390,7 +391,7 @@ func (b *builder) now1(v *View) Now {
 		if b.focus != nil && b.focus.Pinned {
 			n.Name, n.Where = "Nothing runs in this item now", crumb(b.focus.Chain)
 		}
-		n.Sub = clip(firstClause(v.Description), 120)
+		n.Sub = text.Clip(firstClause(v.Description), 120)
 	default:
 		b.stepNow(v, &n)
 	}
@@ -461,10 +462,10 @@ func (b *builder) asking() string {
 				w += " " + why
 			}
 		}
-		return clip(w, 160)
+		return text.Clip(w, 160)
 	}
 	if n := len(b.run.Requests); n > 0 && !b.Over {
-		return clip(firstPlain(b.run.Requests[n-1].Ask), 160)
+		return text.Clip(firstPlain(b.run.Requests[n-1].Ask), 160)
 	}
 	return ""
 }
@@ -508,7 +509,7 @@ func (b *builder) stepNow(v *View, n *Now) {
 	}
 	counts = append(counts, b.stepOf(l, f.Chain)...)
 	n.Counts = strings.Join(counts, " · ")
-	n.Sub = clip(firstClause(l.D.Description), 110)
+	n.Sub = text.Clip(firstClause(l.D.Description), 110)
 	n.Where = crumb(f.Chain)
 	if f.Others > 0 && !f.Pinned {
 		n.Others = fmt.Sprintf("and %d more running", f.Others)
@@ -744,7 +745,7 @@ func (b *builder) rail(f *progress.Frame, sel *progress.Node) *Rail {
 		}
 		s.Title = n.Name + " · " + stateWords[n.St]
 		if d := firstClause(n.D.Description); d != "" {
-			s.Title += " · " + clip(d, 90)
+			s.Title += " · " + text.Clip(d, 90)
 		}
 		s.Loop, s.Words, s.Current = n.Loop, stateWords[n.St], b.pinnedOn(n, nil)
 		if !f.Design {
@@ -819,7 +820,7 @@ func tileLabel(label string) string {
 	if _, err := strconv.Atoi(label); err == nil {
 		return "#" + label
 	}
-	return clip(label, 22)
+	return text.Clip(label, 22)
 }
 
 // pinnedOn says the stop a person pinned is n, or its item it when it is
@@ -963,19 +964,6 @@ func firstClause(s string) string {
 		s = s[:i+1]
 	}
 	return s
-}
-
-// clip cuts s to n runes, at a word when it can.
-func clip(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	cut := string(r[:n-1])
-	if i := strings.LastIndex(cut, " "); i > n/2 {
-		cut = cut[:i]
-	}
-	return strings.TrimRight(cut, " ,;:.") + "…"
 }
 
 // stateWords are the words of each state.

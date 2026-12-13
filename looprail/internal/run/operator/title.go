@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // TitleLimit caps a run's title, in characters.
@@ -31,7 +32,7 @@ func printable(s string) string {
 // the run's inputs, which may not be trusted, and the terminal fronts print
 // it.
 func CleanTitle(s string) string {
-	s = oneLine(printable(s))
+	s = text.OneLine(printable(s))
 	if r := []rune(s); len(r) > TitleLimit {
 		s = strings.TrimSpace(string(r[:TitleLimit]))
 	}
@@ -44,7 +45,7 @@ func CleanTitle(s string) string {
 // hide hides nothing. A person's title goes through it as the operator's
 // does.
 func HideTitle(s string, hide func(string) string) string {
-	s = oneLine(printable(s))
+	s = text.OneLine(printable(s))
 	if hide != nil {
 		s = hide(s)
 	}

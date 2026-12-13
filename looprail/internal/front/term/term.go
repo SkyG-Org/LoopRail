@@ -10,9 +10,10 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
-// lineWidth is how many characters Cut keeps of a line.
+// lineWidth is how many characters Cut keeps of a line, before its ellipsis.
 const lineWidth = 160
 
 // IsTerminal says whether f is a terminal: whether it has a terminal's
@@ -57,19 +58,15 @@ func stepLabel(s *model.Step) string {
 	return line
 }
 
-// Cut is s on one line, cut to a fixed width.
+// Cut is s on one line, cut to lineWidth characters and an ellipsis.
 func Cut(s string) string {
-	s = Clean(s)
-	if len(s) > lineWidth {
-		return s[:lineWidth] + "..."
-	}
-	return s
+	return text.ClipHard(Clean(s), lineWidth+1)
 }
 
 // CleanLines is text with each of its lines cleaned as Clean cleans s: it
 // keeps its newlines and draws no escape.
-func CleanLines(text string) string {
-	lines := strings.Split(text, "\n")
+func CleanLines(s string) string {
+	lines := strings.Split(s, "\n")
 	for i, l := range lines {
 		lines[i] = Clean(l)
 	}

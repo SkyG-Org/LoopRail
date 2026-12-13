@@ -14,6 +14,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // The Steps panel shows the stop a person pinned: what it is, from the
@@ -317,7 +318,7 @@ func (b *builder) ran(d *StepDetail, at *progress.Spot, r record, log bool) {
 	if v, ok := parsedJSON(r.output); ok {
 		d.OutputTree = valueOf("the output of "+d.Name, v)
 	} else {
-		d.Output = clip(r.output, outputWidth)
+		d.Output = text.Clip(r.output, outputWidth)
 		d.Prose = strings.HasPrefix(n.D.Kind, "agent") && prose(d.Output)
 	}
 	d.Outputs = facts(r.outputs)
@@ -446,7 +447,7 @@ func attempts(key string, r record) []AttemptRow {
 			kind += " · person’s retry " + strconv.Itoa(a.Retry)
 		}
 		out = append(out, AttemptRow{Keep: "attempt:" + key + ":" + strconv.Itoa(num), Name: "Attempt " + strconv.Itoa(num), Kind: kind,
-			State: a.Status, Words: statusWords(a.Status), Time: tookSpan(a.Started, a.Finished), Error: a.Error, Output: clip(a.Output, outputWidth)})
+			State: a.Status, Words: statusWords(a.Status), Time: tookSpan(a.Started, a.Finished), Error: a.Error, Output: text.Clip(a.Output, outputWidth)})
 	}
 	num := len(r.attempts) + r.dropped + 1
 	out = append(out, AttemptRow{Keep: "attempt:" + key + ":" + strconv.Itoa(num), Name: "Attempt " + strconv.Itoa(num), Kind: "current",
@@ -471,7 +472,7 @@ func (b *builder) children(d *StepDetail, f *progress.Frame) {
 	for _, x := range f.Nodes {
 		row := StepRow{Name: x.Name, State: x.St, Words: nodeWords(x), Shape: mini(x.D.Kind, 18)}
 		if x.St == progress.Pending {
-			row.Description = clip(firstClause(x.D.Description), 140)
+			row.Description = text.Clip(firstClause(x.D.Description), 140)
 			row.Needs = strings.Join(x.D.Needs, ", ")
 		} else {
 			row.Sub = b.runWords(x)
@@ -519,7 +520,7 @@ func (b *builder) itemList(n *progress.Node) *ItemList {
 				}
 			}
 		case it.It != nil && it.It.Error != "":
-			row.Sub = clip(firstLine(it.It.Error), 90)
+			row.Sub = text.Clip(text.FirstLine(it.It.Error), 90)
 		case it.It != nil:
 			if t := tookSpan(it.It.Started, it.It.Finished); t != "" {
 				row.Sub = "took " + t
@@ -540,15 +541,6 @@ var lineTags = map[string]string{"thought": "thinking", "tool": "tool", "decisio
 
 // lineTag is the tag a line of kind shows, empty for none.
 func lineTag(kind string) string { return lineTags[kind] }
-
-// firstLine is the first line of s.
-func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		return s[:i]
-	}
-	return s
-}
 
 // pinnedNow is the Now strip of a page pinned on a stop where no step is
 // live: the stop, and how it went. The tab's icon is the run's own, not
@@ -574,7 +566,7 @@ func (b *builder) howItWent(at *progress.Spot) string {
 	r := recordOf(at)
 	var took, err, outcome string
 	if r != nil {
-		took, err, outcome = tookSpan(r.started, r.finished), clip(firstLine(r.err), 110), r.outcome
+		took, err, outcome = tookSpan(r.started, r.finished), text.Clip(text.FirstLine(r.err), 110), r.outcome
 	}
 	with := func(s, more, sep string) string {
 		if more == "" {

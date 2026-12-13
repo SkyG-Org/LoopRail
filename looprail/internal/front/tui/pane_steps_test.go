@@ -332,7 +332,7 @@ func TestAWaitingAPIStepShowsItsLastStatusAndUnansweredRequests(t *testing.T) {
 	}
 	screen := d.screen()
 	wantAll(t, "the screen", screen,
-		"waits on api  build  1m 0s  waiting for: The CI build (since",
+		"waits on api  build  1m00s  waiting for: The CI build (since",
 		"Condition    until.api", "Waited       1m, since",
 		"· 1h29m left of its timeout of 90m", "· 5 requests sent", "· last status 503", "· 2 of 5 unanswered in a row",
 		"api.url            https://ci.example/builds/{{ env.CI_TOKEN }}", "api.wait_status    404, 503", "api.max_unanswered 5",
@@ -356,7 +356,7 @@ func TestAFailedToolCallsLineHoldsItsError(t *testing.T) {
 	if got := recordLine(r); got != "failed: looprail-state: state_set: no step of this session is running" {
 		t.Errorf("the step pane's line is %q", got)
 	}
-	if got := oneLine(recordText(r)); got != "failed: looprail-state: state_set ⏎ no step of this session is running ⏎ more" {
+	if got := flatten(recordText(r)); got != "failed: looprail-state: state_set ⏎ no step of this session is running ⏎ more" {
 		t.Errorf("the trail's line is %q", got)
 	}
 	r.Data = []byte(`{"id":"s","added":0,"removed":0}`)

@@ -9,6 +9,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // agentLog writes what one unit's session does as records of the step
@@ -29,9 +30,9 @@ func newAgentLog(w *logs.Writer) *agentLog {
 	return &agentLog{w: w, calls: map[string]string{}}
 }
 
-func (l *agentLog) thought(text string) { l.w.Thought(text) }
+func (l *agentLog) thought(s string) { l.w.Thought(s) }
 
-func (l *agentLog) message(text string) { l.w.Message(text) }
+func (l *agentLog) message(s string) { l.w.Message(s) }
 
 // tool writes a call as it starts and its result as it ends, in one block,
 // and returns the entry it wrote. A failed call's result carries its error
@@ -50,7 +51,7 @@ func (l *agentLog) tool(e harness.ToolEvent) logs.Entry {
 		}
 		return call
 	case harness.ToolEnded, harness.ToolFailed:
-		r := logs.Entry{Source: logs.SourceAgent, Kind: logs.KindResult, Text: e.Line(), Data: logs.AgentResultData{ID: e.ID, Added: e.Added, Removed: e.Removed, Error: logs.CutError(l.w.HideText(e.Error))}}
+		r := logs.Entry{Source: logs.SourceAgent, Kind: logs.KindResult, Text: e.Line(), Data: logs.AgentResultData{ID: e.ID, Added: e.Added, Removed: e.Removed, Error: text.ClipHard(l.w.HideText(e.Error), logs.ErrorLimit)}}
 		block, ok := l.calls[e.ID]
 		if !ok {
 			l.w.Start(r)
@@ -86,11 +87,11 @@ func taskText(u bgtask.Update) string {
 	if what == "" {
 		what = u.ID
 	}
-	text := u.Kind + ": " + what
+	line := u.Kind + ": " + what
 	if u.State != "" {
-		text += " (" + u.State + ")"
+		line += " (" + u.State + ")"
 	}
-	return text
+	return line
 }
 
 // Write writes the harness's own output as stderr records, a line at a

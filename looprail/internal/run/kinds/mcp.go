@@ -18,6 +18,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // MCP runs mcp steps: one tool call on an MCP server, reached at url over
@@ -58,10 +59,10 @@ func callTool(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 	called := logs.Entry{Source: logs.SourceMCP, Kind: logs.KindCall, Text: line}
 	block := t.Log.Start(called)
 	t.Hear(called)
-	// fail ends the call with an error result, and keeps text as its output.
-	fail := func(text string, err error) engine.Result {
+	// fail ends the call with an error result, and keeps out as its output.
+	fail := func(out string, err error) engine.Result {
 		t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindResult, Block: block, Text: "error", Data: logs.MCPResultData{IsError: true}})
-		logOutput(t, logs.SourceMCP, text)
+		logOutput(t, logs.SourceMCP, out)
 		return engine.Result{Err: failed(t, err)}
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "looprail", Version: "1"}, nil)
@@ -80,16 +81,16 @@ func callTool(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 			texts = append(texts, tc.Text)
 		}
 	}
-	text := sec.Hide(strings.Join(texts, "\n"))
+	body := sec.Hide(strings.Join(texts, "\n"))
 	if res.IsError {
 		fmt.Fprintf(t.Output, "looprail: %s %s: error\n", t.Step.Name, line)
-		return fail(text, fmt.Errorf("%s answered with an error: %s", t.Step.Tool, clip(text, 300)))
+		return fail(body, fmt.Errorf("%s answered with an error: %s", t.Step.Tool, text.ClipHard(text.OneLine(body), quoteMost)))
 	}
 	t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindResult, Block: block, Text: "ok", Data: logs.MCPResultData{}})
 	fmt.Fprintf(t.Output, "looprail: %s %s: ok\n", t.Step.Name, line)
-	outputs, err := responseOutputs(t, map[string]any{"text": text}, func() (map[string]any, error) {
+	outputs, err := responseOutputs(t, map[string]any{"text": body}, func() (map[string]any, error) {
 		if res.StructuredContent == nil {
-			return jsonObject(text)
+			return jsonObject(body)
 		}
 		data, err := json.Marshal(res.StructuredContent)
 		if err != nil {

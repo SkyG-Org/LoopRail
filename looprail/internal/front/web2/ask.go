@@ -6,6 +6,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // The page answers no request on the server. Every request, agent
@@ -30,14 +31,14 @@ func asking(r *model.Request) *Asking {
 	if r == nil {
 		return nil
 	}
-	a := &Asking{Path: r.Path, Fail: r.Failure != nil, Words: clip(firstPlain(r.Ask), 160)}
+	a := &Asking{Path: r.Path, Fail: r.Failure != nil, Words: text.Clip(firstPlain(r.Ask), 160)}
 	if r.Item != nil {
 		a.Item = strconv.Itoa(*r.Item)
 	}
 	if f := r.Failure; f != nil {
-		a.Words = clip(firstPlain(f.Error), 160)
+		a.Words = text.Clip(firstPlain(f.Error), 160)
 		if a.Words == "" {
-			a.Words = clip(firstPlain(f.Summary), 160)
+			a.Words = text.Clip(firstPlain(f.Summary), 160)
 		}
 	}
 	return a

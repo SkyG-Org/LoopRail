@@ -201,7 +201,7 @@ func (st *State) question(q *events.Question) []Notification {
 	if q.WaitingOn == events.WaitingOnWait {
 		return nil
 	}
-	n := Notification{Step: q.Step, Item: q.Item, ref: q.ID, Detail: firstLine(q.Ask)}
+	n := Notification{Step: q.Step, Item: q.Item, ref: q.ID, Detail: detailOf(q.Ask)}
 	if shown, waits := st.open[q.ID]; waits {
 		if !shown || !enabled(st.settings.Events, "question.revised") {
 			return nil
@@ -311,7 +311,7 @@ func (st *State) failed(v *events.Step) []Notification {
 	if st.askedFailure[stepKey(v.Step, v.Item)] || st.askedFailure[v.Step] {
 		return nil
 	}
-	n := Notification{Step: v.Step, Item: v.Item, Detail: firstLine(v.Error), hold: []string{stepKey(v.Step, v.Item)}}
+	n := Notification{Step: v.Step, Item: v.Item, Detail: detailOf(v.Error), hold: []string{stepKey(v.Step, v.Item)}}
 	if v.Item != nil {
 		// A question about the whole step gives way for its items too.
 		n.hold = append(n.hold, allItems(v.Step))
@@ -322,15 +322,15 @@ func (st *State) failed(v *events.Step) []Notification {
 func (st *State) errorEvent(v *events.Error) []Notification {
 	switch v.Error {
 	case events.OlderSpec:
-		return st.raise("error.older-spec", Notification{Step: v.Step, Detail: firstLine(v.Message)})
+		return st.raise("error.older-spec", Notification{Step: v.Step, Detail: detailOf(v.Message)})
 	case events.BadInput, events.NotWaiting, events.Refused:
-		return st.raise("error.reply", Notification{Step: v.Step, Detail: firstLine(v.Message)})
+		return st.raise("error.reply", Notification{Step: v.Step, Detail: detailOf(v.Message)})
 	}
 	return nil
 }
 
 func (st *State) operator(v *events.Operator) []Notification {
-	n := Notification{Step: v.Step, Item: v.Item, Detail: firstLine(v.Text)}
+	n := Notification{Step: v.Step, Item: v.Item, Detail: detailOf(v.Text)}
 	switch {
 	case v.Kind == "failed":
 		return st.operatorFailed(n)
@@ -356,7 +356,7 @@ func (st *State) operatorTurn(v *events.OperatorTurn) []Notification {
 	if t.Kind == "status" && t.Outcome == "ran_out" {
 		return nil
 	}
-	return st.operatorFailed(Notification{Step: t.Step, Item: t.Item, Detail: firstLine(t.Error)})
+	return st.operatorFailed(Notification{Step: t.Step, Item: t.Item, Detail: detailOf(t.Error)})
 }
 
 // operatorFailed raises one operator.failed for the run, and replaces it

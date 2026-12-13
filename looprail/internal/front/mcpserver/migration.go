@@ -44,7 +44,7 @@ func (h *handlers) migration(_ context.Context, _ *mcp.CallToolRequest, in migra
 	if err != nil {
 		return nil, nil, err
 	}
-	return text(s), nil, nil
+	return textResult(s), nil, nil
 }
 
 // declaredVersion is the spec_version a looprail file declares. It reads

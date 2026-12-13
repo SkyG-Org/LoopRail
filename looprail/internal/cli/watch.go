@@ -23,6 +23,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // watchRecords is how many of the run's last log records a live screen
@@ -190,7 +191,7 @@ func (w *watcher) changes(run *model.Run) {
 			continue
 		}
 		if s.Finished != nil {
-			w.line(run, "%s  %s  %s", s.Name, s.Status, model.Elapsed(s.Started, s.Finished, now))
+			w.line(run, "%s  %s  %s", s.Name, s.Status, text.Elapsed(s.Started, s.Finished, now))
 		} else {
 			w.line(run, "%s  %s", s.Name, s.Status)
 		}
@@ -215,25 +216,25 @@ func (w *watcher) changes(run *model.Run) {
 				if aq.Agent {
 					asker += "'s agent"
 				}
-				w.line(run, "%s asks a %s question: %s (answer: %s)", asker, aq.Kind, firstLine(q.Ask), w.typedAnswer(q, aq))
+				w.line(run, "%s asks a %s question: %s (answer: %s)", asker, aq.Kind, text.FirstLine(q.Ask), w.typedAnswer(q, aq))
 				for _, l := range optionLines(aq.Options) {
 					w.line(run, "%s  %s", questionLabel(q), l)
 				}
 			} else {
-				w.line(run, "%s asks: %s (answer it in the harness)", questionLabel(q), firstLine(q.Ask))
+				w.line(run, "%s asks: %s (answer it in the harness)", questionLabel(q), text.FirstLine(q.Ask))
 			}
 		}
 		// The proposal comes with a revision of the question, under its id.
 		if p := q.Proposal; p != nil && !w.asked["\x00proposal\x00"+q.ID] {
 			w.asked["\x00proposal\x00"+q.ID] = true
-			text := "it proposes"
+			proposal := "it proposes"
 			if p.Value != nil {
-				text += " " + rundir.JSONText(p.Value)
+				proposal += " " + rundir.JSONText(p.Value)
 			}
 			if p.Text != "" {
-				text += ", with: " + firstLine(p.Text)
+				proposal += ", with: " + text.FirstLine(p.Text)
 			}
-			w.line(run, "%s  operator: %s; a person decides", questionLabel(q), text)
+			w.line(run, "%s  operator: %s; a person decides", questionLabel(q), proposal)
 		}
 		// The response comes with a revision of the question, under its id.
 		if r := responseOf(q); r != nil && !w.asked["\x00response\x00"+q.ID] {
@@ -380,7 +381,7 @@ func (w *watcher) answerLines(run *model.Run) []string {
 			answers = append(answers, questionLabel(q)+" answer: "+w.typedAnswer(q, aq))
 			continue
 		}
-		ask := questionLabel(q) + " asks: " + firstLine(q.Ask) + " (answer it in the harness)"
+		ask := questionLabel(q) + " asks: " + text.FirstLine(q.Ask) + " (answer it in the harness)"
 		if w.screen.Width > 0 {
 			ask = w.screen.Cut(ask, w.screen.Width)
 		}
@@ -548,11 +549,6 @@ func questionLabel(q *model.Request) string {
 		return q.Step
 	}
 	return fmt.Sprintf("%s[%d]", q.Step, *q.Item)
-}
-
-func firstLine(s string) string {
-	line, _, _ := strings.Cut(s, "\n")
-	return line
 }
 
 // waitsByStep are the run's open waits of a wait step itself, by the

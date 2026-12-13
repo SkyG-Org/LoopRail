@@ -5,6 +5,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // Operator sends an operator event, its text cut to 300 characters, after
@@ -17,11 +18,11 @@ func (s *Std) Operator(ev engine.OperatorEvent) {
 	if ev.Kind == engine.OperatorTitle {
 		s.operatorTitle(strings.TrimSpace(ev.Text))
 	}
-	text := cut(strings.TrimSpace(ev.Text))
+	line := text.ClipHard(strings.TrimSpace(ev.Text), events.LineMax+1)
 	if ev.Kind == engine.OperatorNote && ev.Step != "" {
-		s.note(ev.Step, text)
+		s.note(ev.Step, line)
 	}
-	out := events.Operator{Event: "operator", Kind: ev.Kind, Step: ev.Step, Item: ev.Item, Text: text,
+	out := events.Operator{Event: "operator", Kind: ev.Kind, Step: ev.Step, Item: ev.Item, Text: line,
 		Tokens: ev.Tokens, Seconds: ev.Seconds, Verdict: ev.Verdict, Edited: ev.Edited}
 	if ev.Kind == engine.OperatorStatus && ev.Status != nil {
 		statusUpdate(&out, ev.Status)
@@ -31,18 +32,18 @@ func (s *Std) Operator(ev engine.OperatorEvent) {
 
 // statusUpdate puts u on out, each text cut to its bound.
 func statusUpdate(out *events.Operator, u *engine.StatusUpdate) {
-	out.Headline = cut(strings.TrimSpace(u.Headline))
-	out.Detail = cutTo(strings.TrimSpace(u.Detail), events.DetailMax)
+	out.Headline = text.ClipHard(strings.TrimSpace(u.Headline), events.LineMax+1)
+	out.Detail = text.ClipHard(strings.TrimSpace(u.Detail), events.DetailMax+1)
 	for _, w := range u.Worries {
 		if len(out.Worries) == events.WorriesMax {
 			break
 		}
 		if w = strings.TrimSpace(w); w != "" {
-			out.Worries = append(out.Worries, cut(w))
+			out.Worries = append(out.Worries, text.ClipHard(w, events.LineMax+1))
 		}
 	}
 	if u.ETA != nil {
-		out.ETA = &events.ETA{From: u.ETA.From.UTC(), To: u.ETA.To.UTC(), Basis: cut(strings.TrimSpace(u.ETA.Basis)), Source: u.ETA.Source, Check: cut(strings.TrimSpace(u.ETA.Check))}
+		out.ETA = &events.ETA{From: u.ETA.From.UTC(), To: u.ETA.To.UTC(), Basis: text.ClipHard(strings.TrimSpace(u.ETA.Basis), events.LineMax+1), Source: u.ETA.Source, Check: text.ClipHard(strings.TrimSpace(u.ETA.Check), events.LineMax+1)}
 	}
 	out.Confidence = u.Confidence
 }

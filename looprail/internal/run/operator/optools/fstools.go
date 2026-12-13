@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/redact"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 type fsReadIn struct {
@@ -218,13 +219,13 @@ func (s *Server) fsRead(ctx context.Context, in fsReadIn) (any, error) {
 	if !tailOfBig && info.Size() > maxFileBytes {
 		out.Note = fmt.Sprintf("the file holds %d bytes: only its first %d are read; see its end with tail", info.Size(), maxFileBytes)
 	}
-	text := string(b)
+	content := string(b)
 	if tailOfBig {
-		if _, rest, ok := strings.Cut(text, "\n"); ok {
-			text = rest
+		if _, rest, ok := strings.Cut(content, "\n"); ok {
+			content = rest
 		}
 	}
-	lines := hideKeyBlocks(splitLines(text))
+	lines := hideKeyBlocks(splitLines(content))
 	if in.Tail > 0 {
 		from = max(len(lines)-in.Tail+1, 1)
 	}
@@ -365,7 +366,7 @@ func entryOf(dir, rel string, d fs.DirEntry) entryView {
 	switch {
 	case d.Type()&fs.ModeSymlink != 0:
 		link, _ := os.Readlink(filepath.Join(dir, filepath.FromSlash(rel)))
-		v.Link = cut(link, maxLineBytes)
+		v.Link = text.ClipBytes(link, maxLineBytes, text.CutBytes)
 	case d.IsDir():
 		v.Name += "/"
 	default:
@@ -676,7 +677,7 @@ func (r *grepRun) file(p, rel string) bool {
 		if r.seen++; r.seen <= r.offset {
 			continue
 		}
-		m := grepMatch{Path: rel, N: i + 1, Text: cut(line, maxLineBytes),
+		m := grepMatch{Path: rel, N: i + 1, Text: text.ClipBytes(line, maxLineBytes, text.CutBytes),
 			Before: around(lines, i-r.context, i), After: around(lines, i+1, i+1+r.context)}
 		if len(r.out.Matches) == r.limit || !r.size.fits(m) {
 			r.out.Next = r.seen - 1
@@ -693,7 +694,7 @@ func (r *grepRun) file(p, rel string) bool {
 func around(lines []string, from, to int) []Line {
 	var out []Line
 	for i := max(from, 0); i < min(to, len(lines)); i++ {
-		out = append(out, Line{N: i + 1, Text: cut(lines[i], contextLineBytes)})
+		out = append(out, Line{N: i + 1, Text: text.ClipBytes(lines[i], contextLineBytes, text.CutBytes)})
 	}
 	return out
 }

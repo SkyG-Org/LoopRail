@@ -20,6 +20,7 @@ import (
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // The operator pane is the page's Ask Operator view and the operator's
@@ -490,16 +491,16 @@ func (w *opWriter) add(lines ...string) {
 }
 
 // wrap adds text folded to the pane's width, indented by indent.
-func (w *opWriter) wrap(text, indent string, style lipgloss.Style) {
-	for l := range strings.SplitSeq(text, "\n") {
+func (w *opWriter) wrap(s, indent string, style lipgloss.Style) {
+	for l := range strings.SplitSeq(s, "\n") {
 		for f := range strings.SplitSeq(lipgloss.NewStyle().Width(max(w.width-len(indent), 10)).Render(l), "\n") {
 			w.add(indent + style.Render(strings.TrimRight(f, " ")))
 		}
 	}
 }
 
-func (w *opWriter) markdown(text, indent string) {
-	for l := range strings.SplitSeq(Markdown(text, max(w.width-len(indent), 20)), "\n") {
+func (w *opWriter) markdown(s, indent string) {
+	for l := range strings.SplitSeq(Markdown(s, max(w.width-len(indent), 20)), "\n") {
 		w.add(indent + l)
 	}
 }
@@ -649,7 +650,7 @@ func (p *opPane) now(w *opWriter, st *State, op *runmodel.Operator) {
 func (p *opPane) running(w *opWriter, st *State, cur *events.Turn) {
 	line := pillStyles[runmodel.Running].Render(opPurpose(*cur))
 	if cur.Started != nil && !st.Now.IsZero() {
-		line += " · " + elapsed(*cur.Started, st.Now)
+		line += " · " + text.Elapsed(cur.Started, nil, st.Now)
 	}
 	if p.stopping(st, cur.ID) {
 		line += " · stopping"
@@ -833,12 +834,12 @@ func (p *opPane) note(w *opWriter, r opRow) {
 		w.add(faint.Render("  Reading the note."))
 		return
 	}
-	text, issues := r.note, []string(nil)
+	note, issues := r.note, []string(nil)
 	if o.err == nil && o.note != nil {
-		text, issues = o.note.Text, o.note.Issues
+		note, issues = o.note.Text, o.note.Issues
 	}
 	// The note is the operator's own text: it is cleaned as its status is.
-	w.wrap(term.CleanLines(text), "  ", lipgloss.NewStyle())
+	w.wrap(term.CleanLines(note), "  ", lipgloss.NewStyle())
 	switch {
 	case o.err != nil:
 		w.add(faint.Render("  The screen has only this much of it: " + o.err.Error()))

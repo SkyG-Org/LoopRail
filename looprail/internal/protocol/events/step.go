@@ -52,8 +52,9 @@ type Step struct {
 	Failover string `json:"failover,omitempty"`
 }
 
-// LineMax is the most characters the text of an operator event, and a
-// step's note and label, hold; a longer one is cut and ends in an ellipsis.
+// LineMax is how many characters --std keeps of the text of an operator
+// event, and of a step's note and label: a longer one is cut to LineMax
+// characters plus an ellipsis.
 const LineMax = 300
 
 // Files is what a step's agents read and edited and the commands the step

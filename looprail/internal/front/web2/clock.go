@@ -9,6 +9,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // Clock is a time the page shows, which the page's script counts on from
@@ -180,7 +181,7 @@ func (b *builder) operatorEstimate(tl *TimeLine) bool {
 	}
 	tl.Source = "Operator's estimate"
 	if basis := plain(s.ETA.Basis); basis != "" {
-		tl.Source += ", from " + clip(strings.TrimSuffix(basis, "."), tipClip)
+		tl.Source += ", from " + text.Clip(strings.TrimSuffix(basis, "."), tipClip)
 	}
 	tl.Source += "."
 	check := plain(s.ETA.Check)
@@ -190,7 +191,7 @@ func (b *builder) operatorEstimate(tl *TimeLine) bool {
 	case e.Kind != progress.Unknown:
 		tl.Compare = "Looprail's own range: " + rangeWords(e) + "."
 	case check != "":
-		tl.Compare = "Looprail's check: " + clip(strings.TrimSuffix(check, "."), tipClip) + "."
+		tl.Compare = "Looprail's check: " + text.Clip(strings.TrimSuffix(check, "."), tipClip) + "."
 	}
 	tl.NotCounted = "Excludes time waiting on you, and extra rounds unless the operator allowed for them."
 	return true

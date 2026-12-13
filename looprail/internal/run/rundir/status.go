@@ -13,6 +13,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // Format writes a record as the step list looprail runs status prints, under
@@ -40,7 +41,7 @@ func Format(w io.Writer, st State) {
 	fmt.Fprint(w, "\n")
 	if op := st.Operator; op != nil {
 		if op.State == OperatorFailed {
-			fmt.Fprintf(w, "the operator failed: %s\n", firstLine(cmp.Or(op.Error, "it gave no reason")))
+			fmt.Fprintf(w, "the operator failed: %s\n", text.FirstLine(cmp.Or(op.Error, "it gave no reason")))
 		}
 		if op.Note != "" {
 			indent(w, "operator's note: ", op.Note)
@@ -124,7 +125,7 @@ func accepted(s engine.StepState) string {
 func notes(s engine.StepState) []string {
 	var out []string
 	if s.Error != "" {
-		out = append(out, "error: "+firstLine(s.Error))
+		out = append(out, "error: "+text.FirstLine(s.Error))
 	}
 	if s.Outcome == engine.Limited {
 		out = append(out, "outcome: limited (the harness hit a usage limit or an API error; not a crash)")
@@ -160,18 +161,13 @@ func notes(s engine.StepState) []string {
 		out = append(out, "items: "+strings.Join(parts, ", "))
 	}
 	if answer, ok := s.Outputs["answer"]; ok && s.Kind == spec.KindHuman {
-		if text, isText := answer.(string); isText {
-			out = append(out, fmt.Sprintf("answer: %q", text))
+		if answerText, isText := answer.(string); isText {
+			out = append(out, fmt.Sprintf("answer: %q", answerText))
 		} else {
 			out = append(out, "answer: "+JSONText(answer))
 		}
 	}
 	return out
-}
-
-func firstLine(s string) string {
-	line, _, _ := strings.Cut(s, "\n")
-	return line
 }
 
 func summary(steps []engine.StepState) string {
@@ -204,9 +200,9 @@ func summary(steps []engine.StepState) string {
 
 // indent writes text after label, each further line of it lined up under
 // the first.
-func indent(w io.Writer, label, text string) {
+func indent(w io.Writer, label, body string) {
 	pad := strings.Repeat(" ", len(label))
-	for i, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+	for i, line := range strings.Split(strings.TrimRight(body, "\n"), "\n") {
 		if i == 0 {
 			fmt.Fprintf(w, "%s%s\n", label, line)
 		} else {
@@ -326,9 +322,9 @@ func operatorResponse(w io.Writer, op *engine.OperatorResponse) {
 		verdict = "the operator gave up"
 	}
 	fmt.Fprintf(w, "    %s:\n", verdict)
-	section := func(label, text string) {
-		if text != "" {
-			indent(w, "      "+label+": ", text)
+	section := func(label, body string) {
+		if body != "" {
+			indent(w, "      "+label+": ", body)
 		}
 	}
 	list := func(label string, items []string) {
@@ -414,13 +410,13 @@ func FormatOutputs(w io.Writer, outputs map[string]any) {
 	}
 	fmt.Fprintln(w, "Outputs:")
 	for _, name := range slices.Sorted(maps.Keys(outputs)) {
-		text := outputText(outputs[name])
-		if strings.Contains(strings.TrimRight(text, "\n"), "\n") {
+		shown := outputText(outputs[name])
+		if strings.Contains(strings.TrimRight(shown, "\n"), "\n") {
 			fmt.Fprintf(w, "  %s:\n", name)
-			indent(w, "    ", text)
+			indent(w, "    ", shown)
 			continue
 		}
-		fmt.Fprintf(w, "  %s: %s\n", name, text)
+		fmt.Fprintf(w, "  %s: %s\n", name, shown)
 	}
 }
 

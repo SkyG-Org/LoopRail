@@ -10,6 +10,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // The statuses of a step, as the step event has them.
@@ -469,18 +470,28 @@ const LabelMax = 24
 // value, a value with no words, and text that is not JSON, such as a
 // value the run cut short.
 func Short(raw string) string {
+	label := text.OneLine(shortWords(raw))
+	cut := text.ClipHard(label, LabelMax)
+	if cut == label {
+		return label
+	}
+	return strings.TrimRight(strings.TrimSuffix(cut, text.Ellipsis), " ") + text.Ellipsis
+}
+
+// shortWords is the words Short names an item by, not yet cut.
+func shortWords(raw string) string {
 	var v any
 	if raw == "" || json.Unmarshal([]byte(raw), &v) != nil {
 		return ""
 	}
 	switch v := v.(type) {
 	case string:
-		return clipLabel(v)
+		return v
 	case float64, bool:
-		return clipLabel(raw)
+		return raw
 	case map[string]any:
 		if id := itemID(v); id != "" {
-			return clipLabel(id)
+			return id
 		}
 		if t := itemTitle(v); t != "" {
 			return shortTitle(t)
@@ -543,23 +554,22 @@ var (
 
 // shortTitle is a title shortened, as the Expert page's loopback.short
 // does: its issue and the words before it, as #863 follow-ups, else the
-// title, cut to LabelMax.
+// title.
 func shortTitle(t string) string {
 	ref := issueRef.FindString(t)
 	if ref == "" {
-		return clipLabel(t)
+		return t
 	}
 	head, _, _ := strings.Cut(t, ":")
 	head = strings.Join(strings.Fields(issueWord.ReplaceAllString(head, " ")), " ")
 	if head != "" {
 		ref += " " + strings.ToLower(head)
 	}
-	return clipLabel(ref)
+	return ref
 }
 
 // words names a value by its short words, the first three of 20
-// characters or fewer joined by /, else by its first word, cut to
-// LabelMax.
+// characters or fewer joined by /, else by its first word.
 func words(vals []any) string {
 	var all, short []string
 	for _, x := range vals {
@@ -572,7 +582,7 @@ func words(vals []any) string {
 		default:
 			continue
 		}
-		if w = strings.Join(strings.Fields(w), " "); w == "" {
+		if w = text.OneLine(w); w == "" {
 			continue
 		}
 		all = append(all, w)
@@ -582,9 +592,9 @@ func words(vals []any) string {
 	}
 	switch {
 	case len(short) > 0:
-		return clipLabel(strings.Join(short[:min(3, len(short))], "/"))
+		return strings.Join(short[:min(3, len(short))], "/")
 	case len(all) > 0:
-		return clipLabel(all[0])
+		return all[0]
 	}
 	return ""
 }
@@ -725,15 +735,6 @@ func (m *Run) itemValue(s *Step, i int) (string, int) {
 		return raw, 0
 	}
 	return raw, len(list)
-}
-
-// clipLabel is s on one line, cut to LabelMax.
-func clipLabel(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if r := []rune(s); len(r) > LabelMax {
-		return strings.TrimRight(string(r[:LabelMax-1]), " ") + "…"
-	}
-	return s
 }
 
 func (s *Step) clone() *Step {

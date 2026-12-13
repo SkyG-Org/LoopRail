@@ -289,7 +289,7 @@ func (r *run) fixNode(n *node, req *fixRequest) (*node, string, error) {
 	}
 	fx := &node{step: s, st: StepState{Name: name, Kind: s.Kind, Status: Pending}, fixOf: n}
 	fx.st.Model, fx.st.Brief, fx.st.Input = describe(r.e.File, s)
-	fx.st.Input = cmp.Or(fx.st.Input, oneLine(s.Description))
+	fx.st.Input = cmp.Or(fx.st.Input, summaryLine(s.Description))
 	return fx, cmp.Or(brief, strings.Join(commands, "\n")), nil
 }
 

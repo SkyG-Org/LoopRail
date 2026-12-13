@@ -208,7 +208,7 @@ func TestThePrinterWritesALinePerChange(t *testing.T) {
 10:00:00  run  title: Fix the login fixture
 10:00:00  run  running
 10:00:00  plan  running
-10:00:00  plan  passed  1m 5s
+10:00:00  plan  passed  1m05s
 10:00:00  build  running
 10:00:00  lint  running
 10:00:00  lint  failed  4s
@@ -359,5 +359,15 @@ func TestANarrowHeaderKeepsItsLeftSide(t *testing.T) {
 		if got := escapes.ReplaceAllString(header(st, width), ""); got != left {
 			t.Errorf("at width %d the header is %q, want %q", width, got, left)
 		}
+	}
+}
+
+// The header's clock says a run's time as the step table does.
+func TestTheRunClockSaysTimeAsTheStepTable(t *testing.T) {
+	start := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+	end := start.Add(3*time.Minute + 5*time.Second)
+	run := &runmodel.Run{Steps: []*runmodel.Step{{Name: "plan", Started: &start, Finished: &end}}}
+	if got := runClock(run, end); got != "3m05s" {
+		t.Errorf("runClock = %q, want 3m05s", got)
 	}
 }

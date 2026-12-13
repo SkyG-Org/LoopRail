@@ -56,7 +56,7 @@ func TestTheEndFallsBackToEveryStepsOutputsOnlyForAPassedRun(t *testing.T) {
 func TestTheEndShowsALongValueWhole(t *testing.T) {
 	long := "first line\n" + strings.Repeat("x", 200) + "\nlast line"
 	shown := endOf(t, 0, map[string]any{"report": long}, built())
-	if !strings.Contains(shown, "...") || !strings.Contains(shown, "report, whole:") {
+	if !strings.Contains(shown, "x…") || strings.Contains(shown, "…...") || !strings.Contains(shown, "report, whole:") {
 		t.Errorf("the end does not say the value was shortened:\n%s", shown)
 	}
 	for _, want := range []string{"    first line", "    " + strings.Repeat("x", 200), "    last line"} {

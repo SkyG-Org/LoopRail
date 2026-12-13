@@ -359,12 +359,12 @@ func (h *handlers) askOperator(ctx context.Context, _ *mcp.CallToolRequest, in a
 			return nil, nil, err
 		}
 		if !ended {
-			return text(answer, "The answer is in "+path+". Show the user the answer above."), nil, nil
+			return textResult(answer, "The answer is in "+path+". Show the user the answer above."), nil, nil
 		}
 	}
 	answer, path, err := h.o.Runs.AskRun(ctx, rv.facts.Dir, in.Question)
 	if err != nil {
 		return nil, nil, err
 	}
-	return text(answer, "The answer is in "+path+". Show the user the answer above."), nil, nil
+	return textResult(answer, "The answer is in "+path+". Show the user the answer above."), nil, nil
 }

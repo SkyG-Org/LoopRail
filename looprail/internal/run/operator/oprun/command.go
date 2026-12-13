@@ -45,7 +45,7 @@ func (o *Operator) command(step string, item *int, n int) {
 		return
 	}
 	o.emit(engine.OperatorEvent{Kind: engine.OperatorCommand, Step: step, Item: item,
-		Text: o.hide(fmt.Sprintf("asked a person to run command %d: %s", n, oneLine(c.Command, commandLine)))})
+		Text: o.hide(fmt.Sprintf("asked a person to run command %d: %s", n, folded(c.Command, commandLine)))})
 	c = o.answerCommand(c)
 	if err := o.folder.UpdateCommand(c); err != nil {
 		o.emit(engine.OperatorEvent{Kind: engine.OperatorCommand, Step: step, Item: item, Text: o.hide(err.Error())})
@@ -174,9 +174,9 @@ const commandLine = 200
 
 // noteResult keeps a line on what came of c for the operator's next turn.
 func (o *Operator) noteResult(c operator.Command) {
-	line := fmt.Sprintf("- Command %d, `%s`, which you asked a person to run: %s.", c.N, oneLine(c.Command, commandLine), c.Outcome())
+	line := fmt.Sprintf("- Command %d, `%s`, which you asked a person to run: %s.", c.N, folded(c.Command, commandLine), c.Outcome())
 	if c.Edited {
-		line += fmt.Sprintf(" They ran `%s` in its place.", oneLine(c.Ran, commandLine))
+		line += fmt.Sprintf(" They ran `%s` in its place.", folded(c.Ran, commandLine))
 	}
 	if c.State == operator.CommandRan {
 		line += fmt.Sprintf(" Read its output with operator.command_result, n = %d.", c.N)
