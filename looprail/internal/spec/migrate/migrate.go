@@ -64,7 +64,7 @@ func Migrators() []Migrator {
 	for _, m := range migrators {
 		out = append(out, m)
 	}
-	slices.SortFunc(out, func(a, b Migrator) int { return compareVersions(a.To, b.To) })
+	slices.SortFunc(out, func(a, b Migrator) int { return lrp.CompareVersionStrings(a.To, b.To) })
 	return out
 }
 
