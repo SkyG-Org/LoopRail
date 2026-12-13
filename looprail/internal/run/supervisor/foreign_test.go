@@ -88,6 +88,22 @@ func TestARunAnotherProcessStartedIsReportedWhileItRuns(t *testing.T) {
 	}
 }
 
+// The note of a live run another process runs says what the server does
+// with it: it answers the run, and only that process cancels or resumes it,
+// though the run has a checkpoint.
+func TestTheNoteOfARunAnotherProcessRunsSaysTheServerAnswersIt(t *testing.T) {
+	s, project, runs := foreignSupervisor(t)
+	foreignRun(t, runs, "code-1", rundir.State{Looprail: "code", File: "code.toml", Project: project, Started: time.Now().UTC()})
+	all, err := s.Runs("code-1")
+	if err != nil || len(all) != 1 || !all[0].Live || !all[0].Foreign {
+		t.Fatalf("%+v, %v", all, err)
+	}
+	want := fmt.Sprintf("run by process %d, which this server did not start: it reports and answers the run, and only that process can cancel or resume it", os.Getpid())
+	if all[0].Note != want {
+		t.Errorf("note %q, want %q", all[0].Note, want)
+	}
+}
+
 func TestAFolderOutsideTheRunsFolderIsNoRun(t *testing.T) {
 	s, project, _ := foreignSupervisor(t)
 	other := stoppedRun(t, t.TempDir(), "x-1", rundir.State{Looprail: "x", Project: project}, "")

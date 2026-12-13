@@ -298,12 +298,14 @@ func (s *Supervisor) apply(name, dir string, lk look, byID bool) {
 	case lk.owned:
 		r.foreign, r.live, r.pid = true, lk.live, lk.pid
 		s.follow()
-		r.note = fmt.Sprintf("run by %s, which this server did not start: it reports the run and cannot cancel, resume or answer it", ownerText(lk.pid))
+		r.note = foreignNote(lk.pid)
 	default:
 		r.foreign, r.live, r.pid = false, false, 0
 		r.note = fmt.Sprintf("started outside this server and read from %s", dir)
 	}
-	if rundir.HasCheckpoint(dir) && !(lk.st.Finished != nil && lk.st.End == rundir.EndPassed) {
+	// Only the process that runs a run can resume it, so the note offers
+	// resume_looprail once that process has let go of its folder.
+	if !lk.owned && rundir.HasCheckpoint(dir) && !(lk.st.Finished != nil && lk.st.End == rundir.EndPassed) {
 		r.note += "; resume_looprail continues it"
 	}
 	// A rewrite that changes nothing the server knows wakes nobody.
@@ -319,6 +321,14 @@ func (r *run) fromLook(lk look) {
 	r.started, r.finished = lk.st.Started, lk.st.Finished
 	r.exit, r.exitErr, r.cancelled, r.startErr, r.output, r.errors, r.given = nil, "", false, "", nil, nil, ""
 	r.events = r.dir
+}
+
+// foreignNote is the note of a run the process pid runs, which this server
+// did not start. The server reports the run, answers it and sends it
+// controls and signals, as a run takes those from any front end; only its
+// process can cancel or resume it.
+func foreignNote(pid int) string {
+	return fmt.Sprintf("run by %s, which this server did not start: it reports and answers the run, and only that process can cancel or resume it", ownerText(pid))
 }
 
 func ownerText(pid int) string {
