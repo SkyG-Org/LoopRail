@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // ResponseLines are the operator's response to a failure question, as a

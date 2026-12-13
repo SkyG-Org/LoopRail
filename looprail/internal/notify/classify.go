@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // The forms a run shows before it starts, each a needs-input key of its

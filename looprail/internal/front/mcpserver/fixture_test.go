@@ -3,8 +3,8 @@ package mcpserver
 import (
 	"fmt"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // fixture is a run in state, with the server facts f and the model m,

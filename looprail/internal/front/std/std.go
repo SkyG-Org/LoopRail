@@ -1,6 +1,6 @@
 // Package std is the --std front end: events go to stdout and answers come
 // from stdin, one JSON object per line. The lines are the types of
-// front/events; this package turns the engine's types into them.
+// protocol/events; this package turns the engine's types into them.
 package std
 
 import (
@@ -14,7 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 

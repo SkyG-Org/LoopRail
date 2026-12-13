@@ -2,8 +2,8 @@ package mcpserver
 
 import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // The states of a run, as the tools report them.

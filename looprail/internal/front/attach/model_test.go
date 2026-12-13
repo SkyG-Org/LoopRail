@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 var _ Front = (*Adapter)(nil)

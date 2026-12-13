@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // fullRun is the run of the full status of rv.

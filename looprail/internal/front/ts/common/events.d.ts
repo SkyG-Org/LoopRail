@@ -1,7 +1,7 @@
 // The --std events the simple page's server draws the page from, as
-// front/events defines them, and the replies the page posts. They are
+// protocol/events defines them, and the replies the page posts. They are
 // declared once, here, for the page's script; TestEventTypesMatchTheProtocol
-// holds each field to the JSON of front/events.
+// holds each field to the JSON of protocol/events.
 
 declare namespace Std {
   interface DesignTake {

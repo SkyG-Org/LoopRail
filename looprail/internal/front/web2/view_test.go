@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // The page reads real runs as their events tell them, at points a person

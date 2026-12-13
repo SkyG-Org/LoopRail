@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 func TestMain(m *testing.M) { os.Exit(browsertest.Run(m)) }

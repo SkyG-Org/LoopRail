@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 func endOf(t *testing.T, exit int, outputs map[string]any, steps ...events.Step) string {

@@ -75,7 +75,7 @@ The server follows each run's [`--std` protocol](../protocol/README.md) as the t
 | `signal` | `signal_looprail`, whose answer is what became of the signal |
 | `done` | `get_looprail_status`: how the run ended, its exit, outputs and wait time |
 
-Each reply has a tool that sends it, appended to the run folder's `replies.jsonl` as its type in `internal/front/events`:
+Each reply has a tool that sends it, appended to the run folder's `replies.jsonl` as its type in `internal/protocol/events`:
 
 | Reply | Sent by |
 | --- | --- |

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // replay applies each line, as events.jsonl holds it, to a new model, and

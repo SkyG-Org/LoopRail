@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // The packages of the types an MCP answer is made of: the server's own,
@@ -31,7 +31,7 @@ type provenance struct {
 // <answer type>.<JSON name>, by reflection. A field shows the --std names
 // its std tag lists, each of which must be a name of the manifest names,
 // with the names above each and the event field of its event, which says
-// what the answer's own place says; one of a type of front/events shows
+// what the answer's own place says; one of a type of protocol/events shows
 // the whole of each, every name under it too, as an answer that is an
 // event does. A field that is a server fact, by its key in facts, is not
 // walked into, as the entry covers what it holds, but shows what its std

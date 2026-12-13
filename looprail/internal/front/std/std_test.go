@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 type reader struct {

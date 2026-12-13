@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 func TestMigrateUpdatesCancelsAndRefusesWhenNotOpen(t *testing.T) {

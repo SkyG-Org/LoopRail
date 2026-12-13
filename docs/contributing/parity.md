@@ -20,7 +20,7 @@ This page covers the checks that hold the front ends to the `--std` protocol: th
 ## What each checks
 
 - Event coverage: one consumer reading a name covers it for none but itself. The MCP server consumes what its answers' `std` tags name, so only its ignores are written by hand. Each field of the `design` event the page says it consumes is read by one named script: `state/live-design.ts`, or the script `designReaders` in `front/parity` names for it, such as `state/live-state.ts` for the state and `detail/live-detail.ts` for a wait step's settings. Another script reading a field does not count.
-- Field provenance: the test walks the answer types of `mcpserver.Answers()` by reflection. A field of a `front/events` type shows its names and every name under them. A server fact is not walked into, and one no answer has fails too.
+- Field provenance: the test walks the answer types of `mcpserver.Answers()` by reflection. A field of a `protocol/events` type shows its names and every name under them. A server fact is not walked into, and one no answer has fails too.
 - Answers: field provenance, element coverage and the replies read `mcpserver.Answers()`, so a tool or resource it leaves out would pass all three. `TestAnswersAreEveryToolAndRunResource` holds it to the tools the server lists, which are `Catalog()`'s, and to its resources of runs: every template, and every resource listed under `looprail://runs` or `looprail://run/`.
 - Replies: each tool says the replies it sends in its `Answer.Replies`. `TestEachReplyGoesToALiveRunAsItsType` calls every write tool against a run the test runs, and fails on a tool that sends a reply its `Answer` does not name, or names one it does not send. A call in `front/mcpserver` that writes a file, removes one, or starts or signals a process fails, unless `mcpWrites` in `replies_test.go` allows it with its reason.
 - Import rules: `front/web`, `front/web2`, `front/tui`, `front/term` and `front/mcpserver` reach none of `run/engine`, `run/flow`, `run/operator`, `run/supervisor` and `run/rundir`. They may reach one only through a package `exempt` in `layering_test.go` names with its reason: `front/attach`, `front/content` and `lrinfo`.
@@ -45,17 +45,17 @@ This page covers the checks that hold the front ends to the `--std` protocol: th
 | Answers                 | `the tool get_looprail_trail has no Answer: add it to Answers in answers.go, with what it answers with and the replies it sends`               |
 | A tool's replies        | `set_looprail_title sent the reply control, which its Answer does not name`                                                                     |
 | Writes to a run         | `front/mcpserver/probe.go: os.WriteFile at line [10] writes to a run, or starts or signals a process, by a way other than a reply or the Runs interface` |
-| Import rules            | `front/mcpserver reaches run/supervisor: front/mcpserver -> run/supervisor; read the --std events of front/events instead`                     |
+| Import rules            | `front/mcpserver reaches run/supervisor: front/mcpserver -> run/supervisor; read the --std events of protocol/events instead`                     |
 | Element coverage        | `the MCP tool get_looprail_probe, of runs, is named by no element and no view of the app in ../parity.toml`                                     |
 | Same facts, MCP and TUI | `data-el="line", as MCP's get_looprail_steps shows it, and the TUI's steps pane differ on steps at row 2: MCP shows "test passed", the TUI "test failed"` |
 | Same call               | `mcp's front end got other events than run --web's: line 3: ...`, or a wait for `looprail mcp` to follow the run that times out                 |
 
 ## When you change a front end
 
-Start at `front/events`: a front end shows what the protocol carries, so a change to what one shows begins as a change to the protocol.
+Start at `protocol/events`: a front end shows what the protocol carries, so a change to what one shows begins as a change to the protocol.
 
-- A new event or field: add it to `front/events` and run `looprail-dev gen`, which the `std` check holds. Then have `front/model` consume or ignore it, and the page, the TUI and the MCP server each consume or ignore it with a reason. The MCP server consumes it by a `std` tag on the answer field that shows it.
-- A new reply: add it to `front/events`, and send it from the MCP tool that does what it says, listed in its `Answer.Replies` and called in `TestEachReplyGoesToALiveRunAsItsType`, or ignore it in `mcpReplyIgnores` with a reason.
+- A new event or field: add it to `protocol/events` and run `looprail-dev gen`, which the `std` check holds. Then have `front/model` consume or ignore it, and the page, the TUI and the MCP server each consume or ignore it with a reason. The MCP server consumes it by a `std` tag on the answer field that shows it.
+- A new reply: add it to `protocol/events`, and send it from the MCP tool that does what it says, listed in its `Answer.Replies` and called in `TestEachReplyGoesToALiveRunAsItsType`, or ignore it in `mcpReplyIgnores` with a reason.
 - A new field of an MCP answer: name the `--std` events and fields it shows in its `std` tag. A field no event carries is a `server_fact` of `parity.toml`, as `<answer type>.<JSON name>`, with why only the server knows it.
 - A new tool or resource: add it to `mcpserver.Answers()`, and name it in the `mcp` of the element that shows it, or of a view of the app. A tool that reads a part of a run answers what its resource gives.
 - A new element of the page or pane of the TUI: give it its entry in `parity.toml`, with its pane and its `mcp`, or exemptions with their reasons.

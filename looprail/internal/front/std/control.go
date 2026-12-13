@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // controlState is the function that does a control reply's action, nil

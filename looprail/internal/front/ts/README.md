@@ -6,7 +6,7 @@ This folder holds the TypeScript of the two web pages `--web` serves, the Simple
 
 | Folder | Holds |
 | ------ | ----- |
-| `common/` | The modules both pages share, such as `escape.ts` (the one `esc`), `markup.ts` (the one way in for built HTML), `values.ts` (secret names), `json.ts` (the value component) and `events.d.ts` (the `--std` events the Simple page reads). `TestEventTypesMatchTheProtocol` holds those to `front/events`. |
+| `common/` | The modules both pages share, such as `escape.ts` (the one `esc`), `markup.ts` (the one way in for built HTML), `values.ts` (secret names), `json.ts` (the value component) and `events.d.ts` (the `--std` events the Simple page reads). `TestEventTypesMatchTheProtocol` holds those to `protocol/events`. |
 | `simple/` | The Simple page, with its `tsconfig.json`. |
 | `expert/<area>/` | The Expert page, one folder per area, such as `page/` and `shell/`, with one `tsconfig.json` for the page in `expert/`. |
 | `stamp/` | The Go command `go generate` runs after `tsc`, below. |

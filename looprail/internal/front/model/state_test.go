@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // stateLine is a state event of the run key, under prefix, with values and,

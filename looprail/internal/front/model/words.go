@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // Elapsed says how long a step ran as 1h02m, 3m07s or 12s, so every front

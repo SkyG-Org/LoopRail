@@ -14,7 +14,7 @@
 // name, so it reads each field of the design as one.
 namespace looprail.liveDesign {
   // Runs is the looprail a looprail step runs, as the design event names
-  // it: the fields of the DesignRuns of front/events the page reads.
+  // it: the fields of the DesignRuns of protocol/events the page reads.
   export interface Runs {
     looprail: string;
     path: string;
@@ -23,7 +23,7 @@ namespace looprail.liveDesign {
   }
 
   // Step is a step of the design event: what Std.DesignStep declares, and
-  // the fields of the DesignStep of front/events only the Expert page
+  // the fields of the DesignStep of protocol/events only the Expert page
   // reads.
   export interface Step extends Std.DesignStep {
     brief?: string;
@@ -35,14 +35,14 @@ namespace looprail.liveDesign {
   }
 
   // Llm is a model an agent's session tries: the DesignLLM of
-  // front/events.
+  // protocol/events.
   export interface Llm {
     provider?: string;
     model?: string;
     command?: string[];
   }
 
-  // Agent is a named agent of the design: the DesignAgent of front/events.
+  // Agent is a named agent of the design: the DesignAgent of protocol/events.
   export interface Agent {
     name: string;
     lifetime: string;
@@ -52,7 +52,7 @@ namespace looprail.liveDesign {
 
   // Design is the design event as the page reads it: what Std.Design
   // declares, but its event, which the server's message names by its
-  // type, and the fields of the Design of front/events only the Expert
+  // type, and the fields of the Design of protocol/events only the Expert
   // page reads.
   export interface Design extends Omit<Std.Design, 'event' | 'steps'> {
     steps: Step[];
