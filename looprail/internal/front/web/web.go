@@ -403,36 +403,14 @@ func (w *Web) stir() {
 	w.stirred = make(chan struct{})
 }
 
-// The ends of a run, as the done event says them.
-const (
-	endPassed      = "passed"
-	endFailed      = "failed"
-	endCancelled   = "cancelled"
-	endInterrupted = "interrupted"
-)
-
-// endOf is how a run that exited with exit ended: end, the done event's,
-// else passed for exit 0 and failed otherwise, as for a producer that
-// sends no end.
-func endOf(end string, exit int) string {
-	switch end {
-	case endPassed, endFailed, endCancelled, endInterrupted:
-		return end
-	}
-	if exit == 0 {
-		return endPassed
-	}
-	return endFailed
-}
-
 // verdict says why a run that exited with exit ended as end.
 func verdict(exit int, end string) string {
 	switch end {
-	case endPassed:
+	case events.EndPassed:
 		return "every step passed or was skipped"
-	case endCancelled:
+	case events.EndCancelled:
 		return "a signal or its client stopped it"
-	case endInterrupted:
+	case events.EndInterrupted:
 		return "its server went away"
 	}
 	switch exit {

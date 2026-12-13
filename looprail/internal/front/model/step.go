@@ -15,19 +15,19 @@ import (
 
 // The statuses of a step, as the step event has them.
 const (
-	Pending = "pending"
-	Running = "running"
-	Passed  = "passed"
-	Failed  = "failed"
-	Skipped = "skipped"
+	Pending = string(spec.Pending)
+	Running = string(spec.Running)
+	Passed  = string(spec.Passed)
+	Failed  = string(spec.Failed)
+	Skipped = string(spec.Skipped)
 )
 
 // The outcomes of a failed step the step list names: it hit a usage limit,
 // its gate rejected it, or a wait step timed out.
 const (
-	OutcomeLimited  = "limited"
-	OutcomeRejected = "rejected"
-	OutcomeTimedOut = "timed_out"
+	OutcomeLimited  = spec.OutcomeLimited
+	OutcomeRejected = spec.OutcomeRejected
+	OutcomeTimedOut = spec.OutcomeTimedOut
 )
 
 // The kinds of attempt.

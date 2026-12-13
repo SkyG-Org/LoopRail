@@ -335,14 +335,7 @@ func (b *builder) endOf() string {
 	if exit == nil {
 		return ""
 	}
-	switch b.run.End {
-	case "passed", "failed", "cancelled", "interrupted":
-		return b.run.End
-	}
-	if *exit == 0 {
-		return "passed"
-	}
-	return "failed"
+	return events.EndOf(b.run.End, exit)
 }
 
 // late says the page began following the run after the run started.
@@ -360,8 +353,8 @@ func (b *builder) now1(v *View) Now {
 	switch end := v.End; {
 	case end != "":
 		v.Icon, n.Class = end, end
-		n.Name = map[string]string{"passed": "Finished: passed", "failed": "Stopped after a failure",
-			"cancelled": "Cancelled", "interrupted": "Interrupted"}[end]
+		n.Name = map[string]string{events.EndPassed: "Finished: passed", events.EndFailed: "Stopped after a failure",
+			events.EndCancelled: "Cancelled", events.EndInterrupted: "Interrupted"}[end]
 		n.Sub = "Took " + spanWords(b.elapsed)
 		if w := b.waited(); w > 0 {
 			n.Sub += ", of which " + spanWords(w) + " waiting for you"
@@ -947,7 +940,7 @@ func (b *builder) title(v View) string {
 	}
 	switch {
 	case v.End != "":
-		return map[string]string{"passed": "Passed", "failed": "Failed", "cancelled": "Cancelled", "interrupted": "Interrupted"}[v.End] + " · " + name
+		return map[string]string{events.EndPassed: "Passed", events.EndFailed: "Failed", events.EndCancelled: "Cancelled", events.EndInterrupted: "Interrupted"}[v.End] + " · " + name
 	case v.Needs > 0:
 		return "Needs you · " + name
 	case b.focus != nil && b.focus.Leaf != nil:

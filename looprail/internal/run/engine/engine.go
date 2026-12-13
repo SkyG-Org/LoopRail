@@ -21,11 +21,11 @@ import (
 )
 
 const (
-	Pending = "pending"
-	Running = "running"
-	Passed  = "passed"
-	Failed  = "failed"
-	Skipped = "skipped"
+	Pending = string(spec.Pending)
+	Running = string(spec.Running)
+	Passed  = string(spec.Passed)
+	Failed  = string(spec.Failed)
+	Skipped = string(spec.Skipped)
 )
 
 // ItemState is one item of a for_each step.
@@ -45,18 +45,18 @@ type ItemState struct {
 
 // Limited is the outcome of a step that failed because its harness hit a
 // usage or rate limit. It is not a crash, so on_fail does not loop on it.
-const Limited = "limited"
+const Limited = spec.OutcomeLimited
 
 // Rejected is the outcome of a gate whose verdict or exit was not accepted,
 // which tells it apart from a gate that crashed. A gate whose on_fail names
 // a step downstream of it then counts as passed, with accepted false, so
 // that step and those before it run.
-const Rejected = "rejected"
+const Rejected = spec.OutcomeRejected
 
 // TimedOut is the outcome of a wait step whose last attempt failed as its
 // timeout ran out, which tells it apart from one whose condition reported a
 // failure (LRP-0041).
-const TimedOut = "timed_out"
+const TimedOut = spec.OutcomeTimedOut
 
 // StepState is the engine's record of one step. It is what the todo shows.
 type StepState struct {

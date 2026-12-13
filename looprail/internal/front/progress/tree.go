@@ -15,14 +15,14 @@ import (
 // asks a person what to do; a step that failed and asks nothing is Sent
 // when a gate's rejection sends the run back, and Stopped otherwise.
 const (
-	Pending = "pending"
-	Running = "running"
+	Pending = string(spec.Pending)
+	Running = string(spec.Running)
 	Asking  = "asking"
-	Failed  = "failed"
+	Failed  = string(spec.Failed)
 	Sent    = "sent"
 	Stopped = "stopped"
-	Passed  = "passed"
-	Skipped = "skipped"
+	Passed  = string(spec.Passed)
+	Skipped = string(spec.Skipped)
 	// Again is a step that passed in a round a gate sent back: it will
 	// run again.
 	Again = "again"

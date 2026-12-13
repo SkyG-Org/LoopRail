@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
@@ -61,10 +62,8 @@ func listRuns(project string) ([]runInfo, error) {
 		info := runInfo{Run: e.Name(), Dir: dir, Looprail: st.Looprail, File: st.File, Project: st.Project, Inputs: st.Inputs, Started: st.Started,
 			State: "unfinished", Steps: fmt.Sprintf("%d/%d", done, len(st.Steps)), live: rundir.Live(dir, st.Exit)}
 		switch {
-		case st.Exit != nil && *st.Exit == 0:
-			info.State = "passed"
 		case st.Exit != nil:
-			info.State = "failed (exit " + strconv.Itoa(*st.Exit) + ")"
+			info.State = endState(st.End, st.Exit)
 		case rundir.ShownPause(dir, st.Exit, st.Pause) != "":
 			info.State = st.Pause
 		}
@@ -614,4 +613,14 @@ func runText(r runInfo) string {
 		parts = append(parts, kv.value)
 	}
 	return strings.Join(parts, "\n")
+}
+
+// endState is how a run whose record holds end and exit ended, with the
+// exit code after failed, or empty while it goes.
+func endState(end string, exit *int) string {
+	e := events.EndOf(end, exit)
+	if e == events.EndFailed && exit != nil {
+		return fmt.Sprintf("%s (exit %d)", e, *exit)
+	}
+	return e
 }

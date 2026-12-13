@@ -14,10 +14,10 @@ const (
 	// runWaiting is a live run that asks nothing and whose steps at work
 	// all wait on their condition (LRP-0041).
 	runWaiting     = "waiting"
-	runPassed      = "passed"
-	runFailed      = "failed"
-	runCancelled   = "cancelled"
-	runInterrupted = "interrupted"
+	runPassed      = events.EndPassed
+	runFailed      = events.EndFailed
+	runCancelled   = events.EndCancelled
+	runInterrupted = events.EndInterrupted
 )
 
 // runStates are the states runState gives.

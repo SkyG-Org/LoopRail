@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -96,10 +97,10 @@ type NeedsPerson struct {
 
 // How a run ended, as State.End and the std done event say it.
 const (
-	EndPassed      = "passed"
-	EndFailed      = "failed"
-	EndCancelled   = "cancelled"
-	EndInterrupted = "interrupted"
+	EndPassed      = events.EndPassed
+	EndFailed      = events.EndFailed
+	EndCancelled   = events.EndCancelled
+	EndInterrupted = events.EndInterrupted
 )
 
 // Record writes a run's record as it happens.

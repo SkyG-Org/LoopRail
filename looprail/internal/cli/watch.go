@@ -423,10 +423,10 @@ func (w *watcher) dead(run *model.Run) int {
 func watchHeader(dir string, run *model.Run, now time.Time) string {
 	state := "running"
 	switch {
-	case run.Exit != nil && *run.Exit == 0:
-		state = "passed"
 	case run.Exit != nil:
-		state = fmt.Sprintf("failed (exit %d)", *run.Exit)
+		state = endState(run.End, run.Exit)
+	case deadRun(dir):
+		state = events.EndInterrupted
 	case rundir.ShownPause(dir, run.Exit, run.Pause) != "":
 		state = run.Pause
 	case len(waitingQuestions(run)) > 0:
@@ -442,6 +442,13 @@ func watchHeader(dir string, run *model.Run, now time.Time) string {
 		line += "  changes " + model.ChangesText(run.Changes)
 	}
 	return line
+}
+
+// deadRun says the record of the run in dir never finished and no process
+// holds it any more.
+func deadRun(dir string) bool {
+	st, err := rundir.Read(dir)
+	return err == nil && rundir.Dead(dir, st)
 }
 
 // looprailOf is the name of the looprail the run runs, as its design has

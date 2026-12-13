@@ -409,3 +409,25 @@ func TestRunsResumeDetachJSONResumesTheRun(t *testing.T) {
 		return err == nil && st.Exit != nil && *st.Exit == 0
 	})
 }
+
+// A cancelled run reads cancelled in the watch, in the status line and in
+// looprail runs, as its record says, and not failed for its exit code.
+func TestACancelledRunReadsCancelled(t *testing.T) {
+	p, home := t.TempDir(), t.TempDir()
+	projectRuns(t, p)
+	dir := filepath.Join(p, ".looprail", "runs", "wf-1")
+	startEvents(t, dir, "wf", "build").done(130, rundir.EndCancelled)
+	writeRun(t, p, "wf-1", `{"loop":"wf","started":"2026-11-09T09:00:00Z","finished":"2026-11-09T09:05:00Z","exit":130,"end":"cancelled","steps":[]}`, false)
+
+	w := startWatch(t, dir)
+	if got := w.exit(t); got != 1 || !strings.Contains(w.out.String(), "run wf-1  cancelled") {
+		t.Errorf("the watch exits %d:\n%s", got, w.out.String())
+	}
+	if runs, err := listRuns(p); err != nil || len(runs) != 1 || runs[0].State != rundir.EndCancelled {
+		t.Errorf("looprail runs lists %+v, %v", runs, err)
+	}
+	got := hookFor(t, map[string]any{"tool_name": "mcp__looprail__get_looprail_status", "tool_input": map[string]any{"run_id": "wf-1"}, "cwd": p}, home)
+	if !strings.HasPrefix(got, "⚙ wf wf-1: cancelled, ") {
+		t.Errorf("the status line: %q", got)
+	}
+}

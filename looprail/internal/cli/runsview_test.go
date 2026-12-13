@@ -473,11 +473,24 @@ func TestRunPageStaysOpenWhenTheFilterHidesTheRun(t *testing.T) {
 		t.Fatalf("open %v filter %d", m.open, m.filter)
 	}
 	m.stopping = true
-	writeRun(t, p, "x-1", `{"loop":"x","started":"2026-11-09T09:00:00Z","exit":130,"steps":[]}`, false)
+	writeRun(t, p, "x-1", `{"loop":"x","started":"2026-11-09T09:00:00Z","exit":130,"end":"cancelled","steps":[]}`, false)
 	next, _ := m.Update(refreshMsg{})
 	m = next.(runsView)
-	if !m.open || m.stopping || m.note != "The run stopped." || m.detail.info.State != "failed (exit 130)" {
+	if !m.open || m.stopping || m.note != "The run stopped." || m.detail.info.State != "cancelled" {
 		t.Errorf("open %v stopping %v note %q state %q", m.open, m.stopping, m.note, m.detail.info.State)
+	}
+	if len(m.runs) != 1 {
+		t.Errorf("a cancelled run is unfinished: shown %v of %v", ids(m.runs), ids(m.all))
+	}
+	for i, f := range runFilters {
+		if f.name == "failed" {
+			m.filter = i
+		}
+	}
+	next, _ = m.Update(refreshMsg{})
+	m = next.(runsView)
+	if !m.open || m.detail.info.State != "cancelled" {
+		t.Errorf("open %v state %q", m.open, m.detail.info.State)
 	}
 	if len(m.runs) != 0 || len(m.all) != 1 {
 		t.Errorf("shown %v of %v", ids(m.runs), ids(m.all))

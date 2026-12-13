@@ -387,3 +387,17 @@ func TestStatusOfAPausedRun(t *testing.T) {
 		}
 	}
 }
+
+// A record an older looprail wrote, with no end, reads failed with its exit
+// code.
+func TestStatusLineOfARecordWithNoEnd(t *testing.T) {
+	project, home := t.TempDir(), t.TempDir()
+	st := ticketRun()
+	exit := 1
+	st.Exit, st.Finished = &exit, ago(0)
+	writeLiveRun(t, project, "single-ticket-1", st, false)
+	got := hookFor(t, map[string]any{"tool_name": "mcp__looprail__get_looprail_status", "tool_input": map[string]any{"run_id": "single-ticket-1"}, "cwd": project}, home)
+	if !strings.HasPrefix(got, "⚙ single-ticket single-ticket-1: failed (exit 1), ") {
+		t.Errorf("got %q", got)
+	}
+}
