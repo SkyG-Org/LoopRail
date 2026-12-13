@@ -4,7 +4,6 @@
 package std
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -169,8 +168,7 @@ var replies = []struct {
 func (s *Std) read(in io.Reader) {
 	defer s.stop()
 	defer close(s.eof)
-	sc := bufio.NewScanner(in)
-	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	sc := events.NewScanner(in)
 	for sc.Scan() {
 		if line := bytes.TrimSpace(sc.Bytes()); len(line) > 0 {
 			s.dispatch(line)

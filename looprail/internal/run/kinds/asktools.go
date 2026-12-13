@@ -1,7 +1,6 @@
 package kinds
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -97,8 +96,7 @@ func (ab *askBridge) server(self []string) harness.MCPServer {
 // connection closing first withdraws the question.
 func (ab *askBridge) serve(conn net.Conn) {
 	defer conn.Close()
-	sc := bufio.NewScanner(conn)
-	sc.Buffer(nil, 16<<20)
+	sc := newPipeScanner(conn)
 	if !sc.Scan() {
 		return
 	}
@@ -636,8 +634,7 @@ func (a *AskTools) call(ctx context.Context, req askhuman.Request) (askhuman.Res
 	if _, err := conn.Write(append(b, '\n')); err != nil {
 		return askhuman.Result{}, fmt.Errorf("the run is gone: %w", err)
 	}
-	sc := bufio.NewScanner(conn)
-	sc.Buffer(nil, 16<<20)
+	sc := newPipeScanner(conn)
 	if !sc.Scan() {
 		if ctx.Err() != nil {
 			return askhuman.Result{}, ctx.Err()
