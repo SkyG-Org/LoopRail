@@ -277,7 +277,7 @@ func TestStatusCarriesTheRequestsBeforeTheSteps(t *testing.T) {
 func TestStatusOfARunAnotherProcessRunsGivesTheCallAndTheTerminalCommand(t *testing.T) {
 	q := question("q1", "gate")
 	q.Ask, q.Choices = "Go on?", []string{"retry", "stop"}
-	rv := fixture(runNeedsInput, Facts{ID: "code-1", Dir: "/runs/code-1", Foreign: true, PID: 42, Note: "run by process 42, which this server did not start"},
+	rv := fixture(runNeedsInput, Facts{ID: "code-1", Dir: "/runs/code-1", Foreign: true, PID: 42, Note: "run by process 42, which this server did not start: it reports and answers the run, and only that process can cancel or resume it"},
 		&model.Run{Design: &events.Design{Looprail: "code"}, Requests: []*model.Request{q}})
 	out := runStatus(rv, view{})
 	run := out.Runs[0]

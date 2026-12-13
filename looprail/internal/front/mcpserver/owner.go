@@ -100,8 +100,8 @@ type Facts struct {
 	// process of a foreign run.
 	Live bool
 	// Foreign says a process this server did not start runs the run: the
-	// server reports it from its run folder and cannot cancel, resume or
-	// answer it. PID is the process of the run, this server's runner or the
+	// server reports it from its run folder and answers it, and only that
+	// process can cancel or resume it. PID is the process of the run, this server's runner or the
 	// foreign one, while it runs.
 	Foreign bool
 	PID     int
