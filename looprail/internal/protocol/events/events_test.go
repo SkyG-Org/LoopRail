@@ -44,6 +44,17 @@ func TestTheProtocolKeepsItsOrder(t *testing.T) {
 	}
 }
 
+func TestCountTokens(t *testing.T) {
+	for n, want := range map[int]string{0: "0", 850: "850", 12345: "12.3k", 1_240_000: "1.24M"} {
+		if got := CountTokens(n); got != want {
+			t.Errorf("CountTokens(%d) = %q, want %q", n, got, want)
+		}
+	}
+	if (*Tokens)(nil).String() != "-" || (&Tokens{}).String() != "-" {
+		t.Error("no tokens is not -")
+	}
+}
+
 // Every example decodes back to its line's type and name.
 func TestDecodeReadsEveryExample(t *testing.T) {
 	msgs, err := Protocol()

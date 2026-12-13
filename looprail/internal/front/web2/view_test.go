@@ -864,8 +864,8 @@ func TestDetailsFollowTheSharedRules(t *testing.T) {
 		{render.Summary([]any{"a", "b", "c"}, 40, nil), "3 items: a, b, c"}, {render.Summary([]any{"alpha", "beta", "gamma", "delta", "epsilon", "zeta"}, 30, nil), "6 items: alpha, beta, gamma, …"},
 		{render.Summary([]any{map[string]any{"n": 1.0}}, 40, nil), `1 item: {"n":1}`}, {render.Summary([]any{}, 40, nil), "empty list"},
 		{render.Summary("the quick brown fox jumps over the lazy dog", 24, nil), "the quick brown fox…"},
-		{changes(1, nil), "1 change"}, {changes(3, &events.StateChange{Step: "build", Op: "set"}), "3 changes · last set by build"},
-		{changes(2, &events.StateChange{Step: "checks[1]/lint", Op: "append"}), "2 changes · last appended by checks[1]/lint"},
+		{changeNote(1, nil), "1 change"}, {changeNote(3, &events.StateChange{Step: "build", Op: "set"}), "3 changes · last set by build"},
+		{changeNote(2, &events.StateChange{Step: "checks[1]/lint", Op: "append"}), "2 changes · last appended by checks[1]/lint"},
 	} {
 		if c.got != c.want {
 			t.Errorf("got %q, want %q", c.got, c.want)

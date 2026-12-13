@@ -39,6 +39,9 @@ type failureCase struct {
 	fixName   string
 	fixNumber int
 	fixErr    error
+	// failedFix is the fix step that last failed, which the operator
+	// investigates the failure again with.
+	failedFix *FailedFix
 	// answer is the answer that moved the run, when it came, and the
 	// answer the question it answered recommended.
 	answer, recommended string
@@ -58,7 +61,7 @@ func (fc *failureCase) moved(action string, shown Question) {
 func (fc *failureCase) fixFailed(err error) {
 	fc.fixErr = err
 	ff := &FailedFix{Number: fc.fixNumber, Error: err.Error(), Tried: fc.fixes}
-	fc.failure.FixFailed = ff
+	fc.failedFix = ff
 	if fc.fix == nil {
 		fc.failure.SessionError = fmt.Sprintf("the fix step could not run: %v", err)
 		return

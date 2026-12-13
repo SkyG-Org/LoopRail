@@ -498,17 +498,8 @@ func typedQuestionOf(q *model.Request) (rundir.AgentQuestion, bool) {
 	if !agent && q.QuestionKind == "" {
 		return rundir.AgentQuestion{}, false
 	}
-	aq := rundir.AgentQuestion{Agent: agent, Kind: rundir.KindOf(q.QuestionKind), Schema: q.Schema, Default: q.Default}
-	for _, o := range q.Options {
-		aq.Options = append(aq.Options, engine.Option{ID: o.ID, Label: o.Label, Description: o.Description, Group: o.Group, Selected: o.Selected})
-	}
-	for _, a := range q.Attachments {
-		aq.Attachments = append(aq.Attachments, engine.Attachment{Path: a.Path, Label: a.Label, Size: a.Size, Type: a.Type})
-	}
-	if p := q.Proposal; p != nil {
-		aq.Proposal = &engine.Proposal{Value: p.Value, Text: p.Text, Evidence: p.Evidence}
-	}
-	return aq, true
+	return rundir.AgentQuestion{Agent: agent, Kind: rundir.KindOf(q.QuestionKind), Schema: q.Schema, Default: q.Default,
+		Options: q.Options, Attachments: q.Attachments, Proposal: q.Proposal}, true
 }
 
 // typedAnswer is the looprail runs answer command that answers the typed

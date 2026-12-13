@@ -57,7 +57,10 @@ type Step struct {
 const LineMax = 300
 
 // Files is what a step's agents read and edited and the commands the step
-// ran, each list with its first 200 entries and a count of the rest.
+// ran, over all its loops: the files once each, in the order first touched,
+// relative to the step's working directory when inside it, and the commands
+// in the order run. Each list keeps its first 200 entries and counts the
+// rest it dropped.
 type Files struct {
 	Read            []string `json:"read,omitempty"`
 	ReadDropped     int      `json:"read_dropped,omitempty"`

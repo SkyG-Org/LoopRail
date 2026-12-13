@@ -3,48 +3,8 @@ package engine
 import (
 	"path/filepath"
 	"slices"
-	"strconv"
 	"sync"
 )
-
-// Changes is what agents changed and read, counted from their tool calls:
-// the lines their edits added and removed, and how many distinct files they
-// edited and read.
-type Changes struct {
-	Added       int `json:"added"`
-	Removed     int `json:"removed"`
-	FilesEdited int `json:"files_edited,omitempty"`
-	FilesRead   int `json:"files_read"`
-}
-
-// String is the changes as a table shows them: "+12 -3, 4 files read", or
-// "-" for none.
-func (c *Changes) String() string {
-	if c == nil || *c == (Changes{}) {
-		return "-"
-	}
-	edited := ""
-	if c.FilesEdited > 0 {
-		edited = FilesEdited(c.FilesEdited) + ", "
-	}
-	return "+" + strconv.Itoa(c.Added) + " -" + strconv.Itoa(c.Removed) + ", " + edited + FilesRead(c.FilesRead)
-}
-
-// FilesEdited is a count of files edited: "1 file edited", "4 files edited".
-func FilesEdited(n int) string {
-	if n == 1 {
-		return "1 file edited"
-	}
-	return strconv.Itoa(n) + " files edited"
-}
-
-// FilesRead is a count of files read: "1 file read", "4 files read".
-func FilesRead(n int) string {
-	if n == 1 {
-		return "1 file read"
-	}
-	return strconv.Itoa(n) + " files read"
-}
 
 // Latest is the later of two run totals. Each count only grows, but the
 // events of looprail steps running at once can arrive out of order, so it
@@ -71,20 +31,6 @@ type Change struct {
 
 // FilesCap caps each list of a step's Files.
 const FilesCap = 200
-
-// Files is what a step's agents read and edited and the commands the step
-// ran, over all its loops: the files once each, in the order first touched,
-// relative to the step's working directory when inside it, and the commands
-// in the order run. Each list keeps its first FilesCap entries and counts
-// the rest it dropped.
-type Files struct {
-	Read            []string `json:"read,omitempty"`
-	ReadDropped     int      `json:"read_dropped,omitempty"`
-	Edited          []string `json:"edited,omitempty"`
-	EditedDropped   int      `json:"edited_dropped,omitempty"`
-	Commands        []string `json:"commands,omitempty"`
-	CommandsDropped int      `json:"commands_dropped,omitempty"`
-}
 
 // capList appends v to list unless the list is full, when it counts it in
 // dropped instead. It never writes to list's array, which the Files of

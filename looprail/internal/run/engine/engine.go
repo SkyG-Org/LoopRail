@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -116,68 +115,6 @@ type StepState struct {
 	// Session says why the step's named agent got a new session in place of
 	// the live one it shares, and is empty otherwise.
 	Session string `json:"session,omitempty"`
-}
-
-// Tokens is what agents spent. In and Out count the turns that ended: In
-// holds every input token, cached ones included. Context is the size of the
-// context of the turns still running, the only figure a harness reports
-// before a turn ends. Unknown is set when a turn was cut off and its harness
-// did not report what it spent: In and Out then leave that turn out.
-type Tokens struct {
-	In      int  `json:"in"`
-	Out     int  `json:"out"`
-	Context int  `json:"context,omitempty"`
-	Unknown bool `json:"unknown,omitempty"`
-}
-
-// Add returns the sum of t and o.
-func (t Tokens) Add(o Tokens) Tokens {
-	return Tokens{In: t.In + o.In, Out: t.Out + o.Out, Context: t.Context + o.Context, Unknown: t.Unknown || o.Unknown}
-}
-
-// String is the tokens as a table shows them: "120.4k in / 6.1k out", with
-// ", 45.2k context" while a turn runs, or "-" for none. A cut-off turn's
-// unknown spend reads "unknown (cut off)" alone, or " + unknown" after the
-// figures.
-func (t *Tokens) String() string {
-	if t == nil {
-		return "-"
-	}
-	return FormatTokens(t.In, t.Out, t.Context, t.Unknown)
-}
-
-// FormatTokens writes tokens as Tokens.String does, for the front ends that
-// keep tokens in a type of their own.
-func FormatTokens(in, out, context int, unknown bool) string {
-	var parts []string
-	switch {
-	case in > 0 || out > 0:
-		spent := CountTokens(in) + " in / " + CountTokens(out) + " out"
-		if unknown {
-			spent += " + unknown"
-		}
-		parts = append(parts, spent)
-	case unknown:
-		parts = append(parts, "unknown (cut off)")
-	}
-	if context > 0 {
-		parts = append(parts, CountTokens(context)+" context")
-	}
-	if len(parts) == 0 {
-		return "-"
-	}
-	return strings.Join(parts, ", ")
-}
-
-// CountTokens writes a token count short: 850, 12.3k, 1.24M.
-func CountTokens(n int) string {
-	switch {
-	case n < 1000:
-		return strconv.Itoa(n)
-	case n < 1_000_000:
-		return strconv.FormatFloat(float64(n)/1000, 'f', 1, 64) + "k"
-	}
-	return strconv.FormatFloat(float64(n)/1_000_000, 'f', 2, 64) + "M"
 }
 
 // TotalTokens adds up the steps' tokens, nil when none spent any.
@@ -390,8 +327,11 @@ type Question struct {
 	// Choices are the actions an answer may name: a failure's, or those a
 	// human step declares.
 	Choices []string
-	// Failure is set when the question is about a failed step.
-	Failure *Failure
+	// Failure is set when the question is about a failed step, and
+	// FixFailed once a fix step for it failed: the fix step that last
+	// failed, which the operator investigates the failure again with.
+	Failure   *Failure
+	FixFailed *FailedFix
 	// About says what a question about no step is about, such as
 	// AboutOperatorQueue, and is empty for a step's question. Command is
 	// the command an AboutOperatorCommand question asks a person to run.
@@ -449,33 +389,6 @@ const (
 	QuestionForm        = "form"
 )
 
-// Option is one option of a choice or multi_choice question.
-type Option struct {
-	ID          string `json:"id"`
-	Label       string `json:"label,omitempty"`
-	Description string `json:"description,omitempty"`
-	Group       string `json:"group,omitempty"`
-	Selected    bool   `json:"selected,omitempty"`
-}
-
-// Attachment is a file a question shows: its path, a label, its size in
-// bytes and its media type.
-type Attachment struct {
-	Path  string `json:"path"`
-	Label string `json:"label,omitempty"`
-	Size  int64  `json:"size,omitempty"`
-	Type  string `json:"type,omitempty"`
-}
-
-// Proposal is the answer the run's operator proposes to an agent's
-// question: a value in the question's kind, a text note, and what it rests
-// on.
-type Proposal struct {
-	Value    any    `json:"value,omitempty"`
-	Text     string `json:"text,omitempty"`
-	Evidence string `json:"evidence,omitempty"`
-}
-
 // BadAnswer is an answer a question's Check refuses: Field names what is
 // wrong in it, as values or values.<form field>, and Msg why.
 type BadAnswer struct {
@@ -524,44 +437,6 @@ const (
 	CommandRunEdited = "run_edited"
 	CommandDecline   = "decline"
 )
-
-// CommandAsk is the command an AboutOperatorCommand question asks a person
-// to run: its text, the folder it runs in, and why the operator asks.
-type CommandAsk struct {
-	Run string
-	Cwd string
-	Why string
-}
-
-// Failure is what a failed step left, for the person who decides what
-// happens next.
-type Failure struct {
-	// Error is the step's error, without the output tail.
-	Error string `json:"error"`
-	// Output is the end of the failed command's output.
-	Output string `json:"output,omitempty"`
-	// Log is the absolute path of the failed step run's log folder,
-	// logs/<session>/<step>~<loop>[~<item>]/, whose output records hold the
-	// failed command's whole output.
-	Log string `json:"log,omitempty"`
-	// Summary says in at most four sentences what failed and the likely
-	// cause, as the live session of an agent that saw the work wrote it,
-	// LimitedSummary for a usage limit, or NoSummary when the session gave
-	// none in time. It is empty when no live session saw the work.
-	Summary string `json:"summary,omitempty"`
-	// Reply is what the agent's live session answered the person's last
-	// ask.
-	Reply string `json:"reply,omitempty"`
-	// SessionError says why the last ask or feedback to the agent's live
-	// session, or the fix before a retry, failed or timed out.
-	SessionError string `json:"session_error,omitempty"`
-	// Operator is the operator's response once it investigated, nil before
-	// and with no operator.
-	Operator *OperatorResponse `json:"operator,omitempty"`
-	// FixFailed is the fix step that last failed for this failure, which
-	// the operator investigates the failure again with. It is nil before.
-	FixFailed *FailedFix `json:"-"`
-}
 
 // Answer is a person's answer: one of the question's choices, or text, or
 // both. An answer with no action is a plain text answer, as older clients

@@ -18,7 +18,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -54,8 +53,8 @@ func startAliases(t *testing.T, project, home string, global bool) *aliasHarness
 	if global {
 		scope = home
 	}
-	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: []string{"false"}})
-	s := New(Options{Version: "test", Dir: project, Home: home, Global: global, Runs: supervised{sup: sup}, Log: h.log, RescanEvery: 20 * time.Millisecond})
+	sup := Supervise(scope, project, []string{"false"})
+	s := New(Options{Version: "test", Dir: project, Home: home, Global: global, Runs: supervised{SupervisorRuns: sup}, Log: h.log, RescanEvery: 20 * time.Millisecond})
 	st, ct := mcp.NewInMemoryTransports()
 	ss, err := s.Connect(context.Background(), st, nil)
 	if err != nil {

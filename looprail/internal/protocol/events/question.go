@@ -135,13 +135,29 @@ type CommandAsk struct {
 // Failure is what a failed step left, for the person who decides what
 // happens next.
 type Failure struct {
-	Error        string            `json:"error"`
-	Output       string            `json:"output,omitempty"`
-	Log          string            `json:"log,omitempty"`
-	Summary      string            `json:"summary,omitempty"`
-	Reply        string            `json:"reply,omitempty"`
-	SessionError string            `json:"session_error,omitempty"`
-	Operator     *OperatorResponse `json:"operator,omitempty"`
+	// Error is the step's error, without the output tail.
+	Error string `json:"error"`
+	// Output is the end of the failed command's output.
+	Output string `json:"output,omitempty"`
+	// Log is the absolute path of the failed step run's log folder,
+	// logs/<session>/<step>~<loop>[~<item>]/, whose output records hold the
+	// failed command's whole output.
+	Log string `json:"log,omitempty"`
+	// Summary says in at most four sentences what failed and the likely
+	// cause, as the live session of an agent that saw the work wrote it,
+	// engine.LimitedSummary for a usage limit, or engine.NoSummary when the
+	// session gave none in time. It is empty when no live session saw the
+	// work.
+	Summary string `json:"summary,omitempty"`
+	// Reply is what the agent's live session answered the person's last
+	// ask.
+	Reply string `json:"reply,omitempty"`
+	// SessionError says why the last ask or feedback to the agent's live
+	// session, or the fix before a retry, failed or timed out.
+	SessionError string `json:"session_error,omitempty"`
+	// Operator is the operator's response once it investigated, nil before
+	// and with no operator.
+	Operator *OperatorResponse `json:"operator,omitempty"`
 }
 
 // The verdicts of an investigation: VerdictAnswer when the operator
@@ -191,9 +207,12 @@ type Recommendation struct {
 	Evidence string `json:"evidence,omitempty"`
 }
 
-// FixProposal is a fix step the operator proposes: a shell step with
-// Commands, or one script in them, then Verify, or an agent step with
-// Brief.
+// FixProposal is a fix step the operator proposes, written to
+// operator/proposals/<Number>.toml: a shell step with Commands or an agent
+// step with Brief. Answering fix runs it as the step fix-<Number> of this
+// run only. Script says Commands is one multi-line script, run as one
+// command, as a person's edit of it is. A shell step runs Verify after
+// Commands, in the same step. Reverts and Checked are only shown.
 type FixProposal struct {
 	Number      int      `json:"number"`
 	Kind        string   `json:"kind"`

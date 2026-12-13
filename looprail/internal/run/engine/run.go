@@ -920,7 +920,7 @@ func (r *run) takeOver(ctx context.Context, n *node, fc *failureCase, sc *scope,
 		key := r.pool.liveKey(talk)
 		failed := *f
 		q := v.ask(Question{Step: n.step.Name, Ask: FailedAsk(n.step.Name, n.step.Kind, failure),
-			Choices: failureChoices(canRetry, key.key != ""), Failure: &failed})
+			Choices: failureChoices(canRetry, key.key != ""), Failure: &failed, FixFailed: fc.failedFix})
 		if fc.asked.IsZero() {
 			fc.asked = time.Now()
 		}

@@ -966,7 +966,7 @@ func (o *Operator) Investigate(ctx context.Context, q engine.Question) (*engine.
 	o.mu.Lock()
 	unit := stepKey(q.Step, q.Item)
 	key := unit + "~" + strconv.Itoa(o.loops[unit]) + "~" + strconv.Itoa(o.retries[unit])
-	if ff := q.Failure.FixFailed; ff != nil {
+	if ff := q.FixFailed; ff != nil {
 		key += "~fix" + strconv.Itoa(ff.Tried)
 	}
 	again := o.investigated[key]

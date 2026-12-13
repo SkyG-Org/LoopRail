@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // EntryKind is the effect of a tool call a journal entry records.
@@ -64,11 +66,9 @@ type CommandRequest struct {
 	N int `json:"n"`
 }
 
-// AccessRequest is access the operator did not have.
-type AccessRequest struct {
-	What string `json:"what"`
-	Why  string `json:"why"`
-}
+// AccessRequest is access the operator did not have, as a failure's
+// operator response lists it.
+type AccessRequest = events.AccessRequest
 
 // GiveUp ends an investigation with no answer.
 type GiveUp struct {
