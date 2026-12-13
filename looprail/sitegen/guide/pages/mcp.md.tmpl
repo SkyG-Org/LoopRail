@@ -23,7 +23,7 @@ Each run is a child process, `looprail run --std`, in its own run folder, `<LOOP
 
 A run another process runs, such as `looprail run --detach`, a terminal or another session's server, is a foreign run:
 
-- The server finds it in the runs folder on each `get_looprail_status`, however late it started. It follows its events, as the terminal UI and the pages do, for every run it reports, its own included: its state, steps, tokens, changes, operator notes and open questions, and its outputs once it ended. A run folder an older looprail wrote, with no events, is replayed from its record.
+- The server finds it in the runs folder on each `get_looprail_status`, however late it started. It follows its events, as the terminal UI and the pages do, for every run it reports, its own included: its state, steps, tokens, changes, operator notes and open questions, and its outputs once it ended. A run folder an older looprail wrote, with no `events.jsonl`, is not followed.
 - `run_id` is its id or the path of its run folder, which must be a folder of the project's runs folder. The answer marks it with `foreign` and the process id in its note, and `wait_seconds` returns when its events change.
 - Once a call has seen it, the server follows its events while its process holds its folder, with no call needed, so `tasks/result` and `notifications/tasks/status` follow it. A foreign run started after the last call is found by the next one.
 - When that run's folder is deleted, the server drops it: it stops being foreign and followed, is reported as `interrupted` with the note "started outside this server; its folder <dir> is gone", and its folder's stamp is forgotten, so a folder that reappears there is read again.

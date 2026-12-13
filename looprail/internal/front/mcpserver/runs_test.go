@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -438,106 +438,27 @@ func TestAReadThatChangesNothingWakesNoWaiter(t *testing.T) {
 	}
 }
 
-// A live run whose folder an older looprail wrote, with no events, is
-// replayed once into its model, as a pane builds its own: it keeps one
-// session and each event once. A later follow builds the model afresh and
-// counts no change when the record says what it said.
-func TestALiveRunWithNoEventsIsReplayedOnce(t *testing.T) {
+// A run folder an older looprail wrote, with no events.jsonl, is reported
+// with why it cannot be followed, and a status that reads it again does
+// not follow it again while the same process runs it.
+func TestARunFolderWithNoEventsIsReportedWithWhy(t *testing.T) {
 	dir := t.TempDir()
-	rec, err := rundir.Open(dir, rundir.State{Looprail: "demo", Started: time.Now()}, false)
-	if err != nil {
+	if err := os.WriteFile(filepath.Join(dir, rundir.StateFile), []byte(`{"looprail":"demo"}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { rec.Finish(1, rundir.EndFailed) })
-	running := []engine.StepState{
-		{Name: "code", Kind: "agent", Status: engine.Passed, Loops: 1},
-		{Name: "test", Kind: "shell", Status: engine.Running, Loops: 1},
-	}
-	rec.Changed(engine.Event{Step: "test", Status: engine.Running, Loops: 1}, running)
-	f := Facts{ID: "old-1", Dir: dir, Live: true, Foreign: true, Started: time.Now()}
-	runs := newFakeRuns(f)
-	tr := startTracker(t, runs)
-	once := func(what string) runView {
-		t.Helper()
+	tr := startTracker(t, newFakeRuns(Facts{ID: "old-1", Dir: dir, Events: dir, Live: true, Foreign: true, Started: time.Now()}))
+	for range 3 {
 		rv, err := tr.one("old-1")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if rv.m.Session > 1 || len(rv.m.Sessions) > 0 {
-			t.Errorf("%s: session %d, sessions %+v, want the one", what, rv.m.Session, rv.m.Sessions)
-		}
-		_, p, _ := tr.events("old-1", nil, keepEvents)
-		seen := map[string]bool{}
-		for _, raw := range p.Events {
-			if seen[string(raw)] {
-				t.Errorf("%s: the event %s came twice", what, raw)
-			}
-			seen[string(raw)] = true
-		}
-		return rv
-	}
-	if rv := once("first read"); rv.m.Step("test") == nil || rv.m.Step("test").Status != engine.Running {
-		t.Fatalf("the first read shows the steps %+v", rv.m.Steps)
-	}
-	rec.Changed(engine.Event{Step: "test", Status: engine.Passed, Loops: 1}, []engine.StepState{
-		{Name: "code", Kind: "agent", Status: engine.Passed, Loops: 1},
-		{Name: "test", Kind: "shell", Status: engine.Passed, Loops: 1},
-	})
-	if err := rec.Finish(0, rundir.EndPassed); err != nil {
-		t.Fatal(err)
-	}
-	waitfor.WaitFor(t, "the replay to end with the run", func() bool {
-		tr.mu.Lock()
-		defer tr.mu.Unlock()
-		fr := tr.byID["old-1"]
-		return !fr.following && fr.m.Exit != nil
-	})
-	f.Live = false
-	runs.set(f)
-	ended := once("the end")
-	_, before, _ := tr.events("old-1", nil, keepEvents)
-
-	// The server follows a run its facts say is live again from the start.
-	f.Live = true
-	runs.set(f)
-	waitfor.WaitFor(t, "a second replay to end", func() bool {
-		tr.mu.Lock()
-		defer tr.mu.Unlock()
-		fr := tr.byID["old-1"]
-		return fr.attempt > 1 && !fr.following
-	})
-	f.Live = false
-	runs.set(f)
-	again := once("a second replay")
-	// Its facts said it is live, then not, which changes its state alone.
-	_, ds, ok, _ := tr.since("old-1", ended.version)
-	for _, d := range ds {
-		if d.What != DeltaState {
-			t.Errorf("a second replay of the same record logged the change %+v", d)
+		if errs := runErrors(rv); !slices.Contains(errs, "reading the run's events: "+attach.ErrNoEvents.Error()) {
+			t.Errorf("the run's errors are %q, want why it cannot be followed", errs)
 		}
 	}
-	if !ok {
-		t.Errorf("the cursor %d expired", ended.version)
-	}
-	if _, after, _ := tr.events("old-1", nil, keepEvents); after.Cursor != before.Cursor {
-		t.Errorf("a second replay of the same record logged %d events more", after.Cursor-before.Cursor)
-	}
-	if again.m.Step("test") == nil || again.m.Step("test").Status != engine.Passed {
-		t.Errorf("after a second replay the steps are %+v", again.m.Steps)
-	}
-}
-
-// A follow an earlier one superseded marks no replay: the follow under way
-// is the one that says whether the run was replayed.
-func TestASupersededFollowMarksNoReplay(t *testing.T) {
-	tr := &tracker{}
-	fr := &followed{attempt: 2}
-	(&followFront{t: tr, fr: fr, attempt: 1}).Replaying()
-	if fr.replayed {
-		t.Error("a superseded follow marked the run replayed")
-	}
-	(&followFront{t: tr, fr: fr, attempt: 2}).Replaying()
-	if !fr.replayed {
-		t.Error("the current follow did not mark the run replayed")
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	if n := tr.byID["old-1"].attempt; n != 1 {
+		t.Errorf("the run folder was followed %d times, want once", n)
 	}
 }

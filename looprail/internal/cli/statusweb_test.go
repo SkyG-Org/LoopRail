@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -71,7 +72,7 @@ func startStatusWebWith(t *testing.T, hold chan struct{}, front frontWrap, args 
 	urls := make(chan string, 1)
 	args = append([]string{"--web"}, args...)
 	go func() {
-		r.code <- statusWith(ctx, args, nil, io.Discard, r.stderr, 5*time.Millisecond, webHooks{
+		r.code <- statusWith(ctx, args, nil, io.Discard, r.stderr, webHooks{
 			open: func(string) error { return errors.New("no browser here") },
 			serving: func(u string) {
 				urls <- u
@@ -165,19 +166,43 @@ func snapshotSteps(snap map[string]any) map[string]map[string]any {
 
 // statusRecord is a record a test writes as a run in progress would.
 type statusRecord struct {
-	rec   *rundir.Record
-	steps []engine.StepState
+	rec *rundir.Record
+	// events writes the events of the run folder, on the top run's record
+	// alone, and steps are the steps it started.
+	events *rundir.EventsWriter
+	steps  []events.Step
 }
 
-// set records name's change to status, with the step states after it.
-func (r *statusRecord) set(name, status string, outputs map[string]any) {
-	for i := range r.steps {
-		if r.steps[i].Name == name {
-			r.steps[i].Status = status
-			r.steps[i].Outputs = outputs
+// finish ends the record with exit, after the events of its steps' end
+// and of its run's when it writes the run folder's events.
+func (r *statusRecord) finish(t *testing.T, exit int, end string) {
+	t.Helper()
+	if r.events != nil {
+		now := time.Now().UTC()
+		for _, s := range r.steps {
+			s.Status, s.Finished = engine.Passed, &now
+			emitEvents(t, r.events, s)
+		}
+		emitEvents(t, r.events, events.Run{Event: "run", State: events.RunDone}, events.Done{Event: "done", Exit: exit, End: end})
+		r.events.Close()
+		r.events = nil
+	}
+	if err := r.rec.Finish(exit, end); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func emitEvents(t *testing.T, w *rundir.EventsWriter, lines ...any) {
+	t.Helper()
+	for _, v := range lines {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Write(b); err != nil {
+			t.Fatal(err)
 		}
 	}
-	r.rec.Changed(engine.Event{Step: name, Status: status}, append([]engine.StepState(nil), r.steps...))
 }
 
 func openRecord(t *testing.T, dir string, st rundir.State) *statusRecord {
@@ -186,20 +211,66 @@ func openRecord(t *testing.T, dir string, st rundir.State) *statusRecord {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { rec.Finish(0, rundir.EndPassed) })
-	return &statusRecord{rec: rec, steps: st.Steps}
+	r := &statusRecord{rec: rec}
+	t.Cleanup(func() {
+		if r.events != nil {
+			r.events.Close()
+		}
+		rec.Finish(0, rundir.EndPassed)
+	})
+	return r
+}
+
+// writeOutputLog writes the empty output.log at rel in the run folder dir,
+// as a shell step makes it before its commands run.
+func writeOutputLog(t *testing.T, dir, rel string) {
+	t.Helper()
+	p := filepath.Join(dir, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // openStatusRun starts a record of the looprail writeStatusLooprail writes,
-// and of its looprail step's run, as a run in progress writes them.
+// and of its looprail step's run, as a run in progress writes them, with
+// the events of the run folder: its design, and each step running.
 func openStatusRun(t *testing.T) (parent, child *statusRecord, dir string) {
 	t.Helper()
 	wf := writeStatusLooprail(t, 0)
 	dir = filepath.Join(t.TempDir(), "run")
-	parent = openRecord(t, dir, rundir.State{Looprail: "status-web", File: wf, Started: time.Now().UTC(),
-		Steps: []engine.StepState{{Name: "checks", Kind: "looprail", Status: engine.Pending}, {Name: "build", Kind: "shell", Status: engine.Pending}}})
-	child = openRecord(t, filepath.Join(dir, "steps", "checks", "1", "run"), rundir.State{Looprail: "web-child", Started: time.Now().UTC(),
-		Steps: []engine.StepState{{Name: "probe", Kind: "shell", Status: engine.Pending}}})
+	parent = openRecord(t, dir, rundir.State{Looprail: "status-web", File: wf, Started: time.Now().UTC()})
+	child = openRecord(t, filepath.Join(dir, "steps", "checks", "1", "run"), rundir.State{Looprail: "web-child", Started: time.Now().UTC()})
+	w, err := rundir.OpenEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent.events = w
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, log := range []string{"steps/checks/1/run/steps/probe/1/output.log", "steps/build/1/output.log"} {
+		writeOutputLog(t, dir, log)
+	}
+	emitEvents(t, w,
+		events.Design{Event: "design", Looprail: "status-web", Path: wf, Steps: []events.DesignStep{
+			{Step: "checks", Kind: "looprail"}, {Step: "checks/probe", Kind: "shell"}, {Step: "build", Kind: "shell"},
+		}},
+		events.Run{Event: "run", State: events.RunRunning, Dir: abs, Logs: "logs", Checkpoint: rundir.CheckpointFile})
+	now := time.Now().UTC()
+	parent.steps = []events.Step{
+		{Event: "step", Step: "checks", Status: engine.Running, Loops: 1, Started: &now, Log: "logs/0001/checks~1"},
+		{Event: "step", Step: "checks/probe", LoopPath: "checks@1/probe", Status: engine.Running, Loops: 1, Started: &now,
+			Log: "steps/checks/1/run/logs/0001/probe~1", OutputLog: "steps/checks/1/run/steps/probe/1/output.log"},
+		{Event: "step", Step: "build", Status: engine.Running, Loops: 1, Started: &now,
+			Log: "logs/0001/build~1", OutputLog: "steps/build/1/output.log"},
+	}
+	for _, s := range parent.steps {
+		emitEvents(t, w, s)
+	}
 	return parent, child, dir
 }
 
@@ -208,61 +279,6 @@ func liveIs(name, text string) func(map[string]any) bool {
 		l, _ := m["line"].(map[string]any)
 		return m["type"] == "live" && m["name"] == name && strings.Contains(fmt.Sprint(l["text"]), text)
 	}
-}
-
-// A run folder an older looprail is running, with no events.jsonl, is
-// followed from its record to its end.
-func TestStatusWebFollowsARunToItsEnd(t *testing.T) {
-	parent, child, dir := openStatusRun(t)
-	r := startStatusWeb(t, nil, dir)
-	page := follow(t, r.url)
-	page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
-
-	parent.set("checks", engine.Running, nil)
-	page.find(t, "checks running", stepIs("checks", engine.Running))
-	child.set("probe", engine.Running, nil)
-	page.find(t, "checks/probe running", stepIs("checks/probe", engine.Running))
-	asked := engine.Question{Step: "probe", Ask: "Go on?"}
-	id := child.rec.Question(asked)
-	post := map[string]any{"id": "1", "text": "yes"}
-	q := page.findRequest(t, "question")
-	if q["step"] != "checks/probe" || q["ask"] != "Go on?" {
-		t.Errorf("the question on the page %v", q)
-	}
-	// An older looprail's run, with no events.jsonl, takes no answer.
-	post["id"] = q["id"]
-	if code, _ := (&webRun{t: t, url: r.url}).post(post); code != http.StatusConflict {
-		t.Errorf("a post to answer: %d, want %d", code, http.StatusConflict)
-	}
-	child.rec.Answer(id, asked, engine.Answer{Text: "yes"})
-	page.find(t, "the question closed", func(m map[string]any) bool { return m["type"] == "closed" })
-	child.set("probe", engine.Passed, map[string]any{"verdict": "fine"})
-	probe := page.find(t, "checks/probe passed", stepIs("checks/probe", engine.Passed))["step"].(map[string]any)
-	if out, _ := probe["outputs"].(map[string]any); probe["kind"] != "shell" || out["verdict"] != "fine" {
-		t.Errorf("the looprail step's step %v", probe)
-	}
-	if err := child.rec.Finish(0, rundir.EndPassed); err != nil {
-		t.Fatal(err)
-	}
-	parent.set("checks", engine.Passed, nil)
-	parent.set("build", engine.Running, nil)
-	parent.set("build", engine.Passed, map[string]any{"artifact": "looprail"})
-	build := page.find(t, "build passed", stepIs("build", engine.Passed))["step"].(map[string]any)
-	if out, _ := build["outputs"].(map[string]any); out["artifact"] != "looprail" || build["kind"] != "shell" {
-		t.Errorf("build on the page %v", build)
-	}
-	select {
-	case code := <-r.code:
-		t.Fatalf("status --web exited %d before the run finished", code)
-	default:
-	}
-	if err := parent.rec.Finish(0, rundir.EndPassed); err != nil {
-		t.Fatal(err)
-	}
-	if got := r.exit(t); got != 0 {
-		t.Fatalf("exit %d, want 0; stderr:\n%s", got, r.stderr.String())
-	}
-	page.find(t, "the run's end", runIsDone)
 }
 
 func TestStatusWebCtrlCLeavesTheRun(t *testing.T) {
@@ -386,14 +402,10 @@ func TestStatusWebServesAFinishedRunsWholeTrail(t *testing.T) {
 		if i%2 == 1 {
 			w = probe
 		}
-		w.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: text})
+		w.Write(logs.Entry{Source: logs.SourceAgent, Kind: logs.KindCall, Text: text, Data: logs.AgentCallData{ID: text}})
 	}
-	if err := child.rec.Finish(0, rundir.EndPassed); err != nil {
-		t.Fatal(err)
-	}
-	if err := parent.rec.Finish(0, rundir.EndPassed); err != nil {
-		t.Fatal(err)
-	}
+	child.finish(t, 0, rundir.EndPassed)
+	parent.finish(t, 0, rundir.EndPassed)
 	hold := make(chan struct{})
 	r := startStatusWeb(t, hold, dir)
 	page := follow(t, r.url)
@@ -482,6 +494,13 @@ func TestStatusWebFollowsAContinuedRun(t *testing.T) {
 	if next.Session() != 2 {
 		t.Fatalf("session %d, want 2", next.Session())
 	}
+	// The continued run's events name the step's next loop, in the logs'
+	// next session.
+	writeOutputLog(t, dir, "steps/build/2/output.log")
+	now := time.Now().UTC()
+	parent.steps[2] = events.Step{Event: "step", Step: "build", Status: engine.Running, Loops: 2, Started: &now,
+		Log: "logs/0002/build~2", OutputLog: "steps/build/2/output.log"}
+	emitEvents(t, parent.events, parent.steps[2])
 	second := next.Step("build", 2, nil, nil)
 	for _, text := range commands(4, 7) {
 		second.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: text})
@@ -490,9 +509,7 @@ func TestStatusWebFollowsAContinuedRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	page.find(t, "the second session's last record", recordIs("command 06"))
-	if err := parent.rec.Finish(0, rundir.EndPassed); err != nil {
-		t.Fatal(err)
-	}
+	parent.finish(t, 0, rundir.EndPassed)
 	if got := r.exit(t); got != 0 {
 		t.Fatalf("exit %d, want 0; stderr:\n%s", got, r.stderr.String())
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -128,21 +129,24 @@ func TestAttachFollowsTheRunnerIntoTheRunFolder(t *testing.T) {
 	}
 }
 
-// TestReplayPollDefaultsTo500ms holds production to a replay that reads
-// the record every 500ms, whatever poll the tests hand ReplayPoll.
-func TestReplayPollDefaultsTo500ms(t *testing.T) {
-	for _, c := range []struct {
-		name string
-		opts []Option
-		want time.Duration
-	}{
-		{"no option", nil, 500 * time.Millisecond},
-		{"zero", []Option{ReplayPoll(0)}, 500 * time.Millisecond},
-		{"negative", []Option{ReplayPoll(-time.Second)}, 500 * time.Millisecond},
-		{"set", []Option{ReplayPoll(5 * time.Millisecond)}, 5 * time.Millisecond},
-	} {
-		if got := optionsOf(c.opts).replayPoll; got != c.want {
-			t.Errorf("%s: replay poll %v, want %v", c.name, got, c.want)
-		}
+// TestAttachRefusesARunFolderWithNoEvents attaches to a run folder an
+// older looprail wrote, a state.json and no events.jsonl, that no runner
+// holds, and checks it fails at once, before the wait a runner gets.
+func TestAttachRefusesARunFolderWithNoEvents(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, rundir.StateFile), []byte(`{"looprail":"demo"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	front := &names{PassThrough: *NewPassThrough(&lockedBuffer{}, "test")}
+	start := time.Now()
+	err := Attach(t.Context(), dir, front)
+	if !errors.Is(err, ErrNoEvents) || err.Error() != "an older looprail wrote this run folder; it has no events.jsonl" {
+		t.Errorf("attach to a folder with no events.jsonl: %v", err)
+	}
+	if took := time.Since(start); took >= moveWait {
+		t.Errorf("attach waited %v for a folder no runner holds", took)
+	}
+	if len(front.got) != 0 {
+		t.Errorf("events of a folder with no events.jsonl: %v", front.got)
 	}
 }

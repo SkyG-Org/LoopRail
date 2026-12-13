@@ -17,7 +17,8 @@ import (
 
 const (
 	// redrawEvery bounds how often a simple page is drawn again while the
-	// run's events come fast, as when its record is replayed.
+	// run's events come fast, as when it reads what the run wrote
+	// before the page opened.
 	redrawEvery = 200 * time.Millisecond
 	// retimeEvery is how often a simple page is drawn again with no event,
 	// as its estimate moves with time.

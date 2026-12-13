@@ -157,8 +157,6 @@ type Web struct {
 	loops   map[string]int
 	records ring
 	tail    *tailer
-	// replayed says the run folder is replayed from its record.
-	replayed bool
 
 	clients map[*client]bool
 	// pages counts the pages that followed the run before it ended and
@@ -254,14 +252,6 @@ func (w *Web) SetAfterEnd(a AfterEnd) {
 	defer w.mu.Unlock()
 	w.after = a
 	w.refreshRun()
-}
-
-// Replaying tells the page its run folder is replayed from its record. It
-// makes Web an attach.Replaying.
-func (w *Web) Replaying() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.replayed = true
 }
 
 // Mode names the page in the replies it appends. It makes Web an
@@ -496,9 +486,6 @@ func (w *Web) await(ctx context.Context, reply any, limit time.Duration, check f
 	w.mu.Unlock()
 	if err := w.Reply(b); err != nil {
 		w.forget(wt)
-		if errors.Is(err, attach.ErrNoReplies) {
-			return errReadOnly
-		}
 		return err
 	}
 	var timeout <-chan time.Time
@@ -535,6 +522,5 @@ func (w *Web) forget(wt *waiter) {
 
 var (
 	errNotWaiting = errors.New("the run is not waiting for that: it was answered already, or the run moved on")
-	errReadOnly   = errors.New("an older looprail wrote this run folder, with no events.jsonl: the page only shows the run, and takes no answer")
 	errNoOutcome  = errors.New("the run has not taken it yet")
 )

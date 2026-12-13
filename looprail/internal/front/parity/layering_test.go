@@ -35,8 +35,7 @@ var fronts = []string{"front/web", "front/web2", "front/tui", "front/term", "fro
 // front end reaches, or that reaches no forbidden package, fails the test,
 // so none outlives its need.
 var exempt = map[string]string{
-	"front/attach": "attach is the runner adapter: it replays the record of a run folder with no events.jsonl, " +
-		"from run/engine's steps and run/operator's folder, and turns the engine's options into events, so the model does not",
+	"front/attach":  "turns the engine's options into events",
 	"front/content": "content reads what an event points to, the operator's notes and turns through run/operator, so a front end does not",
 	"lrinfo": "lrinfo holds the Markdown renderer front/web2 draws agent text with, the spec pages docgen/specdoc " +
 		"builds from the code, and run/kinds' environment names; docgen/specdoc and run/kinds import run/engine",

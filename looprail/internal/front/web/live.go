@@ -681,10 +681,9 @@ func (t *tailer) due(recs []logs.Record, final bool) []logs.Record {
 // waits says rec is a shell command's call of a step, or item, whose
 // output.log in its loop is not read yet: one named, or any while it runs.
 // The runner's events name a step's output.log before its commands start,
-// so the page hears them in the end; a replayed run's may never. w.mu and
-// t.omu must be held.
+// so the page hears them in the end. w.mu and t.omu must be held.
 func (t *tailer) waits(rec logs.Record) bool {
-	if t.w.replayed || rec.Kind != logs.KindCall || rec.Source != logs.SourceShell {
+	if rec.Kind != logs.KindCall || rec.Source != logs.SourceShell {
 		return false
 	}
 	step := t.w.recordStep(rec)

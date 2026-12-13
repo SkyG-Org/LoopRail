@@ -40,10 +40,6 @@ type watcher struct {
 	live   bool
 	screen *ui.Out
 	region *ui.Region
-	// poll is how often a run folder with no events.jsonl is read again,
-	// as attach.ReplayPoll says: the events of any other run wake the
-	// watcher.
-	poll time.Duration
 	// wrap wraps the front end, for a test.
 	wrap frontWrap
 
@@ -70,7 +66,7 @@ func (w *watcher) run(ctx context.Context) int {
 	w.adapter = attach.Adapt(w)
 	follow, stop := context.WithCancel(ctx)
 	w.follow = follow
-	err := attachFront(ctx, followStatusWatch, w.dir, w.adapter, w.wrap, attach.ReplayPoll(w.poll))
+	err := attachFront(ctx, followStatusWatch, w.dir, w.adapter, w.wrap)
 	stop()
 	w.followed.Wait()
 	code := 0

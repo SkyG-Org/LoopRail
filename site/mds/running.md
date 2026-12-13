@@ -254,7 +254,7 @@ The operator on the page once the run ended:
 - Once the run ended, its runner is gone: an ask or a Self-reflect opens the operator on the run folder in the page's process, as [`looprail runs ask`](../../docs/reference/cli/runs-ask.md) and `looprail runs reflect` do.
 - Once a run with an operator ended, the server stays up while a page of it is open, whose events stay open after the end, and while an ask or a Self-reflect runs. With no page open, it waits two minutes for one to connect or reconnect, then exits. looprail says so on stderr, and Ctrl-C ends it at once.
 - Once looprail stopped serving it, as when the process exited or was killed, the page says so in the run bar. It greys out Self-reflect, the ask box and the title, with a tooltip and a note to run `looprail runs reflect <run folder>` (or `looprail runs ask`) instead, and does not reconnect.
-- `runs status --web` offers the same ask, Self-reflect and Stop, and on a run that ended stays up the same way once its page connects. For a run folder an older looprail wrote, with no `events.jsonl`, it shows the notes, the operator's state, its responses and its turns read-only, and does not stay up.
+- `runs status --web` offers the same ask, Self-reflect and Stop, and on a run that ended stays up the same way once its page connects.
 
 ### The Simple and Expert pages
 

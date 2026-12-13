@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"reflect"
@@ -113,13 +114,16 @@ type followed struct {
 	applied int
 	// following says a follow of the run's events runs, of the process
 	// numbered gen; liveFollow that it began while a process ran the run;
-	// read says one caught up at least once, and replayed that the last one
-	// replayed a run folder with no events.
+	// read says one caught up at least once. followErr is what the last
+	// follow failed with, empty when it did not, and legacy says it failed
+	// on a run folder an older looprail wrote, which no follow of the same
+	// process reads.
 	following  bool
 	liveFollow bool
 	gen        uint64
 	read       bool
-	replayed   bool
+	followErr  string
+	legacy     bool
 	// attempt numbers the follows, so a reply function of an earlier one
 	// is never taken for the current one's.
 	attempt int
@@ -216,7 +220,8 @@ func (t *tracker) notify() {
 // needs one: a run first seen, one whose process the server started since,
 // and a live one no follow reads. A run first seen that no process runs is
 // read to the end of what is written before sync returns, so its first
-// status is whole.
+// status is whole. A run folder an older looprail wrote is followed again
+// only once the server starts another process of the run.
 func (t *tracker) sync(all []Facts) {
 	var wait []chan struct{}
 	t.mu.Lock()
@@ -237,6 +242,7 @@ func (t *tracker) sync(all []Facts) {
 		case fr.reading:
 			wait = append(wait, fr.ready)
 		case fr.following:
+		case fr.legacy && f.Gen == fr.gen:
 		case !fr.read && !spawned(f):
 			fr.reading = true
 			t.follow(fr, f)
@@ -264,19 +270,20 @@ func spawned(f Facts) bool {
 }
 
 // caught is called once the follow front was handed every event of fr
-// written so far. A replay made afresh becomes fr's model then, and a
-// first read ends: fr takes its state then as the state it was first seen
-// in.
+// written so far. A first read ends then: fr takes its state then as the
+// state it was first seen in.
 func (t *tracker) caught(fr *followed, front *followFront) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if fr.attempt != front.attempt {
 		return
 	}
-	if front.stage != nil {
-		t.restage(fr, front.stage)
-		front.stage = nil
-	}
+	t.endRead(fr)
+}
+
+// endRead ends fr's first read, if one goes on. It must be called with t.mu
+// held.
+func (t *tracker) endRead(fr *followed) {
 	if !fr.reading {
 		return
 	}
@@ -293,66 +300,36 @@ func (t *tracker) caught(fr *followed, front *followFront) {
 	t.changedFacts(fr)
 }
 
-// restage makes stage, the model a replay built afresh, fr's model, and
-// counts and notifies the change when it differs from the one it replaces.
-// It must be called with t.mu held.
-func (t *tracker) restage(fr *followed, stage *model.Run) {
-	was := fr.m
-	fr.m, fr.shared = stage, false
-	if reflect.DeepEqual(was, stage) {
-		return
-	}
-	now := time.Now().UTC()
-	fr.waits.Observe(stage, now)
-	if stage.Operator != nil && (was.Operator == nil || !reflect.DeepEqual(was.Operator.Status, stage.Operator.Status)) {
-		fr.posted = now
-	}
-	if t.onEvent != nil {
-		c, tc := replaced(was, stage)
-		t.onEvent(fr.id, c, tc)
-	}
-	t.bump(fr)
-}
-
 // follow starts the follow of fr's events, as the facts f say where they
 // begin: for a process the server started since the last follow, from the
 // folder that process started in, after which the model takes the new
 // session as it goes on; else from the run folder, after the lines the
 // model took. It must be called with t.mu held.
 func (t *tracker) follow(fr *followed, f Facts) {
-	skip := 0
-	var stage *model.Run
-	var sent map[string]bool
-	switch {
-	case f.Gen != fr.gen && f.Events != f.Dir:
-		if fr.replayed {
-			fr.applied, fr.replayed = 0, false
-		}
-	case fr.replayed:
-		// A replay makes its lines afresh from the record each time. As a
-		// front end that attaches builds a model of its own, the replay builds
-		// a new one, which becomes fr's once it caught up; the lines the last
-		// replay sent as they are again are kept once.
-		fr.applied, fr.replayed = 0, false
-		stage = model.New()
-		sent = map[string]bool{}
-		for _, raw := range fr.events {
-			sent[string(raw)] = true
-		}
-	default:
-		skip = fr.applied
+	skip := fr.applied
+	if f.Gen != fr.gen && f.Events != f.Dir {
+		skip = 0
 	}
 	fr.following, fr.liveFollow, fr.gen = true, f.Live, f.Gen
 	fr.attempt++
-	front := &followFront{t: t, fr: fr, attempt: fr.attempt, skip: skip, stage: stage, sent: sent}
+	front := &followFront{t: t, fr: fr, attempt: fr.attempt, skip: skip}
 	dir := cmp.Or(f.Events, f.Dir)
 	t.wg.Go(func() {
-		follow.Attach(t.ctx, FollowMode, dir, front, t.wrap, attach.Caught(func() { t.caught(fr, front) }))
+		err := follow.Attach(t.ctx, FollowMode, dir, front, t.wrap, attach.Caught(func() { t.caught(fr, front) }))
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		if fr.attempt != front.attempt {
 			return
 		}
+		// A follow that failed did not end its first read: the read ends
+		// here, once the reason is set, so no status of the run lacks it.
+		if t.ctx.Err() == nil {
+			fr.followErr, fr.legacy = "", errors.Is(err, attach.ErrNoEvents)
+			if err != nil {
+				fr.followErr = "reading the run's events: " + err.Error()
+			}
+		}
+		t.endRead(fr)
 		fr.following, fr.read, fr.reply = false, true, nil
 		// A process the server started meanwhile has events of its own.
 		if fr.facts.Gen != fr.gen && t.ctx.Err() == nil {
@@ -371,22 +348,9 @@ type followFront struct {
 	// skip is how many lines the model took already, and n how many this
 	// follow read.
 	skip, n int
-	// stage is the model a replay builds afresh until it caught up, and
-	// sent the lines the replay before it sent.
-	stage *model.Run
-	sent  map[string]bool
 }
 
 func (f *followFront) Mode() string { return FollowMode }
-
-func (f *followFront) Replaying() {
-	f.t.mu.Lock()
-	defer f.t.mu.Unlock()
-	// A follow an earlier one superseded says nothing of the current one.
-	if f.fr.attempt == f.attempt {
-		f.fr.replayed = true
-	}
-}
 
 func (f *followFront) Attached(reply func([]byte) error, _ *content.Reader) {
 	f.t.mu.Lock()
@@ -397,8 +361,7 @@ func (f *followFront) Attached(reply func([]byte) error, _ *content.Reader) {
 	}
 }
 
-// Event applies one line of the run's events to its model, or to the
-// model a replay builds afresh.
+// Event applies one line of the run's events to its model.
 func (f *followFront) Event(raw []byte, line events.Line, err error) {
 	f.n++
 	if f.n <= f.skip {
@@ -414,12 +377,6 @@ func (f *followFront) Event(raw []byte, line events.Line, err error) {
 	if err != nil || line.Direction != events.DirEvent {
 		return
 	}
-	if f.stage != nil {
-		f.stage.Apply(line.Value)
-		if f.sent[string(raw)] {
-			return
-		}
-	}
 	now := time.Now().UTC()
 	fr.lastEvent = &now
 	fr.seq++
@@ -427,29 +384,22 @@ func (f *followFront) Event(raw []byte, line events.Line, err error) {
 	if len(fr.events) > keepEvents {
 		fr.events = slices.Delete(fr.events, 0, len(fr.events)-keepEvents)
 	}
-	var c model.Change
-	if f.stage == nil {
-		if fr.shared {
-			// A view holds the model: it is copied before it changes.
-			fr.m, fr.shared = fr.m.Clone(), false
-		}
-		var status *events.Operator
-		if fr.m.Operator != nil {
-			status = fr.m.Operator.Status
-		}
-		was := beforeOf(fr.m)
-		c = fr.m.Apply(line.Value)
-		fr.waits.Observe(fr.m, now)
-		if t.onEvent != nil {
-			t.onEvent(fr.id, c, touchOf(fr.m, was, c))
-		}
-		if fr.m.Operator != nil && fr.m.Operator.Status != status {
-			fr.posted = now
-		}
-	} else if t.onEvent != nil {
-		// The line joined the events; what it changed in the model is
-		// notified once the replay caught up and its model became fr's.
-		t.onEvent(fr.id, model.Change{}, touch{})
+	if fr.shared {
+		// A view holds the model: it is copied before it changes.
+		fr.m, fr.shared = fr.m.Clone(), false
+	}
+	var status *events.Operator
+	if fr.m.Operator != nil {
+		status = fr.m.Operator.Status
+	}
+	was := beforeOf(fr.m)
+	c := fr.m.Apply(line.Value)
+	fr.waits.Observe(fr.m, now)
+	if t.onEvent != nil {
+		t.onEvent(fr.id, c, touchOf(fr.m, was, c))
+	}
+	if fr.m.Operator != nil && fr.m.Operator.Status != status {
+		fr.posted = now
 	}
 	if v, ok := line.Value.(*events.Error); ok && v.Reply != "" {
 		if w := fr.answers[v.Reply]; w != nil && !w.ended() {
@@ -564,7 +514,7 @@ func (t *tracker) stateOf(fr *followed) string {
 // the wake channel before it reads the run, which syncs it, so a wake on
 // every sync would end its wait at once. It must be called with t.mu held.
 func (t *tracker) changedFacts(fr *followed) {
-	now := factsMark{facts: fr.facts, following: fr.following, read: fr.read, reading: fr.reading, gen: fr.gen}
+	now := factsMark{facts: fr.facts, following: fr.following, read: fr.read, reading: fr.reading, gen: fr.gen, followErr: fr.followErr}
 	same := reflect.DeepEqual(now, fr.notified)
 	fr.notified = now
 	cur := t.mark(fr)
@@ -587,6 +537,7 @@ type factsMark struct {
 	facts                    Facts
 	following, read, reading bool
 	gen                      uint64
+	followErr                string
 }
 
 // bump counts a change of fr, logs what it changed since the last one and
@@ -666,13 +617,16 @@ type runView struct {
 	lastEvent *time.Time
 	posted    time.Time
 	updated   time.Time
+	// followErr is what the server's last follow of the run failed with,
+	// empty when it did not.
+	followErr string
 }
 
 // view is fr as it is now. Its model is fr's, which the next event of fr
 // changes a copy of in place of it. It must be called with t.mu held.
 func (t *tracker) view(fr *followed) runView {
 	fr.shared = true
-	v := runView{facts: fr.facts, answers: t.runs, m: fr.m, waits: fr.waits.Clone(), state: t.stateOf(fr), version: fr.version, lastEvent: fr.lastEvent, posted: fr.posted, updated: fr.changed}
+	v := runView{facts: fr.facts, answers: t.runs, m: fr.m, waits: fr.waits.Clone(), state: t.stateOf(fr), version: fr.version, lastEvent: fr.lastEvent, posted: fr.posted, updated: fr.changed, followErr: fr.followErr}
 	if v.updated.IsZero() {
 		v.updated = fr.facts.Started
 	}

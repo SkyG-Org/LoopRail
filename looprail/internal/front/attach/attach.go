@@ -3,14 +3,15 @@
 // while the runner holds run.lock, and appends the front end's replies to
 // replies.jsonl. It gives the front end the content.Reader that reads what
 // the events point to. A run folder an older looprail wrote has no
-// events.jsonl: Attach makes its events from its record, and takes no
-// replies.
+// events.jsonl, and Attach refuses it.
 package attach
 
 import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -19,6 +20,15 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
+
+// ErrNoEvents is what Attach fails with on a run folder an older looprail
+// wrote: one that holds a state.json and no events.jsonl.
+var ErrNoEvents = errors.New("an older looprail wrote this run folder; it has no events.jsonl")
+
+// moveWait is how long Attach waits for the events of a run folder a
+// runner holds that has a state.json and no events.jsonl yet: the runner
+// writes its record a moment before it moves its events in.
+const moveWait = 2 * time.Second
 
 // Front is a front end that follows a run through its events.
 type Front interface {
@@ -34,45 +44,24 @@ type Front interface {
 	Event(raw []byte, line events.Line, err error)
 }
 
-// Replaying is a Front told, before Attached, that the run folder it
-// attaches to is replayed from its record: its events are made from the
-// run's state as it is read, so a step's event need not come before the
-// records its logs hold, nor name the step's output.log.
-type Replaying interface {
-	Replaying()
-}
-
 // Option changes how Attach follows a run.
 type Option func(*options)
 
 type options struct {
-	// replayPoll is how often a replay reads the record again while a
-	// process holds the run folder.
-	replayPoll time.Duration
-	caught     func()
+	caught func()
 }
 
 // Caught has Attach call f once, as soon as front was handed every event
 // written so far: when it waits for the runner's next line, or once it
-// read the last. A replay calls it after it sent what the record says now.
+// read the last. An Attach that fails before it caught up never calls f,
+// so its caller learns of the end, and why, only from what Attach returns.
 func Caught(f func()) Option {
 	return func(o *options) { o.caught = f }
 }
 
-// ReplayPoll has a replay read the record of a run folder with no
-// events.jsonl again every d while a process holds it, in place of every
-// 500ms. A d of zero or less keeps 500ms.
-func ReplayPoll(d time.Duration) Option {
-	return func(o *options) {
-		if d > 0 {
-			o.replayPoll = d
-		}
-	}
-}
-
 // optionsOf is what opts make of the defaults.
 func optionsOf(opts []Option) options {
-	o := options{replayPoll: replayPoll, caught: func() {}}
+	o := options{caught: func() {}}
 	for _, opt := range opts {
 		opt(&o)
 	}
@@ -83,19 +72,19 @@ func optionsOf(opts []Option) options {
 // Attach hands front every event of the run in dir, from the first, until
 // the runner is gone and every line is read, or ctx ends. When the runner
 // started in a folder of its own and went on in the run folder, Attach goes
-// on reading there, so front sees one stream. A run folder with no
-// events.jsonl is replayed from its record, as replay says.
-func Attach(ctx context.Context, dir string, front Front, opts ...Option) error {
+// on reading there, so front sees one stream. A run folder an older
+// looprail wrote, with a state.json and no events.jsonl, fails at once.
+func Attach(ctx context.Context, dir string, front Front, opts ...Option) (err error) {
 	o := optionsOf(opts)
-	defer o.caught()
-	reader := content.Open(dir)
-	if legacy(ctx, dir) {
-		if r, ok := front.(Replaying); ok {
-			r.Replaying()
+	defer func() {
+		if err == nil {
+			o.caught()
 		}
-		front.Attached(func([]byte) error { return ErrNoReplies }, reader)
-		return replay(ctx, dir, front, o.replayPoll, o.caught)
+	}()
+	if err = hasEvents(ctx, dir); err != nil {
+		return err
 	}
+	reader := content.Open(dir)
 	var mu sync.Mutex
 	current := dir
 	front.Attached(func(reply []byte) error {
@@ -110,6 +99,32 @@ func Attach(ctx context.Context, dir string, front Front, opts ...Option) error 
 		mu.Unlock()
 		reader.Move(moved)
 	})
+}
+
+// hasEvents fails with ErrNoEvents when dir holds a state.json and no
+// events.jsonl. While a runner holds dir it waits up to moveWait for the
+// runner to move its events in; else it fails at once.
+func hasEvents(ctx context.Context, dir string) error {
+	if !isFile(filepath.Join(dir, rundir.StateFile)) {
+		return nil
+	}
+	deadline := time.Now().Add(moveWait)
+	for !isFile(filepath.Join(dir, rundir.EventsFile)) {
+		if !rundir.Running(dir) || time.Now().After(deadline) {
+			return ErrNoEvents
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return nil
+}
+
+func isFile(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && !info.IsDir()
 }
 
 // each hands event every event of the run in dir, from the first, and

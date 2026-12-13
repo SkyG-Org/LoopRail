@@ -650,6 +650,9 @@ func runErrors(rv runView) []string {
 		out = append(out, msg)
 	}
 	out = append(out, rv.facts.Errors...)
+	if rv.followErr != "" {
+		out = append(out, rv.followErr)
+	}
 	if rv.m.Exit == nil && rv.facts.ExitErr != "" && !live(rv.state) {
 		out = append(out, "looprail run ended without a done event: "+rv.facts.ExitErr)
 	}
