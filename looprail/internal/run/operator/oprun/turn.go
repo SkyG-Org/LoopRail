@@ -132,8 +132,8 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	if err != nil {
 		return turnResult{err: err}
 	}
-	if j.q != nil && j.q.Failure != nil && j.q.Failure.FixFailed != nil {
-		turn.FixesTried = j.q.Failure.FixFailed.Tried
+	if j.q != nil && j.q.FixFailed != nil {
+		turn.FixesTried = j.q.FixFailed.Tried
 	}
 	dir := o.folder.TurnDir(turn.N)
 	if j.request != nil {
@@ -424,7 +424,7 @@ func (o *Operator) response(q *engine.Question, res turnResult) *engine.Operator
 		case operator.EntryFixProposal:
 			fix = e.Proposal.N
 		case operator.EntryAccessRequest:
-			r.AccessMissing = append(r.AccessMissing, engine.AccessRequest{What: e.Access.What, Why: e.Access.Why})
+			r.AccessMissing = append(r.AccessMissing, *e.Access)
 		}
 	}
 	switch {

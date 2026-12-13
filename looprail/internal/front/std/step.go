@@ -141,7 +141,7 @@ func (s *Std) stepEvent(ev engine.Event, st *engine.StepState) events.Step {
 func stepEvent(ev engine.Event) events.Step {
 	out := events.Step{Event: "step", Step: ev.Step, LoopPath: ev.LoopPath, Item: ev.Item, Status: ev.Status, Loops: ev.Loops, Error: ev.Error, Outcome: ev.Outcome,
 		Started: ev.Started, Finished: ev.Finished, Model: ev.Model, Brief: ev.Brief, Input: ev.Input, Output: ev.Output,
-		Tokens: tokens(ev.Tokens), Changes: changes(ev.Changes), Run: changes(ev.Run), Files: files(ev.Files),
+		Tokens: ev.Tokens, Changes: ev.Changes, Run: ev.Run, Files: ev.Files,
 		Waiting: ev.Waiting, Retry: ev.Retry, Feedback: ev.Feedback, Session: ev.Session, Log: ev.Log, OutputLog: ev.OutputLog, StartState: ev.StartState}
 	if ev.Kind == spec.KindShellGate || ev.Kind == spec.KindAgentGate {
 		accepted := ev.Accepted
@@ -157,28 +157,6 @@ func label(v any) string {
 		b = fmt.Append(nil, v)
 	}
 	return cut(string(b))
-}
-
-func tokens(t *engine.Tokens) *events.Tokens {
-	if t == nil {
-		return nil
-	}
-	return &events.Tokens{In: t.In, Out: t.Out, Context: t.Context, Unknown: t.Unknown}
-}
-
-func changes(c *engine.Changes) *events.Changes {
-	if c == nil {
-		return nil
-	}
-	return &events.Changes{Added: c.Added, Removed: c.Removed, FilesEdited: c.FilesEdited, FilesRead: c.FilesRead}
-}
-
-func files(f *engine.Files) *events.Files {
-	if f == nil {
-		return nil
-	}
-	return &events.Files{Read: f.Read, ReadDropped: f.ReadDropped, Edited: f.Edited, EditedDropped: f.EditedDropped,
-		Commands: f.Commands, CommandsDropped: f.CommandsDropped}
 }
 
 // sameState says whether two events of one step tell a reader the same

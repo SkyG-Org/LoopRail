@@ -1,6 +1,6 @@
 // Package std is the --std front end: events go to stdout and answers come
 // from stdin, one JSON object per line. The lines are the types of
-// protocol/events; this package turns the engine's types into them.
+// protocol/events; this package builds them from the engine's events.
 package std
 
 import (

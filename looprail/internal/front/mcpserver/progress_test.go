@@ -18,7 +18,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -47,8 +46,8 @@ func startProgress(t *testing.T, o Options) *progressHarness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sup := supervisor.New(supervisor.Config{Scope: h.dir, Cwd: h.dir, Command: []string{self, fakeRunner, h.dir}})
-	o.Version, o.Dir, o.Home, o.Runs = "test", h.dir, t.TempDir(), supervised{sup: sup}
+	sup := Supervise(h.dir, h.dir, []string{self, fakeRunner, h.dir})
+	o.Version, o.Dir, o.Home, o.Runs = "test", h.dir, t.TempDir(), supervised{SupervisorRuns: sup}
 	s := New(o)
 	st, ct := mcp.NewInMemoryTransports()
 	ss, err := s.Connect(context.Background(), st, nil)
