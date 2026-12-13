@@ -56,7 +56,7 @@ The server follows each run's [`--std` protocol](../protocol/README.md) as the t
 | Event | Shown by |
 | --- | --- |
 | `design` | `get_looprail_design` |
-| `run` | `get_looprail_status`: the state, session, title, pause, controls, inputs, resume and signals |
+| `run` | `get_looprail_status`: the state, session, title, pause, controls, the run's own inputs, resume and signals; `get_looprail_inputs`: the inputs of the runs of its looprail steps |
 | `step` | `get_looprail_steps`, and the steps of `get_looprail_status` |
 | `migrate` | `get_looprail_requests`, as the `migrate` request, and a full status's `offered` |
 | `migrated` | `get_looprail_status`, as `migrated` |
@@ -98,14 +98,15 @@ A status answer comes from `get_looprail_status`, `start_looprail`, `resume_loop
 - The line `looprail-run: <run_id> <state> <done>/<total>`, one per run for a listing, whose shape stays the same for a program to read.
 - For one run, `cursor: <n>`, which `get_looprail_status` takes as `since`.
 
-`get_looprail_status` and the tools that answer with a status take `detail`: `brief`, `normal` or `full`, the default for one run. Without `run_id` the listing gives each run in short: its state, counts, the steps that run or failed and what it waits for, filtered by `state` and `limit`.
+`get_looprail_status` and the tools that answer with a status take `detail`: `brief`, `normal` or `full`, the default for one run. `resume_looprail`, `provide_looprail_input`, `control_looprail_run`, `set_looprail_title` and `stop_operator_turn` default to `brief` while the run is live. Without `run_id` the listing gives each run in short: its state, counts, the steps that run or failed and what it waits for, filtered by `state` and `limit`.
 
 - `wait_for` says which change of the run ends a wait, and a wait on one run never ends for another run's change.
 - The guide, `looprail://guide`, gives each in full.
 
 The eight status tools declare an `outputSchema`, for a client that gets `structuredContent`. Their data holds the runs, the cursor, the changes since a cursor, and `next`, the call to make next. Each run has its steps, with their status, times, elapsed time, model, tokens, brief, summaries, outputs, log pointers, failover and for_each items. It also has its session and those before, its pause, controls, operator, inputs, how to resume it, how it ended and the signals a stopped run keeps, its total tokens, changes, outputs, pending requests with the calls that answer them, and machine line. The cursor counts the changes of what the run's events said, and `wait_for` waits on those changes.
 
-- `detail` says how much: `brief`, a `since` answer and a listing that is not `full` give, while the run goes, only the steps that run or failed. `full` adds the last output, the last event, the exit code and the commands that follow the run.
+- `detail` says how much: `brief`, a `since` answer and a listing that is not `full` give, while the run goes, only the steps that run or failed, and of a for_each step only its items that run or failed, with `items_total` and `item_counts`. `full` adds the last output, the last event, the exit code and the commands that follow the run. For a live run of more than 60 steps, `normal` and `full` too list only the steps that run or failed, and count the others in `steps_left_out`.
+- A status keeps to a few KiB on a long nested run. It gives the run's own inputs, and `input_runs` counts the runs of its looprail steps whose inputs `get_looprail_inputs` gives. A `since` answer gives the newest 25 changes, and `changes_left_out` counts the others, which `get_looprail_steps` with `since` gives. A cursor the server no longer knows gets the brief status, with `expired`.
 - A client gets the data as `structuredContent` alone, with no JSON text block, so an empty listing has no text block at all. The exceptions follow.
 - Claude Code (client name `claude-code`) gets no `structuredContent` and no `outputSchema` unless it declares the App UI extension, as it shows only `structuredContent` when an answer has it. It gets the data as the JSON block, and the JSON copies of the other tools' text left out. Its status line and hook read the run id from the `looprail-run:` line.
 - A client that asks for a protocol version older than `2025-06-18`, which has no structured content, gets the JSON block, with no `structuredContent` and no `outputSchema`.

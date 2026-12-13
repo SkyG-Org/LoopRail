@@ -167,6 +167,8 @@ func TestTheResourcesNameEveryPartOfARun(t *testing.T) {
 		"looprail://run/{id}/output/{+step} text/plain",
 		"looprail://run/{id}/events application/json",
 		"looprail://run/{id}/limits application/json",
+		"looprail://run/{id}/inputs application/json",
+		"looprail://run/{id}/inputs/{+prefix} application/json",
 	}
 	slices.Sort(templates)
 	slices.Sort(want)

@@ -281,7 +281,7 @@ func readPID(t *testing.T, path string) int {
 
 var toolNames = []string{
 	"ask_operator", "cancel_looprail", "control_looprail_run", "get_looprail_capacity", "get_looprail_cli", "get_looprail_design", "get_looprail_events", "get_looprail_file_spec",
-	"get_looprail_guide", "get_looprail_limits", "get_looprail_logs", "get_looprail_migration", "get_looprail_operator", "get_looprail_output", "get_looprail_requests",
+	"get_looprail_guide", "get_looprail_inputs", "get_looprail_limits", "get_looprail_logs", "get_looprail_migration", "get_looprail_operator", "get_looprail_output", "get_looprail_requests",
 	"get_looprail_state", "get_looprail_status", "get_looprail_steps", "get_looprail_trail",
 	"list_looprails", "migrate_looprail", "provide_looprail_input", "reflect", "resume_looprail", "set_looprail_title", "signal_looprail", "start_looprail", "stop_operator_turn", "validate_looprail",
 }

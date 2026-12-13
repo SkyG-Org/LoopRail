@@ -28,6 +28,15 @@
       }
     ]
   },
+  "get_looprail_inputs": {
+    "run_id": "human-input",
+    "runs": [
+      {
+        "prefix": "",
+        "sizes": {}
+      }
+    ]
+  },
   "get_looprail_limits": {
     "run_id": "human-input",
     "limits": {}

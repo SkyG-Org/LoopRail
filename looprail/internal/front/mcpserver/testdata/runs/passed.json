@@ -37,6 +37,15 @@
       }
     ]
   },
+  "get_looprail_inputs": {
+    "run_id": "passed",
+    "runs": [
+      {
+        "prefix": "",
+        "sizes": {}
+      }
+    ]
+  },
   "get_looprail_limits": {
     "run_id": "passed",
     "limits": {}

@@ -208,6 +208,15 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.limits)
 			}},
+		{"Report the inputs of a run and of each looprail step's run: the index of their prefixes and sizes, or one run's values whole.",
+			[]string{
+				"A status gives only the run's own inputs, and input_runs counts the others, which a nested run repeats under each prefix.",
+				"It is the same JSON as the resource looprail://run/<id>/inputs, or with prefix looprail://run/<id>/inputs/<prefix>.",
+			},
+			`{"run_id":"release-3f9a01c2","prefix":"checks[1]/"}`, inputsIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.inputs)
+			}},
 		{"Answer a run's pending request of any kind: the migrate offer, the confirmation, the input form, a question, a checkpoint or a proceed.",
 			[]string{
 				"Each kind takes its own arguments, and an argument another kind takes is refused, naming the request's kind. The migrate request takes action update, or cancel.",
@@ -351,7 +360,7 @@ var toolNames = []string{
 	"validate_looprail", "list_looprails", "start_looprail", "resume_looprail", "cancel_looprail",
 	"get_looprail_status", EventsTool,
 	"get_looprail_design", "get_looprail_steps", "get_looprail_requests", "get_looprail_state", "get_looprail_operator",
-	"get_looprail_trail", "get_looprail_logs", "get_looprail_output", "get_looprail_limits",
+	"get_looprail_trail", "get_looprail_logs", "get_looprail_output", "get_looprail_limits", "get_looprail_inputs",
 	"provide_looprail_input", "control_looprail_run", "set_looprail_title", "stop_operator_turn",
 	"signal_looprail", "ask_operator", "reflect", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide",
 	"get_looprail_migration", "migrate_looprail", "get_looprail_cli",

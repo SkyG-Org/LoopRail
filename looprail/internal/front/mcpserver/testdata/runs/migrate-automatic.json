@@ -24,6 +24,15 @@
       }
     ]
   },
+  "get_looprail_inputs": {
+    "run_id": "migrate-automatic",
+    "runs": [
+      {
+        "prefix": "",
+        "sizes": {}
+      }
+    ]
+  },
   "get_looprail_limits": {
     "run_id": "migrate-automatic",
     "limits": {}

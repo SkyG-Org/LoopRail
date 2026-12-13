@@ -36,6 +36,15 @@
       }
     ]
   },
+  "get_looprail_inputs": {
+    "run_id": "wait-file",
+    "runs": [
+      {
+        "prefix": "",
+        "sizes": {}
+      }
+    ]
+  },
   "get_looprail_limits": {
     "run_id": "wait-file",
     "limits": {

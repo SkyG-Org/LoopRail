@@ -78,6 +78,7 @@ func goldenStop(t *testing.T, fixture string) runView {
 var goldenParts = map[string]runRef{
 	"get_looprail_design": {part: partDesign}, "get_looprail_steps": {part: partSteps}, "get_looprail_requests": {part: partRequests},
 	"get_looprail_state": {part: partState}, "get_looprail_operator": {part: partOperator}, "get_looprail_limits": {part: partLimits},
+	"get_looprail_inputs": {part: partInputs},
 }
 
 // golden is what the golden of a recorded run keeps: the full status and

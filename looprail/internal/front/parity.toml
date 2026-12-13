@@ -153,7 +153,7 @@ mcp = "get_looprail_trail, looprail-run-trail"
 [[element]]
 web = "setup"
 pane = "setup"
-mcp = "get_looprail_design, looprail-run-design"
+mcp = "get_looprail_design, looprail-run-design, get_looprail_inputs, looprail-run-inputs, looprail-run-prefix-inputs"
 
 [[element]]
 web = "signal"
@@ -266,7 +266,7 @@ field = "CapacityOutput.kind_limits"
 reason = "The kind slots are shared by every run of the home, read from its slots folder: no run's events hold them."
 
 [[server_fact]]
-field = "RunOutput.run_id, StepsOutput.run_id, StepPartOutput.run_id, RequestsOutput.run_id, RequestPartOutput.run_id, StatePartOutput.run_id, OperatorPartOutput.run_id, TurnPartOutput.run_id, TrailOutput.run_id, LogsOutput.run_id, OutputOutput.run_id, LimitsOutput.run_id, RunCapacity.run_id, RunShare.run_id"
+field = "RunOutput.run_id, InputsOutput.run_id, PrefixInputsOutput.run_id, StepsOutput.run_id, StepPartOutput.run_id, RequestsOutput.run_id, RequestPartOutput.run_id, StatePartOutput.run_id, OperatorPartOutput.run_id, TurnPartOutput.run_id, TrailOutput.run_id, LogsOutput.run_id, OutputOutput.run_id, LimitsOutput.run_id, RunCapacity.run_id, RunShare.run_id"
 reason = "The run's id is the name of its run folder, which the server gives a run it starts and finds for one it did not."
 
 [[server_fact]]
@@ -350,8 +350,8 @@ field = "RequestOutput.ask"
 reason = "A question's ask is the model's, but a checkpoint, proceed, migrate or confirm request asks nothing in words: what it asks is this server's text, which says what the call that answers it takes."
 
 [[server_fact]]
-field = "StatusOutput.cursor, StatusOutput.since, StatusOutput.expired, StatusOutput.changes, RunOutput.closed"
-reason = "The run's version counts the changes of its model as this server saw them, and the changes since a cursor, with the requests they closed, are this server's log of them: the model drops a request once it closes."
+field = "StatusOutput.cursor, StatusOutput.since, StatusOutput.expired, StatusOutput.changes, StatusOutput.changes_left_out, RunOutput.closed"
+reason = "The run's version counts the changes of its model as this server saw them, and the changes since a cursor, with the requests they closed, are this server's log of them, of which a since answer gives the newest and counts the rest: the model drops a request once it closes."
 
 [[server_fact]]
 field = "StatusOutput.next"
@@ -375,7 +375,7 @@ reason = "The call that gives the events the server keeps before a page: it numb
 
 [[server_fact]]
 field = "EventsOutput.inputs"
-reason = "The run's own inputs, from its run event, or before that event the inputs the server started the runner with, which only the server knows; it takes the place of the status's inputs by prefix, which get_looprail_status gives."
+reason = "The run's own inputs, from its run event, or before that event the inputs the server started the runner with, which only the server knows; it takes the place of the status's inputs, and get_looprail_inputs gives those of the runs of its looprail steps."
 
 [[server_fact]]
 field = "EventsOutput.updated"

@@ -2,6 +2,10 @@
   "get_looprail_design": {
     "error": "run migrate has no design yet: its design event has not come"
   },
+  "get_looprail_inputs": {
+    "run_id": "migrate",
+    "runs": []
+  },
   "get_looprail_limits": {
     "run_id": "migrate",
     "limits": {}

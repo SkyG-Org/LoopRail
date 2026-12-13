@@ -74,6 +74,7 @@ const (
 	partOutput   = "output"
 	partEvents   = "events"
 	partLimits   = "limits"
+	partInputs   = "inputs"
 )
 
 // RunResource is one resource template of a run: its URI template, its
@@ -106,6 +107,8 @@ func RunResources() []RunResource {
 		r("/"+partOutput+"/{+step}", "looprail-run-step-output", fmt.Sprintf("The output log of a shell step's latest run, or a for_each item's, as rollout[1]: its last %d KiB. When it is longer, a first line says so, and get_looprail_output with from gives any part of it. Its resources/updated comes when its step changes: tail it in between with get_looprail_output from the next of its last answer.", outputBytes>>10), textMIME),
 		r("/"+partEvents, "looprail-run-events", fmt.Sprintf("The run with its last %d events, oldest first. The same JSON as get_looprail_events with only its run_id.", taskEvents), jsonMIME),
 		r("/"+partLimits, "looprail-run-limits", "The limit slots the run holds and waits for, by limit key, while it is live.", jsonMIME),
+		r("/"+partInputs, "looprail-run-inputs", "The index of the inputs of the run and of each looprail step's run: each prefix, as checks[1]/, with its inputs' names and the size of each value.", jsonMIME),
+		r("/"+partInputs+"/{+prefix}", "looprail-run-prefix-inputs", "The input values of a looprail step's run, by its prefix, as checks[1]/, each whole.", jsonMIME),
 	}
 }
 
@@ -157,7 +160,7 @@ func parseRunURI(uri string) (runRef, error) {
 		if arg != "" || strings.HasSuffix(tail, "/") {
 			return runRef{}, fmt.Errorf("a run has no resource %s", uri)
 		}
-	case partSteps, partRequests, partState, partOperator:
+	case partSteps, partRequests, partState, partOperator, partInputs:
 	case partTurns:
 		if arg == "" {
 			return runRef{}, fmt.Errorf("%s names no turn: %s<id>/%s/<n>", uri, RunURI, partTurns)
@@ -280,6 +283,12 @@ func runPart(rv runView, ref runRef, now time.Time) (string, string, error) {
 		return s, textMIME, err
 	case partLimits:
 		v = limitsOutput(rv)
+	case partInputs:
+		if ref.arg == "" {
+			v = inputsOutput(rv)
+		} else {
+			v, err = prefixInputsOutput(rv, ref.arg)
+		}
 	}
 	if err != nil {
 		return "", "", err

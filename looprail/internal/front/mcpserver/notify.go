@@ -31,12 +31,14 @@ const (
 
 // touch is what one event changed that its model.Change only flags: the
 // requests that opened or closed, the names of the operator's turns that
-// changed, by the number of their folder and by their id, and the items
-// of each step the change names, as rollout[1].
+// changed, by the number of their folder and by their id, the items of
+// each step the change names, as rollout[1], and the prefixes of the runs
+// whose inputs changed.
 type touch struct {
 	requests []string
 	turns    []string
 	items    map[string][]string
+	inputs   []string
 }
 
 // changeURIs are the resources of the run id that an event, whose change
@@ -57,6 +59,14 @@ func changeURIs(id string, c model.Change, t touch) []string {
 	}
 	if c.Run || c.Session || c.Errors {
 		add(run, RunsURI)
+	}
+	if c.Run && len(t.inputs) > 0 {
+		add(part(partInputs))
+		for _, p := range t.inputs {
+			if p != "" {
+				add(arg(partInputs, p))
+			}
+		}
 	}
 	if c.Design {
 		add(part(partDesign), run)
@@ -125,6 +135,7 @@ func uriArg(s string) string {
 // latest ended ones as one more than those, as they were before it.
 type before struct {
 	requests []string
+	inputs   map[string]map[string]any
 	live     []events.Turn
 	ended    []events.Turn
 }
@@ -132,6 +143,7 @@ type before struct {
 // beforeOf is m before an event.
 func beforeOf(m *model.Run) before {
 	var b before
+	b.inputs = m.Inputs
 	for _, r := range m.Requests {
 		b.requests = append(b.requests, r.ID)
 	}
@@ -151,6 +163,9 @@ func latest(turns []events.Turn, n int) []events.Turn {
 // before it.
 func touchOf(m *model.Run, b before, c model.Change) touch {
 	var t touch
+	if c.Run {
+		t.inputs = changedInputs(b.inputs, m.Inputs)
+	}
 	if c.Requests {
 		var now []string
 		for _, r := range m.Requests {
@@ -371,4 +386,22 @@ func (c *coalescer) flush(uri string) {
 	}
 	c.mu.Unlock()
 	c.send(uri)
+}
+
+// changedInputs are the prefixes, sorted, of the runs whose inputs differ
+// between was and now: added, changed or gone.
+func changedInputs(was, now map[string]map[string]any) []string {
+	var out []string
+	for p, in := range now {
+		if old, ok := was[p]; !ok || !reflect.DeepEqual(old, in) {
+			out = append(out, p)
+		}
+	}
+	for p := range was {
+		if _, ok := now[p]; !ok {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
