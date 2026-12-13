@@ -285,30 +285,64 @@ func shellBooleans(d *Doc) []Place {
 }
 
 // shellWrites lists the state entries the shell step s writes: those its
-// state_update names, and, when its run writes $LOOPRAIL_STATE_UPDATES,
-// those its run writes a line for.
+// state_update names, and those its run writes a line for to
+// $LOOPRAIL_STATE_UPDATES. A line whose name is computed, such as
+// "$K=true", may write any entry.
 func shellWrites(d *Doc, s Key) []string {
 	run := ""
 	for i := range d.Len(s.Add("run")) {
 		cmd, _ := d.GetString(s.Add("run", i))
 		run += cmd + "\n"
 	}
-	updates := strings.Contains(run, "LOOPRAIL_STATE_UPDATES")
+	writes, computed := stateWrites(run)
 	var out []string
 	for _, name := range d.Keys(Key{"state"}) {
-		if d.Has(s.Add("state_update", "set", name)) || appends(d, s, name) || updates && writesLine(run, name) {
+		if d.Has(s.Add("state_update", "set", name)) || appends(d, s, name) || computed || writesLine(writes, name) {
 			out = append(out, name)
 		}
 	}
 	return out
 }
 
-// writesLine says whether run holds a name=value or name+=value line for
-// the state entry name: name starts no longer name or flag, and = is not
-// ==. A run that only reads name, or writes an entry whose name holds it,
-// holds none.
-func writesLine(run, name string) bool {
-	return regexp.MustCompile(`(^|[^\w.-])` + regexp.QuoteMeta(name) + `\+?=([^=]|$)`).MatchString(run)
+var (
+	// stateRedirect is a redirect or a tee to $LOOPRAIL_STATE_UPDATES.
+	stateRedirect = regexp.MustCompile(`(>>?|\btee\b(\s+-\w+)*)\s*["']?\$\{?LOOPRAIL_STATE_UPDATES\b`)
+	// computedName is a name=value or name+=value whose name is a variable.
+	computedName = regexp.MustCompile(`\$\{?\w+\}?\+?=([^=]|$)`)
+	// blockEnd is a command that closes a block, whose output is what the
+	// block wrote.
+	blockEnd = regexp.MustCompile(`^\s*(\}|(done|fi|esac)\b)`)
+)
+
+// stateWrites is the text of run that writes lines to
+// $LOOPRAIL_STATE_UPDATES: in each command, split on newlines and ;, that
+// redirects or tees to it, the text before the redirect. When such a
+// command closes a block, or holds a heredoc, which lines it writes is not
+// in that command, and the text is the whole run. computed says a command
+// writes a line whose name is computed.
+func stateWrites(run string) (text string, computed bool) {
+	var writes []string
+	for unit := range strings.FieldsFuncSeq(strings.ReplaceAll(run, "\\\n", " "), func(r rune) bool { return r == '\n' || r == ';' }) {
+		loc := stateRedirect.FindStringIndex(unit)
+		if loc == nil {
+			continue
+		}
+		before := unit[:loc[0]]
+		if strings.Contains(unit, "<<") || blockEnd.MatchString(before) || strings.Count(before, ")") > strings.Count(before, "(") {
+			return run, computed
+		}
+		computed = computed || computedName.MatchString(before)
+		writes = append(writes, before)
+	}
+	return strings.Join(writes, "\n"), computed
+}
+
+// writesLine says whether text holds a name=value or name+=value for the
+// state entry name: name starts no longer name, flag or variable, and = is
+// not ==. Text that only reads name, or writes an entry whose name holds
+// it, holds none.
+func writesLine(text, name string) bool {
+	return regexp.MustCompile(`(^|[^\w.$-])` + regexp.QuoteMeta(name) + `\+?=([^=]|$)`).MatchString(text)
 }
 
 func appends(d *Doc, s Key, name string) bool {

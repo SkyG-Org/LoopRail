@@ -20,6 +20,10 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
+// lastGuide is the version an updated file declares: that of the last
+// migration guide, which may be below the current spec.
+var lastGuide = migrate.Migrators()[len(migrate.Migrators())-1].To
+
 const oldParent = `[metadata]
 spec_version = "0.10.0"
 name = "parent"
@@ -166,12 +170,12 @@ func TestMigrateAskUpdatesAndRuns(t *testing.T) {
 		t.Fatalf("offered %v, confirmed %v", front.migrate, front.confirmed)
 	}
 	ev := front.migrate
-	if ev.File != "parent.toml" || ev.From != "0.10.0" || ev.To != spec.Version || len(ev.Files) != 2 ||
+	if ev.File != "parent.toml" || ev.From != "0.10.0" || ev.To != lastGuide || len(ev.Files) != 2 ||
 		ev.Files[1].Path != "child.toml" || ev.Files[1].Step != "child" || ev.Files[0].Automatic != 1 || ev.Files[0].Writable == nil || !*ev.Files[0].Writable || ev.Files[0].Diff == "" {
 		t.Errorf("event %+v", ev)
 	}
-	fileIs(t, "parent.toml", strings.Replace(oldParent, "0.10.0", spec.Version, 1))
-	fileIs(t, "child.toml", strings.Replace(oldChild, "0.10.0", spec.Version, 1))
+	fileIs(t, "parent.toml", strings.Replace(oldParent, "0.10.0", lastGuide, 1))
+	fileIs(t, "child.toml", strings.Replace(oldChild, "0.10.0", lastGuide, 1))
 	if m := front.migrated; m == nil || m.ByHand != 0 || len(m.Files) != 2 || m.Files[1].Backup != "child.toml.0.10.0.bak" {
 		t.Errorf("migrated %+v", m)
 	}
@@ -190,8 +194,8 @@ func TestMigrateAskWithAStepByHandStops(t *testing.T) {
 	if !strings.Contains(stderr, "child.toml:") || !strings.Contains(stderr, "agents.local.llm[1]") || !strings.Contains(stderr, "llm-removed-provider") {
 		t.Errorf("stderr names no place:\n%s", stderr)
 	}
-	fileIs(t, "parent.toml", strings.Replace(oldParent, "0.10.0", spec.Version, 1))
-	fileIs(t, "child.toml", strings.Replace(oldOllama, "0.10.0", spec.Version, 1))
+	fileIs(t, "parent.toml", strings.Replace(oldParent, "0.10.0", lastGuide, 1))
+	fileIs(t, "child.toml", strings.Replace(oldOllama, "0.10.0", lastGuide, 1))
 }
 
 // runOldTel runs as runOld does, in ctx, and gives the run's telemetry and
@@ -297,7 +301,7 @@ func TestMigrateFromIsTheOldestFileToUpdate(t *testing.T) {
 	front := &askingFront{}
 	runOld(t, Options{Migrate: MigrateAsk}, front)
 	ev := front.migrate
-	if ev == nil || ev.From != "0.10.0" || ev.To != spec.Version || len(ev.Files) != 1 || ev.Files[0].Path != "child.toml" {
+	if ev == nil || ev.From != "0.10.0" || ev.To != lastGuide || len(ev.Files) != 1 || ev.Files[0].Path != "child.toml" {
 		t.Errorf("event %+v", ev)
 	}
 }
@@ -376,7 +380,8 @@ func (o *olderFront) OlderSpec(_ string, ev events.Migrate) { o.older = &ev }
 
 // For a looprail on stdin, a looprail step's child keeps an absolute path,
 // is listed once however many steps run it, and stays in the plan as
-// failed when it cannot be planned.
+// failed when it cannot be planned; the offer names the version the
+// looprail on stdin is written at, that of its last guide.
 func TestPlanMigrationOfStdin(t *testing.T) {
 	dir := oldFiles(t, oldChild)
 	abs := filepath.Join(dir, "child.toml")
@@ -412,6 +417,9 @@ func TestPlanMigrationOfStdin(t *testing.T) {
 				t.Fatal("no plan")
 			}
 			tc.want(t, res.Files)
+			if ev := MigrateEvent(res, "-"); ev.To != "1.1.0" {
+				t.Errorf("migrate event to %q, want 1.1.0, the version the looprail on stdin is written at", ev.To)
+			}
 		})
 	}
 }
@@ -467,8 +475,8 @@ func TestMigrateAutoUpdatesAndRuns(t *testing.T) {
 	if code != 0 || ran.Dir == "" {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	fileIs(t, "parent.toml", strings.Replace(oldParent, "0.10.0", spec.Version, 1))
-	fileIs(t, "child.toml", strings.Replace(oldChild, "0.10.0", spec.Version, 1))
+	fileIs(t, "parent.toml", strings.Replace(oldParent, "0.10.0", lastGuide, 1))
+	fileIs(t, "child.toml", strings.Replace(oldChild, "0.10.0", lastGuide, 1))
 }
 
 // The copy the offer names for a file git does not track is the one
