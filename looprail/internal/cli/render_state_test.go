@@ -179,7 +179,7 @@ func TestRenderCarriesTheStateTheDesignEventSends(t *testing.T) {
 func TestRenderOfALooprailWithNoStateShowsNone(t *testing.T) {
 	page := renderPage(t, writeRenderLooprail(t))
 	markup := regexp.MustCompile(`(?s)<script>.*?</script>|<style>.*?</style>`).ReplaceAllString(page, "")
-	for _, gone := range []string{"statedata", `class="stmode"`, "data-path=", "looprail.stateFile"} {
+	for _, gone := range []string{"statedata", `data-to="state"`, "data-path=", "looprail.stateFile"} {
 		if strings.Contains(markup, gone) || gone == "looprail.stateFile" && strings.Contains(page, gone) {
 			t.Errorf("the page of a looprail with no state holds %s", gone)
 		}

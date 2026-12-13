@@ -11,7 +11,7 @@ This page covers what the live page, `run --web` and `runs status --web`, shows 
 
 ## The State view
 
-A view beside Line and Setup. Its sidebar, Runs with state, lists the runs that have state as a tree: the run itself, and under it each run of a looprail step and of its items. A footnote under the tree says that every looprail keeps a state of its own, reads none of its parent's, and hands values back only through its `[outputs]`.
+A view the header's selector of the views opens, after Expert and Setup, with the count of the run's changes. Its sidebar, Runs with state, lists the runs that have state as a tree: the run itself, and under it each run of a looprail step and of its items. A footnote under the tree says that every looprail keeps a state of its own, reads none of its parent's, and hands values back only through its `[outputs]`.
 
 Above the run you pick:
 

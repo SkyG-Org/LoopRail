@@ -187,9 +187,9 @@ reason = "The terminal's own colours are the TUI's theme."
 mcp_exempt = "A client draws the answers in its own colours."
 
 [[exempt]]
-web = "simple-switch"
-what = "the switch to the Simple page"
-reason = "It switches to the Simple page run --web serves beside this one, which is exempt; the TUI has no Simple page to switch to."
+web = "view-selector"
+what = "the selector of the views: Simple, Expert, Setup and State"
+reason = "It switches between the Simple page run --web serves beside this one, which is exempt, and this page's Line, Setup and State, each an element with its own entry; the TUI has no Simple page, and opens its panes by its own keys."
 mcp_exempt = "The Simple page is a second view of the same run; a client that wants a summary makes it from the same answers."
 
 [[exempt]]

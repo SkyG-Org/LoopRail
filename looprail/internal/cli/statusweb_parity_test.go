@@ -126,6 +126,32 @@ func snapshotNow(t *testing.T, page string) map[string]any {
 	return nil
 }
 
+// viewsNow is the views part, the selector of the views, that the Simple
+// page's changes send a page that connects now, read and let go of.
+func viewsNow(t *testing.T, page string) string {
+	t.Helper()
+	resp, err := http.Get(page + "view?parts=views")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64<<10), 4<<20)
+	for sc.Scan() {
+		if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+			var u struct {
+				Parts map[string]string `json:"parts"`
+			}
+			if err := json.Unmarshal([]byte(data), &u); err != nil {
+				t.Fatal(err)
+			}
+			return u.Parts["views"]
+		}
+	}
+	t.Fatalf("no views part from %s: %v", page, sc.Err())
+	return ""
+}
+
 // agreed are the snapshots of the run page and the status page once they
 // hold the same run, steps, requests and limits, and their trails end the
 // same way: each reads the run's events and logs at its own pace. It fails
@@ -551,7 +577,7 @@ func drawStatusAt(t *testing.T, url, sub, size, script string, opts ...browserte
 	if err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET the page: %s, %v", resp.Status, err)
 	}
-	fed, _ := json.Marshal(map[string]any{"snapshot": snap, "records": records})
+	fed, _ := json.Marshal(map[string]any{"snapshot": snap, "records": records, "views": viewsNow(t, url)})
 	scripts := "<script>window.statusFed = " + string(fed) + "; window.testDesign = window.statusFed.snapshot.design;</script>"
 	for _, path := range []string{"../front/render/testdata/live-prelude.js", script} {
 		b, err := os.ReadFile(path)
@@ -605,8 +631,8 @@ ask = "Go on?"
 	status := startStatusWeb(t, nil, dir)
 	follow(t, status.url).findRequest(t, "question")
 	drawStatus(t, status.url, "testdata/status-gone.js")
-	if _, page := fetch(t, status.url); !strings.Contains(page, `href="expert"`) {
-		t.Error("the status --web page does not open on the Simple page, with its switch to the Expert page")
+	if _, page := fetch(t, status.url); !strings.Contains(page, `href="expert#overview~line"`) {
+		t.Error("the status --web page does not open on the Simple page, with its selector's Expert")
 	}
 	for name, opts := range map[string][]browsertest.Option{"light": nil, "dark": {browsertest.Dark}} {
 		t.Run("the Expert page switches to the Simple page at 390px, "+name, func(t *testing.T) {

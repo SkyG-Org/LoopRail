@@ -1,23 +1,33 @@
-// live-state-view.js checks the State view of the live page. It runs after
-// live-prelude.js, on one of three runs:
+// live-state-view.js checks the State view of the Expert page run --web
+// serves, whose selector's State entry the Simple page's changes draw,
+// with the count of changes. It runs after live-prelude.js, on one of
+// three runs:
 //
-//   - a looprail that declares no state (ship.toml): no State link, and an
+//   - a looprail that declares no state (ship.toml): no State entry, and an
 //     address that names the State view opens the Line;
-//   - the run live-state-run.js sets on state.toml: the link and its count,
+//   - the run live-state-run.js sets on state.toml: the entry and its count,
+//     which keeps the focus as it changes,
 //     the list of runs, each entry's type, description, value by type and
 //     changes, a History, the runs of checks, Show on the line, a value
 //     that changes live and flashes its row, a run that starts, the
 //     keyboard, light and dark and the narrow layout, and a reload that
 //     opens the same run with the same values;
 //   - the recorded run status --web serves (window.statusFed, from
-//     internal/cli's statusweb_state_pages_test.go): its three tickets with
+//     internal/cli's statusweb_state_pages_test.go), with the views part
+//     its server drew (window.statusFed.views): the count it draws the
+//     same as the page counts, its three tickets with
 //     their checks, ticket 415's 13 changes of errors in its History, and
 //     the three runs of its checks.
 document.addEventListener('DOMContentLoaded', async function () {
  const S = looprail.state, run = window.testStateRun, fed = window.statusFed;
  // A reload of the State view's address opens it, not the Line.
  await until(() => looprail.live.design() && (document.body.dataset.rail === 'on' || document.body.dataset.mode === 'state'), 'the page');
- const link = () => $('.modes a[data-to="state"]');
+ const link = () => $('header.top .pageswitch a[data-to="state"]');
+ // views is the views part the Simple page's changes draw for a run that
+ // keeps state and made n changes to it.
+ const views = n => window.testViews.split('987654').join(String(n));
+ // counted checks the State entry the server drew says n changes.
+ const counted = n => link() && $('.stcount', link()).textContent === String(n) && link().getAttribute('aria-label') === 'State, ' + n + ' changes';
  const view = () => $('.stview');
  const lineNames = () => $$('.stv-line').map(b => b.querySelector('.stv-line-n').textContent);
  const lineOf = (name, n) => $$('.stv-line').filter(b => b.querySelector('.stv-line-n').textContent === name)[n || 0];
@@ -52,8 +62,11 @@ document.addEventListener('DOMContentLoaded', async function () {
   // checks under each, ticket 415's errors and its three checks.
   window.searchRecords = fed.records;
   await send(fed.snapshot);
-  check(link() && link().previousElementSibling.dataset.to === 'setup', 'the recorded run has no State link after Setup');
-  await until(() => $('.stcount', link()).textContent === String(total()) && total() > 0, 'the count of changes');
+  // The server counts the changes the page counts, in the State entry it
+  // draws after Setup.
+  await sendParts({ views: fed.views });
+  check(link() && link().previousElementSibling.dataset.to === 'setup', 'the recorded run has no State entry after Setup');
+  check(total() > 0 && counted(total()), 'the server counts ' + link().getAttribute('aria-label') + ', the page ' + total());
   location.hash = '#overview~state';
   await until(() => document.body.dataset.mode === 'state' && title() === 'State of ship-tickets', 'the State view on the run');
   check(lineNames().join() === 'ship-tickets,ticket · 412,checks,ticket · 415,checks,ticket · 419,checks', 'the runs with state are ' + lineNames().join());
@@ -78,14 +91,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  }
 
  // The fixture's run.
- check(S.any() && link(), 'state.toml has no State link');
- check(link().previousElementSibling.dataset.to === 'setup' && link().textContent === 'State0', 'the State link is ' + link().outerHTML);
+ check(S.any(), 'state.toml keeps no state');
  const later = 'ticket@1[2]/checks@1/';
  const states = run.states.filter(s => s.key !== later).map(s => s.key === '' ? run.view('', 9.9) : s);
  window.searchRecords = run.records;
  await send({ type: 'snapshot', run: { state: 'running', loop: 'ship-tickets' }, requests: [], steps: run.steps, states });
- await until(() => $('.stcount', link()).textContent === String(total()), 'the count of changes');
- check(link().getAttribute('aria-label') === 'State, ' + total() + ' changes', 'the link says ' + link().getAttribute('aria-label'));
+ await sendParts({ views: views(total()) });
+ check(link().previousElementSibling.dataset.to === 'setup' && link().textContent === 'State' + total() && counted(total()), 'the State entry is ' + link().outerHTML);
 
  const reloaded = sessionStorage.getItem('stv-reload');
  if (reloaded) {
@@ -133,7 +145,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(row('phase').matches('.is-flash') && row('merged').matches('.is-flash') && row('open_tickets').matches('.is-flash') && !row('blocked').matches('.is-flash'), 'the rows that flash are ' + $$('.stv-row.is-flash').map(r => r.dataset.entry).join());
  check($('.lst-num', row('merged')).textContent === '1' && !$('.stv-default', row('merged')) && $('summary', row('open_tickets')).textContent === '2 items', 'after the change merged is ' + $('.stv-val', row('merged')).textContent);
  check($('details.stv-list', row('open_tickets')).open, 'the list of open_tickets shut when it changed');
- await until(() => $('.stcount', link()).textContent === String(total()), 'the count after the change');
+ // The count changes in the entry with the focus, which keeps it.
+ link().focus();
+ await sendParts({ views: views(total()) });
+ check(counted(total()) && document.activeElement === link(), 'the State entry after the change is ' + link().outerHTML + ', the focus on ' + document.activeElement.outerHTML);
  await until(() => !row('phase').matches('.is-flash'), 'the flash to end');
  const story = await historyOf('phase');
  check(story.length === 3, 'the History of phase holds ' + story.length + ' rows');

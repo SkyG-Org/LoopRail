@@ -42,40 +42,50 @@ func TestLivePage(t *testing.T) {
 	}
 }
 
-// The live page run --web serves beside the Simple page switches to it
-// once, at simple, before the theme toggle, and draws the run's Ask
-// Operator control, right before the switch, its inputs and its status
-// bar from the Simple page's changes, at view; the live page served by no
-// server has none of them, and is otherwise the same.
+// The live page run --web serves beside the Simple page draws the
+// selector of the views, Simple, Expert and Setup, once, before the theme
+// toggle, as the views part, right after the run's Ask Operator control,
+// and draws both, its inputs and its status bar from the Simple page's
+// changes, at view. The live page served by no server draws the selector
+// without Simple, with addresses of its own views, and none of the parts.
 func TestLiveServedPageSwitchesToTheSimplePage(t *testing.T) {
-	page := livePage(t)
-	for _, gone := range []string{"simple-switch", `class="pageswitch"`, `data-view=`, `data-part=`, `data-el="status-bar"`} {
-		if strings.Contains(body(page), gone) {
+	page := body(livePage(t))
+	for _, gone := range []string{`data-to="simple"`, `data-view="view"`, `data-part=`, `data-el="status-bar"`, `data-to="state"`} {
+		if strings.Contains(page, gone) {
 			t.Errorf("the live page served by no server has %s", gone)
 		}
+	}
+	if !strings.Contains(page, `<a href="#overview~line" data-to="expert"`) || !strings.Contains(page, `<a href="#overview~setup" data-to="setup"`) {
+		t.Error("the live page served by no server has no selector of its own views")
 	}
 	b, err := LiveServed("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	served := string(b)
-	const sw = `<nav class="pageswitch" aria-label="Pages of the run"><a class="simple-switch" data-el="simple-switch" data-switch="simple" href="simple" title="The Simple page of this run">Simple</a><a class="on" href="expert" data-switch="expert" aria-current="page" title="The Expert page of this run">Expert</a></nav>`
-	if n := strings.Count(served, `data-el="simple-switch"`); n != 1 || !strings.Contains(served, sw) {
-		t.Fatalf("the served Expert page has %d switches, or not %s", n, sw)
+	const sw = `<div class="viewswrap" data-part="views"><nav class="pageswitch" data-el="view-selector" aria-label="Views of the run" data-view="overview">` +
+		`<a href="simple" data-to="simple" title="The Simple page of this run">Simple</a>` +
+		`<a href="expert#overview~line" data-to="expert" title="The Expert page of this run, at the Line of its steps">Expert</a>` +
+		`<a href="expert#overview~setup" data-to="setup" title="The agents, decision models and limits the looprail runs with">Setup</a></nav></div>`
+	if n := strings.Count(served, `data-el="view-selector"`); n != 1 || !strings.Contains(served, sw) {
+		t.Fatalf("the served Expert page has %d selectors, or not %s", n, sw)
 	}
 	if strings.Index(served, sw) > strings.Index(served, `id="theme-toggle"`) {
-		t.Error("the switch comes after the theme toggle")
+		t.Error("the selector comes after the theme toggle")
 	}
 	for _, want := range []string{` data-view="view">`, `<div class="opwrap" data-part="op"></div>` + "\n" + sw, `<span data-part="inputs"></span>`, `<div data-part="now"></div>`, `data-el="status-bar"`} {
 		if !strings.Contains(served, want) {
 			t.Errorf("the served Expert page has no %s", want)
 		}
 	}
+	if strings.Contains(served, `class="modes`) || strings.Contains(served, ">Line<") {
+		t.Error("the served Expert page still has a nav of modes, or an entry named Line")
+	}
 }
 
 func TestStaticPageIsNotLive(t *testing.T) {
 	for name, page := range map[string]string{"file": filePage(t), "folder": folderPage(t)} {
-		for _, gone := range []string{pageAssets.LiveJS, pageAssets.LiveCSS, `id="runbar"`, `id="requests"`, "runchips", "runtitle", "EventSource", "--web", "simple-switch", "pageswitch"} {
+		for _, gone := range []string{pageAssets.LiveJS, pageAssets.LiveCSS, `id="runbar"`, `id="requests"`, "runchips", "runtitle", "EventSource", "--web", `data-to="simple"`, `data-part=`} {
 			if strings.Contains(page, gone) {
 				t.Errorf("the static %s page has %.80s", name, gone)
 			}
@@ -89,6 +99,18 @@ func TestStaticPageIsNotLive(t *testing.T) {
 func liveFile(t *testing.T, fixture string, scripts ...string) string {
 	t.Helper()
 	page, err := Live("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return livePageFile(t, page, fixture, scripts...)
+}
+
+// servedFile is liveFile for the Expert page run --web serves, whose
+// header draws its parts, the selector of the views among them, from the
+// Simple page's changes, which a script sends with sendParts.
+func servedFile(t *testing.T, fixture string, scripts ...string) string {
+	t.Helper()
+	page, err := LiveServed("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,8 +140,18 @@ func livePageFile(t *testing.T, page []byte, fixture string, scripts ...string) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	// testViews is the views part of a run that keeps state, as the
+	// Simple page's changes draw it, with 987654 for its count of changes.
+	views, err := ViewSelector(Selector{Simple: "simple", Expert: "expert", View: overviewID, Label: runViews, State: true, Changes: 987654, Here: "simple"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := json.Marshal(string(views))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var head strings.Builder
-	head.WriteString("<script>window.testDesign = " + string(d) + "; window.testBriefs = " + string(b) + ";</script>")
+	head.WriteString("<script>window.testDesign = " + string(d) + "; window.testBriefs = " + string(b) + "; window.testViews = " + string(v) + ";</script>")
 	for _, name := range append([]string{"live-prelude.js"}, scripts...) {
 		b, err := os.ReadFile(filepath.Join("testdata", name))
 		if err != nil {

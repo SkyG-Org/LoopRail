@@ -81,7 +81,7 @@ func TestThePageCarriesTheStateOfTheDesign(t *testing.T) {
 	if len(state) != 5 || state[0].(map[string]any)["default"] != "plan" || len(state[2].(map[string]any)["schema"].(map[string]any)["items"].(map[string]any)["required"].([]any)) != 2 {
 		t.Errorf("the fixture's state is %v", state)
 	}
-	for _, s := range []string{`data-path="ticket/checks/lint"`, `class="stmode" href="#overview~state" data-to="state"`, pageAssets.StateJS, pageAssets.StateCSS} {
+	for _, s := range []string{`data-path="ticket/checks/lint"`, `<a href="#overview~state" data-to="state" aria-label="State, 0 changes"`, pageAssets.StateJS, pageAssets.StateCSS} {
 		if !strings.Contains(string(page), s) {
 			t.Errorf("the page has no %.80s", s)
 		}
@@ -111,7 +111,7 @@ func TestAFolderCarriesTheStateOfEachLooprail(t *testing.T) {
 // script.
 func TestAPageWithNoStateIsAsBefore(t *testing.T) {
 	for name, page := range map[string]string{"file": filePage(t), "folder": folderPage(t)} {
-		for _, gone := range []string{`class="statedata"`, `class="stmode"`, "data-path="} {
+		for _, gone := range []string{`class="statedata"`, `data-to="state"`, "data-path="} {
 			if strings.Contains(body(page), gone) {
 				t.Errorf("the %s page has %s", name, gone)
 			}
@@ -167,7 +167,7 @@ func TestThePageDrawsTheStateAsTheLivePage(t *testing.T) {
 		return "file://" + path
 	}
 	pages := map[string]string{
-		"live":   "file://" + liveFile(t, "state.toml", "live-state-render.js"),
+		"live":   "file://" + servedFile(t, "state.toml", "live-state-render.js"),
 		"file":   write("file.html", file),
 		"folder": write("folder.html", stateFolder(t)) + "?page=folder",
 	}

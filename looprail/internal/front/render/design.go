@@ -44,7 +44,7 @@ var vendorScripts = []string{"markdown-it.min.js"}
 // the ones stateStyles and stateScripts name. A script is named by the base
 // name of its compiled TypeScript.
 var (
-	pageStyles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css", "setup.css", "json.css"}
+	pageStyles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css", "setup.css", "pageswitch.css", "json.css"}
 	pageScripts = []string{"escape.js", "format.js", "kit.js", "values.js", "json.js", "content.js", "markdown.js", "theme.js", "design.js", "line-fit.js", "line.js", "chooser.js", "page.js"}
 )
 
@@ -60,6 +60,9 @@ var (
 
 type assets struct {
 	Template string
+	// Selector is the template of the selector of a page's views, which
+	// the page's template and the Simple page's both draw.
+	Selector string
 	CSS      string
 	JS       string
 	// ThemeJS runs first, in the head, to apply the saved theme before the
@@ -146,6 +149,7 @@ func loadAssets() assets {
 	}
 	return assets{
 		Template:  read("assets/page.html.tmpl"),
+		Selector:  read("assets/selector.html.tmpl"),
 		CSS:       join(in("css", pageStyles)),
 		JS:        join(in("vendor", vendorScripts)) + "\n" + join(js(pageScripts)),
 		ThemeJS:   read(js([]string{"theme-head.js"})[0]),

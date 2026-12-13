@@ -173,7 +173,7 @@ A run whose process died, or that a person cancelled, continues with `runs resum
 - The run folder's `sessions.json` keeps the ACP session id of each `run` and `item` agent's session as it opens. On resume, the first step of such an agent loads that session with `session/load`, so the agent keeps its conversation. It does so only when the harness advertises `loadSession`, as claude-agent-acp does.
 - The step's output and log then say `the <agent> session <id> continues from before the run stopped`.
 - A `run` or `item` agent's step that was running is told, after its prompt, that it was interrupted, when, and that its working directory may hold part of the first attempt.
-- A session that cannot be loaded is replaced by a new one: the harness does not offer `session/load` or no longer has the session, its llm row or cwd changed, its llm row hit a usage limit or an API error earlier in this run, the run folder's record of it names another agent, or the run folder kept no id of a `run` agent's session.
+- A session that cannot be loaded is replaced by a new one. That happens when the harness does not offer `session/load` or no longer has the session, or when its llm row or cwd changed. It also happens when its llm row hit a usage limit or an API error earlier in this run, when the run folder's record of it names another agent, or when the run folder kept no id of a `run` agent's session.
 - The step's `session` then says why, as `a new <agent> session: its session from before the run stopped could not be continued (<why>)`. It shows in the events and under the step in `runs status`. The agent's prompt says it has no context from the steps before.
 
 ### Limiting agents from outside

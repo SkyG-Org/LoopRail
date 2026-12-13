@@ -81,11 +81,11 @@ func TestThePageAddressServesTheFirstPage(t *testing.T) {
 	}
 }
 
-// Each page's switch links to the other page's own address, once, before
-// the theme toggle, which it reaches from every address the page has,
-// whichever page comes first.
+// Each page's selector of the views links to the other page's own
+// address, once, before the theme toggle, which it reaches from every
+// address the page has, whichever page comes first.
 func TestEachPageSwitchesToTheOther(t *testing.T) {
-	links := map[string]string{"expert": `<a class="simple-switch" data-el="simple-switch" data-switch="simple" href="simple"`, "simple": `<a href="expert" data-switch="expert" title="The Expert page of this run">`}
+	links := map[string]string{"expert": `<a href="simple" data-to="simple"`, "simple": `<a href="expert#overview~line" data-to="expert"`}
 	for _, expertFirst := range []bool{false, true} {
 		a := attachTo(t, t.TempDir())
 		feedQuestion(t, a)
@@ -100,10 +100,10 @@ func TestEachPageSwitchesToTheOther(t *testing.T) {
 			body := getPath(a.w, at).Body.String()
 			link := links[page]
 			if n := strings.Count(body, link); n != 1 {
-				t.Fatalf("expert first %v: %q has %d switches", expertFirst, at, n)
+				t.Fatalf("expert first %v: %q has %d links to the other page", expertFirst, at, n)
 			}
 			if toggle := map[string]string{"simple": `<button class="theme-toggle"`, "expert": `id="theme-toggle"`}[page]; strings.Index(body, link) > strings.Index(body, toggle) {
-				t.Errorf("expert first %v: on %q the switch comes after the theme toggle", expertFirst, at)
+				t.Errorf("expert first %v: on %q the selector comes after the theme toggle", expertFirst, at)
 			}
 			other := map[string]string{"simple": "expert", "expert": "simple"}[page]
 			from, err := url.Parse("/test/" + at)
@@ -112,7 +112,7 @@ func TestEachPageSwitchesToTheOther(t *testing.T) {
 			}
 			to := from.ResolveReference(&url.URL{Path: other}).Path
 			if to != "/test/"+other {
-				t.Errorf("expert first %v: the switch on %q goes to %s", expertFirst, at, to)
+				t.Errorf("expert first %v: the selector on %q goes to %s", expertFirst, at, to)
 			}
 		}
 	}

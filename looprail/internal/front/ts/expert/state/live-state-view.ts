@@ -1,7 +1,9 @@
 // live-state-view.js draws the State view of the live page, which the
-// header's State link opens (page.js routes #<view>~state~<key> to it). The
-// link shows only when the looprail, or one it runs, declares [state], and
-// counts the changes the run made to it. The view (.stview) holds, on the
+// State entry of the header's selector of the views opens (page.js routes
+// #<view>~state~<key> to it). The entry shows only when the looprail, or
+// one it runs, declares [state], and counts the changes the run made to
+// it: the server draws it on a live page, and count on a page looprail
+// render wrote. The view (.stview) holds, on the
 // left, Runs with state: the run, each run of a looprail step under the run
 // it ran in, and each for_each item by its label, the runs of one step
 // under one line that says how many; and on the right, for the run chosen,
@@ -615,15 +617,18 @@ namespace looprail.stateView {
     }
   }
 
-  // count puts how many changes the run made in the State link.
+  // count puts how many changes the run made in the State entry of the
+  // selectors of a page looprail render wrote. A live page's is the
+  // server's, which draws the count itself.
   function count(): void {
+    if ((looprail as { live?: unknown }).live) return;
     let n = 0;
     S()
       .views()
       .forEach((v) => {
         n += v.changes || 0;
       });
-    document.querySelectorAll('.modes .stmode').forEach((a) => {
+    document.querySelectorAll('.top .pageswitch a[data-to="state"]').forEach((a) => {
       const c = a.querySelector('.stcount');
       if (c && c.textContent !== String(n)) c.textContent = String(n);
       a.setAttribute('aria-label', 'State, ' + plural(n, 'change'));

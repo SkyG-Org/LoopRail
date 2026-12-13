@@ -55,6 +55,9 @@ func execute(d *doc) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("render: page.html.tmpl: %w", err)
 	}
+	if _, err := t.New("selector.html.tmpl").Parse(pageAssets.Selector); err != nil {
+		return nil, fmt.Errorf("render: selector.html.tmpl: %w", err)
+	}
 	var b bytes.Buffer
 	if err := t.Execute(&b, d); err != nil {
 		return nil, fmt.Errorf("render: page.html.tmpl: %w", err)

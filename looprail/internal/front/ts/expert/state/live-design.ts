@@ -1,6 +1,6 @@
 // live-design.js draws the looprail of the live page from the run's design
-// event, before the page's other scripts start: the identity line, the
-// description and the views' links in the header, and one view as
+// event, before the page's other scripts start: the identity line and the
+// description in the header, and one view as
 // looprail render draws a file, with its overview, the outline of its
 // steps, the detail, Setup, a card for each step and the step data. The
 // page's scripts read them as they read a rendered page, and the Line view
@@ -479,28 +479,20 @@ namespace looprail.liveDesign {
     return counts.map((c) => ' <span class="pill k-' + E(c.kind) + '">' + K.icon(c.kind) + E(c.kind) + ' <b>' + c.n + '</b></span>').join('');
   }
 
-  // stateLink is the State link of the header, for a run whose looprail,
-  // or one it runs, declares state: live-state-view.js counts the changes
-  // into it.
-  function stateLink(): string {
-    if (!looprail.state.any()) return '';
-    return '<a class="stmode" href="#' + VIEW + '~state" data-to="state" title="The values the run keeps across its steps, for the run and each looprail it runs">State<span class="stcount">0</span></a>';
-  }
-
   // chip is a path chip of the header: a button live-where.js copies the
   // path of, and live.js fills and shows once the path is known.
   function chip(name: string, what: string): string {
     return '<button type="button" class="pathchip" data-chip="' + name + '" data-what="' + E(what) + '" hidden>' + name + '</button>';
   }
 
-  // head is the header of the looprail, in its three places: the title,
-  // the run's title once it has one, else the looprail's name, which
-  // live.js fills, with the path chips of the looprail file, the run
-  // folder and the checkpoint, for the title row; the views' links, for
-  // the title row's right; and the looprail's name with the short run id,
-  // then the description on one line, which a click opens in full, under
-  // the title row.
-  function head(d: Design): { title: string; modes: string; under: string } {
+  // head is the header of the looprail, in its two places: the title, the
+  // run's title once it has one, else the looprail's name, which live.js
+  // fills, with the path chips of the looprail file, the run folder and
+  // the checkpoint, for the title row; and the looprail's name with the
+  // short run id, then the description on one line, which a click opens
+  // in full, under the title row. The selector of the views, in the title
+  // row's right, is the server's, as on the Simple page.
+  function head(d: Design): { title: string; under: string } {
     let title = '<div class="title vtitle" data-view="' + VIEW + '">\n<div class="idline">';
     title += '<span class="titlewrap"><h1><span class="runtitle untitled">' + E(d.looprail) + '</span></h1></span>';
     title +=
@@ -513,19 +505,7 @@ namespace looprail.liveDesign {
     let under = '<p class="lrline" data-view="' + VIEW + '"><a class="lrname" href="#' + VIEW + '~line" title="Show the line">' + E(d.looprail) + '</a>';
     under += '<span class="runid" hidden><span class="runsep" aria-hidden="true"> /</span> <code></code></span></p>';
     if (d.description) under += '\n<p class="lead" data-view="' + VIEW + '" title="' + E(d.description) + '" tabindex="0" role="button" aria-expanded="false">' + E(d.description) + '</p>';
-    const modes =
-      '<nav class="modes js-only" data-view="' +
-      VIEW +
-      '" aria-label="Views of ' +
-      E(d.looprail) +
-      '"><a href="#' +
-      VIEW +
-      '~line" data-to="line">Line</a><a href="#' +
-      VIEW +
-      '~setup" data-to="setup">Setup</a>' +
-      stateLink() +
-      '</nav>';
-    return { title, modes, under };
+    return { title, under };
   }
 
   function view(m: Drawn, briefs: Map<string, Brief>): string {
@@ -601,7 +581,6 @@ namespace looprail.liveDesign {
     looprail.page.tabName(d.looprail);
     const h = head(d);
     document.querySelector('header.top .toprow')?.insertAdjacentHTML('afterbegin', h.title);
-    document.querySelector('header.top .hdr-right')?.insertAdjacentHTML('afterbegin', h.modes);
     document.querySelector('header.top .lrwrap')?.insertAdjacentHTML('beforeend', h.under);
     const at = document.querySelector('.railhost');
     if (at) at.insertAdjacentHTML('beforebegin', view(m, briefs));

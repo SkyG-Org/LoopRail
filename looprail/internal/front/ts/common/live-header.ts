@@ -8,9 +8,17 @@
 // on the header as c-<name>. Every section starts folded; the address
 // names the open ones, as ?open=slots,inputs,now, and each toggle rewrites
 // it in place, so a reload or a shared link opens the same sections. The
-// page switch carries the same open, so the other page opens them too.
-// Nothing else keeps them. Each toggle sends looprail-fold, with the
-// section's name, once the header is painted.
+// selector of the views carries the same open, so the other page opens
+// them too. Nothing else keeps them. Each toggle sends looprail-fold, with
+// the section's name, once the header is painted.
+//
+// The selector of the views, .pageswitch, is the same on both pages, and
+// the server draws it as the views part: Simple, Expert, which shows the
+// Line, Setup and, for a run that keeps state, State. One entry is
+// current, by aria-current: Simple on the Simple page, and on the Expert
+// page the entry of its view; none while the Operator view shows. A plain
+// click on an entry of the Expert page, while it shows, changes its view
+// in place.
 //
 // The title row and the status bar stay pinned as the page scrolls: the
 // status bar sits right under the title row, whatever height that row
@@ -22,9 +30,10 @@
 //
 // An Expert page served beside the Simple page, whose header names the
 // Simple page's changes in data-view, draws its Ask Operator control, its
-// inputs and its status bar from them: the server draws the three parts
-// for the two pages alike. Each part drawn sends looprail-header, with
-// the part's name.
+// selector of the views, its inputs and its status bar from them: the
+// server draws the four parts for the two pages alike. Each part drawn
+// sends looprail-header, with the part's name, and keeps the focus on the
+// entry it was on.
 //
 // The +N chip beside the inputs' chips opens every input of the run in an
 // ephemeral modal of looprail.json.sheet, on either page and without
@@ -55,18 +64,51 @@ namespace looprail.header {
     return parts.length ? '?' + parts.join('&') : '';
   }
 
-  // switchTo is the page switch link href with open naming the sections
-  // open, so the other page opens the same ones.
+  // switchTo is the href of an entry of the selector with open naming the
+  // sections open, so the page it leads to opens the same ones, and its
+  // #… as it was. An href that is only a #… names a view of this page, and
+  // stays as it is.
   export function switchTo(href: string, open: string[]): string {
-    return href.split(/[?#]/)[0] + withOpen('', open);
+    const at = href.indexOf('#');
+    const page = (at < 0 ? href : href.slice(0, at)).split('?')[0];
+    if (!page) return href;
+    return page + withOpen('', open) + (at < 0 ? '' : href.slice(at));
+  }
+
+  // current is the entry of the selector that is current on page, simple
+  // or expert, showing mode: Simple on the Simple page, and on the Expert
+  // page Expert for the Line and a step's detail, Setup and State for
+  // theirs; none while the Operator view shows.
+  export function current(page: string, mode: string): string {
+    if (mode === 'operator') return '';
+    if (page === 'simple') return 'simple';
+    if (mode === 'line' || mode === 'detail') return 'expert';
+    return mode === 'setup' || mode === 'state' ? mode : '';
   }
 
   function top(): HTMLElement | null {
     return document.querySelector<HTMLElement>('header.top.blend');
   }
 
+  // here is the page shown: simple, or else expert, whatever its address.
+  function here(): string {
+    return document.body.dataset.page === 'simple' ? 'simple' : 'expert';
+  }
+
+  // mark makes the entry of the selector current that current says.
+  export function mark(): void {
+    const to = current(here(), document.body.dataset.mode || '');
+    top()
+      ?.querySelectorAll<HTMLElement>('.pageswitch a[data-to]')
+      .forEach((a) => {
+        if (a.dataset.to === to) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
+      });
+  }
+
   // paint folds each section the address does not name open, says so on
-  // its chevron, and carries the open ones on the page switch.
+  // its chevron, carries the open ones on the selector of the views, and
+  // marks its current entry.
   export function paint(): void {
     const h = top();
     if (!h) return;
@@ -78,6 +120,21 @@ namespace looprail.header {
     h.querySelectorAll<HTMLAnchorElement>('.pageswitch a[href]').forEach((a) => {
       a.setAttribute('href', switchTo(a.getAttribute('href') || '', open));
     });
+    mark();
+  }
+
+  // plain is a click with the main button and no key held, which a page
+  // may take in place of following the link.
+  export function plain(e: MouseEvent): boolean {
+    return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+  }
+
+  // stay changes the Expert page's view in place, for a plain click on an
+  // entry of its selector but Simple: to the view the entry's #… names.
+  function stay(e: MouseEvent, a: HTMLAnchorElement): void {
+    if (here() === 'simple' || a.dataset.to === 'simple' || !a.hash || !plain(e)) return;
+    e.preventDefault();
+    if (location.hash !== a.hash) location.hash = a.hash;
   }
 
   // toggle opens or folds the section name, and rewrites the address.
@@ -143,7 +200,11 @@ namespace looprail.header {
         const at = h.querySelector<HTMLElement>('[data-part="' + name + '"]');
         if (!at || shown[name] === html) return;
         shown[name] = html;
+        const on = document.activeElement;
+        const to = on instanceof HTMLElement && at.contains(on) ? on.dataset.to : undefined;
         at.innerHTML = html;
+        if (name === 'views') paint();
+        if (to) at.querySelector<HTMLElement>('[data-to="' + to + '"]')?.focus({ preventScroll: true });
         document.dispatchEvent(new CustomEvent('looprail-header', { detail: name }));
       });
     };
@@ -173,7 +234,10 @@ namespace looprail.header {
         e.preventDefault();
         allInputs(all);
       }
+      const entry = t ? t.closest<HTMLAnchorElement>('header.top.blend .pageswitch a[data-to]') : null;
+      if (entry) stay(e, entry);
     });
+    document.addEventListener('looprail-navigation', mark);
     document.addEventListener('scroll', (e) => scrolled(h, e), { capture: true, passive: true });
     for (const kind of ['wheel', 'touchmove', 'keydown']) {
       document.addEventListener(

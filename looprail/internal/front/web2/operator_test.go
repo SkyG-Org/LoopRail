@@ -315,11 +315,11 @@ type opCheck struct {
 // light and the dark: it is a button that says how many updates are new,
 // and Ask Operator shows the Ask Operator view in place of the run, which
 // the address names as #operator; there it reads Close Operator and is
-// the page current, and the page switch's Simple is not; the badge counts
+// the page current, and the selector's Simple is not; the badge counts
 // none of what the view shows, also as a new update comes; Close
 // Operator shows the run again, gives the focus back to the control and
-// keeps Simple as the mode last used; from the view, the page switch's
-// Simple shows the run and its Expert leads to the Expert page; and
+// keeps Simple as the mode last used; from the view, the selector's
+// Simple shows the run and its Expert leads to the Expert page's Line; and
 // nothing is wider than the screen.
 func TestTheOperatorsControl(t *testing.T) {
 	browsertest.Chromium(t)
@@ -336,11 +336,11 @@ window.streams = [];
 window.EventSource = class { constructor(url) { this.url = url; window.streams.push(this); } close() {} };
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 function view() { return window.streams.filter(function (s) { return /^view/.test(s.url); }).pop(); }
-// went is whether a click on the page switch's Expert went on to the Expert
+// went is whether a click on the selector's Expert went on to the Expert
 // page: the page left it as a link, and this stops it there.
 window.went = null;
 window.addEventListener('click', function (e) {
-  if (!e.target.closest('.pageswitch a[data-switch="expert"]')) return;
+  if (!e.target.closest('.pageswitch a[data-to="expert"]')) return;
   window.went = !e.defaultPrevented;
   e.preventDefault();
 });
@@ -348,15 +348,15 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
   var fail = function (why) { document.body.dataset.failure = why; };
   try {
     var ctl = document.querySelector('[data-op-open]');
-    var simple = document.querySelector('.pageswitch a[data-switch="simple"]');
-    var expert = document.querySelector('.pageswitch a[data-switch="expert"]');
+    var simple = document.querySelector('.pageswitch a[data-to="simple"]');
+    var expert = document.querySelector('.pageswitch a[data-to="expert"]');
     var cta = function () { return document.querySelector('[data-op-open] .opcta').textContent; };
     var shown = function () { return document.body.dataset.mode === 'operator' && location.hash === '#operator'; };
-    var current = function (a) { return a.classList.contains('on') && a.getAttribute('aria-current') === 'page'; };
+    var current = function (a) { return a.getAttribute('aria-current') === 'page'; };
     if (!(ctl instanceof HTMLButtonElement) || ctl.type !== 'button' || ctl.tabIndex < 0) return fail('the control is no button a key reaches');
     if (ctl.hasAttribute('aria-pressed') || ctl.hasAttribute('aria-current')) return fail('the control says the view shows');
     if (cta() !== 'Ask Operator') return fail('the control reads ' + cta());
-    if (!simple || !expert || !current(simple) || current(expert)) return fail('the page switch does not mark Simple: ' + document.querySelector('.pageswitch').outerHTML);
+    if (!simple || !expert || !current(simple) || current(expert)) return fail('the selector does not mark Simple: ' + document.querySelector('.pageswitch').outerHTML);
     if (document.querySelector('dialog')) return fail('the page holds a dialog');
     if (!window.streams.some(function (s) { return s.url === 'events'; })) return fail('the page does not follow the run\'s events');
     var badge = ctl.querySelector('[data-op-new]');
@@ -369,7 +369,7 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
     await wait(50);
     if (!shown()) return fail('Ask Operator did not show the view: ' + document.body.dataset.mode + ' ' + location.hash);
     if (ctl.getAttribute('aria-current') !== 'page' || cta() !== 'Close Operator') return fail('the control does not say the view shows: ' + cta());
-    if (current(simple) || current(expert)) return fail('the page switch marks a page on the view');
+    if (current(simple) || current(expert)) return fail('the selector marks an entry on the view');
     if (!badge.hidden) return fail('the badge stays once the view shows');
     if (document.querySelector('[data-op-back]')) return fail('the view has an exit besides Close Operator');
     var stack = document.querySelector('[data-part="stack"]');
@@ -391,7 +391,7 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
     if (stack.getClientRects().length === 0) return fail('the run does not show again');
     if (localStorage.getItem('looprail-mode') !== 'simple') return fail('the mode last used is ' + localStorage.getItem('looprail-mode'));
 
-    // From the view, the page switch's Simple shows the run.
+    // From the view, the selector's Simple shows the run.
     ctl.click();
     await wait(50);
     if (!shown()) return fail('Ask Operator did not show the view again');
@@ -402,14 +402,14 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
     await wait(50);
     if (document.body.dataset.mode || location.hash) return fail('Simple on the run changed it: ' + document.body.dataset.mode + ' ' + location.hash);
 
-    // From the view, the page switch's Expert leads to the Expert page.
+    // From the view, the selector's Expert leads to the Expert page, at its Line.
     ctl.click();
     await wait(50);
     if (!shown()) return fail('Ask Operator did not show the view a third time');
     expert.click();
     await wait(50);
     if (window.went !== true) return fail('Expert did not lead to the Expert page: ' + window.went);
-    if (!/expert$/.test(expert.getAttribute('href'))) return fail('Expert leads to ' + expert.getAttribute('href'));
+    if (expert.getAttribute('href') !== 'expert#overview~line') return fail('Expert leads to ' + expert.getAttribute('href'));
     document.body.dataset.test = 'passed';
   } catch (e) { fail(String(e)); }
 }, 0); });</script>`

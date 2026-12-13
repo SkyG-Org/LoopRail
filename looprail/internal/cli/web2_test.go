@@ -77,10 +77,10 @@ func TestStatusWebServesTheFirstPage(t *testing.T) {
 			if code, page := fetch(t, url); code != http.StatusOK || !strings.Contains(page, first) {
 				t.Errorf("the first page: %d %.600s", code, page)
 			}
-			if code, page := fetch(t, url+"simple"); code != http.StatusOK || !strings.Contains(page, tc.sentence) || !strings.Contains(page, simple) || !strings.Contains(page, `href="expert"`) {
+			if code, page := fetch(t, url+"simple"); code != http.StatusOK || !strings.Contains(page, tc.sentence) || !strings.Contains(page, simple) || !strings.Contains(page, `href="expert#overview~line"`) {
 				t.Errorf("the Simple page: %d %.600s", code, page)
 			}
-			if code, page := fetch(t, url+"expert"); code != http.StatusOK || !strings.Contains(page, expert) || strings.Count(page, `data-el="simple-switch"`) != 1 {
+			if code, page := fetch(t, url+"expert"); code != http.StatusOK || !strings.Contains(page, expert) || strings.Count(page, `data-el="view-selector"`) != 1 || !strings.Contains(page, `<a href="simple" data-to="simple"`) {
 				t.Errorf("the Expert page: %d", code)
 			}
 			close(hold)

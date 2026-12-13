@@ -54,13 +54,15 @@ func JSONStyle() template.CSS { return template.CSS(pageAssets.JSONCSS) }
 func JSONScript() string { return pageAssets.JSONJS }
 
 // headerStyles are the sheets of the run's one header, which both pages
-// carry: the Expert page among its live sheets.
-var headerStyles = []string{"live.css", "live-control.css", "live-retitle.css", "live-pageswitch.css", "live-header.css"}
+// carry: the Expert page among its page and live sheets. pageswitch.css,
+// the selector of the views, is a page sheet, which a page looprail
+// render wrote carries too.
+var headerStyles = []string{"live.css", "live-control.css", "live-retitle.css", "pageswitch.css", "live-header.css"}
 
 // HeaderStyle is the style of the run's one header, as the Expert page
 // draws it, for the Simple page: the run bar, the identity line and its
-// chips, the controls, the title field, the page switch, the inputs and
-// the status bar.
+// chips, the controls, the title field, the selector of the views, the
+// inputs and the status bar.
 func HeaderStyle() template.CSS {
 	parts := make([]string, len(headerStyles))
 	for i, name := range headerStyles {

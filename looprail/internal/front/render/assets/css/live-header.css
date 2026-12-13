@@ -1,6 +1,6 @@
 /* The one header of a run's two pages, Simple and Expert, which both
    carry this sheet (render.HeaderStyle hands it to front/web2) beside
-   live.css, live-control.css, live-retitle.css and live-pageswitch.css.
+   live.css, live-control.css, live-retitle.css and pageswitch.css.
    Top to bottom: the title row, with the Ask Operator control, the
    looprail's name with the short run id, the description, the run bar,
    the inputs and the status bar. Only the title row and the status bar
@@ -39,7 +39,6 @@
 
 .blend .hdr-right { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem }
 .blend .hdr-right .btn, .blend .hdr-right button { min-height: 40px }
-.blend .hdr-right .modes { display: flex }
 
 .blend .lrline { margin: 0; padding: 0 1.25rem .1rem; line-height: 1.3 }
 .blend .lrname { font: 700 .8rem var(--mono); color: var(--k-agent); text-decoration: none }
@@ -191,7 +190,7 @@ button.inchip.more { cursor: pointer; min-height: 0 }
    both pages alike, as the header's op part, and on both it shows the Ask
    Operator view, where it reads Close Operator and is marked current. */
 .opwrap:empty { display: none }
-.blend .hdr-right .opwrap { display: contents }
+.blend .hdr-right .opwrap, .blend .hdr-right .viewswrap { display: contents }
 .opctl {
   display: inline-flex; align-items: center; gap: .6rem; max-width: min(40rem, 100%); min-height: 52px; padding: .3rem .9rem .3rem .35rem;
   font: inherit; color: var(--fg); text-align: left; border-radius: 999px; background: var(--card); border: 1px solid var(--line); cursor: pointer;
@@ -248,11 +247,17 @@ button.inchip.more { cursor: pointer; min-height: 0 }
   .blend .lrline, .top.blend > .lead, .top.blend .lrwrap .lead, .blend .runbar, .blend .inrow { padding-left: .8rem; padding-right: .8rem }
   .blend .runchips { flex: 1 1 100%; justify-content: center }
   .blend .hdr-right { flex: 1 1 100%; min-width: 0; justify-content: center; flex-wrap: nowrap }
-  .blend .hdr-right > .modes, .blend .hdr-right > .pageswitch, .blend .hdr-right .opctl { flex: 1 1 0; min-width: 0 }
-  .blend .hdr-right .opctl { width: auto; justify-content: center; overflow: hidden }
-  .blend .hdr-right .opctl .opword { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
-  .blend .hdr-right .modes > a { flex: 1 1 0; justify-content: center }
-  .blend .pageswitch > * { flex: 1 1 0; justify-content: center }
+  /* one row: Ask Operator by its ring alone, the selector of the views
+     across the width that is left, its entries sharing it, and the theme */
+  .blend .hdr-right .pageswitch { flex: 1 1 0; min-width: 0 }
+  .blend .hdr-right .pageswitch > a { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 .45rem }
+  .blend .hdr-right .opctl { flex: none; width: auto; min-width: 44px; min-height: 44px; justify-content: center; padding: .15rem .35rem; overflow: hidden; position: relative }
+  .blend .hdr-right .opctl .opcta, .blend .hdr-right .opctl .opword { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+  .blend .hdr-right .opctl .optext { flex: none }
+  /* the badge of new updates is a dot on the ring, its words for a screen reader */
+  .blend .hdr-right .opctl .opnew { position: absolute; top: 3px; right: 3px; width: .6rem; height: .6rem; padding: 0; font-size: 0; overflow: hidden }
+  /* the count of State's changes stays in its name, for a screen reader */
+  .blend .hdr-right .pageswitch .stcount { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
   .blend .runend { justify-content: center }
   .blend .nowbox { flex-wrap: wrap; padding: .45rem .8rem .5rem .4rem }
   .blend .nowbody { flex: 1 1 0 }

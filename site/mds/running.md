@@ -189,7 +189,7 @@ The page's icon in the browser tab shows how the run is doing, so a tab in the b
 | Questions | At the top of both views, rows only: the [offer to update](#updating-an-older-file) a looprail of an older spec major, as a card that opens it again, then one slim row per open request under "The run asks". |
 | Line | The opening view: each stop's state, the stop the run is at, its runs, and a [`for_each`](glossary.md#for_each) step's rows, as [Line, live](looprail-page.md#line-live) says. |
 | Trail | A panel beside the Line with the run's log records grouped by step run, each group under a header, nested as the Line nests. Drag its edge to resize it on a desktop; on a phone it is a bottom sheet. |
-| State | A view beside Line and Setup, for a looprail that declares [run state](glossary.md#run-state) or runs one that does, with state chips on the Line and a State part in a step's In and out. [The State view](state-view.md) describes them. |
+| State | A view the header's selector opens after Setup, for a looprail that declares [run state](glossary.md#run-state) or runs one that does, with state chips on the Line and a State part in a step's In and out. [The State view](state-view.md) describes them. |
 | Setup | The named agents and [limits](glossary.md#limits) the run's design gives, with each limit's [slots](glossary.md#slot) in use and waiting, as [Setup, live](looprail-page.md#setup-live) says. |
 | Step detail | A step's output from its log records, outputs, tokens, files and attempts, beside the step list, which shows each [step's state](glossary.md#step-state). A shell step's whole `output.log` is a button away, while it runs and once it passed or failed. |
 | Failure bar | A row for each open failure, which opens the failure modal, as [Answering a failure](run-control.md#answering-a-failure) says. |
@@ -262,7 +262,7 @@ The operator on the page once the run ended:
 
 - The Simple page answers the run in the Expert page's own modals, drawn by the same scripts from the run's events: the requests, the failures, the offer to update, Pause and Stop…, the Outputs modal and the Ask Operator view. So it needs its script to show a request.
 
-- The page's address serves the page [`web.first_page`](configuration.md#every-setting) names, `simple` by default, and the browser opens there. `<address>simple` and `<address>expert` serve each page whatever the setting, and the Simple/Expert switch in each header links to them.
+- The page's address serves the page [`web.first_page`](configuration.md#every-setting) names, `simple` by default, and the browser opens there. `<address>simple` and `<address>expert` serve each page whatever the setting, and the selector of the views in each header links to them.
 - If you ran `--web` before, you now land on the Simple page. To keep the Expert page first, run `looprail config set web.first_page expert`, or set `LOOPRAIL_WEB_FIRST_PAGE=expert`.
 - `--web2` is the old name of `--web`. It does the same and warns, as [Old names](configuration.md#old-names) says.
 
