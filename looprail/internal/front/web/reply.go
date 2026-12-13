@@ -22,6 +22,7 @@ const (
 	replyOperator = "operator"
 	replySignal   = "signal"
 	replyTitle    = "title"
+	replyTheme    = "theme"
 )
 
 // The content a page reads from /token/content, named by of.
@@ -54,8 +55,9 @@ type replyPost struct {
 // control ({"action": "pause"}) or operator ({"operator": "ask",
 // "question": "..."}, {"operator": "reflect"} or {"operator": "stop",
 // "id": "<turn>"}), signal ({"signal": "<step>", "fail": true,
-// "message": "..."}) or title ({"title": "..."}, empty to clear it). It is
-// refused from anywhere but the page.
+// "message": "..."}), title ({"title": "..."}, empty to clear it) or
+// theme ({"set": {"mode": "dark", "style": "moss", "vision": "none"}},
+// which the config file keeps). It is refused from anywhere but the page.
 func (w *Web) serveReply(rw http.ResponseWriter, r *http.Request) {
 	if err := w.sameSite(r); err != nil {
 		respond(rw, http.StatusForbidden, reply{Error: err.Error()})
@@ -87,8 +89,10 @@ func (w *Web) serveReply(rw http.ResponseWriter, r *http.Request) {
 		w.signalReply(rw, r, body)
 	case p.Reply == replyTitle:
 		w.titleReply(rw, r, p.Title)
+	case p.Reply == replyTheme:
+		w.themeReply(rw, body)
 	default:
-		respond(rw, http.StatusBadRequest, reply{Error: `a reply names "reply": "answer", "control", "operator", "signal" or "title"`})
+		respond(rw, http.StatusBadRequest, reply{Error: `a reply names "reply": "answer", "control", "operator", "signal", "title" or "theme"`})
 	}
 }
 

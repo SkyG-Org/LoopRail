@@ -72,6 +72,9 @@ type Page struct {
 	// web.first_page = "expert" asks, and the Simple page otherwise. Each
 	// page has its own address too, simple and expert, whatever it says.
 	ExpertFirst bool
+	// Themes reads and saves the look the pages show, which their Theme
+	// dialog picks.
+	Themes Themes
 }
 
 // Web is the front end. Its zero value is not usable: make one with New.
@@ -198,8 +201,10 @@ type Web struct {
 	// changed, so each simple page draws it again.
 	expertFirst bool
 	updateURL   string
-	waits       *web2.Waits
-	redrawn     chan struct{}
+	// themes reads and saves the pages' look.
+	themes  Themes
+	waits   *web2.Waits
+	redrawn chan struct{}
 }
 
 // New makes the front end for a server listening on addr, a loopback
@@ -236,7 +241,7 @@ func (w *Web) Begin(p Page) error {
 	}
 	w.mu.Lock()
 	w.page, w.kinds, w.given = page, p.Kinds, p.Given
-	w.expertFirst, w.updateURL = p.ExpertFirst, p.UpdateURL
+	w.expertFirst, w.updateURL, w.themes = p.ExpertFirst, p.UpdateURL, p.Themes
 	w.refreshRun()
 	w.mu.Unlock()
 	if w.ready != nil {

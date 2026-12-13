@@ -71,7 +71,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   { name: 'code', path: 'code', kind: 'agent', status: 'passed' },
   { name: 'review', path: 'review', kind: 'agent', status: 'failed', started: '2026-11-12T01:00:00Z', finished: '2026-11-12T01:00:42Z' }], requests: [], limits: {} });
  check($('#requests').hidden, 'the requests show with none open');
- const opener = $('#theme-toggle');
+ const opener = $('#theme-open');
  opener.focus();
 
  // A question opens by itself in the request modal, a labelled dialog with

@@ -188,7 +188,7 @@ func (w *Web) servePage(rw http.ResponseWriter) {
 		http.Error(rw, "the looprail is still loading; reload in a moment", http.StatusServiceUnavailable)
 		return
 	}
-	writePage(rw, page)
+	writePage(rw, w.themed(page))
 }
 
 // writePage answers with page, under the pages' content policy: no other

@@ -1,7 +1,7 @@
 // The landing page's own script, cut from site/index.html: the ride of the
 // robot down the page, the hero's tour, the mock of the run page, the Line
 // figure's callouts and the install command that names the host. site.js
-// gives the theme button.
+// gives the Theme button and its dialog.
 (function () {
   'use strict';
   // K draws the step kinds as render's kit does: esc and mini are copied

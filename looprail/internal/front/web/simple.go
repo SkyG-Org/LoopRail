@@ -98,7 +98,7 @@ func (w *Web) serveSimple(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writePage(rw, page)
+	writePage(rw, w.themed(page))
 }
 
 // serveView sends the simple page's parts that changed, drawn again as the

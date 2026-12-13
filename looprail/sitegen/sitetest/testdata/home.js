@@ -4,11 +4,37 @@
 // (browsertest.Dark), reduced (browsertest.ReducedMotion) and phone (the
 // page sits in a 375 px frame, as a headless window is never narrower than
 // 500 px). A window over 1500 px tall shows several sections at the top of
-// the page.
+// the page. With ?phase=reload, Home is the frame the checks open after
+// they chose dark, moss and deuteranopia in the Theme dialog: it notes the
+// look the page has when its body starts, after the head's scripts and
+// before any of the body's, and posts it to the parent.
 window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);
 window.addEventListener('error', e => { document.body.dataset.failure = e.message + ' at ' + e.lineno; });
 const query = new URLSearchParams(location.search);
+if (query.get('phase') === 'reload') {
+ // The parent saved the choice, which a document in another process of the
+ // browser does not always see: then the frame saves it itself and loads
+ // again, so the look is judged on a load that found it saved.
+ const tries = Number(query.get('tries') || 0), stored = localStorage.getItem('looprail-theme-style');
+ if (stored !== 'moss' && tries < 3) {
+  localStorage.setItem('looprail-theme', 'dark');
+  localStorage.setItem('looprail-theme-style', 'moss');
+  localStorage.setItem('looprail-color-vision', 'deuteranopia');
+  location.replace('?phase=reload&tries=' + (tries + 1));
+ } else {
+  // The observer runs once the body is parsed in, before the parser runs
+  // the body's first script.
+  const root = document.documentElement, seen = new MutationObserver(() => {
+   if (!document.body) return;
+   seen.disconnect();
+   const look = { theme: root.dataset.theme || '', palette: root.dataset.palette || '', vision: root.dataset.vision || '' };
+   parent.postMessage({ look, background: getComputedStyle(document.body).backgroundColor, stored, tries }, '*');
+  });
+  seen.observe(root, { childList: true });
+ }
+}
 window.addEventListener('load', async function () {
+ if (query.get('phase') === 'reload') return;
  const dark = query.has('dark'), reduced = query.has('reduced'), phone = query.has('phone');
  const check = (ok, message) => { if (!ok) throw Error(message); };
  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -120,14 +146,81 @@ window.addEventListener('load', async function () {
   check(!$('.hi'), 'leaving the figure keeps a highlight');
   window.scrollTo({ top: 0, behavior: 'instant' });
 
-  // The theme button flips the page and remembers the choice as render's page does.
-  const toggle = $('#theme-toggle');
-  click(toggle);
-  check(document.documentElement.dataset.theme === (dark ? 'light' : 'dark'), 'the theme button did not flip the theme');
-  check(style(document.body).backgroundColor === (dark ? 'rgb(255, 250, 240)' : 'rgb(31, 22, 17)'), 'the flipped theme did not repaint the page');
-  check(localStorage.getItem('looprail-theme') === document.documentElement.dataset.theme, 'the theme choice is not saved as looprail-theme');
-  click(toggle);
-  check(style(document.body).backgroundColor === bg, 'flipping back did not restore the theme');
+  // The Theme button opens its dialog with focus on Mode: under the button
+  // and right-aligned to it, or on a phone a sheet across the bottom whose
+  // controls are 44 px high. Each choice shows at once and is saved in the
+  // browser under the run pages' keys; Escape closes the dialog and gives the
+  // focus back to the button.
+  const root = document.documentElement, opener = $('#theme-open'), dialog = $('#theme-dialog');
+  const keys = ['looprail-theme', 'looprail-theme-style', 'looprail-color-vision'];
+  check(opener && opener.getAttribute('aria-label') === 'Theme' && opener.getAttribute('aria-haspopup') === 'dialog' && opener.getAttribute('aria-expanded') === 'false', 'the Theme button is not named Theme');
+  check(!root.dataset.theme && !root.dataset.palette && !root.dataset.vision && keys.every(k => localStorage.getItem(k) === null), 'a look is set with no choice saved');
+  const ob = opener.getBoundingClientRect();
+  check(ob.width >= 44 && ob.height >= 40, 'the Theme button is ' + ob.width + ' by ' + ob.height + ' px');
+  check(dialog && !dialog.open, 'the page has no closed Theme dialog');
+  opener.focus();
+  click(opener);
+  check(dialog.open && document.activeElement === $('#thm-mode') && opener.getAttribute('aria-expanded') === 'true', 'the dialog did not open with focus on Mode');
+  check($$('#thm-mode option').length === 3 && $$('#thm-style option').length === 11 && $$('#thm-vision option').length === 4, 'the dialog does not offer the three choices');
+  check($('[data-thm-status]', dialog).textContent === 'Saved in this browser', 'the status says ' + $('[data-thm-status]', dialog).textContent);
+  check($('#thm-mode-hint').textContent === 'This device is in ' + (dark ? 'dark' : 'light') + ' mode now.', 'the Mode hint says ' + $('#thm-mode-hint').textContent);
+  // The dialog is measured where it stays, once it has slid in.
+  dialog.getAnimations().forEach(a => a.finish());
+  const box = dialog.getBoundingClientRect();
+  if (phone) {
+   check(Math.abs(box.bottom - root.clientHeight) < 1 && Math.abs(box.left) < 1 && Math.abs(box.width - root.clientWidth) < 1, 'on a phone the dialog is not a sheet across the bottom: ' + JSON.stringify(box));
+   for (const c of $$('select, button', dialog)) check(c.getBoundingClientRect().height >= 44, 'on a phone ' + (c.id || c.textContent) + ' is ' + c.getBoundingClientRect().height + ' px high');
+   check(root.scrollWidth <= innerWidth && dialog.scrollWidth <= dialog.clientWidth, 'the open dialog scrolls sideways');
+  } else {
+   check(Math.abs(box.top - ob.bottom - 8) < 1.5 && Math.abs(box.right - ob.right) < 1.5, 'the dialog is not under the button, right-aligned to it: ' + JSON.stringify(box) + ' for ' + JSON.stringify(ob));
+   check(Math.abs(box.width - 21.5 * parseFloat(style(root).fontSize)) < 1, 'the dialog is ' + box.width + ' px wide');
+  }
+  const pick = (choice, value) => { const s = $('#thm-' + choice); s.value = value; s.dispatchEvent(new Event('change', { bubbles: true })); };
+  pick('mode', 'dark');
+  check(root.dataset.theme === 'dark' && localStorage.getItem('looprail-theme') === 'dark' && style(document.body).backgroundColor === 'rgb(31, 22, 17)', 'Dark did not show and save: ' + style(document.body).backgroundColor);
+  check($('#thm-mode-hint').textContent === 'Stays dark, whatever the device does.', 'the Mode hint under dark says ' + $('#thm-mode-hint').textContent);
+  pick('style', 'moss');
+  check(root.dataset.palette === 'moss' && localStorage.getItem('looprail-theme-style') === 'moss' && style(document.body).backgroundColor === 'rgb(22, 24, 15)', 'Moss did not show and save: ' + style(document.body).backgroundColor);
+  const fill = style(root).getPropertyValue('--f-agent').trim();
+  pick('vision', 'deuteranopia');
+  check(root.dataset.vision === 'deuteranopia' && localStorage.getItem('looprail-color-vision') === 'deuteranopia', 'Deuteranopia did not show and save');
+  check(style(root).getPropertyValue('--f-agent').trim() !== fill && style(document.body).backgroundColor === 'rgb(22, 24, 15)', 'the correction did not move the kinds alone');
+  check($('[data-thm-status]', dialog).textContent === 'Saved in this browser', 'after the choices the status says ' + $('[data-thm-status]', dialog).textContent);
+  // A page's script cannot press Escape; requestClose takes the path Escape does.
+  /** @type {any} */ (dialog).requestClose();
+  check(!dialog.open, 'Escape did not close the dialog');
+  await until(() => document.activeElement === opener && opener.getAttribute('aria-expanded') === 'false', 'the closed dialog to give the focus back to the button', 10000);
+
+  // Home loaded again, in a frame, has the look on <html> before its body's
+  // first script runs, and Docs has it once loaded.
+  const framed = (src, onload) => new Promise(resolve => {
+   const frame = document.createElement('iframe');
+   frame.style.cssText = 'position: fixed; left: 0; top: 0; width: 300px; height: 150px; border: 0; opacity: 0';
+   const done = data => { frame.remove(); resolve(data); };
+   if (onload) frame.addEventListener('load', () => done(onload(frame.contentDocument)));
+   else window.addEventListener('message', function seen(e) {
+    if (e.source !== frame.contentWindow) return;
+    window.removeEventListener('message', seen);
+    done(e.data);
+   });
+   frame.src = src;
+   document.body.appendChild(frame);
+  });
+  const again = await framed('?phase=reload');
+  check(again.look.theme === 'dark' && again.look.palette === 'moss' && again.look.vision === 'deuteranopia' && again.background === 'rgb(22, 24, 15)', 'Home loaded again did not start dark moss deuteranopia: ' + JSON.stringify(again));
+  const docs = await framed('docs/index.html', d => ({ look: { ...d.documentElement.dataset }, background: getComputedStyle(d.body).backgroundColor }));
+  check(docs.look.theme === 'dark' && docs.look.palette === 'moss' && docs.look.vision === 'deuteranopia' && docs.background === 'rgb(22, 24, 15)', 'Docs did not load dark moss deuteranopia: ' + JSON.stringify(docs));
+
+  // Reset forgets the three choices, and a click on the backdrop closes the dialog.
+  click(opener);
+  check(dialog.open && $('#thm-style').value === 'moss', 'the dialog did not open again on the look chosen');
+  click($('[data-thm-reset]', dialog));
+  check(!root.dataset.theme && !root.dataset.palette && !root.dataset.vision && $('#thm-style').value === 'autumn' && keys.every(k => localStorage.getItem(k) === null), 'Reset did not return and keep the defaults');
+  const sheet = dialog.getBoundingClientRect();
+  dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: sheet.left + 2, clientY: sheet.top - 4 }));
+  check(!dialog.open && document.activeElement === opener && opener.getAttribute('aria-expanded') === 'false', 'a click on the backdrop did not close the dialog and give the focus back');
+  opener.blur();
+  check(style(document.body).backgroundColor === bg, 'Reset did not restore the default look');
 
   // The robot's eye follows the pointer.
   const pupil = $('#pupil'), eye = () => ({ x: +pupil.getAttribute('cx'), y: +pupil.getAttribute('cy') });

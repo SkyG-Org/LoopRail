@@ -9,14 +9,26 @@
             href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjIgMiAyOCAyOCI+PHJlY3QgeD0iMyIgeT0iMyIgd2lkdGg9IjI2IiBoZWlnaHQ9IjI2IiByeD0iNCIgZmlsbD0iI2YyNzQyYiIvPjxwYXRoIGQ9Ik01IDNIMjdRMjkgMyAyOSA1VjEwTDMgN1Y1UTMgMyA1IDN6IiBmaWxsPSIjYTlhN2FiIi8+PGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iNSIgZmlsbD0iI2ZmZmRmNyIvPjxjaXJjbGUgY3g9IjE5LjIiIGN5PSIyMC44IiByPSIyLjEiIGZpbGw9IiMxNDEwMGMiLz48L3N2Zz4K"
         />
         {{- /* The theme script runs in the head, before the page paints, so a
-        saved theme never flashes the device's first. With no storage, the
-        page follows the device. */}}
+        saved look never flashes the default first. It applies the three
+        choices the Theme dialog keeps in localStorage, as the run pages'
+        head script does: the mode under looprail-theme, the key the old sun
+        and moon button kept it under, the style and the colour vision. With
+        no storage, the page shows autumn and follows the device. */}}
         <script>
-            try {
-                var savedTheme = localStorage.getItem("looprail-theme");
-                if (savedTheme === "light" || savedTheme === "dark")
-                    document.documentElement.dataset.theme = savedTheme;
-            } catch (e) {}
+            (function () {
+                var root = document.documentElement;
+                try {
+                    var mode = localStorage.getItem("looprail-theme"),
+                        style = localStorage.getItem("looprail-theme-style"),
+                        vision = localStorage.getItem("looprail-color-vision");
+                    if (mode === "light" || mode === "dark")
+                        root.dataset.theme = mode;
+                    if (style && /^[a-z-]+$/.test(style) && style !== "autumn")
+                        root.dataset.palette = style;
+                    if (vision === "protanopia" || vision === "deuteranopia" || vision === "tritanopia")
+                        root.dataset.vision = vision;
+                } catch (e) {}
+            })();
         </script>
         <style>
 {{.CSS}}
@@ -46,20 +58,17 @@
             </nav>
             <div class="tools" role="group" aria-label="Settings and links">
                 <button
-                    class="btn theme-toggle"
-                    id="theme-toggle"
+                    class="btn theme-open"
+                    id="theme-open"
                     type="button"
-                    title="Switch between light and dark"
-                    aria-label="Switch theme"
+                    title="Theme"
+                    aria-label="Theme"
+                    aria-haspopup="dialog"
+                    aria-expanded="false"
                 >
-                    <svg class="moon" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
-                    </svg>
-                    <svg class="sun" viewBox="0 0 24 24" aria-hidden="true">
-                        <circle cx="12" cy="12" r="4" />
-                        <path
-                            d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"
-                        />
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path class="half" d="M12 3a9 9 0 0 1 0 18z" />
                     </svg>
                 </button>
                 <a class="btn github" href="https://github.com/SkyG-Org/LoopRail" aria-label="GitHub" title="Looprails on GitHub"

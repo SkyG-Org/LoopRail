@@ -43,8 +43,8 @@ func TestLivePage(t *testing.T) {
 }
 
 // The live page run --web serves beside the Simple page draws the
-// selector of the views, Simple, Expert and Setup, once, before the theme
-// toggle, as the views part, right after the run's Ask Operator control,
+// selector of the views, Simple, Expert and Setup, once, before the Theme
+// button, as the views part, right after the run's Ask Operator control,
 // and draws both, its inputs and its status bar from the Simple page's
 // changes, at view. The live page served by no server draws the selector
 // without Simple, with addresses of its own views, and none of the parts.
@@ -70,8 +70,8 @@ func TestLiveServedPageSwitchesToTheSimplePage(t *testing.T) {
 	if n := strings.Count(served, `data-el="view-selector"`); n != 1 || !strings.Contains(served, sw) {
 		t.Fatalf("the served Expert page has %d selectors, or not %s", n, sw)
 	}
-	if strings.Index(served, sw) > strings.Index(served, `id="theme-toggle"`) {
-		t.Error("the selector comes after the theme toggle")
+	if strings.Index(served, sw) > strings.Index(served, `id="theme-open"`) {
+		t.Error("the selector comes after the Theme button")
 	}
 	for _, want := range []string{` data-view="view">`, `<div class="opwrap" data-part="op"></div>` + "\n" + sw, `<span data-part="inputs"></span>`, `<div data-part="now"></div>`, `data-el="status-bar"`} {
 		if !strings.Contains(served, want) {

@@ -357,7 +357,7 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
     if (ctl.hasAttribute('aria-pressed') || ctl.hasAttribute('aria-current')) return fail('the control says the view shows');
     if (cta() !== 'Ask Operator') return fail('the control reads ' + cta());
     if (!simple || !expert || !current(simple) || current(expert)) return fail('the selector does not mark Simple: ' + document.querySelector('.pageswitch').outerHTML);
-    if (document.querySelector('dialog')) return fail('the page holds a dialog');
+    if (document.querySelector('dialog:not(#theme-dialog)')) return fail('the page holds a dialog but the Theme dialog');
     if (!window.streams.some(function (s) { return s.url === 'events'; })) return fail('the page does not follow the run\'s events');
     var badge = ctl.querySelector('[data-op-new]');
     if (badge.hidden || badge.textContent !== '1 new') return fail('the badge says ' + badge.textContent);

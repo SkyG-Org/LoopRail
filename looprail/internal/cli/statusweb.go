@@ -61,7 +61,7 @@ func statusWeb(ctx context.Context, dir, addr, first string, errs *ui.Out, h web
 			}
 			w.Sync()
 		}
-		if err := w.Begin(web.Page{UpdateURL: updateURL(), ExpertFirst: first == userconfig.FirstPageExpert}); err != nil {
+		if err := w.Begin(web.Page{UpdateURL: updateURL(), ExpertFirst: first == userconfig.FirstPageExpert, Themes: webThemes(processEnviron())}); err != nil {
 			errs.Error(err.Error())
 			return 2
 		}

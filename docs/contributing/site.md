@@ -24,9 +24,9 @@ One Go program, `looprail/sitegen`, builds the four pages of the site from `site
 
 | Path | Holds |
 | ---- | ----- |
-| `site/templates/layout.html` | The head, the theme script, the header and the footer of every page |
+| `site/templates/layout.html` | The head, with the script that applies the saved look, the header and the footer of every page |
 | `site/templates/<page>/body.html` | A page's body, where `<page>` is `landing`, `docs`, `cheatsheet` or `guide` |
-| `site/static/site.css`, `site/static/site.js` | The shared look, the theme toggle and the version label, on every page |
+| `site/static/site.css`, `site/static/site.js` | The shared look, the Theme button's dialog and the version label, on every page |
 | `site/static/<page>/` | A page's own CSS and JS |
 | `site/mds/` | The hand-written guides, in Markdown. [Updating the docs](updating-docs.md#1-find-the-file-to-edit) says which page shows each |
 | `site/out/` | The built site. Git ignores it |
@@ -58,11 +58,11 @@ The bodies of Home, Docs and the cheat sheet are hand-written in `site/templates
 ## The shared layout and look
 
 - Every page is `templates/layout.html` around its body. Both are `html/template`s given a `Data` of `sitegen/build`: the page, its title, the version, the nav and `Root`, the path back to the site's root, so a body links Docs as `{{.Root}}docs/`.
-- The header holds the wordmark, the version label under it, the nav (Home, Docs, Cheatsheet, Spec) with the current page marked, the theme toggle and a GitHub link after it. The footer repeats the nav.
+- The header holds the wordmark, the version label under it, the nav (Home, Docs, Cheatsheet, Spec) with the current page marked, the Theme button and a GitHub link after it. The footer repeats the nav.
 - Each page is self-contained: `site.css` and `site.js`, then each `.css` and `.js` of `static/<page>/` in name order, are inlined into it.
 - `{{markdown "name.md"}}` renders `site/mds/name.md` with `lrinfo`'s renderer, keeping its relative links, such as `../guide/#steps`. `{{example "tidy/tidy.toml"}}` shows that file of `docs/examples/` as a code block.
 - The build highlights every code block whose content is text into `tk-*` spans, which `site.css` colours, so no page needs a tokeniser script. A block that already holds markup is left as it is.
-- The theme toggle saves the choice as `looprail-theme`, as render's pages do.
+- The Theme button opens the run pages' Theme dialog, with three choices: Mode, Style and Colour vision. A change shows at once and is saved at once in `localStorage`, under the keys render's pages use: `looprail-theme`, `looprail-theme-style` and `looprail-color-vision`. The head script applies them before the page paints.
 
 ## The version label
 
@@ -153,13 +153,14 @@ Every page shares the look of the pages `looprail render` writes, and tests hold
 - A custom property a page sets that render sets too has render's value. The keyframes it shares with render, which `reusedKeyframes` in `sitetest/look_test.go` names per page, are render's by name and value. Each icon it draws, and its favicon, are render's.
 - Home draws the step kinds with its own copy of render's kit, in `site/static/landing/landing.js`. `testdata/kit.js`, run by node, holds it to render's compiled `escape.js` and `kit.js`, which `go generate` writes under `looprail/internal/front/render/assets/gen/`.
 - Home's mock tags its Trail's records as the run page's Trail does.
+- `site.css` keeps a copy of the ten styles and the three colour-vision blocks of render's `theme.css`, which the Theme dialog picks. `TestTheSiteKeepsTheRunPagesStyles`, in `sitetest/tokens_test.go`, holds each block, and every token in it, to `theme.css`, and the site's `:root` to the tokens it shares with `theme.css`'s `:root`.
 
 ## How it is checked
 
 The `web` check runs the tests of `looprail/sitegen/...`, and the `nix-build` check builds `looprail-site` when what it is built from changes ([Repository checks](checks.md)). The tests in `looprail/sitegen/sitetest` build the four pages and test the built site:
 
 - Every page shares render's look, as [Render's look](#renders-look) says (`look_test.go`).
-- Every page's header shows the built version's label under the wordmark, linking the release's page, and a GitHub link after the theme toggle.
+- Every page's header shows the built version's label under the wordmark, linking the release's page, and a GitHub link after the Theme button.
 - A page asks another site for nothing but the latest release's address, which linkcheck holds to the built pages. What a page may link on another site, `mayLink` limits to this repository, its `CONTRIBUTING.md`, its releases page and the files and tags of its releases, on every page but the spec, whose guides link the agents' and tools' own docs.
 - Home holds each section (hero, start, watch, read, why, spec), each with its chip.
 - Home's markup is balanced, and its `change` looprail loads, its highlight tags stripped.
@@ -174,6 +175,8 @@ The `web` check runs the tests of `looprail/sitegen/...`, and the `nix-build` ch
   - A rebuild during a ride does not make the robot jump, and the ride ends at the chip where it is now.
   - The page keeps its height while the mock plays a whole loop.
   - Each kind of TOML token has its own colour and reads at 4.5:1 or more on the `pre`.
+  - The Theme button opens its dialog with focus on Mode, under the button or, on a phone, as a sheet across the bottom with 44 px controls. Dark, Moss and Deuteranopia show at once and are saved in `localStorage`. Escape and a click on the backdrop close it and give the focus back, and Reset forgets the choices.
+  - Home loaded again has the chosen look before its body's first script runs, and Docs has it once loaded.
   - These checks take longer than render's, so they get a virtual time budget of 36 s.
 - Home's own scripts, `site/static/landing/*.js`, and the scripts the browser tests serve type-check with what the tests put on `window` (`landing_test.go`).
 - The spec page holds its sections (the format, its load rules, each interface's reference and the hand-written guides), holds none of the docs page's sections, names goose and not pi, loads nothing from another site, and its TOML blocks are coloured.

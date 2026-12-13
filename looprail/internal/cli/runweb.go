@@ -35,6 +35,17 @@ func webFirstPage(env environ) (string, error) {
 	return userconfig.FirstPage(home, env.get)
 }
 
+// webThemes reads the look the pages show from the config file in the
+// home env names, on each load of a page, and saves there each change their
+// Theme dialog posts.
+func webThemes(env environ) web.Themes {
+	home, _ := env.home()
+	return web.Themes{
+		Read: func() (userconfig.Theme, error) { return userconfig.ReadTheme(home) },
+		Save: func(t userconfig.Theme) error { return userconfig.SaveTheme(home, t) },
+	}
+}
+
 // webHooks lets tests open the page without a browser and learn its
 // address, and see what the front end of runs status and run gets.
 type webHooks struct {
@@ -98,7 +109,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		// has updated it.
 		page, pageErr = flagPage(opts), nil
 	}
-	page.UpdateURL, page.ExpertFirst = updateURL(), first == userconfig.FirstPageExpert
+	page.UpdateURL, page.ExpertFirst, page.Themes = updateURL(), first == userconfig.FirstPageExpert, webThemes(processEnviron())
 	if pageErr != nil {
 		// The runner reads the same looprail, and says what is wrong with it.
 		p, err := startRunner(opts, stdin, stderr)
