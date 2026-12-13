@@ -1,6 +1,9 @@
 package lrinfo
 
 import (
+	"path"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -236,5 +239,78 @@ func TestInlineHasNoBlocks(t *testing.T) {
 		if got := (MD{}).Inline(in); got != want {
 			t.Errorf("%q: got %q, want %q", in, got, want)
 		}
+	}
+}
+
+var (
+	hrefRE = regexp.MustCompile(`href="([^"]+)"`)
+	idRE   = regexp.MustCompile(`\sid="([^"]+)"`)
+)
+
+func idsOf(html string) map[string]bool {
+	ids := map[string]bool{}
+	for _, m := range idRE.FindAllStringSubmatch(html, -1) {
+		ids[m[1]] = true
+	}
+	return ids
+}
+
+// The spec writes its links with the slug MD names each heading with, so
+// every link of every page, LRP and migration guide, and of the document of
+// them all, goes to an id the rendered page has, whatever its heading holds.
+func TestEverySpecLinkGoesToAnIDTheRenderedPageHas(t *testing.T) {
+	html, ids := map[string]string{}, map[string]map[string]bool{}
+	for _, p := range SpecPages() {
+		text, err := SpecPageText(p.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		html[p.Path], _ = MD{Relative: true}.HTML(string(text))
+		ids[p.Path] = idsOf(html[p.Path])
+	}
+	for from, body := range html {
+		for _, m := range hrefRE.FindAllStringSubmatch(body, -1) {
+			file, frag, _ := strings.Cut(m[1], "#")
+			if safeHref(m[1]) && file != "" || frag == "" {
+				continue
+			}
+			to := from
+			if file != "" {
+				to = path.Join(path.Dir(from), file)
+			}
+			if have, ok := ids[to]; !ok || !have[frag] {
+				t.Errorf("%s links %s, and %s has no id %q", from, m[1], to, frag)
+			}
+		}
+	}
+	all, err := SpecAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := MD{}.HTML(string(all))
+	have := idsOf(body)
+	for _, m := range hrefRE.FindAllStringSubmatch(body, -1) {
+		if frag, ok := strings.CutPrefix(m[1], "#"); ok && !have[frag] {
+			t.Errorf("the whole spec links %s, and has no id %q", m[1], frag)
+		}
+	}
+}
+
+// Link decides each link once, on its opening call, and sees the src of an
+// <img> no picture draws.
+func TestLinkDecidesWhereALinkGoes(t *testing.T) {
+	var seen []string
+	md := MD{Link: func(href string, entering bool) (string, bool) {
+		if entering {
+			seen = append(seen, href)
+		}
+		return "#to-" + href, href != "gone.md"
+	}}
+	got, _ := md.HTML("[a](here.md) and [b](gone.md).\n\n<img src=\"pic.png\" alt=\"x\">\n")
+	if want := "<p><a href=\"#to-here.md\">a</a> and b.</p>\n"; got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	if want := []string{"here.md", "gone.md", "pic.png"}; !slices.Equal(seen, want) {
+		t.Errorf("Link saw %q, want %q", seen, want)
 	}
 }

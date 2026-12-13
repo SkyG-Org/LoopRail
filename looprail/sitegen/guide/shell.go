@@ -1,6 +1,11 @@
 package guide
 
-import "strings"
+import (
+	"html"
+	"strings"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/anchor"
+)
 
 // nav is one entry of the contents. An entry with no id is a group, which
 // the reader can fold, and one with only part is the heading of the groups
@@ -44,7 +49,7 @@ func shell(toc []nav, blocks []block) string {
 			if n.closed {
 				open = ""
 			}
-			b.WriteString("<details class=\"group\" data-group=\"" + esc(slug(n.label)) + "\"" + open + ">\n<summary>" + esc(n.label) + "</summary>\n<ol>\n")
+			b.WriteString("<details class=\"group\" data-group=\"" + esc(anchor.Slug(n.label)) + "\"" + open + ">\n<summary>" + esc(n.label) + "</summary>\n<ol>\n")
 			for _, s := range n.sub {
 				b.WriteString(navEntry(s, subs))
 			}
@@ -94,3 +99,6 @@ func navEntry(n nav, subs map[string][]nav) string {
 	b.WriteString("</li>\n")
 	return b.String()
 }
+
+// esc escapes s for HTML text or an attribute value.
+func esc(s string) string { return html.EscapeString(s) }

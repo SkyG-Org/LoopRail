@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/anchor"
 )
 
 var (
@@ -15,19 +17,6 @@ var (
 	idRe          = regexp.MustCompile(`<a id="([^"]+)"></a>`)
 	linkRe        = regexp.MustCompile(`\]\(([^)\s]+)\)`)
 )
-
-func slug(heading string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(heading) {
-		switch {
-		case r == ' ':
-			b.WriteRune('-')
-		case r == '-' || r == '_' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
 
 func outside(md string) string {
 	var b strings.Builder
@@ -43,7 +32,7 @@ func anchorsOf(md string) []string {
 	text := outside(md)
 	var ids []string
 	for _, h := range headingRe.FindAllStringSubmatch(text, -1) {
-		ids = append(ids, slug(h[1]))
+		ids = append(ids, anchor.Slug(h[1]))
 	}
 	for _, a := range idRe.FindAllStringSubmatch(text, -1) {
 		ids = append(ids, a[1])
@@ -96,7 +85,7 @@ func resolveLinks(pages []Page) error {
 	}
 	titles := map[string]string{}
 	for _, p := range pages {
-		titles[p.Path] = slug(p.Title)
+		titles[p.Path] = anchor.Slug(p.Title)
 	}
 	for i, p := range pages {
 		var failed error
@@ -181,7 +170,7 @@ func checkLinks(pages []Page) error {
 func combine(pages []Page) ([]byte, error) {
 	titles := map[string]string{}
 	for _, p := range pages {
-		titles[p.Path] = slug(p.Title)
+		titles[p.Path] = anchor.Slug(p.Title)
 	}
 	var b strings.Builder
 	for _, p := range pages {
