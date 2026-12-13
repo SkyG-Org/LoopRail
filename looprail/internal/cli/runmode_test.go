@@ -364,7 +364,7 @@ func TestRunsResumePassesTheModeFlags(t *testing.T) {
 		}
 	}
 	var stderr bytes.Buffer
-	if code := resumeCmd(t.Context(), []string{"--web", "--detach", "x"}, strings.NewReader(""), io.Discard, &stderr); code != 2 || !strings.Contains(stderr.String(), errModeConflict.Error()) {
+	if code := resumeWith(t.Context(), []string{"--web", "--detach", "x"}, strings.NewReader(""), io.Discard, &stderr, runCmd); code != 2 || !strings.Contains(stderr.String(), errModeConflict.Error()) {
 		t.Errorf("two modes: exit %d, stderr %q", code, stderr.String())
 	}
 }
@@ -374,7 +374,7 @@ func TestRunsResumeAsksForAMode(t *testing.T) {
 	p, name := resumableRun(t)
 	tty := devNullTerminal(t)
 	var stderr bytes.Buffer
-	if code := resumeCmd(t.Context(), []string{"--dir", p, name}, tty, tty, &stderr); code != 2 || !strings.Contains(stderr.String(), "no mode picked") {
+	if code := resumeWith(t.Context(), []string{"--dir", p, name}, tty, tty, &stderr, runCmd); code != 2 || !strings.Contains(stderr.String(), "no mode picked") {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
 	}
 }

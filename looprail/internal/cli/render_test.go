@@ -103,6 +103,16 @@ model = "opus"
 	return parent
 }
 
+// renderWith is render with args, its flags parsed as dispatch parses them,
+// and the hooks h.
+func renderWith(ctx context.Context, args []string, stdout, stderr io.Writer, h renderHooks) int {
+	c, err := callOf(ctx, processEnviron(), "render", args, h.stdin, stdout, stderr)
+	if err != nil {
+		return 2
+	}
+	return renderCmd(c, h)
+}
+
 func renderPage(t *testing.T, args ...string) string {
 	t.Helper()
 	code, out, errOut := runCLI(t, append([]string{"render", "--raw"}, args...)...)
@@ -484,7 +494,7 @@ func renderDefault(t *testing.T, wf string, h renderHooks) (int, string, string,
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	var out, errOut bytes.Buffer
-	code := renderCmd(context.Background(), []string{wf}, &out, &errOut, h)
+	code := renderWith(context.Background(), []string{wf}, &out, &errOut, h)
 	return code, out.String(), errOut.String(), tmp
 }
 
@@ -531,7 +541,7 @@ func TestRenderServesThePageWhenNoBrowserOpens(t *testing.T) {
 	t.Setenv("TMPDIR", tmp)
 	go func() {
 		var out, errOut bytes.Buffer
-		code := renderCmd(ctx, []string{wf}, &out, &errOut, renderHooks{
+		code := renderWith(ctx, []string{wf}, &out, &errOut, renderHooks{
 			open:    func(string) error { return errors.New("no browser here") },
 			serving: func(url string) { urls <- url },
 		})
@@ -590,7 +600,7 @@ func TestRenderRawAndOutWriteNoTempFile(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "page.html")
 	for _, flags := range [][]string{{"--raw"}, {"--out", out}} {
 		var stdout, errOut bytes.Buffer
-		code := renderCmd(context.Background(), append(flags, wf), &stdout, &errOut, renderHooks{
+		code := renderWith(context.Background(), append(flags, wf), &stdout, &errOut, renderHooks{
 			open: func(path string) error { t.Errorf("%v opened %s", flags, path); return nil },
 		})
 		if code != 0 {

@@ -307,7 +307,7 @@ func TestInstallCommands(t *testing.T) {
 	run := func(args ...string) install.Report {
 		t.Helper()
 		var out, errOut lockedBuffer
-		if code := installCmd(append([]string{"--json", "--project", f.project}, args...), nil, &out, &errOut); code != 0 {
+		if code := runPath(t.Context(), processEnviron(), "install", append([]string{"--json", "--project", f.project}, args...), nil, &out, &errOut); code != 0 {
 			t.Fatalf("exit %d: %s %s", code, out.String(), errOut.String())
 		}
 		var r install.Report

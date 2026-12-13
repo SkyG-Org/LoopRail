@@ -4,10 +4,8 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"io"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
@@ -51,8 +49,8 @@ func init() {
 			{earlyExit, "The signal came before the step waits for it, and is not kept: send it again."},
 		},
 		output: outputOf[signalReport],
-		flags:  func(fs *flag.FlagSet) { signalFlags(fs) },
-		run:    func(c *call) int { return signalCmd(c.ctx, c.env, c.args, c.stdout, c.stderr) },
+		flags:  signalFlags,
+		run:    signalCmd,
 	})
 }
 
@@ -63,7 +61,7 @@ type signalOptions struct {
 }
 
 // signalFlags registers the flags of runs signal on fs.
-func signalFlags(fs *flag.FlagSet) *signalOptions {
+func signalFlags(fs *flag.FlagSet) any {
 	o := &signalOptions{}
 	fs.StringVar(&o.project, "project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
 	fs.BoolVar(&o.asJSON, "json", false, "print what became of the signal as JSON, a refused one too, and exit as without it")
@@ -82,14 +80,8 @@ type signalReport struct {
 	Text    string `json:"text" jsonschema:"what became of the signal, as the command prints it without --json"`
 }
 
-func signalCmd(ctx context.Context, env environ, args []string, stdout, stderr io.Writer) int {
-	errs := ui.New(stderr, env.get)
-	fs := newFlags("runs signal", stderr)
-	o := signalFlags(fs)
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return 2
-	}
+func signalCmd(c *call) int {
+	errs, pos, o, stdout := c.errs(), c.pos, c.opts.(*signalOptions), c.stdout
 	sort, message := signalRelease, ""
 	if len(pos) > 2 {
 		sort = pos[2]
@@ -99,14 +91,14 @@ func signalCmd(ctx context.Context, env environ, args []string, stdout, stderr i
 	}
 	if len(pos) < 2 || len(pos) > 4 || sort != signalRelease && sort != signalFail {
 		recordError(telemetry.ClassInvalidInvocation, whereSignal)
-		return usageTo(errs, "runs signal")
+		return c.usage()
 	}
 	dir, ok := findRun(o.project, pos[0], whereSignal, errs)
 	if !ok {
 		return 2
 	}
 	fail := sort == signalFail
-	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
+	ctx, cancel := context.WithTimeout(c.ctx, answerTimeout)
 	defer cancel()
 	a, err := attach.Signal(ctx, dir, replyMode, pos[1], fail, message)
 	if err != nil {

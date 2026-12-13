@@ -50,7 +50,7 @@ func TestSourceDrawsOnTheOutputPackage(t *testing.T) {
 				t.Errorf("%s holds an ANSI escape, %s; draw with the output package, internal/front/ui", fset.Position(lit.Pos()), lit.Value)
 			}
 			if f != "help.go" && strings.Contains(s, "looprail: usage") {
-				t.Errorf("%s writes a usage line, %s; call usageOf or usageError, which draw it from the registry", fset.Position(lit.Pos()), lit.Value)
+				t.Errorf("%s writes a usage line, %s; call the call's usage, which usageError draws from the registry", fset.Position(lit.Pos()), lit.Value)
 			}
 			return true
 		})

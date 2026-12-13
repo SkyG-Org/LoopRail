@@ -57,24 +57,40 @@ func init() {
 			{2, "The invocation was wrong, or the run folder could not be found or read."},
 		},
 		aliases: []alias{{path: "answer", until: "2027-06-04"}},
-		flags:   func(fs *flag.FlagSet) { answerFlags(fs) },
-		run:     func(c *call) int { return answerCmd(c.ctx, c.env, c.args, c.stdout, c.stderr) },
+		flags:   answerFlags,
+		run:     answerCmd,
 	})
 }
 
 // answerOptions are the flags of answer.
 type answerOptions struct {
-	project, id, text, value string
-	files                    []string
+	project, id string
+	text, value givenString
+	files       []string
+}
+
+// givenString is a string flag that says whether it was given.
+type givenString struct {
+	value string
+	given bool
+}
+
+func (s *givenString) String() string { return s.value }
+
+func (s *givenString) Get() any { return s.value }
+
+func (s *givenString) Set(v string) error {
+	s.value, s.given = v, true
+	return nil
 }
 
 // answerFlags registers the flags of answer on fs.
-func answerFlags(fs *flag.FlagSet) *answerOptions {
+func answerFlags(fs *flag.FlagSet) any {
 	o := &answerOptions{}
 	fs.StringVar(&o.project, "project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
 	fs.StringVar(&o.id, "id", "", "`question` the id of the open question to answer, as looprail runs status prints it; needed only when more than one waits")
-	fs.StringVar(&o.text, "text", "", "`text` the answer's text: alone, a text answer; with an action, the note, feedback or edited fix that goes with it; with --value, a note beside it")
-	fs.StringVar(&o.value, "value", "", "`json` the answer to a step's agent's question, or a human step's typed one, as a JSON value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the fields for form")
+	fs.Var(&o.text, "text", "`text` the answer's text: alone, a text answer; with an action, the note, feedback or edited fix that goes with it; with --value, a note beside it")
+	fs.Var(&o.value, "value", "`json` the answer to a step's agent's question, or a human step's typed one, as a JSON value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the fields for form")
 	fs.Func("file", "`path` a file to give a step's agent's question with the answer, copied into the run folder (repeatable)", func(s string) error {
 		o.files = append(o.files, s)
 		return nil
@@ -96,38 +112,24 @@ type answerRequest struct {
 // already, and the command exits 1.
 var errNotAnswered = errors.New("not answered")
 
-func answerCmd(ctx context.Context, env environ, args []string, stdout, stderr io.Writer) int {
-	errs := ui.New(stderr, env.get)
-	fs := newFlags("runs answer", stderr)
-	o := answerFlags(fs)
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return 2
-	}
-	textSet, valueSet := false, false
-	fs.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "text":
-			textSet = true
-		case "value":
-			valueSet = true
-		}
-	})
+func answerCmd(c *call) int {
+	errs, pos, o := c.errs(), c.pos, c.opts.(*answerOptions)
+	text, textSet, valueSet := o.text.value, o.text.given, o.value.given
 	var action string
 	switch {
 	case len(pos) == 2:
 		action = pos[1]
 	case len(pos) == 3 && !textSet:
-		action, o.text = pos[1], pos[2]
+		action, text = pos[1], pos[2]
 		textSet = true
 	}
 	if len(pos) < 1 || len(pos) > 3 || len(pos) == 3 && action == "" || action == "" && !textSet && !valueSet || valueSet && action != "" {
 		recordError(telemetry.ClassInvalidInvocation, whereAnswer)
-		return usageTo(errs, "runs answer")
+		return c.usage()
 	}
-	a := answerRequest{ID: o.id, Action: action, Text: o.text, HasValue: valueSet, Files: o.files}
+	a := answerRequest{ID: o.id, Action: action, Text: text, HasValue: valueSet, Files: o.files}
 	if valueSet {
-		if err := json.Unmarshal([]byte(o.value), &a.Value); err != nil {
+		if err := json.Unmarshal([]byte(o.value.value), &a.Value); err != nil {
 			errs.Error("--value is not JSON: " + err.Error())
 			return 1
 		}
@@ -147,11 +149,11 @@ func answerCmd(ctx context.Context, env environ, args []string, stdout, stderr i
 		errs.Error(err.Error())
 		return 2
 	}
-	if err := sendAnswer(ctx, dir, q, a); err != nil {
+	if err := sendAnswer(c.ctx, dir, q, a); err != nil {
 		errs.Error(err.Error())
 		return 1
 	}
-	fmt.Fprintf(stdout, "answered question %s of %s with %s\n", q.ID, questionOf(q), answerText(a))
+	fmt.Fprintf(c.stdout, "answered question %s of %s with %s\n", q.ID, questionOf(q), answerText(a))
 	return 0
 }
 

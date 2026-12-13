@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"flag"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
@@ -37,7 +36,7 @@ func init() {
 			"Writes telemetry.enabled = false to ~/.looprail/config.toml, as looprail config set does, until telemetry on turns it back on, and prints the resulting state.",
 		},
 		exits: exitsTelemetryWrite,
-		run:   telemetryAction("telemetry off", nil, func(c *call, o *ui.Out, _ bool) int { return telemetrySwitch(c, o, false) }),
+		run:   telemetryAction(func(c *call, o *ui.Out, _ bool) int { return telemetrySwitch(c, o, false) }),
 	})
 	register(&node{
 		name: "on", parent: "telemetry", position: 20,
@@ -47,7 +46,7 @@ func init() {
 			"It says when another switch, such as a dev build, LOOPRAIL_TELEMETRY=off or DO_NOT_TRACK=1, still keeps it off.",
 		},
 		exits: exitsTelemetryWrite,
-		run:   telemetryAction("telemetry on", nil, func(c *call, o *ui.Out, _ bool) int { return telemetrySwitch(c, o, true) }),
+		run:   telemetryAction(func(c *call, o *ui.Out, _ bool) int { return telemetrySwitch(c, o, true) }),
 	})
 	register(&node{
 		name: "status", parent: "telemetry", position: 30,
@@ -57,8 +56,8 @@ func init() {
 		},
 		exits:  exitsTelemetryRead,
 		output: outputOf[telemetryStatus],
-		flags:  func(fs *flag.FlagSet) { telemetryStatusFlags(fs) },
-		run:    telemetryAction("telemetry status", telemetryStatusFlags, telemetryStatusCmd),
+		flags:  jsonFlag("print the status as JSON"),
+		run:    telemetryAction(telemetryStatusCmd),
 	})
 	register(&node{
 		name: "show", parent: "telemetry", position: 40,
@@ -67,17 +66,12 @@ func init() {
 			"Prints the queue exactly as the next send would post it, a JSON array, and changes nothing of it.",
 		},
 		exits: exitsTelemetryRead,
-		run: telemetryAction("telemetry show", nil, func(_ *call, o *ui.Out, _ bool) int {
+		run: telemetryAction(func(_ *call, o *ui.Out, _ bool) int {
 			batch := telemetry.Batch()
 			o.Line(string(bytes.TrimSuffix(batch, []byte("\n"))))
 			return 0
 		}),
 	})
-}
-
-// telemetryStatusFlags registers the flags of telemetry status on fs.
-func telemetryStatusFlags(fs *flag.FlagSet) (asJSON *bool) {
-	return fs.Bool("json", false, "print the status as JSON")
 }
 
 // telemetryStatus is what telemetry status --json prints.
@@ -92,25 +86,19 @@ type telemetryStatus struct {
 	File string `json:"file"`
 }
 
-// telemetryAction is the run function of the telemetry action path names:
-// it parses its flags, which flags registers when it is not nil, wants no
+// telemetryAction is the run function of a telemetry action: it wants no
 // argument, loads the config file and runs act, which draws on o, stdout.
 // Its switch is telemetry.enabled of the config file. Run records nothing
 // for it, so show prints the queue as it stands.
-func telemetryAction(path string, flags func(*flag.FlagSet) *bool, act func(c *call, o *ui.Out, asJSON bool) int) func(*call) int {
+func telemetryAction(act func(c *call, o *ui.Out, asJSON bool) int) func(*call) int {
 	return func(c *call) int {
-		fs := newFlags(path, c.stderr)
-		asJSON := new(bool)
-		if flags != nil {
-			asJSON = flags(fs)
-		}
-		if _, ok := parseAction(c, fs, path, 0, 0); !ok {
+		if !argsWithin(c, 0, 0) {
 			return 2
 		}
 		if _, ok := processSettings(c.stderr); !ok {
 			return 2
 		}
-		return act(c, ui.New(c.stdout, c.env.get), *asJSON)
+		return act(c, ui.New(c.stdout, c.env.get), c.asJSON())
 	}
 }
 

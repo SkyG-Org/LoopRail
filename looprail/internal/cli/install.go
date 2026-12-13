@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -35,8 +36,8 @@ func init() {
 			{2, "The invocation was wrong."},
 		},
 		output: outputOf[install.Report],
-		flags:  func(fs *flag.FlagSet) { installFlags(fs) },
-		run:    func(c *call) int { return installCmd(c.args, c.stdin, c.stdout, c.stderr) },
+		flags:  installFlags,
+		run:    installCmd,
 	})
 }
 
@@ -44,15 +45,17 @@ func init() {
 type installOptions struct {
 	asJSON, global, check bool
 	dir, auto, tombi      string
+	// oldDir says --dir, the old name of --project, was given.
+	oldDir bool
 }
 
 // installFlags registers the flags of install on fs. --dir is the old
 // name of --project.
-func installFlags(fs *flag.FlagSet) *installOptions {
+func installFlags(fs *flag.FlagSet) any {
 	o := &installOptions{}
 	fs.BoolVar(&o.asJSON, "json", false, "print what was written as JSON")
 	fs.StringVar(&o.dir, "project", ".", "`path` the project to install into")
-	fs.StringVar(&o.dir, "dir", ".", "`path` deprecated: the old name of --project")
+	oldDirFlag(fs, &o.dir, &o.oldDir)
 	fs.BoolVar(&o.global, "global", false, "install into your home instead")
 	fs.BoolVar(&o.check, "check", false, "write nothing: list the files that differ from what this looprail writes, name a config an older build wrote that this one no longer writes, and exit 1 when the install is outdated")
 	fs.StringVar(&o.auto, "auto-update", "", "`on|off` have any command that finds the global or the project install outdated update it, instead of saying so; not with --check or --json")
@@ -60,23 +63,46 @@ func installFlags(fs *flag.FlagSet) *installOptions {
 	return o
 }
 
-// warnOldDir warns on o that --dir, set in fs, is the old name of
-// --project.
-func warnOldDir(o *ui.Out, fs *flag.FlagSet) {
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "dir" {
-			o.Warning("--dir is deprecated: use --project")
-		}
-	})
+// oldDirFlag registers --dir, the old name of --project, on fs: it sets
+// dir as --project does, and used once given.
+func oldDirFlag(fs *flag.FlagSet, dir *string, used *bool) {
+	fs.Var(oldName{dir, used}, "dir", "`path` deprecated: the old name of --project")
 }
 
-func installCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+// oldName is a string flag's old name, which notes it was given.
+type oldName struct {
+	value *string
+	used  *bool
+}
+
+func (f oldName) String() string {
+	if f.value == nil {
+		return ""
+	}
+	return *f.value
+}
+
+func (f oldName) Set(s string) error {
+	*f.value, *f.used = s, true
+	return nil
+}
+
+func (f oldName) Get() any { return f.String() }
+
+// warnOldDir warns on o that --dir, the old name of --project, was used.
+func warnOldDir(o *ui.Out, used bool) {
+	if used {
+		o.Warning("--dir is deprecated: use --project")
+	}
+}
+
+func installCmd(c *call) int {
 	self, err := os.Executable()
 	if err != nil {
-		ui.New(stderr, os.Getenv).Error(err.Error())
+		c.errs().Error(err.Error())
 		return 2
 	}
-	return runInstall(args, stdin, stdout, stderr, []string{self}, []string{"looprail"})
+	return installRun(c, []string{self}, []string{"looprail"})
 }
 
 // runInstall writes the skill and the MCP registration for every harness.
@@ -85,16 +111,21 @@ func installCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 // A project's files are committed and shared, so its command is the bare
 // name found on PATH rather than this machine's path to the binary.
 func runInstall(args []string, stdin io.Reader, stdout, stderr io.Writer, global, project []string) int {
-	errs := ui.New(stderr, os.Getenv)
-	fs := newFlags("install", stderr)
-	o := installFlags(fs)
-	pos, err := parseFlags(fs, args)
+	c, err := callOf(context.Background(), processEnviron(), "install", args, stdin, stdout, stderr)
 	if err != nil {
 		return 2
 	}
-	if len(pos) > 0 {
+	return installRun(c, global, project)
+}
+
+// installRun is the call c of install, with global and project as runInstall
+// takes them.
+func installRun(c *call, global, project []string) int {
+	stdin, stdout, stderr := c.stdin, c.stdout, c.stderr
+	errs, o := c.errs(), c.opts.(*installOptions)
+	if len(c.pos) > 0 {
 		errs.Error("install takes no arguments")
-		return usageOn(errs, "install")
+		return c.usage()
 	}
 	if o.auto != "" && (o.check || o.asJSON) {
 		errs.Error("install --auto-update takes neither --check nor --json")
@@ -112,7 +143,7 @@ func runInstall(args []string, stdin io.Reader, stdout, stderr io.Writer, global
 		errs.Error("install --tombi is for a project install: it takes neither --global, --check nor --auto-update")
 		return 2
 	}
-	warnOldDir(errs, fs)
+	warnOldDir(errs, o.oldDir)
 	abs, err := filepath.Abs(o.dir)
 	if err != nil {
 		errs.Error(err.Error())

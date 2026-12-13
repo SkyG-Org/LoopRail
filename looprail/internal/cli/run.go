@@ -174,11 +174,8 @@ func init() {
 		conflicts:  [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}, {"continue", "migrate"}, {"offer-migrate", "migrate"}, {"offer-migrate", "yes"}, {"offer-migrate", "unattended"}, {"offer-migrate", "continue"}},
 		requires:   map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}, "offer-migrate": {"std"}, "stop-with-parent": {"std"}},
 		exits:      exitsRun,
-		flags: func(fs *flag.FlagSet) {
-			opts := newRunOptions()
-			runFlags(fs, &opts, io.Discard)
-		},
-		run: func(c *call) int { return runCmd(c.ctx, c.args, c.stdin, c.stdout, c.stderr) },
+		flags:      newRunArgs,
+		run:        runCall,
 	})
 }
 
@@ -205,9 +202,23 @@ func newRunOptions() runOptions {
 	return runOptions{limits: map[string]int{}, kinds: map[string]int{}, sets: spec.Sets{}}
 }
 
-// runFlags registers run's flags on fs, into opts, and returns what parses
-// the --sets and the --continue and --fresh flags.
-func runFlags(fs *flag.FlagSet, opts *runOptions, stderr io.Writer) (parseSets func() error, cont, fresh *bool) {
+// runArgs are run's flags: the options they set, what parses the --sets,
+// and --continue and --fresh.
+type runArgs struct {
+	opts        runOptions
+	parseSets   func(stderr io.Writer) error
+	cont, fresh bool
+}
+
+func newRunArgs(fs *flag.FlagSet) any {
+	a := &runArgs{opts: newRunOptions()}
+	a.parseSets = runFlags(fs, &a.opts, &a.cont, &a.fresh)
+	return a
+}
+
+// runFlags registers run's flags on fs, into opts, cont and fresh, and
+// returns what parses the --sets.
+func runFlags(fs *flag.FlagSet, opts *runOptions, cont, fresh *bool) (parseSets func(stderr io.Writer) error) {
 	fs.BoolVar(&opts.std, "std", false, "write events to stdout and read answers from stdin, as JSON lines")
 	fs.BoolVar(&opts.web, "web", false, "follow and answer the run in the browser, on its Simple and Expert pages served on 127.0.0.1; web.first_page picks the one that opens")
 	fs.BoolVar(&opts.web2, "web2", false, "deprecated: the old name of --web")
@@ -224,7 +235,6 @@ func runFlags(fs *flag.FlagSet, opts *runOptions, stderr io.Writer) (parseSets f
 	fs.Var((*notifyList)(notifyFlags), "notify", "`events` the notifications this run sends, to the desktop and the notify command: event keys and the groups needs-input, error and done, comma-separated, with default, all and -key")
 	fs.Var((*notifyCommand)(notifyFlags), "notify-command", "`command` the command to run with sh -c for each notification, with the event as one JSON object on stdin; wins over LOOPRAIL_NOTIFY_COMMAND and the config file's notify.command, and an empty one runs none")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
-	cont, fresh = new(bool), new(bool)
 	fs.BoolVar(cont, "continue", false, "continue from the run folder's checkpoint; with no checkpoint, exit 2 before any step")
 	fs.BoolVar(&opts.force, "force", false, "with --continue, go on even if the looprail, a brief or the inputs changed")
 	fs.Func("redo", "with --continue, run `step` and everything downstream of it again (repeatable)", func(s string) error {
@@ -242,23 +252,23 @@ func runFlags(fs *flag.FlagSet, opts *runOptions, stderr io.Writer) (parseSets f
 		opts.kinds[kind] = n
 		return err
 	})
-	return setFlag(fs, opts.sets, &opts.setFiles, stderr), cont, fresh
+	return setFlag(fs, opts.sets, &opts.setFiles)
 }
 
+// parseRunArgs is run's options from args, its flags and arguments.
 func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
-	opts := newRunOptions()
-	fs := newFlags("run", stderr)
-	parseSets, contFlag, freshFlag := runFlags(fs, &opts, stderr)
-	args, err := pairSets(args)
+	c, err := callOf(context.Background(), environ{}, "run", args, nil, io.Discard, stderr)
 	if err != nil {
-		return opts, err
+		return newRunOptions(), err
 	}
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return opts, err
-	}
-	cont, fresh := *contFlag, *freshFlag
-	if err := parseSets(); err != nil {
+	return runOptionsOf(c.opts.(*runArgs), c.pos, stderr)
+}
+
+// runOptionsOf is run's options from a, its parsed flags, and pos, its
+// arguments. A warning goes to stderr.
+func runOptionsOf(a *runArgs, pos []string, stderr io.Writer) (runOptions, error) {
+	opts, cont, fresh := a.opts, a.cont, a.fresh
+	if err := a.parseSets(stderr); err != nil {
 		return opts, err
 	}
 	if opts.web2 {
@@ -274,6 +284,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	// Resolved here with no config file, so a bad --notify or
 	// LOOPRAIL_NOTIFY is a flag error; applySettings resolves it again over
 	// the file.
+	var err error
 	if opts.notify, err = notify.Resolve(opts.notifyFlags, nil, notify.File{}); err != nil {
 		return opts, err
 	}
@@ -345,7 +356,7 @@ const (
 // given, a later one winning. The flag package would print a value it
 // refuses in full, and an env value may be a secret. Each --set-file's path
 // is added to files, when it is not nil.
-func setFlag(fs *flag.FlagSet, sets spec.Sets, files *[]string, stderr io.Writer) func() error {
+func setFlag(fs *flag.FlagSet, sets spec.Sets, files *[]string) func(stderr io.Writer) error {
 	type given struct{ set, file string }
 	var raw []given
 	fs.Func(setName, "`step|*|@agent key=V,...` set an agent step's idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION, which the operator and every step that names the agent use, or a decision model's llm, the row to pin (repeatable)", func(s string) error {
@@ -365,7 +376,7 @@ func setFlag(fs *flag.FlagSet, sets spec.Sets, files *[]string, stderr io.Writer
 		}
 		return nil
 	})
-	return func() error {
+	return func(stderr io.Writer) error {
 		for _, g := range raw {
 			if g.file != "" {
 				if err := addSetFile(sets, g.file, stderr); err != nil {
@@ -436,9 +447,15 @@ func pairSets(args []string) ([]string, error) {
 	return out, nil
 }
 
+// runCmd is run with args, under this process's environment.
 func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return runPath(ctx, processEnviron(), "run", args, stdin, stdout, stderr)
+}
+
+func runCall(c *call) int {
+	ctx, stdin, stdout, stderr := c.ctx, c.stdin, c.stdout, c.stderr
 	viaMCP := os.Getenv(telemetry.EnvVia) == string(telemetry.ViaMCP)
-	opts, err := parseRunArgs(args, stderr)
+	opts, err := runOptionsOf(c.opts.(*runArgs), c.pos, stderr)
 	if err != nil {
 		if !errors.Is(err, errFlagsShown) {
 			recordError(telemetry.ClassInvalidInvocation, whereRun)
@@ -471,7 +488,7 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		drawOn(stderr).Error(err.Error())
 		return 2
 	}
-	if err := enterNixShell(&opts, args, stdin); err != nil {
+	if err := enterNixShell(&opts, c.args, stdin); err != nil {
 		drawOn(stderr).Error(err.Error())
 		return 2
 	}

@@ -39,24 +39,25 @@ func init() {
 			{1, "The session failed."},
 			{2, "The invocation was wrong."},
 		},
-		flags: func(fs *flag.FlagSet) { mcpFlags(fs) },
-		run:   func(c *call) int { return mcpCmd(c.ctx, c.env, c.args, c.stdin, c.stdout, c.stderr) },
+		flags: mcpFlags,
+		run:   mcpCmd,
 	})
 }
 
 // mcpOptions are the flags of mcp.
 type mcpOptions struct {
 	dir     string
+	oldDir  bool
 	global  bool
 	kinds   map[string]int
 	maxRuns int
 }
 
 // mcpFlags registers the flags of mcp on fs.
-func mcpFlags(fs *flag.FlagSet) *mcpOptions {
+func mcpFlags(fs *flag.FlagSet) any {
 	o := &mcpOptions{kinds: map[string]int{}}
 	fs.StringVar(&o.dir, "project", ".", "`path` the project, where runs work")
-	fs.StringVar(&o.dir, "dir", ".", "`path` deprecated: the old name of --project")
+	oldDirFlag(fs, &o.dir, &o.oldDir)
 	fs.BoolVar(&o.global, "global", false, "use your home as the scope instead of the project")
 	fs.Func("kind-limit", "`kind=N` cap the steps of a kind (agent, shell, mcp or api) running at once across every run in your home; merges kind by kind over [global_limits] in ~/.looprail/config.toml (repeatable)", func(s string) error {
 		kind, n, err := spec.ParseKindLimit(s)
@@ -67,27 +68,28 @@ func mcpFlags(fs *flag.FlagSet) *mcpOptions {
 	return o
 }
 
-func mcpCmd(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func mcpCmd(c *call) int {
 	self, err := os.Executable()
 	if err != nil {
-		ui.New(stderr, env.get).Error(err.Error())
+		c.errs().Error(err.Error())
 		return 2
 	}
-	return serveMCP(ctx, env, args, stdin, stdout, stderr, []string{self}, nil)
+	return serveMCPCall(c, []string{self}, nil)
 }
 
 type nopWriteCloser struct{ io.Writer }
 
 func (nopWriteCloser) Close() error { return nil }
 
-// toolServerArg is the one argument of the hidden tool server command cmd.
-// It writes cmd's usage to stderr, and says false, for anything else.
-func toolServerArg(cmd string, args []string, stderr io.Writer) (string, bool) {
-	if len(args) != 1 || args[0] == "" || args[0][0] == '-' {
-		usageOn(ui.New(stderr, os.Getenv), cmd)
+// toolServerArg is the one argument of c, a call of a hidden tool server
+// command. It writes the command's usage to stderr, and says false, for
+// anything else.
+func toolServerArg(c *call) (string, bool) {
+	if len(c.pos) != 1 || c.pos[0] == "" || c.pos[0][0] == '-' {
+		c.usage()
 		return "", false
 	}
-	return args[0], true
+	return c.pos[0], true
 }
 
 // serveTools serves the tools register adds, as the MCP server name, on
@@ -115,18 +117,22 @@ func serveTools(ctx context.Context, cmd, name string, register func(*mcp.Server
 // wrap, unless it is nil, wraps the front end of each run the server
 // follows, as attachFront's does.
 func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer, self []string, wrap frontWrap) int {
-	errs := ui.New(stderr, env.get)
-	fs := newFlags("mcp", stderr)
-	o := mcpFlags(fs)
-	pos, err := parseFlags(fs, args)
+	c, err := callOf(ctx, env, "mcp", args, stdin, stdout, stderr)
 	if err != nil {
 		return 2
 	}
-	if len(pos) > 0 {
+	return serveMCPCall(c, self, wrap)
+}
+
+// serveMCPCall is serveMCP for the call c of mcp.
+func serveMCPCall(c *call, self []string, wrap frontWrap) int {
+	ctx, env, stdin, stdout, stderr := c.ctx, c.env, c.stdin, c.stdout, c.stderr
+	errs, o := c.errs(), c.opts.(*mcpOptions)
+	if len(c.pos) > 0 {
 		errs.Error("mcp takes no arguments")
-		return usageOn(errs, "mcp")
+		return c.usage()
 	}
-	warnOldDir(errs, fs)
+	warnOldDir(errs, o.oldDir)
 	if o.maxRuns != 0 {
 		errs.Warning("mcp: --max-concurrent-runs is ignored: runs are no longer capped by count, and --kind-limit caps their steps per kind")
 	}

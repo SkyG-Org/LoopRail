@@ -71,7 +71,7 @@ func init() {
 			"looprail install sets it as the status line when none is set.",
 		},
 		exits: exitsQuiet,
-		run:   func(c *call) int { return statuslineCmd(c.args, c.stdin, c.stdout, c.stderr) },
+		run:   statuslineCmd,
 	})
 	register(&node{
 		name: "hook", group: "Setup", position: 40, quiet: true,
@@ -92,17 +92,13 @@ func init() {
 			"looprail install adds it to Claude Code's settings.",
 		},
 		exits: exitsQuiet,
-		run:   func(c *call) int { return postToolUseCmd(c.args, c.stdin, c.stdout, c.stderr) },
+		run:   postToolUseCmd,
 	})
 }
 
-func statuslineCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fs := newFlags("statusline", stderr)
-	if _, err := parseFlags(fs, args); err != nil {
-		return 2
-	}
+func statuslineCmd(c *call) int {
 	home, _ := os.UserHomeDir()
-	writeStatusLine(stdin, stdout, home, time.Now())
+	writeStatusLine(c.stdin, c.stdout, home, time.Now())
 	return 0
 }
 
@@ -233,13 +229,9 @@ func stepsDone(steps []engine.StepState) string {
 	return fmt.Sprintf("%d/%d", done, len(steps))
 }
 
-func postToolUseCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fs := newFlags("hook post-tool-use", stderr)
-	if _, err := parseFlags(fs, args); err != nil {
-		return 2
-	}
+func postToolUseCmd(c *call) int {
 	home, _ := os.UserHomeDir()
-	writeHook(stdin, stdout, home, time.Now())
+	writeHook(c.stdin, c.stdout, home, time.Now())
 	return 0
 }
 

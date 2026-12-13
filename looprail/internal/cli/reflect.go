@@ -1,11 +1,8 @@
 package cli
 
 import (
-	"context"
-	"flag"
 	"io"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
@@ -33,34 +30,28 @@ func init() {
 			{2, "The invocation was wrong, or the run folder could not be found or read."},
 		},
 		aliases: []alias{{path: "reflect", until: "2027-03-06"}},
-		flags:   func(fs *flag.FlagSet) { projectFlag(fs) },
-		run:     func(c *call) int { return reflectCmd(c.ctx, c.env, c.args, c.stdout, c.stderr) },
+		flags:   projectOnly,
+		run:     reflectCmd,
 	})
 }
 
-func reflectCmd(ctx context.Context, env environ, args []string, stdout, stderr io.Writer) int {
-	errs := ui.New(stderr, env.get)
-	fs := newFlags("runs reflect", stderr)
-	project := projectFlag(fs)
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return 2
-	}
+func reflectCmd(c *call) int {
+	errs, pos := c.errs(), c.pos
 	if len(pos) != 1 {
 		recordError(telemetry.ClassInvalidInvocation, whereReflect)
-		return usageTo(errs, "runs reflect")
+		return c.usage()
 	}
-	dir, ok := findRun(*project, pos[0], whereReflect, errs)
+	dir, ok := findRun(*c.opts.(*projectOpts).project, pos[0], whereReflect, errs)
 	if !ok {
 		return 2
 	}
-	text, path, err := oprun.ReflectRun(ctx, dir, nil)
+	text, path, err := oprun.ReflectRun(c.ctx, dir, nil)
 	if err != nil {
 		recordError(telemetry.ClassOther, whereReflect)
 		errs.Error(err.Error())
 		return 1
 	}
-	io.WriteString(stdout, withNewline(text))
+	io.WriteString(c.stdout, withNewline(text))
 	errs.Line("looprail: the reflection is in " + path + ". " + oprun.ReflectNote)
 	return 0
 }
