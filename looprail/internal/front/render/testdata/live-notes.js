@@ -8,7 +8,10 @@
 // summary and a parent rolls up the newest line from inside it; a click on
 // a note line opens its node; a node's shape pulses once per record with
 // the notes on and off; and the toggle hides the notes, kept over a reload,
-// which ?phase=reload checks.
+// which ?phase=reload checks. ?phase=still runs under
+// prefers-reduced-motion: a record pings its node with no animation class,
+// and Follow live brings a stop into view in the frame that painted it,
+// which it reads on looprail-update, rather than gliding there.
 //
 // It waits only on looprail-notes, which says the notes were drawn, and
 // takes what it checks of the page when that event fires, never later, for
@@ -16,7 +19,7 @@
 document.addEventListener('DOMContentLoaded', async function () {
  const R = looprail.records, N = looprail.nodes, P = looprail.panel;
  const line = $('.railhost > .line'), wide = innerWidth >= 900;
- const reload = new URLSearchParams(location.search).get('phase') === 'reload';
+ const phase = new URLSearchParams(location.search).get('phase'), reload = phase === 'reload', still = phase === 'still';
  const at = s => new Date(Date.UTC(2026, 10, 12, 1, 0, 0) + s * 1000).toISOString();
  const view = (name, status, more) => Object.assign({ name, path: name, kind: name === 'check' ? 'shell-gate' : 'shell', status, loops: 1, started: at(0) },
   status === 'running' ? {} : { finished: at(5) }, more);
@@ -63,7 +66,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  };
  const pinged = [];
  new MutationObserver(ms => ms.forEach(m => pinged.push(/** @type {HTMLElement} */ (m.target).dataset.node))).observe(line, { attributes: true, attributeFilter: ['data-ping'], subtree: true });
- const feed = record => push({ type: 'record', record });
+ // animated are the nodes that took the pulse's animation class.
+ const animated = [];
+ new MutationObserver(ms => ms.forEach(m => {
+  const e = /** @type {HTMLElement} */ (m.target);
+  if (e.classList.contains('ln-ping') && !/(^|\s)ln-ping(\s|$)/.test(m.oldValue || '')) animated.push(e.dataset.node);
+ })).observe(line, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
+ const feed =record => push({ type: 'record', record });
 
  await until(() => document.body.dataset.rail === 'on' && $('.rl-item[data-path="check"]') && toggle(), 'the Line view and the notes toggle');
 
@@ -85,6 +94,37 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(toggle().getAttribute('aria-pressed') === 'true' && line.classList.contains('ln-on'), 'the notes do not start on');
 
  await send({ type: 'snapshot', run: { state: 'running', loop: 'rows', inputs: { '': {} } }, requests: [], steps, records: seeds });
+
+ if (still) {
+  // A record bumps its node's ping, with no animation class.
+  await drawn(d => d.notes > 0, 'the notes drawn');
+  pinged.length = 0;
+  animated.length = 0;
+  await feed(rec('check', 'shell', 'call', 'echo disk', { item: 2, data: { index: 0 } }));
+  await until(() => pinged.includes('check[2]') && pinged.includes('check'), 'the ping of the row and its stop');
+  check(!animated.length && !$('.ln-ping'), 'a record animated ' + animated.join(', ') + ' under prefers-reduced-motion');
+
+  // Follow live brings the stop the run is at into view in the frame that
+  // painted it, not over the frames after.
+  const scroller = $('.railhost .rl-scroll');
+  const inView = el => { const r = box(el), sr = box(scroller); return r.top >= sr.top && r.bottom <= sr.bottom + 1; };
+  line.style.height = '240px';
+  await until(() => !inView(stop('region')), 'the region stop below the fold');
+  scroller.scrollTop = 0;
+  /** @type {{ top: number, shown: boolean } | null} */
+  let painted = null;
+  const hear = () => {
+   const it = stop('region');
+   if (!painted && it && it.classList.contains('is-active')) painted = { top: scroller.scrollTop, shown: inView(it) };
+  };
+  document.addEventListener('looprail-update', hear);
+  await send({ type: 'step', step: view('region', 'running', { kind: 'looprail' }) });
+  document.removeEventListener('looprail-update', hear);
+  check(painted && painted.top > 0 && painted.shown, 'the Line did not follow the region stop in the frame that painted it: ' + JSON.stringify(painted));
+  line.style.height = '';
+  pass();
+  return;
+ }
 
  // Where the notes sit: in the margin beside the column on a wide pane,
  // under their nodes on a phone, and with the settled stop's summary.
@@ -117,6 +157,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  pinged.length = 0;
  await feed(rec('check', 'shell', 'call', 'echo disk', { item: 2, data: { index: 0 } }));
  await until(() => pinged.includes('check[2]') && pinged.includes('check'), 'the pulse of the row and its stop');
+ check(animated.includes('check[2]') && animated.includes('check'), 'the pulse animated only ' + animated.join(', '));
 
  // The trail panel dragged wide leaves the Line pane narrow: the notes go
  // under their nodes, and back to the margin when it narrows again.
