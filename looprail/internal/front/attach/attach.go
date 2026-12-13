@@ -21,9 +21,9 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
-// errNoEvents is what Attach fails with on a run folder an older looprail
+// ErrNoEvents is what Attach fails with on a run folder an older looprail
 // wrote: one that holds a state.json and no events.jsonl.
-var errNoEvents = errors.New("an older looprail wrote this run folder; it has no events.jsonl")
+var ErrNoEvents = errors.New("an older looprail wrote this run folder; it has no events.jsonl")
 
 // moveWait is how long Attach waits for the events of a run folder a
 // runner holds that has a state.json and no events.jsonl yet: the runner
@@ -96,7 +96,7 @@ func Attach(ctx context.Context, dir string, front Front, opts ...Option) error 
 	})
 }
 
-// hasEvents fails with errNoEvents when dir holds a state.json and no
+// hasEvents fails with ErrNoEvents when dir holds a state.json and no
 // events.jsonl. While a runner holds dir it waits up to moveWait for the
 // runner to move its events in; else it fails at once.
 func hasEvents(ctx context.Context, dir string) error {
@@ -106,7 +106,7 @@ func hasEvents(ctx context.Context, dir string) error {
 	deadline := time.Now().Add(moveWait)
 	for !isFile(filepath.Join(dir, rundir.EventsFile)) {
 		if !rundir.Running(dir) || time.Now().After(deadline) {
-			return errNoEvents
+			return ErrNoEvents
 		}
 		select {
 		case <-ctx.Done():

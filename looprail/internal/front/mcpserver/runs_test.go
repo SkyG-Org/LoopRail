@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -434,5 +435,30 @@ func TestAReadThatChangesNothingWakesNoWaiter(t *testing.T) {
 	case <-ch:
 	case <-time.After(10 * time.Second):
 		t.Fatal("a change of the server facts woke no waiter")
+	}
+}
+
+// A run folder an older looprail wrote, with no events.jsonl, is reported
+// with why it cannot be followed, and a status that reads it again does
+// not follow it again while the same process runs it.
+func TestARunFolderWithNoEventsIsReportedWithWhy(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, rundir.StateFile), []byte(`{"looprail":"demo"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tr := startTracker(t, newFakeRuns(Facts{ID: "old-1", Dir: dir, Events: dir, Live: true, Foreign: true, Started: time.Now()}))
+	for range 3 {
+		rv, err := tr.one("old-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if errs := runErrors(rv); !slices.Contains(errs, "reading the run's events: "+attach.ErrNoEvents.Error()) {
+			t.Errorf("the run's errors are %q, want why it cannot be followed", errs)
+		}
+	}
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	if n := tr.byID["old-1"].attempt; n != 1 {
+		t.Errorf("the run folder was followed %d times, want once", n)
 	}
 }

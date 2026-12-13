@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"reflect"
@@ -113,11 +114,16 @@ type followed struct {
 	applied int
 	// following says a follow of the run's events runs, of the process
 	// numbered gen; liveFollow that it began while a process ran the run;
-	// read says one caught up at least once.
+	// read says one caught up at least once. followErr is what the last
+	// follow failed with, empty when it did not, and legacy says it failed
+	// on a run folder an older looprail wrote, which no follow of the same
+	// process reads.
 	following  bool
 	liveFollow bool
 	gen        uint64
 	read       bool
+	followErr  string
+	legacy     bool
 	// attempt numbers the follows, so a reply function of an earlier one
 	// is never taken for the current one's.
 	attempt int
@@ -214,7 +220,8 @@ func (t *tracker) notify() {
 // needs one: a run first seen, one whose process the server started since,
 // and a live one no follow reads. A run first seen that no process runs is
 // read to the end of what is written before sync returns, so its first
-// status is whole.
+// status is whole. A run folder an older looprail wrote is followed again
+// only once the server starts another process of the run.
 func (t *tracker) sync(all []Facts) {
 	var wait []chan struct{}
 	t.mu.Lock()
@@ -235,6 +242,7 @@ func (t *tracker) sync(all []Facts) {
 		case fr.reading:
 			wait = append(wait, fr.ready)
 		case fr.following:
+		case fr.legacy && f.Gen == fr.gen:
 		case !fr.read && !spawned(f):
 			fr.reading = true
 			t.follow(fr, f)
@@ -301,13 +309,19 @@ func (t *tracker) follow(fr *followed, f Facts) {
 	front := &followFront{t: t, fr: fr, attempt: fr.attempt, skip: skip}
 	dir := cmp.Or(f.Events, f.Dir)
 	t.wg.Go(func() {
-		follow.Attach(t.ctx, FollowMode, dir, front, t.wrap, attach.Caught(func() { t.caught(fr, front) }))
+		err := follow.Attach(t.ctx, FollowMode, dir, front, t.wrap, attach.Caught(func() { t.caught(fr, front) }))
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		if fr.attempt != front.attempt {
 			return
 		}
 		fr.following, fr.read, fr.reply = false, true, nil
+		if t.ctx.Err() == nil {
+			fr.followErr, fr.legacy = "", errors.Is(err, attach.ErrNoEvents)
+			if err != nil {
+				fr.followErr = "reading the run's events: " + err.Error()
+			}
+		}
 		// A process the server started meanwhile has events of its own.
 		if fr.facts.Gen != fr.gen && t.ctx.Err() == nil {
 			t.follow(fr, fr.facts)
@@ -491,7 +505,7 @@ func (t *tracker) stateOf(fr *followed) string {
 // the wake channel before it reads the run, which syncs it, so a wake on
 // every sync would end its wait at once. It must be called with t.mu held.
 func (t *tracker) changedFacts(fr *followed) {
-	now := factsMark{facts: fr.facts, following: fr.following, read: fr.read, reading: fr.reading, gen: fr.gen}
+	now := factsMark{facts: fr.facts, following: fr.following, read: fr.read, reading: fr.reading, gen: fr.gen, followErr: fr.followErr}
 	same := reflect.DeepEqual(now, fr.notified)
 	fr.notified = now
 	cur := t.mark(fr)
@@ -514,6 +528,7 @@ type factsMark struct {
 	facts                    Facts
 	following, read, reading bool
 	gen                      uint64
+	followErr                string
 }
 
 // bump counts a change of fr, logs what it changed since the last one and
@@ -593,13 +608,16 @@ type runView struct {
 	lastEvent *time.Time
 	posted    time.Time
 	updated   time.Time
+	// followErr is what the server's last follow of the run failed with,
+	// empty when it did not.
+	followErr string
 }
 
 // view is fr as it is now. Its model is fr's, which the next event of fr
 // changes a copy of in place of it. It must be called with t.mu held.
 func (t *tracker) view(fr *followed) runView {
 	fr.shared = true
-	v := runView{facts: fr.facts, answers: t.runs, m: fr.m, waits: fr.waits.Clone(), state: t.stateOf(fr), version: fr.version, lastEvent: fr.lastEvent, posted: fr.posted, updated: fr.changed}
+	v := runView{facts: fr.facts, answers: t.runs, m: fr.m, waits: fr.waits.Clone(), state: t.stateOf(fr), version: fr.version, lastEvent: fr.lastEvent, posted: fr.posted, updated: fr.changed, followErr: fr.followErr}
 	if v.updated.IsZero() {
 		v.updated = fr.facts.Started
 	}

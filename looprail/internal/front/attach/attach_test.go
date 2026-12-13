@@ -140,7 +140,7 @@ func TestAttachRefusesARunFolderWithNoEvents(t *testing.T) {
 	front := &names{PassThrough: *NewPassThrough(&lockedBuffer{}, "test")}
 	start := time.Now()
 	err := Attach(t.Context(), dir, front)
-	if !errors.Is(err, errNoEvents) || err.Error() != "an older looprail wrote this run folder; it has no events.jsonl" {
+	if !errors.Is(err, ErrNoEvents) || err.Error() != "an older looprail wrote this run folder; it has no events.jsonl" {
 		t.Errorf("attach to a folder with no events.jsonl: %v", err)
 	}
 	if took := time.Since(start); took >= moveWait {

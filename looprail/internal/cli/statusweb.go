@@ -36,8 +36,8 @@ func statusWeb(ctx context.Context, dir, addr, first string, errs *ui.Out, h web
 		follow, stop := context.WithCancel(ctx)
 		defer stop()
 		attached := make(chan struct{})
-		// attachErr is what the follow failed with, read once attached is
-		// closed.
+		// attachErr is what the follow failed with, read only once attached
+		// is closed.
 		var attachErr error
 		go func() {
 			defer close(attached)
@@ -53,6 +53,8 @@ func statusWeb(ctx context.Context, dir, addr, first string, errs *ui.Out, h web
 			select {
 			case <-attached:
 			case <-ctx.Done():
+				stop()
+				<-attached
 			}
 			if attachErr != nil {
 				return 2
