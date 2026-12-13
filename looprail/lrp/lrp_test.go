@@ -116,6 +116,61 @@ func TestCheckPassesASupersededLRP(t *testing.T) {
 	}
 }
 
+func TestParseVersion(t *testing.T) {
+	for _, tt := range []struct {
+		in   string
+		want Version
+		bad  bool
+	}{
+		{in: "0.1.0", want: Version{0, 1, 0}},
+		{in: "1.2.10", want: Version{1, 2, 10}},
+		{in: "01.2.3", bad: true},
+		{in: "1.02.3", bad: true},
+		{in: "1.2.00", bad: true},
+		{in: "1.2", bad: true},
+		{in: "1.2.", bad: true},
+		{in: "1.2.3.4", bad: true},
+		{in: "", bad: true},
+		{in: "v1.2.3", bad: true},
+		{in: "1.2.3-rc1", bad: true},
+		{in: "1.+2.3", bad: true},
+		{in: "1.-2.3", bad: true},
+		{in: "1.2.99999999999999999999", bad: true},
+	} {
+		v, err := ParseVersion(tt.in)
+		switch {
+		case tt.bad && err == nil:
+			t.Errorf("%q: parsed as %v", tt.in, v)
+		case tt.bad && err.Error() != `"`+tt.in+`" is not MAJOR.MINOR.PATCH, such as 0.1.0`:
+			t.Errorf("%q: error %q", tt.in, err)
+		case !tt.bad && (err != nil || v != tt.want || v.String() != tt.in):
+			t.Errorf("%q: got %v, %v", tt.in, v, err)
+		}
+	}
+}
+
+func TestCompareVersionStrings(t *testing.T) {
+	for _, tt := range []struct {
+		a, b string
+		want int
+	}{
+		{"1.2.3", "1.2.3", 0},
+		{"1.2.3", "1.2.4", -1},
+		{"1.10.0", "1.9.0", 1},
+		{"2.0.0", "1.99.99", 1},
+		{"1.2.3", "bad", -1},
+		{"bad", "9.9.9", 1},
+		{"01.0.0", "9.9.9", 1},
+		{"a", "b", -1},
+		{"b", "a", 1},
+		{"1.02.0", "1.02.0", 0},
+	} {
+		if got := CompareVersionStrings(tt.a, tt.b); got != tt.want {
+			t.Errorf("CompareVersionStrings(%q, %q) = %d, want %d", tt.a, tt.b, got, tt.want)
+		}
+	}
+}
+
 func TestChangelog(t *testing.T) {
 	files := valid()
 	files["proposals/0001-one.md"] = file(proposalFile("1", "implemented", "feature", "0.1.0", ""))

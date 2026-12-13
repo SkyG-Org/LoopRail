@@ -165,10 +165,11 @@ func guidesBetween(from, to string) ([]lrinfo.Migration, error) {
 	return out, nil
 }
 
-// newer tells whether from is a version above to.
+// newer tells whether from is a version above to. It is false when either
+// does not parse, since no migration is offered for a bad version.
 func newer(from, to string) bool {
-	f, errF := spec.ParseVersion(from)
-	t, errT := spec.ParseVersion(to)
+	f, errF := lrp.ParseVersion(from)
+	t, errT := lrp.ParseVersion(to)
 	return errF == nil && errT == nil && f.Compare(t) > 0
 }
 
