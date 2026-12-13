@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -92,7 +93,7 @@ func (w *wireLog) add(line []byte) {
 	}
 	if json.Unmarshal(line, &msg) != nil {
 		w.chunk = ""
-		w.entries = append(w.entries, "not JSON-RPC: "+clip(string(line), 300))
+		w.entries = append(w.entries, "not JSON-RPC: "+text.ClipBytes(string(line), 300, nil))
 		return
 	}
 	if msg.Method == "" {
@@ -104,7 +105,7 @@ func (w *wireLog) add(line []byte) {
 		if msg.ID != nil {
 			what = "request"
 		}
-		params := clip(string(msg.Params), 1000)
+		params := text.ClipBytes(string(msg.Params), 1000, nil)
 		if strings.HasPrefix(msg.Method, "_auth/") {
 			params = "(left out: they name the account)"
 		}
@@ -119,14 +120,14 @@ func (w *wireLog) add(line []byte) {
 	switch kind {
 	case "agent_message_chunk", "agent_thought_chunk", "user_message_chunk":
 		content, _ := p.Update["content"].(map[string]any)
-		text, _ := content["text"].(string)
+		chunk, _ := content["text"].(string)
 		if w.chunk == kind {
-			w.text += text
-			w.entries[len(w.entries)-1] = fmt.Sprintf("update %s %q", kind, clip(w.text, 500))
+			w.text += chunk
+			w.entries[len(w.entries)-1] = fmt.Sprintf("update %s %q", kind, text.ClipBytes(w.text, 500, nil))
 			return
 		}
-		w.chunk, w.text = kind, text
-		w.entries = append(w.entries, fmt.Sprintf("update %s %q", kind, clip(text, 500)))
+		w.chunk, w.text = kind, chunk
+		w.entries = append(w.entries, fmt.Sprintf("update %s %q", kind, text.ClipBytes(chunk, 500, nil)))
 		return
 	case "available_commands_update":
 		w.chunk = ""
@@ -146,7 +147,7 @@ func (w *wireLog) add(line []byte) {
 	for _, f := range wireFields {
 		if v, ok := p.Update[f]; ok {
 			b, _ := json.Marshal(v)
-			entry += " " + f + "=" + clip(string(b), 500)
+			entry += " " + f + "=" + text.ClipBytes(string(b), 500, nil)
 		}
 	}
 	var rest []string
@@ -160,13 +161,6 @@ func (w *wireLog) add(line []byte) {
 		entry += " (also " + strings.Join(rest, ", ") + ")"
 	}
 	w.entries = append(w.entries, entry)
-}
-
-func clip(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "…"
 }
 
 // compactSession starts a read-only session with start, runs a first turn,
@@ -185,12 +179,12 @@ func compactSession(t *testing.T, provider string, wait time.Duration, start fun
 	})
 	s := start(Spec{ReadOnly: true, OnCompaction: heard.add, wire: wire})
 	t.Logf("%s %s, ACP %d", s.Agent, s.Version, s.Protocol)
-	prompt := func(name, text string) Turn {
+	prompt := func(name, words string) Turn {
 		t.Helper()
-		wire.mark("the " + name + " turn: " + text)
+		wire.mark("the " + name + " turn: " + words)
 		ctx, cancel := context.WithTimeout(context.Background(), wait)
 		defer cancel()
-		turn, err := s.Prompt(ctx, text)
+		turn, err := s.Prompt(ctx, words)
 		var perr *PermissionError
 		if errors.As(err, &perr) {
 			t.Fatalf("the %s turn was refused a permission: %v", name, err)

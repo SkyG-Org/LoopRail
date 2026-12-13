@@ -15,6 +15,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/scripting"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 type notesWriteIn struct {
@@ -68,10 +69,10 @@ func (s *Server) notesRead(_ context.Context, in pageIn) (any, error) {
 		return nil, err
 	}
 	page, next, more, err := pageItems(notes, in.Offset, in.Limit, Name("notes.read"), "notes", func(_ int, n operator.Note) operator.Note {
-		n.Text = cut(n.Text, maxTextBytes)
+		n.Text = text.ClipBytes(n.Text, maxTextBytes, text.CutBytes)
 		issues := make([]string, len(n.Issues))
 		for i, issue := range n.Issues {
-			issues[i] = cut(issue, maxLineBytes)
+			issues[i] = text.ClipBytes(issue, maxLineBytes, text.CutBytes)
 		}
 		n.Issues = issues
 		return n
@@ -273,7 +274,7 @@ func (s *Server) scriptRun(ctx context.Context, in scriptRunIn) (any, error) {
 		run.Result = value
 		out.Value, out.Steps = json.RawMessage(value), res.Steps
 		if len(value) > scriptValueBytes {
-			out.Value = cut(string(value), scriptValueBytes)
+			out.Value = text.ClipBytes(string(value), scriptValueBytes, text.CutBytes)
 		}
 		total := 0
 		for i, p := range res.Prints {

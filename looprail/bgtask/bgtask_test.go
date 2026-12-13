@@ -340,3 +340,12 @@ func TestNoQuietWindowForAnnouncedTurnsOrBookkeeping(t *testing.T) {
 		t.Fatal("the quiet window held an agent that announces its turns")
 	}
 }
+
+// A task's label is the first line of its description that is not blank,
+// cut to 80 characters.
+func TestALabelIsTheFirstLineCut(t *testing.T) {
+	long := Task{ID: "t1", Description: "\n  \n" + strings.Repeat("é", 100) + "\nsecond"}
+	if got, want := long.Label(), strings.Repeat("é", 79)+"…"; got != want {
+		t.Errorf("Label = %q, want %q", got, want)
+	}
+}

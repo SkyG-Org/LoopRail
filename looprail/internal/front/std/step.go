@@ -10,6 +10,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // stepsState is whether the file's steps were listed, and the state each
@@ -156,7 +157,7 @@ func label(v any) string {
 	if err != nil {
 		b = fmt.Append(nil, v)
 	}
-	return cut(string(b))
+	return text.ClipHard(string(b), events.LineMax+1)
 }
 
 // sameState says whether two events of one step tell a reader the same
@@ -178,8 +179,8 @@ func tokensOf(ev engine.Event) engine.Tokens {
 // events carry. It makes Std an engine.LiveObserver. It sends nothing: what
 // an agent thinks and does stays in the step's log, which a step event
 // names.
-func (s *Std) Live(step string, item *int, kind engine.LiveKind, text string) {
-	if kind != engine.LiveTool || !strings.HasPrefix(text, "call: ") {
+func (s *Std) Live(step string, item *int, kind engine.LiveKind, line string) {
+	if kind != engine.LiveTool || !strings.HasPrefix(line, "call: ") {
 		return
 	}
 	s.live.mu.Lock()
@@ -221,23 +222,11 @@ func liveKey(step string, item *int) string {
 
 // note keeps the operator's latest note on step, cut, for the step's
 // events.
-func (s *Std) note(step, text string) {
+func (s *Std) note(step, note string) {
 	s.live.mu.Lock()
 	defer s.live.mu.Unlock()
 	if s.live.notes == nil {
 		s.live.notes = map[string]string{}
 	}
-	s.live.notes[step] = text
-}
-
-// cut cuts text to events.LineMax characters, ending a cut one in an
-// ellipsis.
-func cut(text string) string { return cutTo(text, events.LineMax) }
-
-// cutTo cuts text to n characters, ending a cut one in an ellipsis.
-func cutTo(text string, n int) string {
-	if r := []rune(text); len(r) > n {
-		return string(r[:n]) + "…"
-	}
-	return text
+	s.live.notes[step] = note
 }

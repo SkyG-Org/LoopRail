@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // ValueText is an output's value whole: a string as it is, anything else as
@@ -23,7 +25,7 @@ func ValueText(v any) string {
 
 // Outputs is what a run that ended shows of its outputs, as lines: a table
 // of each name and its value on one line, and under it each value the table
-// had to shorten, whole. The table says which: its value ends in "..." and
+// had to shorten, whole. The table says which: its value ends in "…" and
 // the line under it names the output. Nil when there are none.
 func Outputs(outputs map[string]any, color bool) []string {
 	if len(outputs) == 0 {
@@ -34,12 +36,12 @@ func Outputs(outputs map[string]any, color bool) []string {
 	var whole []string
 	names := slices.Sorted(maps.Keys(outputs))
 	for _, name := range names {
-		text := ValueText(outputs[name])
-		short := Cut(text)
-		if short != text {
+		value := ValueText(outputs[name])
+		short := Cut(value)
+		if short != value {
 			whole = append(whole, name)
-			if !strings.HasSuffix(short, "...") {
-				short += "..."
+			if !strings.HasSuffix(short, text.Ellipsis) {
+				short += text.Ellipsis
 			}
 		}
 		rows = append(rows, []Cell{{Text: name, Code: Cyan}, {Text: short, Code: Green}})

@@ -20,6 +20,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // The page reads real runs as their events tell them, at points a person
@@ -102,14 +103,14 @@ func TestThePageHoldsNoLooprailsWords(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		text := strings.ToLower(string(b))
+		page := strings.ToLower(string(b))
 		// The header's CODE total, as the Expert page names it, counts the
 		// lines any looprail's agents change: no looprail's own word.
-		text = strings.ReplaceAll(text, `<span class="stat s-code" data-stat="code"><span class="slabel">code</span>`, "")
+		page = strings.ReplaceAll(page, `<span class="stat s-code" data-stat="code"><span class="slabel">code</span>`, "")
 		if strings.HasSuffix(name, ".css") {
-			text = codeElement.ReplaceAllString(text, "$1$2")
+			page = codeElement.ReplaceAllString(page, "$1$2")
 		}
-		if w := looprailWords.FindString(text); w != "" {
+		if w := looprailWords.FindString(page); w != "" {
 			t.Errorf("%s says %q", name, w)
 		}
 	}
@@ -667,7 +668,7 @@ func TestTheRunDetailsCard(t *testing.T) {
 		{name: "state declared, before its first event", design: demoDesign(n, failures), evs: []any{running(nil)}, sum: "2 state entries",
 			groups: map[string][]string{"State": {"n=0 (at start)", "failures=empty list (at start)"}}},
 		{name: "a long value", design: demoDesign(), evs: []any{running(map[string]map[string]any{"": {"body": long}})}, sum: "1 input",
-			chips: []string{"body=" + render.Clip(long, render.ValueLine)}, groups: map[string][]string{"Inputs": {"body=" + render.Clip(long, render.ValueLine)}},
+			chips: []string{"body=" + text.Clip(long, render.ValueLine)}, groups: map[string][]string{"Inputs": {"body=" + text.Clip(long, render.ValueLine)}},
 			wants: []string{`<button type="button" class="jv jv-chip" data-v="&quot;` + long + `&quot;" data-name="body"`}},
 		{name: "a secret-named input", design: demoDesign(), evs: []any{running(map[string]map[string]any{"": {"github_token": "ghp_0123", "API_KEY": "k"}})}, sum: "2 inputs",
 			chips: []string{"API_KEY=••••", "github_token=••••"}, groups: map[string][]string{"Inputs": {"API_KEY=••••", "github_token=••••"}},
@@ -858,7 +859,7 @@ func TestDetailsFollowTheSharedRules(t *testing.T) {
 	}{
 		{render.ValueTextOf("a <b>"), "a <b>"}, {render.ValueTextOf(3.0), "3"}, {render.ValueTextOf(true), "true"},
 		{render.ValueTextOf(map[string]any{"a": []any{1.0, "<"}}), `{"a":[1,"<"]}`}, {render.ValueTextOf(nil), "null"},
-		{render.Clip("the quick brown fox jumps over the lazy dog", 24), "the quick brown fox…"}, {render.Clip("abcdefghijklmnopqrstuvwxyz0123", 24), "abcdefghijklmnopqrstuvw…"},
+		{text.Clip("the quick brown fox jumps over the lazy dog", 24), "the quick brown fox…"}, {text.Clip("abcdefghijklmnopqrstuvwxyz0123", 24), "abcdefghijklmnopqrstuvw…"},
 		{render.Words([]any{}, nil), "empty list"}, {render.Words([]any{1.0}, nil), "1 item"}, {render.Words([]any{1.0, 2.0}, nil), "2 items"},
 		{render.Words("", nil), "empty"}, {render.Words(nil, nil), "empty"}, {render.Words("", map[string]any{"type": "array"}), "empty list"}, {render.Words(7.0, nil), "7"},
 		{render.Summary([]any{"a", "b", "c"}, 40, nil), "3 items: a, b, c"}, {render.Summary([]any{"alpha", "beta", "gamma", "delta", "epsilon", "zeta"}, 30, nil), "6 items: alpha, beta, gamma, …"},

@@ -7,6 +7,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // AgentQuestion is what a typed question shows besides its ask: the kind
@@ -74,13 +75,13 @@ func (q AgentQuestion) Lines() []string {
 		for _, o := range q.Options {
 			line := "  - " + o.ID
 			if o.Label != "" {
-				line += ": " + oneLine(o.Label)
+				line += ": " + text.OneLine(o.Label)
 			}
 			if o.Description != "" {
-				line += " (" + oneLine(o.Description) + ")"
+				line += " (" + text.OneLine(o.Description) + ")"
 			}
 			if o.Group != "" {
-				line += " [" + oneLine(o.Group) + "]"
+				line += " [" + text.OneLine(o.Group) + "]"
 			}
 			if o.Selected {
 				line += " (selected)"
@@ -103,7 +104,7 @@ func (q AgentQuestion) Lines() []string {
 			}
 			line += ")"
 			if a.Label != "" {
-				line += ": " + oneLine(a.Label)
+				line += ": " + text.OneLine(a.Label)
 			}
 			out = append(out, line)
 		}
@@ -115,10 +116,10 @@ func (q AgentQuestion) Lines() []string {
 		}
 		out = append(out, line+" (it proposes; a person decides)")
 		if p.Text != "" {
-			out = append(out, "  with text: "+oneLine(p.Text))
+			out = append(out, "  with text: "+text.OneLine(p.Text))
 		}
 		if p.Evidence != "" {
-			out = append(out, "  evidence: "+oneLine(p.Evidence))
+			out = append(out, "  evidence: "+text.OneLine(p.Evidence))
 		}
 	}
 	return out
@@ -142,7 +143,7 @@ func formLines(schema json.RawMessage) []string {
 		}
 		line := fmt.Sprintf("  - %s (%s)", f.Name, words)
 		if title := strings.TrimSpace(f.Title + " " + f.Description); title != "" {
-			line += ": " + oneLine(title)
+			line += ": " + text.OneLine(title)
 		}
 		out = append(out, line)
 	}
@@ -210,9 +211,4 @@ func JSONText(v any) string {
 		return fmt.Sprint(v)
 	}
 	return string(b)
-}
-
-// oneLine is s with its lines joined by spaces.
-func oneLine(s string) string {
-	return strings.Join(strings.Fields(s), " ")
 }

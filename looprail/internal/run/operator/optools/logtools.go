@@ -13,6 +13,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 type logReadIn struct {
@@ -249,7 +250,7 @@ func (s *Server) logSearch(_ context.Context, in logSearchIn) (any, error) {
 		if seen <= in.Offset {
 			continue
 		}
-		m := match{Step: r.Step, Loop: r.Loop, Item: r.Item, N: counts[i], Text: cut(lineOf(r), maxLineBytes)}
+		m := match{Step: r.Step, Loop: r.Loop, Item: r.Item, N: counts[i], Text: text.ClipBytes(lineOf(r), maxLineBytes, text.CutBytes)}
 		if len(out.Matches) == limit || !size.fits(m) {
 			out.Next = seen - 1
 			out.More = fmt.Sprintf("call %s again with offset = %d for the next matches", Name("log.search"), out.Next)
@@ -292,7 +293,7 @@ func (s *Server) logSummary(_ context.Context, in struct {
 	left := 0
 	for _, q := range a.Open {
 		if q.Step == in.Step && q.Failure != nil && q.Failure.Summary != "" {
-			v := summaryView{From: "open question " + q.ID, Text: cut(q.Failure.Summary, maxTextBytes)}
+			v := summaryView{From: "open question " + q.ID, Text: text.ClipBytes(q.Failure.Summary, maxTextBytes, text.CutBytes)}
 			if !size.fits(v) {
 				left++
 				continue
@@ -303,7 +304,7 @@ func (s *Server) logSummary(_ context.Context, in struct {
 	var files []summaryView
 	for i := len(found) - 1; i >= 0; i-- {
 		rel, _ := filepath.Rel(s.runDir, found[i].Path)
-		v := summaryView{From: filepath.ToSlash(rel), Text: cut(found[i].Text, maxTextBytes)}
+		v := summaryView{From: filepath.ToSlash(rel), Text: text.ClipBytes(found[i].Text, maxTextBytes, text.CutBytes)}
 		if !size.fits(v) {
 			left += i + 1
 			break

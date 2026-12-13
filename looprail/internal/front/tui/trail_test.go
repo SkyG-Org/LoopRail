@@ -118,7 +118,7 @@ func inOrder(s string, want ...string) bool {
 func texts(recs []content.Record) []string {
 	var out []string
 	for _, r := range recs {
-		out = append(out, oneLine(r.Text))
+		out = append(out, flatten(r.Text))
 	}
 	return out
 }
@@ -209,7 +209,7 @@ func TestAHitOutsideTheWindowIsReadAroundIt(t *testing.T) {
 	r := replayTrail(t, trailPanes(4, 2), press("tab"), press("/"), tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("fixture")}, press("enter"), press("n"))
 	p := r.trail(t)
 	all := r.records(t, "")
-	if !strings.Contains(oneLine(p.recs[slices.IndexFunc(p.recs, func(x trailRec) bool { return recRow(x.id) == p.sel })].rec.Text), "The fixture needs") {
+	if !strings.Contains(flatten(p.recs[slices.IndexFunc(p.recs, func(x trailRec) bool { return recRow(x.id) == p.sel })].rec.Text), "The fixture needs") {
 		t.Errorf("n selected %q", p.sel)
 	}
 	if p.before == "" || p.after == "" || len(p.recs) > 4 || slices.Equal(p.shown(), ids(all[len(all)-4:])) {

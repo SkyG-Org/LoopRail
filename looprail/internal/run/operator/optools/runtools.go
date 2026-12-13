@@ -19,6 +19,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 type pageIn struct {
@@ -105,7 +106,7 @@ type stepView struct {
 
 func viewStep(st engine.StepState, notes map[string]string, now time.Time) stepView {
 	v := stepView{Name: st.Name, Kind: st.Kind, Status: st.Status, Loops: st.Loops, Outcome: st.Outcome,
-		Error: cut(st.Error, 2000), Retry: st.Retry, Returns: st.Returns, Failover: st.Failover,
+		Error: text.ClipBytes(st.Error, 2000, text.CutBytes), Retry: st.Retry, Returns: st.Returns, Failover: st.Failover,
 		Started: st.Started, Finished: st.Finished, Model: st.Model, Tokens: st.Tokens, Waiting: st.Waiting,
 		Note: notes[st.Name], LooprailOf: st.Kind == spec.KindLooprail}
 	if st.Kind == spec.KindShellGate || st.Kind == spec.KindAgentGate {
@@ -164,7 +165,7 @@ func (s *Server) status(_ context.Context, in pageIn) (any, error) {
 	var op *rundir.OperatorState
 	if st.Operator != nil {
 		notes = st.Operator.Notes
-		op = &rundir.OperatorState{State: st.Operator.State, Error: cut(st.Operator.Error, 2000), Title: st.Operator.Title, Note: st.Operator.Note}
+		op = &rundir.OperatorState{State: st.Operator.State, Error: text.ClipBytes(st.Operator.Error, 2000, text.CutBytes), Title: st.Operator.Title, Note: st.Operator.Note}
 	}
 	now := time.Now()
 	steps, next, more, err := pageItems(st.Steps, in.Offset, in.Limit, Name("run.status"), "steps", func(_ int, step engine.StepState) stepView {
@@ -192,12 +193,12 @@ type eventView struct {
 
 func viewEvent(r logs.Record) eventView {
 	v := eventView{ID: logs.ID(r), At: r.At.UTC().Format(time.RFC3339Nano), Session: r.Session, Source: r.Source,
-		Kind: r.Kind, Step: r.Step, Loop: r.Loop, Item: r.Item, Text: cut(r.Text, maxLineBytes)}
+		Kind: r.Kind, Step: r.Step, Loop: r.Loop, Item: r.Item, Text: text.ClipBytes(r.Text, maxLineBytes, text.CutBytes)}
 	if len(r.Data) > 0 && string(r.Data) != "null" {
 		if len(r.Data) <= maxLineBytes {
 			v.Data = r.Data
 		} else {
-			v.Data = cut(string(r.Data), maxLineBytes)
+			v.Data = text.ClipBytes(string(r.Data), maxLineBytes, text.CutBytes)
 		}
 	}
 	return v
@@ -313,11 +314,11 @@ func (s *Server) question(context.Context, struct{}) (any, error) {
 	open := slices.DeleteFunc(slices.Clone(a.Open), rundir.Question.Waits)
 	var size pageSize
 	for _, q := range open {
-		v := questionView{ID: q.ID, Step: q.Step, Item: q.Item, Ask: cut(q.Ask, questionTextBytes), Choices: q.Choices}
+		v := questionView{ID: q.ID, Step: q.Step, Item: q.Item, Ask: text.ClipBytes(q.Ask, questionTextBytes, text.CutBytes), Choices: q.Choices}
 		if f := q.Failure; f != nil {
-			v.Failure = &failureView{Error: cut(f.Error, questionTextBytes), Output: cut(f.Output, maxTextBytes), Log: f.Log,
-				Summary: cut(f.Summary, questionTextBytes), Reply: cut(f.Reply, questionTextBytes),
-				SessionError: cut(f.SessionError, questionTextBytes), Operator: f.Operator}
+			v.Failure = &failureView{Error: text.ClipBytes(f.Error, questionTextBytes, text.CutBytes), Output: text.ClipBytes(f.Output, maxTextBytes, text.CutBytes), Log: f.Log,
+				Summary: text.ClipBytes(f.Summary, questionTextBytes, text.CutBytes), Reply: text.ClipBytes(f.Reply, questionTextBytes, text.CutBytes),
+				SessionError: text.ClipBytes(f.SessionError, questionTextBytes, text.CutBytes), Operator: f.Operator}
 		}
 		if !size.fits(v) {
 			out.Note = fmt.Sprintf("%d more open questions: %s with kind = question lists them", len(open)-len(out.Open), Name("run.events"))

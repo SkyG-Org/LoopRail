@@ -81,7 +81,7 @@ func wantAll(t *testing.T, what, got string, wants ...string) {
 func TestTheDetailShowsAPassedStepsOutputsAndTokens(t *testing.T) {
 	r := replayFolder(t, "I fixed the login fixture.", "enter")
 	wantAll(t, "the detail of code", r.shows("detail"),
-		"passed  code  1m 5s  claude-agent-acp opus  run 2",
+		"passed  code  1m05s  claude-agent-acp opus  run 2",
 		"verdict=pass",
 		"summary = Fixed the login fixture.",
 		"verdict = pass",
@@ -110,14 +110,14 @@ func TestBracketsMoveBetweenARetriedStepsAttempts(t *testing.T) {
 	earlier := replayFolder(t, "I ran out of turns before the verdict.", "enter", "[")
 	detail := earlier.shows("detail")
 	wantAll(t, "the first attempt of code", detail,
-		"Attempts · 2", "> Attempt 1  retried  failed  30s", "  Attempt 2  current  passed  1m 5s",
+		"Attempts · 2", "> Attempt 1  retried  failed  30s", "  Attempt 2  current  passed  1m05s",
 		"the agent wrote no verdict", "I will read the login fixture first.")
 	if strings.Contains(detail, "verdict=pass") || strings.Contains(detail, "12.0k in") {
 		t.Errorf("the first attempt shows the second's outputs:\n%s", detail)
 	}
 	later := replayFolder(t, "I fixed the login fixture.", "enter", "[", "[", "]")
 	wantAll(t, "the second attempt of code", later.shows("detail"),
-		"  Attempt 1  retried  failed  30s", "> Attempt 2  current  passed  1m 5s", "verdict=pass")
+		"  Attempt 1  retried  failed  30s", "> Attempt 2  current  passed  1m05s", "verdict=pass")
 	if screen := later.screenText(); !strings.Contains(screen, "[/] attempt") {
 		t.Errorf("the footer names no attempt keys:\n%s", screen)
 	}

@@ -46,7 +46,7 @@ func (h *handlers) signal(ctx context.Context, _ *mcp.CallToolRequest, in signal
 		return nil, nil, err
 	}
 	place := attach.SignalName(in.Step)
-	res := text(attach.SignalText(place, in.Fail, a), asJSON(signalOut{Signal: place, Fail: in.Fail, Outcome: string(a.Outcome), Reason: a.Reason, Early: a.Early}))
+	res := textResult(attach.SignalText(place, in.Fail, a), asJSON(signalOut{Signal: place, Fail: in.Fail, Outcome: string(a.Outcome), Reason: a.Reason, Early: a.Early}))
 	res.IsError = attach.Refused(a)
 	return res, nil, nil
 }

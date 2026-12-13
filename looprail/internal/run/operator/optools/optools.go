@@ -37,6 +37,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/scripting"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // Server is the operator's tools for one run folder.
@@ -239,9 +240,9 @@ func (s *Server) finish(name string, run func() (any, error)) (*mcp.CallToolResu
 		record(len(b), len(b), false)
 		return nil, json.RawMessage(b), nil
 	}
-	text := cut(string(b), maxResultBytes-256) + cutResult
-	record(len(text), len(b), false)
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
+	short := text.ClipBytes(string(b), maxResultBytes-256, text.CutBytes) + cutResult
+	record(len(short), len(b), false)
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: short}}}, nil, nil
 }
 
 // hideJSON is the JSON text b with the secrets in each string value hidden

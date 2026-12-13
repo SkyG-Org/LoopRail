@@ -9,6 +9,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // OperatorDir is the folder of a run folder that the run's operator writes,
@@ -88,7 +89,7 @@ func (s *OperatorState) apply(ev engine.OperatorEvent) *OperatorState {
 			s.Status = &u
 		}
 	case engine.OperatorNote:
-		note := cutNote(ev.Text)
+		note := text.ClipHard(ev.Text, noteLimit)
 		if ev.Step == "" {
 			s.Note = note
 			break
@@ -110,21 +111,13 @@ func (s *State) applyOperator(ev engine.OperatorEvent) {
 	}
 }
 
-func cutNote(text string) string {
-	r := []rune(text)
-	if len(r) <= noteLimit {
-		return text
-	}
-	return string(r[:noteLimit-1]) + "…"
-}
-
 func operatorEntry(ev engine.OperatorEvent) logs.Entry {
 	d := logs.OperatorData{Event: ev.Kind, Seconds: ev.Seconds, Verdict: ev.Verdict, Edited: ev.Edited, Tokens: ev.Tokens}
-	text := ev.Text
+	line := ev.Text
 	if ev.Kind == engine.OperatorStatus && ev.Status != nil {
-		text = ev.Status.Headline
+		line = ev.Status.Headline
 	}
-	return logs.Entry{Source: logs.SourceOperator, Kind: logs.KindOperator, Step: ev.Step, Item: ev.Item, Text: text, Data: d}
+	return logs.Entry{Source: logs.SourceOperator, Kind: logs.KindOperator, Step: ev.Step, Item: ev.Item, Text: line, Data: d}
 }
 
 // Operator records what the run's operator did, in the run's log and in the

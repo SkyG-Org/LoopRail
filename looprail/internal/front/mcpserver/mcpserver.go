@@ -234,7 +234,7 @@ func (h *handlers) abs(path string) string {
 	return filepath.Join(h.o.Dir, path)
 }
 
-func text(parts ...string) *mcp.CallToolResult {
+func textResult(parts ...string) *mcp.CallToolResult {
 	res := &mcp.CallToolResult{}
 	for _, p := range parts {
 		res.Content = append(res.Content, &mcp.TextContent{Text: p})
@@ -260,7 +260,7 @@ func (h *handlers) validate(_ context.Context, _ *mcp.CallToolRequest, in valida
 	if next := h.migrationNext(in.File, v); next != "" {
 		s += "\n" + next
 	}
-	return text(s, string(v.JSON())), nil, nil
+	return textResult(s, string(v.JSON())), nil, nil
 }
 
 type listIn struct {
@@ -289,7 +289,7 @@ func (h *handlers) list(_ context.Context, _ *mcp.CallToolRequest, in listIn) (*
 	}
 	var b strings.Builder
 	res.WriteText(&b)
-	return text(b.String(), string(res.JSON())), nil, nil
+	return textResult(b.String(), string(res.JSON())), nil, nil
 }
 
 type startIn struct {
@@ -486,14 +486,14 @@ func (h *handlers) events(_ context.Context, _ *mcp.CallToolRequest, in eventsIn
 	if err != nil {
 		return nil, nil, err
 	}
-	return text(asJSON(eventsOutput(rv, page))), nil, nil
+	return textResult(asJSON(eventsOutput(rv, page))), nil, nil
 }
 
 func (h *handlers) capacity(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
 	c := h.capacityOf()
 	var b strings.Builder
 	writeCapacity(&b, c)
-	return text(b.String(), asJSON(c)), nil, nil
+	return textResult(b.String(), asJSON(c)), nil, nil
 }
 
 type askIn struct {
@@ -510,7 +510,7 @@ func (h *handlers) reflect(ctx context.Context, _ *mcp.CallToolRequest, in runIn
 	if err != nil {
 		return nil, nil, err
 	}
-	return text(reflection, "The reflection is in "+path+". "+note+" Show the user the reflection above."), nil, nil
+	return textResult(reflection, "The reflection is in "+path+". "+note+" Show the user the reflection above."), nil, nil
 }
 
 // runDir is the folder of the run the server knows by id.
@@ -537,11 +537,11 @@ func (h *handlers) spec(_ context.Context, _ *mcp.CallToolRequest, in specIn) (*
 	if err != nil {
 		return nil, nil, err
 	}
-	return text(s), nil, nil
+	return textResult(s), nil, nil
 }
 
 func (h *handlers) guide(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
-	return text(guide), nil, nil
+	return textResult(guide), nil, nil
 }
 
 type cliIn struct {
@@ -560,7 +560,7 @@ func (h *handlers) cli(ctx context.Context, _ *mcp.CallToolRequest, in cliIn) (*
 	if err != nil {
 		return nil, nil, err
 	}
-	return text(s), nil, nil
+	return textResult(s), nil, nil
 }
 
 func (h *handlers) cliResource(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // AppName is the application name every notification carries.
@@ -149,8 +150,8 @@ func whatText(key string) string {
 	case "migrated":
 		return "updated its files"
 	}
-	if text, ok := operatorText[key]; ok {
-		return text
+	if words, ok := operatorText[key]; ok {
+		return words
 	}
 	if groupOf(key) == GroupNeedsInput {
 		return "needs an answer"
@@ -215,21 +216,9 @@ func (n Notification) BodyLines() []string {
 // Body is BodyLines joined.
 func (n Notification) Body() string { return strings.Join(n.BodyLines(), "\n") }
 
-// firstLine is the first line of s that is not blank, cut to detailMax
+// detailOf is the first line of s that is not blank, cut to detailMax
 // characters.
-func firstLine(s string) string {
-	for line := range strings.SplitSeq(s, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		if r := []rune(line); len(r) > detailMax {
-			return string(r[:detailMax-1]) + "…"
-		}
-		return line
-	}
-	return ""
-}
+func detailOf(s string) string { return text.ClipHard(text.FirstLine(s), detailMax) }
 
 // operatorText is what the run's operator did, after the run's name.
 var operatorText = map[string]string{

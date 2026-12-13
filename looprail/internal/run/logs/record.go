@@ -27,7 +27,6 @@ package logs
 import (
 	"encoding/json"
 	"time"
-	"unicode/utf8"
 
 	"github.com/SkyG-Org/Looprail/looprail/bgtask"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
@@ -331,18 +330,8 @@ type AgentResultData struct {
 }
 
 // ErrorLimit caps how many characters of a failed tool call's error its
-// result record holds, the trailing "..." of a cut error included.
+// result record holds, the trailing "…" of a cut error included.
 const ErrorLimit = 2000
-
-// CutError is the error text s cut to ErrorLimit characters, ending in
-// "..." when it was longer. Cut s only once its secrets are hidden: a cut
-// through a secret would leave its start for the hiding to miss.
-func CutError(s string) string {
-	if utf8.RuneCountInString(s) <= ErrorLimit {
-		return s
-	}
-	return string([]rune(s)[:ErrorLimit-len("...")]) + "..."
-}
 
 // ResultError is the error text of an agent's failed tool call that the
 // result record r holds, and "" for any other record.

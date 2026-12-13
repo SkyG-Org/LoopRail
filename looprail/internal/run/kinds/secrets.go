@@ -257,10 +257,6 @@ func logOutput(t *engine.Task, source, text string) {
 	_ = t.Log.Output(logs.Entry{Source: source}, strings.NewReader(text))
 }
 
-func clip(s string, n int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if r := []rune(s); len(r) > n {
-		return string(r[:n]) + "..."
-	}
-	return s
-}
+// quoteMost is how many characters of an answer an error quotes, on one
+// line, the ellipsis included.
+const quoteMost = 301

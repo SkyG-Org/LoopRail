@@ -16,6 +16,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/live"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // The steps pane is the page's line, rows, outline and margin notes: the
@@ -448,16 +449,16 @@ func itemOf(run *runmodel.Run, s *runmodel.Step, i int, rail bool) itemRow {
 
 // filterRows keeps the step rows whose path, and the item rows whose
 // label, holds text, and the steps above each.
-func filterRows(rows []stepRow, text string) []stepRow {
-	text = strings.ToLower(text)
+func filterRows(rows []stepRow, query string) []stepRow {
+	query = strings.ToLower(query)
 	keep := make([]bool, len(rows))
 	for i := len(rows) - 1; i >= 0; i-- {
 		r := rows[i]
 		switch r.kind {
 		case stepKind:
-			keep[i] = strings.Contains(strings.ToLower(r.path), text)
+			keep[i] = strings.Contains(strings.ToLower(r.path), query)
 		case itemKind:
-			keep[i] = strings.Contains(strings.ToLower(r.item.Label), text)
+			keep[i] = strings.Contains(strings.ToLower(r.item.Label), query)
 		}
 		for j := i + 1; j < len(rows) && rows[j].depth > r.depth && !keep[i]; j++ {
 			keep[i] = keep[j]
@@ -726,18 +727,9 @@ func (p *stepsPane) rowLine(st *State, r stepRow, width int) string {
 		last = f.line
 	}
 	if room := width - lipgloss.Width(line) - 4; last != "" && room > 8 {
-		line += "  " + faint.Render("› "+cut(last, room))
+		line += "  " + faint.Render("› "+text.ClipHard(last, room))
 	}
 	return line
-}
-
-// cut is s in at most n columns.
-func cut(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n-1]) + "…"
 }
 
 func mark(status string) string {
@@ -801,7 +793,7 @@ func itemLine(st *State, r stepRow) string {
 			to = *it.To
 		}
 		if !to.IsZero() {
-			notes = append(notes, elapsed(*it.From, to))
+			notes = append(notes, text.Elapsed(it.From, nil, to))
 		}
 	}
 	if len(notes) > 0 {
@@ -851,7 +843,7 @@ func stepNotes(execs []*runmodel.Step, st *State) string {
 			to = *s.Finished
 		}
 		if !to.IsZero() {
-			parts = append(parts, elapsed(*s.Started, to))
+			parts = append(parts, text.Elapsed(s.Started, nil, to))
 		}
 	}
 	return strings.Join(parts, "  ")

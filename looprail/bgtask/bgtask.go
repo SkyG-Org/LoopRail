@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 const (
@@ -163,24 +165,11 @@ func (t Task) Label() string {
 		return "the agent's own turn"
 	}
 	for _, s := range []string{t.Description, t.Name, t.ID} {
-		if s = strings.TrimSpace(firstLine(s)); s != "" {
-			return clip(s, 80)
+		if s = text.FirstLine(s); s != "" {
+			return text.ClipHard(s, 80)
 		}
 	}
 	return t.ID
-}
-
-func firstLine(s string) string {
-	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
-	return s
-}
-
-func clip(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n-1]) + "…"
 }
 
 // Tracker holds a session's tasks and says whether its turn is still live.

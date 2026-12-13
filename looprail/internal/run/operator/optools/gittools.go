@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 type gitLinesIn struct {
@@ -588,7 +590,7 @@ func (s *Server) gitBlame(ctx context.Context, in gitBlameIn) (any, error) {
 	page := Lines{Lines: []Line{}, Total: from - 1 + len(lines)}
 	var size pageSize
 	for i, l := range lines[:min(n, len(lines))] {
-		line := Line{N: from + i, Text: cut(l, maxLineBytes)}
+		line := Line{N: from + i, Text: text.ClipBytes(l, maxLineBytes, text.CutBytes)}
 		if !size.fits(line) {
 			break
 		}
@@ -635,7 +637,7 @@ func (s *Server) gitGrep(ctx context.Context, in gitGrepIn) (any, error) {
 	}
 	matches := gitGrepMatches(out, hash)
 	page, next, more, err := pageItems(matches, in.Offset, in.Max, Name("git.grep"), "matches", func(_ int, m grepMatch) grepMatch {
-		m.Text = cut(m.Text, maxLineBytes)
+		m.Text = text.ClipBytes(m.Text, maxLineBytes, text.CutBytes)
 		return m
 	})
 	if err != nil {
@@ -660,8 +662,8 @@ func gitGrepMatches(out, hash string) []grepMatch {
 	var matches []grepMatch
 	var texts []string
 	flush := func(from int) {
-		for i, text := range hideKeyBlocks(texts) {
-			matches[from+i].Text = text
+		for i, block := range hideKeyBlocks(texts) {
+			matches[from+i].Text = block
 		}
 		texts = nil
 	}
@@ -762,7 +764,7 @@ func (s *Server) gitBranches(ctx context.Context, in gitBranchesIn) (any, error)
 		if len(f) != 7 || strings.HasSuffix(f[0], "/HEAD") {
 			continue
 		}
-		b := branchView{Name: f[0], Commit: f[1], Current: f[2] == "*", Upstream: f[3], Gone: f[4] == "gone", Date: f[5], Subject: cut(f[6], maxLineBytes)}
+		b := branchView{Name: f[0], Commit: f[1], Current: f[2] == "*", Upstream: f[3], Gone: f[4] == "gone", Date: f[5], Subject: text.ClipBytes(f[6], maxLineBytes, text.CutBytes)}
 		for _, m := range aheadBehind.FindAllStringSubmatch(f[4], -1) {
 			n, _ := strconv.Atoi(m[2])
 			if m[1] == "ahead" {
