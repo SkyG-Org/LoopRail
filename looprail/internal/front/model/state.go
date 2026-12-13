@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // Bounds of what the model keeps of the runs' states.

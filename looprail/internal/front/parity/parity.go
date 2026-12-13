@@ -16,7 +16,7 @@
 //   - layering_test.go: the front ends import none of run/engine,
 //     run/flow, run/operator, run/supervisor and run/rundir, but for the
 //     exemptions it lists, the new TUI's files of front/tui import none of
-//     them at all, and front/events and front/model reach nothing under
+//     them at all, and protocol/events and front/model reach nothing under
 //     run/.
 //   - elements_test.go and mcp_elements_test.go: every element of the live
 //     page, by its data-el, has an entry in front/parity.toml, with the

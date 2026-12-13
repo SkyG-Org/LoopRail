@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // Presence is the run's operator on the page: the control of the title

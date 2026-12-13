@@ -8,8 +8,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/confirm"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // The confirmation of a new run is a summary of every choice, then an editor

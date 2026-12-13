@@ -9,9 +9,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // The status pane is the page's header and run bar: the title, run folder,

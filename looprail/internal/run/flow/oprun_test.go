@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
-	stdevents "github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	stdevents "github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"

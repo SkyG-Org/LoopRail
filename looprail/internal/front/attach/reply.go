@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // ErrGone is what Await gives when the runner is gone before any event was

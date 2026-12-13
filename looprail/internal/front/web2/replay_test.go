@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // replay is a recorded run, trimmed from the events.jsonl of a real one,

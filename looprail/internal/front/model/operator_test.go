@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // The latest status update is kept apart from the earlier ones, which stay

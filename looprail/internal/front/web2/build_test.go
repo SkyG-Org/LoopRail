@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // protocolTypes are the event types events.d.ts declares, by their name
@@ -24,7 +24,7 @@ var (
 	tsField     = regexp.MustCompile(`(?m)^\s+(\w+)\??:`)
 )
 
-// Each field of the events events.d.ts declares is a field of front/events,
+// Each field of the events events.d.ts declares is a field of protocol/events,
 // so the page's types say what the protocol does.
 func TestEventTypesMatchTheProtocol(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("..", "ts", "common", "events.d.ts"))

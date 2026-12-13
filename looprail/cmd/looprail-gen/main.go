@@ -17,7 +17,7 @@ import (
 	"path/filepath"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 const dir = "."

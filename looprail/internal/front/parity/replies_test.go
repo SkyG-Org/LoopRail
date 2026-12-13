@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // mcpReplyIgnores are the replies of the protocol no MCP tool sends, each

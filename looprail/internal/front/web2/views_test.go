@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // The views part is the selector of the run's views, Simple marked, then

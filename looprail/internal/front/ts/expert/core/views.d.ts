@@ -1,5 +1,5 @@
 // The views the live page holds as the server sends them: the Go structs of
-// internal/front/web and the design event of internal/front/events, which
+// internal/front/web and the design event of internal/protocol/events, which
 // live.ts (core/) reads and the other live scripts take from it. A time is
 // the text of an RFC 3339 time.
 

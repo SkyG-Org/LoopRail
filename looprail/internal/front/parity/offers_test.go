@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/cli"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // offer is what one front end offers from outside a run: the way it

@@ -1,6 +1,6 @@
 package mcpserver
 
-import "github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+import "github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 
 // Answer is what a tool, or a resource of runs, answers with, as the
 // parity checks of front/parity read it: the import rules hold the server
@@ -20,7 +20,7 @@ type Answer struct {
 	// Every JSON field of each names the --std events and fields it shows
 	// in its std tag, or is a server fact of front/parity.toml.
 	Out []any
-	// Std is the --std event an Out of front/events is, as the run sent
+	// Std is the --std event an Out of protocol/events is, as the run sent
 	// it, as get_looprail_design gives the design event.
 	Std string
 	// Replies are the --std replies the tool sends a run, itself or through

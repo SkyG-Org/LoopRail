@@ -3,7 +3,7 @@ package web
 import (
 	"testing"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // lastRun is the run of the last run message the page got.

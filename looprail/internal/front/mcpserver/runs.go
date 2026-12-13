@@ -14,10 +14,10 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/follow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // FollowMode names the server to front/follow, as the command that

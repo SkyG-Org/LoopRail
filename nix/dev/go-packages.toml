@@ -30,7 +30,7 @@ site_sources = [
   "looprail/internal/run/engine/engine.go",
   "looprail/internal/run/supervisor/supervisor.go",
   "looprail/internal/front/std",
-  "looprail/internal/front/events",
+  "looprail/internal/protocol/events",
   "looprail/internal/front/mcpserver",
   "looprail/internal/telemetry",
   "looprail/lrinfo",
@@ -83,7 +83,7 @@ std = [
   {
     packages = [
       "./internal/front/std",
-      "./internal/front/events",
+      "./internal/protocol/events",
       "./internal/notify"
     ]
   }

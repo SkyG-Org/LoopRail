@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden lists of the recorded runs")

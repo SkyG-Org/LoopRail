@@ -7,7 +7,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // migrateKey names the migrate reply, which only a run whose front end

@@ -15,8 +15,8 @@ import (
 	"github.com/charmbracelet/x/exp/teatest"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 

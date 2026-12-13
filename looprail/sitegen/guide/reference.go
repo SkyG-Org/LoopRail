@@ -10,8 +10,8 @@ import (
 	"text/template"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/cli"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 

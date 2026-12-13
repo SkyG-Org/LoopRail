@@ -112,7 +112,7 @@ func violations(fronts []string, importsOf func(pkg string) []string, exempt map
 			case isExempt(p.pkg):
 				used[shortName(p.pkg)] = p.pkg
 			case isForbidden(p.pkg):
-				out = append(out, front+" reaches "+shortName(p.pkg)+": "+chain(p)+"; read the --std events of front/events instead")
+				out = append(out, front+" reaches "+shortName(p.pkg)+": "+chain(p)+"; read the --std events of protocol/events instead")
 			}
 		}
 	}
@@ -148,7 +148,7 @@ func TestTheMCPServerImportingARunPackageFails(t *testing.T) {
 			}
 			return real(p)
 		}
-		want := "front/mcpserver reaches " + pkg + ": front/mcpserver -> " + pkg + "; read the --std events of front/events instead"
+		want := "front/mcpserver reaches " + pkg + ": front/mcpserver -> " + pkg + "; read the --std events of protocol/events instead"
 		if got := violations(fronts, with, exempt); !slices.Equal(got, []string{want}) {
 			t.Errorf("with %s imported: %q, want %q", pkg, got, want)
 		}
@@ -167,8 +167,8 @@ func TestALayeringViolationNamesItsChain(t *testing.T) {
 	got := violations([]string{"front/a", "front/c"}, func(pkg string) []string { return graph[pkg] },
 		map[string]string{"front/x": "why", "front/idle": "why", "front/never": "why"})
 	want := []string{
-		"front/a reaches run/engine: front/a -> front/b -> run/engine; read the --std events of front/events instead",
-		"front/c reaches run/flow: front/c -> run/flow; read the --std events of front/events instead",
+		"front/a reaches run/engine: front/a -> front/b -> run/engine; read the --std events of protocol/events instead",
+		"front/c reaches run/flow: front/c -> run/flow; read the --std events of protocol/events instead",
 		"front/idle no longer reaches a forbidden package; delete its exemption from layering_test.go",
 		"no front end reaches front/never; delete its exemption from layering_test.go",
 	}
@@ -177,12 +177,12 @@ func TestALayeringViolationNamesItsChain(t *testing.T) {
 	}
 }
 
-// front/events and front/model are what every front end reads, and
+// protocol/events and front/model are what every front end reads, and
 // front/progress is what the simple page and the operator both read a run
 // with, so they reach nothing under run/, directly or through the module's
 // packages they import.
 func TestEventsAndModelImportNoRunPackage(t *testing.T) {
-	for _, pkg := range []string{"front/events", "front/model", "front/progress"} {
+	for _, pkg := range []string{"protocol/events", "front/model", "front/progress"} {
 		seen := reached(t, module+pkg)
 		for _, p := range seen {
 			if strings.HasPrefix(p.pkg, module+"run/") {

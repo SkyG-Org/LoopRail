@@ -6,7 +6,7 @@
 //
 // The model keeps pointers, not content: a step's log folder and output
 // log, a turn's dir. What it keeps of each list is bounded. It imports
-// front/events and nothing under run/: a front end that follows a runner
+// protocol/events and nothing under run/: a front end that follows a runner
 // through attach drives it with attach.Adapter.
 package model
 
@@ -15,7 +15,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // Bounds of what the model keeps.
@@ -197,7 +197,7 @@ func New() *Run {
 	return &Run{index: map[string]int{}}
 }
 
-// Apply takes one event, a value or a pointer of a front/events type as
+// Apply takes one event, a value or a pointer of a protocol/events type as
 // events.Decode gives it, and says what it changed. A reply, or a value of
 // no event's type, changes nothing.
 func (m *Run) Apply(event any) Change {

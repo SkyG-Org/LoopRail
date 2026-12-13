@@ -19,4 +19,4 @@ Then use the `looprail-testing` skill for tests, and the `looprail-codegen` skil
 
 ## Changing a front end
 
-A front end, the page, the TUI or the MCP server, shows only what `front/model` holds and does only what a reply can say. To change what one shows or does, start at `internal/front/events`, then follow "When you change a front end" in `docs/contributing/parity.md`: it says what each consumer, MCP answer field, reply, tool, resource and element needs, and `looprail-dev check parity` fails until each has it.
+A front end, the page, the TUI or the MCP server, shows only what `front/model` holds and does only what a reply can say. To change what one shows or does, start at `internal/protocol/events`, then follow "When you change a front end" in `docs/contributing/parity.md`: it says what each consumer, MCP answer field, reply, tool, resource and element needs, and `looprail-dev check parity` fails until each has it.

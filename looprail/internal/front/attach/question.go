@@ -1,12 +1,12 @@
 package attach
 
 import (
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
 // OptionsOf is a question's options as its question event holds them.
-// front/events imports nothing under run/, so the conversions from the
+// protocol/events imports nothing under run/, so the conversions from the
 // engine's types live here, for replay and for front/std.
 func OptionsOf(in []engine.Option) []events.Option {
 	var out []events.Option

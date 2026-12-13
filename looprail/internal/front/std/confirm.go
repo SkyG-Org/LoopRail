@@ -7,7 +7,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // confirmState is where a confirm reply goes while Confirm waits for one,
