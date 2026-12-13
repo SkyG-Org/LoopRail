@@ -13,6 +13,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
 
 // The reference sections are Markdown first, from the templates of pages/
@@ -379,13 +380,13 @@ func telemetryErrorsTable() string {
 // mcpMarkdown is the MCP server's page, its tools and states in slots the
 // cards fill.
 func mcpMarkdown() (string, error) {
-	return fill("mcp.md.tmpl", map[string]string{"Tools": slotLine("tools"), "States": slotLine("states")})
+	return fill("mcp.md.tmpl", map[string]string{"Tools": lrinfo.Slot("tools"), "States": lrinfo.Slot("states")})
 }
 
 // protocolMarkdown is the stdio protocol's page, its events and replies in
 // slots the cards fill.
 func protocolMarkdown() (string, error) {
-	return fill("protocol.md.tmpl", map[string]string{"Events": slotLine("events"), "Replies": slotLine("replies")})
+	return fill("protocol.md.tmpl", map[string]string{"Events": lrinfo.Slot("events"), "Replies": lrinfo.Slot("replies")})
 }
 
 var plain = md{}
@@ -438,7 +439,7 @@ func toolCards(tools []mcpserver.Tool) string {
 			b.WriteString("</tbody>\n</table></div>\n")
 		}
 		if t.Example != "" {
-			fmt.Fprintf(&b, "%s%s%s\n", codeOpen("json"), esc(t.Example), codeClose("json"))
+			fmt.Fprintf(&b, "%s%s%s\n", lrinfo.CodeOpen("json"), esc(t.Example), lrinfo.CodeClose("json"))
 		}
 		b.WriteString("</div>\n</article>\n")
 	}
@@ -475,7 +476,7 @@ func messageCards(msgs []events.Message, dir string) string {
 		}
 		fmt.Fprintf(&b, "<article class=\"card\" id=\"%s-%s\" data-kind=\"%s\" data-name=\"%s\">\n<header><h3>%s</h3><span class=\"also\">%s</span><span class=\"badge %s\">%s</span></header>\n<div class=\"body\">\n%s",
 			dir, esc(m.Name), kind, esc(m.Name), esc(m.Name), flow, dir, kind, prose(m.Summary, m.Details))
-		fmt.Fprintf(&b, "%s%s%s\n", codeOpen("json"), esc(m.Example), codeClose("json"))
+		fmt.Fprintf(&b, "%s%s%s\n", lrinfo.CodeOpen("json"), esc(m.Example), lrinfo.CodeClose("json"))
 		fields := "fields"
 		if len(m.Fields) == 1 {
 			fields = "field"
