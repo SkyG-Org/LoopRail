@@ -519,7 +519,7 @@ func TestWebServesAWaitingRun(t *testing.T) {
 		if !bytes.Contains(page, []byte(`class="runchips"`)) || !bytes.Contains(page, []byte(`chip('checkpoint', 'the checkpoint')`)) {
 			t.Errorf("the page has no chips for the run folder and checkpoint")
 		}
-		if !bytes.Contains(page, []byte("Served by looprail run --web from")) || !bytes.Contains(page, []byte(`id="theme-toggle"`)) {
+		if !bytes.Contains(page, []byte("Served by looprail run --web from")) || !bytes.Contains(page, []byte(`id="theme-open"`)) {
 			t.Error("run --web did not serve the live Line page")
 		}
 		snap := follow(t, r.url).find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })

@@ -42,8 +42,8 @@ func TestWebServesTheLivePage(t *testing.T) {
 	}
 	page := servedPage(t, w)
 	want, err := render.LiveServed("")
-	if err != nil || !bytes.Equal(page, want) {
-		t.Fatalf("served page differs from live render: %v", err)
+	if err != nil || !bytes.Equal(page, withTheme(want, defaultTheme)) {
+		t.Fatalf("served page differs from live render, with the default look on <html>: %v", err)
 	}
 	for _, want := range []string{"Served by looprail run --web", `id="runbar"`, "EventSource"} {
 		if !bytes.Contains(page, []byte(want)) {

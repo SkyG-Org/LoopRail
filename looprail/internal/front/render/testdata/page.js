@@ -1,14 +1,16 @@
 // page.js drives the page in a headless browser and marks the body
 // data-test="passed" when every check holds. The page is the fixtures'
-// folder, or with ?page=file ship.toml alone. The folder's run ends with the
-// dark theme chosen; the test opens a fresh copy in the same browser to check
-// that the saved choice applies when the page loads again.
+// folder, or with ?page=file ship.toml alone. The folder's run ends with
+// dark, moss and deuteranopia chosen in the Theme dialog; the test opens a
+// fresh copy in the same browser to check that the saved choice applies
+// before the page paints when it loads again.
 window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);
 window.addEventListener('error', e => { document.body.dataset.failure = e.message + ' at ' + e.lineno; });
 const query = new URLSearchParams(location.search);
 document.addEventListener('DOMContentLoaded', async function () {
- // The theme the head script applied, before the page's own scripts ran.
- const startTheme = document.documentElement.dataset.theme || '';
+ // The look the head script applied, before the page's own scripts ran.
+ const root = document.documentElement;
+ const startLook = { theme: root.dataset.theme || '', palette: root.dataset.palette || '', vision: root.dataset.vision || '' };
  const check = (ok, message) => { if (!ok) throw Error(message); };
  const until = async (ok, what) => {
   for (const end = Date.now() + 3000; !ok();) {
@@ -48,19 +50,21 @@ document.addEventListener('DOMContentLoaded', async function () {
   if (query.get('phase') === 'reload') {
    // The parent saved the choice, which a document in another process of
    // the browser does not always see: then the frame saves it itself and
-   // loads again, so the theme is judged on a load that found it saved.
-   const tries = Number(query.get('tries') || 0), stored = localStorage.getItem('looprail-theme');
-   if (stored !== 'dark' && tries < 3) {
+   // loads again, so the look is judged on a load that found it saved.
+   const tries = Number(query.get('tries') || 0), stored = localStorage.getItem('looprail-theme-style');
+   if (stored !== 'moss' && tries < 3) {
     localStorage.setItem('looprail-theme', 'dark');
+    localStorage.setItem('looprail-theme-style', 'moss');
+    localStorage.setItem('looprail-color-vision', 'deuteranopia');
     location.replace('?phase=reload&tries=' + (tries + 1));
     return;
    }
-   parent.postMessage({ theme: startTheme, background: getComputedStyle(document.body).backgroundColor, stored, tries }, '*');
+   parent.postMessage({ look: startLook, background: getComputedStyle(document.body).backgroundColor, stored, tries }, '*');
    return;
   }
   // This listener runs before the page's own, which route the page.
   await new Promise(resolve => setTimeout(resolve, 0));
-  check(startTheme === '' && !document.documentElement.dataset.theme, 'a theme is set with no choice saved');
+  check(!startLook.theme && !startLook.palette && !startLook.vision && !root.dataset.theme, 'a look is set with no choice saved: ' + JSON.stringify(startLook));
   check(getComputedStyle(document.body).backgroundColor === 'rgb(255, 250, 240)', 'with no choice the page does not follow the light device');
   noGraph();
   // The elements a rendered page shares with the live page are found by
@@ -176,16 +180,36 @@ document.addEventListener('DOMContentLoaded', async function () {
   click($('.detail-back', view));
   await until(() => document.body.dataset.mode === 'line', 'Back to the line');
 
-  // The theme starts from the device's and the button flips and saves it.
-  const toggle = $('#theme-toggle');
-  check(toggle.getAttribute('aria-label') === 'Switch to the dark theme', 'the theme button says ' + toggle.getAttribute('aria-label'));
-  click(toggle);
-  check(document.documentElement.dataset.theme === 'dark' && localStorage.getItem('looprail-theme') === 'dark', 'the theme button did not switch to dark and save it');
-  check(getComputedStyle(document.body).backgroundColor === 'rgb(31, 22, 17)', 'the dark theme is not applied');
-  click(toggle);
-  check(document.documentElement.dataset.theme === 'light' && localStorage.getItem('looprail-theme') === 'light', 'the theme button did not switch back');
-  click(toggle);
-  check(localStorage.getItem('looprail-theme') === 'dark', 'the theme button did not save dark again');
+  // The Theme button opens its dialog with focus on Mode. Each choice
+  // shows at once and is saved in the browser; Reset forgets them all, and
+  // Done gives the focus back to the button.
+  const themeOpener = $('#theme-open'), themeDialog = $('#theme-dialog');
+  check(themeOpener && themeOpener.getAttribute('aria-label') === 'Theme' && themeOpener.getAttribute('aria-haspopup') === 'dialog', 'the Theme button is not named Theme');
+  themeOpener.focus();
+  click(themeOpener);
+  check(themeDialog.open && document.activeElement === $('#thm-mode') && themeOpener.getAttribute('aria-expanded') === 'true', 'the dialog did not open with focus on Mode');
+  check($$('#thm-style option').length === 11 && $$('#thm-mode option').length === 3 && $$('#thm-vision option').length === 4, 'the dialog does not offer the three choices');
+  check($('[data-thm-status]', themeDialog).textContent === '', 'before any change the status says ' + $('[data-thm-status]', themeDialog).textContent);
+  check($('#thm-mode-hint').textContent === 'This device is in light mode now.', 'the Mode hint says ' + $('#thm-mode-hint').textContent);
+  const pick = (choice, value) => { const s = $('#thm-' + choice); s.value = value; s.dispatchEvent(new Event('change', { bubbles: true })); };
+  const bg = () => getComputedStyle(document.body).backgroundColor;
+  pick('mode', 'dark');
+  check(root.dataset.theme === 'dark' && localStorage.getItem('looprail-theme') === 'dark' && bg() === 'rgb(31, 22, 17)', 'Dark did not show and save: ' + bg());
+  check($('#thm-mode-hint').textContent === 'Stays dark, whatever the device does.', 'the Mode hint under dark says ' + $('#thm-mode-hint').textContent);
+  pick('style', 'moss');
+  check(root.dataset.palette === 'moss' && localStorage.getItem('looprail-theme-style') === 'moss' && bg() === 'rgb(22, 24, 15)', 'Moss did not show and save: ' + bg());
+  const fill = getComputedStyle(root).getPropertyValue('--f-agent').trim();
+  pick('vision', 'deuteranopia');
+  check(root.dataset.vision === 'deuteranopia' && localStorage.getItem('looprail-color-vision') === 'deuteranopia', 'Deuteranopia did not show and save');
+  check(getComputedStyle(root).getPropertyValue('--f-agent').trim() !== fill && bg() === 'rgb(22, 24, 15)', 'the correction did not move the kinds alone');
+  click($('[data-thm-reset]', themeDialog));
+  check(!root.dataset.theme && !root.dataset.palette && !root.dataset.vision && $('#thm-style').value === 'autumn', 'Reset did not return the defaults');
+  check(['looprail-theme', 'looprail-theme-style', 'looprail-color-vision'].every(k => localStorage.getItem(k) === null), 'Reset did not forget the choices');
+  pick('mode', 'dark');
+  pick('style', 'moss');
+  pick('vision', 'deuteranopia');
+  click($('.thm-foot [data-thm-close]', themeDialog));
+  await until(() => !themeDialog.open && document.activeElement === themeOpener && themeOpener.getAttribute('aria-expanded') === 'false', 'Done closing the dialog and returning the focus');
   // Load the rendered file again in this session, so the new document reads
   // the choice without racing a browser shutdown and profile flush.
   const frame = document.createElement('iframe');
@@ -199,8 +223,8 @@ document.addEventListener('DOMContentLoaded', async function () {
   frame.src = '?phase=reload';
   document.body.appendChild(frame);
   const saved = await loaded;
-  check(saved.theme === 'dark', 'the theme chosen did not survive the reload: ' + JSON.stringify(saved));
-  check(saved.background === 'rgb(31, 22, 17)', 'the reloaded page did not apply dark: ' + saved.background);
+  check(saved.look.theme === 'dark' && saved.look.palette === 'moss' && saved.look.vision === 'deuteranopia', 'the look chosen did not survive the reload: ' + JSON.stringify(saved));
+  check(saved.background === 'rgb(22, 24, 15)', 'the reloaded page did not apply dark moss: ' + saved.background);
   document.body.dataset.test = 'passed';
  } catch (e) {
   document.body.dataset.failure = e.message;

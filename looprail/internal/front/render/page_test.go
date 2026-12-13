@@ -106,7 +106,7 @@ func TestPageCarriesWhatTheLineAndTheChooserRead(t *testing.T) {
 		`<a class="lrpick-open" href="#ship~line" role="button" aria-haspopup="dialog" title="Choose a looprail">ship</a>`,
 		`<li><a class="wf" href="#ship~line">`, `<li><a class="wf" href="#docs~line">`, `<span class="wfrunby">Run by <code>ship</code></span>`,
 		`<pre class="brieftext"># Code`, `<div class="runhead"><code class="inname">docs</code>`,
-		`id="theme-toggle"`, `localStorage.getItem('looprail-theme')`,
+		`id="theme-open"`, `aria-haspopup="dialog"`, `localStorage.getItem('looprail-theme')`, `localStorage.getItem('looprail-theme-style')`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the folder page has no %s", want)

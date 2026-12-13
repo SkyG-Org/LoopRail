@@ -181,8 +181,8 @@ what = "URL hashes"
 reason = "The hash names the page's view and step so a link opens them; a terminal has no address to link."
 
 [[exempt]]
-web = "theme-toggle"
-what = "the theme toggle"
+web = "theme"
+what = "the Theme button and its dialog: mode, style and colour vision"
 reason = "The terminal's own colours are the TUI's theme."
 mcp_exempt = "A client draws the answers in its own colours."
 

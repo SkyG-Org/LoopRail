@@ -42,7 +42,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  };
  const a = make('demo-a', '', 'ask', { cls: { sheet: 'demo-sheet' } }), b = make('demo-b', 'bottom', 'io');
  check(a.ov.dataset.size === 'default' && b.ov.dataset.size === 'bottom' && a.sheet.classList.contains('demo-sheet'), 'the sizes or the extra class names are wrong');
- const opener = $('#theme-toggle');
+ const opener = $('#theme-open');
  opener.focus();
  check(a.open(opener) && a.isOpen() && M.open() === a && M.openName() === 'demo-a' && visible(a.sheet), 'a modal did not open');
  settle(a.ov);

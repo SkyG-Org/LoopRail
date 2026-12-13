@@ -96,7 +96,7 @@ namespace looprail.liveDesign {
   const E = looprail.escape.esc;
   const VIEW = 'overview';
   // The ids the page's own elements take, which no step may.
-  const TAKEN = ['index', VIEW, 'prev', 'next', 'counter', 'picker', 'arrow', 'arrow-fail', 'arrow-hot', 'runbar', 'requests', 'theme-toggle', 'lrpick'];
+  const TAKEN = ['index', VIEW, 'prev', 'next', 'counter', 'picker', 'arrow', 'arrow-fail', 'arrow-hot', 'runbar', 'requests', 'theme-open', 'theme-dialog', 'thm-title', 'thm-mode', 'thm-mode-hint', 'thm-style', 'thm-vision', 'thm-vision-hint', 'lrpick'];
 
   function slug(text: string): string {
     const s = String(text).replace(/[^A-Za-z0-9._-]/g, '_');
