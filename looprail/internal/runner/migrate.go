@@ -173,7 +173,7 @@ func MigrateEvent(res *migrate.Result, file string) events.Migrate {
 		if !rewrites(f) {
 			continue
 		}
-		if ev.From == "" || olderVersion(f.From, ev.From) {
+		if ev.From == "" || lrp.CompareVersionStrings(f.From, ev.From) < 0 {
 			ev.From = f.From
 		}
 		mf := events.MigrateFile{Path: f.Path, Version: f.From, Step: steps[f.Path],
@@ -207,17 +207,6 @@ func MigrateWarning(f migrate.File, step, to string) (events.MigrateWarning, boo
 		return w, false
 	}
 	return w, true
-}
-
-// olderVersion says the spec version a is lower than b. A version that does
-// not parse is older than none, and every one that parses is older than it.
-func olderVersion(a, b string) bool {
-	v, err := spec.ParseVersion(a)
-	if err != nil {
-		return false
-	}
-	w, err := spec.ParseVersion(b)
-	return err != nil || v.Compare(w) < 0
 }
 
 // NoteWrites adds to each file of ev, but the looprail on stdin, what

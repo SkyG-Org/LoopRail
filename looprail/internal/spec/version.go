@@ -1,57 +1,36 @@
 package spec
 
 import (
-	"fmt"
-	"strconv"
-	"strings"
+	"github.com/SkyG-Org/Looprail/looprail/lrp"
 )
 
 // Version is the spec version this looprail reads. It loads any file of the
 // same major whose version is no higher.
 const Version = "1.2.5"
 
-// SpecVersion is a MAJOR.MINOR.PATCH spec version.
+// SpecVersion is a MAJOR.MINOR.PATCH spec version. It has the fields of
+// lrp.Version, which parses and orders it.
 type SpecVersion struct {
 	Major, Minor, Patch int
 }
 
-// ParseVersion reads a strict MAJOR.MINOR.PATCH: no leading v, no pre-release
-// or build, no missing part and no leading zero.
+// ParseVersion reads a strict MAJOR.MINOR.PATCH, as lrp.ParseVersion does,
+// and fails with the rule a bad spec_version breaks.
 func ParseVersion(s string) (SpecVersion, error) {
-	bad := ruleSpecFormat.Err(s, Version)
-	parts := strings.Split(s, ".")
-	if len(parts) != 3 {
-		return SpecVersion{}, bad
+	v, err := lrp.ParseVersion(s)
+	if err != nil {
+		return SpecVersion{}, ruleSpecFormat.Err(s, Version)
 	}
-	var n [3]int
-	for i, p := range parts {
-		if p == "" || strings.Trim(p, "0123456789") != "" || (len(p) > 1 && p[0] == '0') {
-			return SpecVersion{}, bad
-		}
-		v, err := strconv.Atoi(p)
-		if err != nil {
-			return SpecVersion{}, bad
-		}
-		n[i] = v
-	}
-	return SpecVersion{Major: n[0], Minor: n[1], Patch: n[2]}, nil
+	return SpecVersion(v), nil
 }
 
 func (v SpecVersion) String() string {
-	return fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Patch)
+	return lrp.Version(v).String()
 }
 
 // Compare returns -1, 0 or 1 as v is lower than, equal to or higher than w.
 func (v SpecVersion) Compare(w SpecVersion) int {
-	for _, d := range [...]int{v.Major - w.Major, v.Minor - w.Minor, v.Patch - w.Patch} {
-		switch {
-		case d < 0:
-			return -1
-		case d > 0:
-			return 1
-		}
-	}
-	return 0
+	return lrp.Version(v).Compare(lrp.Version(w))
 }
 
 // SupportedBy tells whether a looprail that reads spec r loads a file of

@@ -153,21 +153,21 @@ func (s Set) Proposals() []Proposal { return slices.Clone(s.proposals) }
 func (s Set) Migrations() []Migration { return slices.Clone(s.migrations) }
 
 func (s Set) MigrationsBetween(from, to string) ([]Migration, error) {
-	hi, err := parseVersion(to)
+	hi, err := ParseVersion(to)
 	if err != nil {
 		return nil, fmt.Errorf("lrp: to: %w", err)
 	}
-	lo, err := parseVersion(from)
+	lo, err := ParseVersion(from)
 	if err != nil {
 		return nil, fmt.Errorf("lrp: from: %w", err)
 	}
 	var out []Migration
 	for _, m := range s.migrations {
-		v, err := parseVersion(m.To)
+		v, err := ParseVersion(m.To)
 		if err != nil {
 			return nil, fmt.Errorf("lrp: %s: %w", m.File, err)
 		}
-		if v.compare(lo) > 0 && v.compare(hi) <= 0 {
+		if v.Compare(lo) > 0 && v.Compare(hi) <= 0 {
 			out = append(out, m)
 		}
 	}
@@ -187,7 +187,7 @@ func (s Set) Changelog() []Release {
 		}
 		out[i].Proposals = append(out[i].Proposals, p)
 	}
-	slices.SortFunc(out, func(a, b Release) int { return compareVersions(b.Version, a.Version) })
+	slices.SortFunc(out, func(a, b Release) int { return CompareVersionStrings(b.Version, a.Version) })
 	return out
 }
 
@@ -220,7 +220,7 @@ func (s Set) Check() error {
 			fail("%s is implemented but has no since; set since to the spec version that implemented it", name)
 		}
 		if p.Since != "" {
-			if _, err := parseVersion(p.Since); err != nil {
+			if _, err := ParseVersion(p.Since); err != nil {
 				fail("%s: since: %v", name, err)
 			}
 		}
@@ -251,16 +251,16 @@ func (s Set) Check() error {
 		}
 	}
 	for _, m := range s.migrations {
-		if _, err := parseVersion(m.To); err != nil {
+		if _, err := ParseVersion(m.To); err != nil {
 			fail("%s: to: %v", m.File, err)
 		}
-		if _, err := parseVersion(m.From); err != nil {
+		if _, err := ParseVersion(m.From); err != nil {
 			fail("%s: from: %v", m.File, err)
 		}
 		if len(m.LRPs) == 0 {
 			fail("%s names no LRP; set lrp to the breaking proposals it covers", m.File)
 		}
-		if _, err := parseVersion(m.From); err == nil && compareVersions(m.From, m.To) >= 0 {
+		if _, err := ParseVersion(m.From); err == nil && CompareVersionStrings(m.From, m.To) >= 0 {
 			fail("%s: from %s is not below to %s", m.File, m.From, m.To)
 		}
 		for _, e := range m.stepErrs {
@@ -319,7 +319,7 @@ func Load(fsys fs.FS) (Set, error) {
 		return err
 	})
 	slices.SortStableFunc(s.proposals, func(a, b Proposal) int { return cmp.Compare(a.Number, b.Number) })
-	slices.SortStableFunc(s.migrations, func(a, b Migration) int { return compareVersions(a.To, b.To) })
+	slices.SortStableFunc(s.migrations, func(a, b Migration) int { return CompareVersionStrings(a.To, b.To) })
 	return s, errors.Join(errP, errM)
 }
 
@@ -545,31 +545,44 @@ func numbers(s string) ([]int, error) {
 	return out, nil
 }
 
-type version [3]int
-
-func parseVersion(s string) (version, error) {
-	var v version
-	parts := strings.Split(s, ".")
-	if len(parts) != 3 {
-		return v, fmt.Errorf("%q is not MAJOR.MINOR.PATCH, such as 0.1.0", s)
-	}
-	for i, p := range parts {
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 0 || p != strconv.Itoa(n) {
-			return v, fmt.Errorf("%q is not MAJOR.MINOR.PATCH, such as 0.1.0", s)
-		}
-		v[i] = n
-	}
-	return v, nil
+// Version is a spec version, MAJOR.MINOR.PATCH.
+type Version struct {
+	Major, Minor, Patch int
 }
 
-func (v version) compare(o version) int { return slices.Compare(v[:], o[:]) }
+// ParseVersion reads a strict MAJOR.MINOR.PATCH: three parts of digits
+// only, with no leading zero, no leading v and no pre-release or build.
+func ParseVersion(s string) (Version, error) {
+	parts := strings.Split(s, ".")
+	if len(parts) != 3 {
+		return Version{}, fmt.Errorf("%q is not MAJOR.MINOR.PATCH, such as 0.1.0", s)
+	}
+	var n [3]int
+	for i, p := range parts {
+		v, err := strconv.Atoi(p)
+		if err != nil || v < 0 || p != strconv.Itoa(v) {
+			return Version{}, fmt.Errorf("%q is not MAJOR.MINOR.PATCH, such as 0.1.0", s)
+		}
+		n[i] = v
+	}
+	return Version{Major: n[0], Minor: n[1], Patch: n[2]}, nil
+}
 
-// compareVersions orders versions that may not parse after those that do,
-// so sorting never fails; Check reports them.
-func compareVersions(a, b string) int {
-	va, errA := parseVersion(a)
-	vb, errB := parseVersion(b)
+// Compare returns -1, 0 or 1 as v is lower than, equal to or higher than w.
+func (v Version) Compare(w Version) int {
+	return cmp.Or(cmp.Compare(v.Major, w.Major), cmp.Compare(v.Minor, w.Minor), cmp.Compare(v.Patch, w.Patch))
+}
+
+func (v Version) String() string {
+	return fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Patch)
+}
+
+// CompareVersionStrings is the one order of versions as strings. A version
+// that does not parse sorts after every one that does, and two that do not
+// parse compare as strings, so sorting never fails.
+func CompareVersionStrings(a, b string) int {
+	va, errA := ParseVersion(a)
+	vb, errB := ParseVersion(b)
 	switch {
 	case errA != nil && errB != nil:
 		return strings.Compare(a, b)
@@ -578,5 +591,5 @@ func compareVersions(a, b string) int {
 	case errB != nil:
 		return -1
 	}
-	return va.compare(vb)
+	return va.Compare(vb)
 }
