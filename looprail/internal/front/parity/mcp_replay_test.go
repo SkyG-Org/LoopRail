@@ -800,6 +800,7 @@ func pairs(v mcpView) []toolResource {
 		{"get_looprail_operator", args(), run + "/operator"},
 		{"get_looprail_trail", args(), run + "/trail"},
 		{"get_looprail_limits", args(), run + "/limits"},
+		{"get_looprail_inputs", args(), run + "/inputs"},
 		{mcpserver.EventsTool, args(), run + "/events"},
 	}
 	for _, r := range v.run.Pending {

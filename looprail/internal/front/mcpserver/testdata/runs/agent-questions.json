@@ -20,6 +20,15 @@
       }
     ]
   },
+  "get_looprail_inputs": {
+    "run_id": "agent-questions",
+    "runs": [
+      {
+        "prefix": "",
+        "sizes": {}
+      }
+    ]
+  },
   "get_looprail_limits": {
     "run_id": "agent-questions",
     "limits": {}

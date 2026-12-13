@@ -132,13 +132,13 @@ func (t *tracker) sender(id string) Sender {
 type controlIn struct {
 	RunID   string `json:"run_id" jsonschema:"the live run, as start_looprail or get_looprail_status gave it"`
 	Control string `json:"control" jsonschema:"pause lets the steps at work finish and starts no other, resume lets a paused run go on, and kill ends the run at once"`
-	Detail  string `json:"detail,omitempty" jsonschema:"how much data: brief (state, counts, steps that run or failed, pending, next; all steps once ended), normal (all steps, tokens, changes, outputs, operator) or full, the default, adding the last output"`
+	Detail  string `json:"detail,omitempty" jsonschema:"how much data: brief (state, counts, steps that run or failed, pending, next), normal (all steps, tokens, changes, outputs, operator) or full, adding the last output; default brief if live, else full"`
 }
 
 // controlRun sends a live run a control reply, and answers with its status
 // after it.
 func (h *handlers) controlRun(ctx context.Context, _ *mcp.CallToolRequest, in controlIn) (*mcp.CallToolResult, *StatusOutput, error) {
-	detail, err := parseDetail(in.Detail)
+	_, err := parseDetail(in.Detail)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -155,20 +155,20 @@ func (h *handlers) controlRun(ctx context.Context, _ *mcp.CallToolRequest, in co
 	if rv, err = h.t.control(ctx, rv, in.Control); err != nil {
 		return nil, nil, err
 	}
-	res, out := runResult(rv, view{detail: detail})
+	res, out := runResult(rv, replyView(rv, in.Detail))
 	return res, out, nil
 }
 
 type titleIn struct {
 	RunID  string `json:"run_id" jsonschema:"the live run, as start_looprail or get_looprail_status gave it"`
 	Title  string `json:"title" jsonschema:"the run's title, kept on one line of at most 80 characters; empty clears a person's title, and the operator's last title is the run's again"`
-	Detail string `json:"detail,omitempty" jsonschema:"how much data: brief (state, counts, steps that run or failed, pending, next; all steps once ended), normal (all steps, tokens, changes, outputs, operator) or full, the default, adding the last output"`
+	Detail string `json:"detail,omitempty" jsonschema:"how much data: brief (state, counts, steps that run or failed, pending, next), normal (all steps, tokens, changes, outputs, operator) or full, adding the last output; default brief if live, else full"`
 }
 
 // setTitle sends a live run a person's title, and answers with its status
 // after it.
 func (h *handlers) setTitle(ctx context.Context, _ *mcp.CallToolRequest, in titleIn) (*mcp.CallToolResult, *StatusOutput, error) {
-	detail, err := parseDetail(in.Detail)
+	_, err := parseDetail(in.Detail)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -187,7 +187,8 @@ func (h *handlers) setTitle(ctx context.Context, _ *mcp.CallToolRequest, in titl
 	if got := h.t.outcome(rv.facts.ID, id); got.refused != "" {
 		return nil, nil, fmt.Errorf("run %s refused the title: %s", rv.facts.ID, got.refused)
 	}
-	res, out := runResult(h.t.settle(ctx, rv.facts, since, answerWait), view{detail: detail})
+	rv = h.t.settle(ctx, rv.facts, since, answerWait)
+	res, out := runResult(rv, replyView(rv, in.Detail))
 	return res, out, nil
 }
 
@@ -214,13 +215,13 @@ func titleTook(want string) func(ev any) bool {
 type stopTurnIn struct {
 	RunID  string `json:"run_id" jsonschema:"the live run whose operator takes the turn, as start_looprail or get_looprail_status gave it"`
 	Turn   string `json:"turn" jsonschema:"the id of the operator's queued or running turn, such as t4, as get_looprail_operator gives it"`
-	Detail string `json:"detail,omitempty" jsonschema:"how much data: brief (state, counts, steps that run or failed, pending, next; all steps once ended), normal (all steps, tokens, changes, outputs, operator) or full, the default, adding the last output"`
+	Detail string `json:"detail,omitempty" jsonschema:"how much data: brief (state, counts, steps that run or failed, pending, next), normal (all steps, tokens, changes, outputs, operator) or full, adding the last output; default brief if live, else full"`
 }
 
 // stopTurn sends the operator reply that stops one of the operator's
 // queued or running turns, and answers with the run's status after it.
 func (h *handlers) stopTurn(ctx context.Context, _ *mcp.CallToolRequest, in stopTurnIn) (*mcp.CallToolResult, *StatusOutput, error) {
-	detail, err := parseDetail(in.Detail)
+	_, err := parseDetail(in.Detail)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -256,7 +257,8 @@ func (h *handlers) stopTurn(ctx context.Context, _ *mcp.CallToolRequest, in stop
 	if got := h.t.outcome(rv.facts.ID, id); got.refused != "" {
 		return nil, nil, fmt.Errorf("run %s refused to stop turn %s: %s", rv.facts.ID, in.Turn, got.refused)
 	}
-	res, out := runResult(h.t.settle(ctx, rv.facts, since, answerWait), view{detail: detail})
+	rv = h.t.settle(ctx, rv.facts, since, answerWait)
+	res, out := runResult(rv, replyView(rv, in.Detail))
 	return res, out, nil
 }
 
@@ -264,7 +266,7 @@ func (h *handlers) stopTurn(ctx context.Context, _ *mcp.CallToolRequest, in stop
 // the control resume, and a run whose process is gone from its checkpoint,
 // in a process the server starts. A run another process runs is refused.
 func (h *handlers) resume(ctx context.Context, _ *mcp.CallToolRequest, in resumeIn) (*mcp.CallToolResult, *StatusOutput, error) {
-	detail, err := parseDetail(in.Detail)
+	_, err := parseDetail(in.Detail)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -272,7 +274,7 @@ func (h *handlers) resume(ctx context.Context, _ *mcp.CallToolRequest, in resume
 		if rv, err = h.t.control(ctx, rv, events.ControlResume); err != nil {
 			return nil, nil, err
 		}
-		out := runStatus(rv, view{detail: detail})
+		out := runStatus(rv, replyView(rv, in.Detail))
 		return out.result(resumedByReply), out, nil
 	}
 	f, err := h.o.Runs.Resume(ctx, in.RunID, in.Unattended)
@@ -282,7 +284,7 @@ func (h *handlers) resume(ctx context.Context, _ *mcp.CallToolRequest, in resume
 	h.t.watch()
 	h.t.sync([]Facts{f})
 	rv := h.t.settle(ctx, f, h.t.movedOf(f.ID), settleWait)
-	out := runStatus(rv, view{detail: detail})
+	out := runStatus(rv, replyView(rv, in.Detail))
 	return out.result(resumedByProcess), out, nil
 }
 

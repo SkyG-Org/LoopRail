@@ -35,6 +35,19 @@ const MachineLinePrefix = "looprail-run:"
 // defaultLimit is how many runs a listing shows when limit is left out.
 const defaultLimit = 20
 
+// maxChanges is the most changes a since answer gives: the newest, with
+// how many it left out, which get_looprail_steps with since gives. It is
+// 25, not the 40 that #1573 proposed, so that a since answer on a long
+// nested run stays under the 16 KiB a client reads (maxAnswer in
+// size_test.go): each change names the step's whole path twice, and with
+// 40 the since answer of that test holds about 17.9 KB.
+const maxChanges = 25
+
+// maxSteps is the most steps a live run may have for a normal or full
+// answer to list every one: past it, the answer lists the steps a brief one
+// does, and get_looprail_steps gives every step.
+const maxSteps = 60
+
 // pollWait is the wait_seconds of the get_looprail_status call that follows
 // a run: short, so each change reaches the user soon.
 const pollWait = 10
@@ -60,7 +73,7 @@ type view struct {
 	since   *uint64
 	changes []Delta
 	// expired is the cursor of a since call the run no longer knows, which
-	// is answered with the full status.
+	// is answered with the brief status.
 	expired *uint64
 	// listed is one run of a listing that is not full: the run in short.
 	listed bool
@@ -77,6 +90,23 @@ func (v view) full() bool {
 // while the run is live.
 func (v view) whole(rv runView) bool {
 	return !v.listed && (!live(rv.state) || v.since == nil && v.detail != DetailBrief)
+}
+
+// short says whether the answer gives the run in short: a brief or since
+// answer, or a listing's run, whose for_each steps give only the items that
+// run or failed.
+func (v view) short() bool {
+	return v.listed || v.since != nil || v.detail == DetailBrief
+}
+
+// replyView is the view of the status a tool answers with after it sent
+// the run a reply: detail, or when it is left out brief while the run is
+// live and full once it ended.
+func replyView(rv runView, detail string) view {
+	if detail == "" && live(rv.state) {
+		return view{detail: DetailBrief}
+	}
+	return view{detail: detail}
 }
 
 // runResult is the answer about one run as v shows it: its data, and the
@@ -98,8 +128,16 @@ func runStatusAt(rv runView, v view, now time.Time) *StatusOutput {
 	if v.step != "" && rv.m.Step(v.step) == nil {
 		out.Runs[0].Missing = v.step
 	}
-	for _, d := range v.changes {
+	changes := v.changes
+	if over := len(changes) - maxChanges; over > 0 {
+		out.ChangesLeftOut, changes = over, changes[over:]
+		out.Next += fmt.Sprintf(" This answer gives the newest %d changes and leaves out %d older ones: get_looprail_steps %s gives every step that changed since the cursor.", maxChanges, over, call(map[string]any{"run_id": rv.facts.ID, "since": *v.since}))
+	}
+	for _, d := range changes {
 		out.Changes = append(out.Changes, changeOutput(d))
+	}
+	if n := out.Runs[0].StepsLeftOut; n > 0 {
+		out.Next += fmt.Sprintf(" This answer lists only the steps that run or failed, and leaves out %d: get_looprail_steps %s gives every step.", n, call(map[string]any{"run_id": rv.facts.ID}))
 	}
 	out.Runs[0].Closed = closedSince(v.changes)
 	return out
@@ -256,68 +294,71 @@ func filterRuns(all []runView, state string, limit int) (kept []runView, more in
 // JSON of its first text block, whichever the client reads (see toolResult).
 // The client shows it to the user in the way that suits them.
 type StatusOutput struct {
-	Runs    []RunOutput    `json:"runs" std:"run" jsonschema:"the run the answer reports, or every run a listing shows"`
-	Cursor  *uint64        `json:"cursor,omitempty" jsonschema:"the run's version, which counts the changes of what its events said; since takes it to give only what changed after this answer"`
-	Since   *uint64        `json:"since,omitempty" jsonschema:"the cursor the changes are after"`
-	Changes []ChangeOutput `json:"changes,omitempty" jsonschema:"what changed since the cursor since, left out when nothing did"`
-	Expired *uint64        `json:"expired,omitempty" jsonschema:"the since cursor the server does not know, as one from before it restarted or older than the changes it keeps, so the answer is the run's full status"`
-	More    int            `json:"more,omitempty" jsonschema:"how many older runs the listing left out; a larger limit lists them"`
-	Update  string         `json:"update,omitempty" jsonschema:"each line once a session, maybe in a later answer: a newer looprail release is out and how to install it, or the install is outdated and how to update it, or was updated: show it to the user as it is"`
-	Next    string         `json:"next" jsonschema:"the one thing to do next, with the call to make"`
+	Runs           []RunOutput    `json:"runs" std:"run" jsonschema:"the run the answer reports, or every run a listing shows"`
+	Cursor         *uint64        `json:"cursor,omitempty" jsonschema:"the run's version, which counts the changes of what its events said; since takes it to give only what changed after this answer"`
+	Since          *uint64        `json:"since,omitempty" jsonschema:"the cursor the changes are after"`
+	Changes        []ChangeOutput `json:"changes,omitempty" jsonschema:"what changed since the cursor since, left out when nothing did"`
+	Expired        *uint64        `json:"expired,omitempty" jsonschema:"the since cursor the server does not know, as one from before it restarted or older than the changes it keeps, so the answer is the run's brief status"`
+	ChangesLeftOut int            `json:"changes_left_out,omitempty" jsonschema:"how many older changes since the cursor a since answer left out past its newest 25: get_looprail_steps with since gives every step that changed"`
+	More           int            `json:"more,omitempty" jsonschema:"how many older runs the listing left out; a larger limit lists them"`
+	Update         string         `json:"update,omitempty" jsonschema:"each line once a session, maybe in a later answer: a newer looprail release is out and how to install it, or the install is outdated and how to update it, or was updated: show it to the user as it is"`
+	Next           string         `json:"next" jsonschema:"the one thing to do next, with the call to make"`
 }
 
 // RunOutput is one run in a StatusOutput.
 type RunOutput struct {
-	ID         string                    `json:"run_id"`
-	Looprail   string                    `json:"looprail,omitempty" std:"design.looprail"`
-	File       string                    `json:"file,omitempty"`
-	Title      string                    `json:"title,omitempty" std:"run.title" jsonschema:"the run's title, a person's over the one its operator set"`
-	TitleBy    string                    `json:"title_by,omitempty" std:"run.title_by" jsonschema:"who set the title: operator or person"`
-	State      string                    `json:"state"`
-	Starting   bool                      `json:"starting,omitempty" std:"run.state" jsonschema:"the run is live and has not started its first step yet: it reviews its files, its inputs or its checkpoint first"`
-	Note       string                    `json:"note,omitempty" jsonschema:"what the server says about the run, such as where it found it"`
-	Started    time.Time                 `json:"started"`
-	Finished   *time.Time                `json:"finished,omitempty"`
-	Session    int                       `json:"session,omitempty" std:"run.state" jsonschema:"the run's session from 1: the first, and each resume"`
-	Sessions   []SessionOutput           `json:"sessions,omitempty" std:"done" jsonschema:"how each session before the current one ended, oldest first"`
-	Pause      string                    `json:"pause,omitempty" std:"run.pause" jsonschema:"pausing or paused while a person has the run paused"`
-	Controls   bool                      `json:"controls,omitempty" std:"run.controls" jsonschema:"the run takes a pause, resume or kill now"`
-	Ask        bool                      `json:"ask,omitempty" std:"run.operator" jsonschema:"the run has an operator that ask_operator can ask now"`
-	Resume     string                    `json:"resume,omitempty" std:"run.resume" jsonschema:"the command that continues the run, once it stopped with its checkpoint kept"`
-	Inputs     map[string]map[string]any `json:"inputs,omitempty" std:"run.inputs" jsonschema:"each run's input values by the prefix its steps show under: the empty key for the run itself, as checks[1]/ for a looprail step's run"`
-	End        string                    `json:"end,omitempty" std:"done.end" jsonschema:"how the run ended, as its done event says: passed, failed, cancelled or interrupted"`
-	WaitMs     int64                     `json:"wait_ms,omitempty" std:"done.wait_ms" jsonschema:"once the run ended, how long its wait steps waited on their condition in the session, in milliseconds"`
-	Line       string                    `json:"line" jsonschema:"the machine line: looprail-run: <id> <state> <done>/<total>"`
-	Done       int                       `json:"done" std:"step.status" jsonschema:"the steps that passed or were skipped"`
-	Total      int                       `json:"total" std:"step"`
-	Steps      []StepOutput              `json:"steps" std:"step" jsonschema:"every step in the order the run named them, or while a brief or since answer or a listing gives the run in short only the steps that run or failed and the step named by step"`
-	Earlier    []StepOutput              `json:"earlier,omitempty" std:"step.loop_path" jsonschema:"in a full answer, the steps of each looprail step's loops before its latest, each named by its loop path"`
-	Tokens     *events.Tokens            `json:"tokens,omitempty" std:"step.tokens" jsonschema:"what the steps' agents spent so far, summed: input with cached tokens, output, the context of running turns; unknown: a cut-off turn went unreported"`
-	Changes    *events.Changes           `json:"changes,omitempty" std:"done.changes,step.run_changes" jsonschema:"the lines the run's agents added and removed, and the files they edited and read"`
-	Outputs    map[string]any            `json:"outputs,omitempty" std:"done.outputs" jsonschema:"the looprail's outputs by name, each value whole, once the run ended"`
-	Pending    []RequestOutput           `json:"pending" std:"question,inputs,confirm,migrate,checkpoint,proceed" jsonschema:"what the run waits for a person to answer, each with the call that answers it"`
-	Closed     []string                  `json:"closed,omitempty" std:"closed.id" jsonschema:"in a since answer, the ids of the requests answered or closed after the cursor"`
-	Waiting    []WaitOutput              `json:"waiting,omitempty" std:"question.waiting_on" jsonschema:"the wait steps waiting on their condition, apart from pending: show each as waiting for its description, never as a question; no answer ends one, and only signal_looprail ends one that takes_signal"`
-	Signals    []events.SignalKeeper     `json:"signals,omitempty" std:"run.signals" jsonschema:"on a stopped run, the steps on until.signal that keep a signal signal_looprail sends now, and the signal each keeps"`
-	Offered    *events.Migrate           `json:"offered,omitempty" std:"migrate" jsonschema:"in a full answer, the offer to update the files of an older spec major, kept once it closed"`
-	Migrated   *events.Migrated          `json:"migrated,omitempty" std:"migrated" jsonschema:"what the update of the files of an older spec major wrote"`
-	States     []StateOutput             `json:"states,omitempty" std:"state" jsonschema:"in a full answer, the run's [state] and that of each looprail step's run, in the order they started"`
-	Dropped    int                       `json:"dropped_states,omitempty" std:"state" jsonschema:"how many states of looprail steps' runs are no longer kept"`
-	Operator   *OperatorOutput           `json:"operator,omitempty" std:"operator"`
-	Limited    []string                  `json:"limited,omitempty" std:"step.outcome" jsonschema:"the steps whose harness hit a usage or rate limit, or a 4xx or 5xx API error from its provider: resume the run once the limit resets or the provider recovers"`
-	Errors     []string                  `json:"errors,omitempty" std:"error"`
-	Limits     map[string]events.Limit   `json:"limits,omitempty" std:"limits.limits" jsonschema:"the limit slots the run holds and waits for, by limit key"`
-	LastEvent  *time.Time                `json:"last_event,omitempty"`
-	Exit       *int                      `json:"exit,omitempty" std:"done.exit"`
-	LastOutput []string                  `json:"last_output,omitempty" jsonschema:"the run's last output lines, without colour codes or harness noise: a failed run's says why"`
-	Follow     *FollowOutput             `json:"follow,omitempty"`
-	Missing    string                    `json:"missing_step,omitempty" jsonschema:"the step named by step, which the run does not have"`
-	Resumable  bool                      `json:"resumable"`
-	Foreign    bool                      `json:"foreign,omitempty" jsonschema:"another process runs it: the server answers it and sends it controls, and only that process cancels or resumes it"`
-	PID        int                       `json:"pid,omitempty"`
-	Dir        string                    `json:"dir"`
-	Logs       string                    `json:"logs,omitempty" std:"run.logs" jsonschema:"the run's log folder, relative to dir"`
-	Checkpoint string                    `json:"checkpoint,omitempty" std:"run.checkpoint" jsonschema:"the run's checkpoint file, relative to dir"`
+	ID           string                    `json:"run_id"`
+	Looprail     string                    `json:"looprail,omitempty" std:"design.looprail"`
+	File         string                    `json:"file,omitempty"`
+	Title        string                    `json:"title,omitempty" std:"run.title" jsonschema:"the run's title, a person's over the one its operator set"`
+	TitleBy      string                    `json:"title_by,omitempty" std:"run.title_by" jsonschema:"who set the title: operator or person"`
+	State        string                    `json:"state"`
+	Starting     bool                      `json:"starting,omitempty" std:"run.state" jsonschema:"the run is live and has not started its first step yet: it reviews its files, its inputs or its checkpoint first"`
+	Note         string                    `json:"note,omitempty" jsonschema:"what the server says about the run, such as where it found it"`
+	Started      time.Time                 `json:"started"`
+	Finished     *time.Time                `json:"finished,omitempty"`
+	Session      int                       `json:"session,omitempty" std:"run.state" jsonschema:"the run's session from 1: the first, and each resume"`
+	Sessions     []SessionOutput           `json:"sessions,omitempty" std:"done" jsonschema:"how each session before the current one ended, oldest first"`
+	Pause        string                    `json:"pause,omitempty" std:"run.pause" jsonschema:"pausing or paused while a person has the run paused"`
+	Controls     bool                      `json:"controls,omitempty" std:"run.controls" jsonschema:"the run takes a pause, resume or kill now"`
+	Ask          bool                      `json:"ask,omitempty" std:"run.operator" jsonschema:"the run has an operator that ask_operator can ask now"`
+	Resume       string                    `json:"resume,omitempty" std:"run.resume" jsonschema:"the command that continues the run, once it stopped with its checkpoint kept"`
+	Inputs       map[string]map[string]any `json:"inputs,omitempty" std:"run.inputs" jsonschema:"the run's own input values, under the empty key; get_looprail_inputs gives those of its looprail steps' runs"`
+	InputRuns    int                       `json:"input_runs,omitempty" std:"run.inputs" jsonschema:"how many runs of looprail steps have inputs, which get_looprail_inputs gives by prefix"`
+	End          string                    `json:"end,omitempty" std:"done.end" jsonschema:"how the run ended, as its done event says: passed, failed, cancelled or interrupted"`
+	WaitMs       int64                     `json:"wait_ms,omitempty" std:"done.wait_ms" jsonschema:"once the run ended, how long its wait steps waited on their condition in the session, in milliseconds"`
+	Line         string                    `json:"line" jsonschema:"the machine line: looprail-run: <id> <state> <done>/<total>"`
+	Done         int                       `json:"done" std:"step.status" jsonschema:"the steps that passed or were skipped"`
+	Total        int                       `json:"total" std:"step"`
+	Steps        []StepOutput              `json:"steps" std:"step" jsonschema:"every step in the order the run named them, or in a run in short, or of a live run of over 60 steps, only the steps that run or failed and the step named by step"`
+	StepsLeftOut int                       `json:"steps_left_out,omitempty" std:"step" jsonschema:"in a normal or full answer about a live run of over 60 steps, how many steps it left out: get_looprail_steps gives every one"`
+	Earlier      []StepOutput              `json:"earlier,omitempty" std:"step.loop_path" jsonschema:"in a full answer, the steps of each looprail step's loops before its latest, each named by its loop path"`
+	Tokens       *events.Tokens            `json:"tokens,omitempty" std:"step.tokens" jsonschema:"what the steps' agents spent so far, summed: input with cached tokens, output, the context of running turns; unknown: a cut-off turn went unreported"`
+	Changes      *events.Changes           `json:"changes,omitempty" std:"done.changes,step.run_changes" jsonschema:"the lines the run's agents added and removed, and the files they edited and read"`
+	Outputs      map[string]any            `json:"outputs,omitempty" std:"done.outputs" jsonschema:"the looprail's outputs by name, each value whole, once the run ended"`
+	Pending      []RequestOutput           `json:"pending" std:"question,inputs,confirm,migrate,checkpoint,proceed" jsonschema:"what the run waits for a person to answer, each with the call that answers it"`
+	Closed       []string                  `json:"closed,omitempty" std:"closed.id" jsonschema:"in a since answer, the ids of the requests answered or closed after the cursor"`
+	Waiting      []WaitOutput              `json:"waiting,omitempty" std:"question.waiting_on" jsonschema:"the wait steps waiting on their condition, apart from pending: show each as waiting for its description, never as a question; no answer ends one, and only signal_looprail ends one that takes_signal"`
+	Signals      []events.SignalKeeper     `json:"signals,omitempty" std:"run.signals" jsonschema:"on a stopped run, the steps on until.signal that keep a signal signal_looprail sends now, and the signal each keeps"`
+	Offered      *events.Migrate           `json:"offered,omitempty" std:"migrate" jsonschema:"in a full answer, the offer to update the files of an older spec major, kept once it closed"`
+	Migrated     *events.Migrated          `json:"migrated,omitempty" std:"migrated" jsonschema:"what the update of the files of an older spec major wrote"`
+	States       []StateOutput             `json:"states,omitempty" std:"state" jsonschema:"in a full answer, the run's [state] and that of each looprail step's run, in the order they started"`
+	Dropped      int                       `json:"dropped_states,omitempty" std:"state" jsonschema:"how many states of looprail steps' runs are no longer kept"`
+	Operator     *OperatorOutput           `json:"operator,omitempty" std:"operator"`
+	Limited      []string                  `json:"limited,omitempty" std:"step.outcome" jsonschema:"the steps whose harness hit a usage or rate limit, or a 4xx or 5xx API error from its provider: resume the run once the limit resets or the provider recovers"`
+	Errors       []string                  `json:"errors,omitempty" std:"error"`
+	Limits       map[string]events.Limit   `json:"limits,omitempty" std:"limits.limits" jsonschema:"the limit slots the run holds and waits for, by limit key"`
+	LastEvent    *time.Time                `json:"last_event,omitempty"`
+	Exit         *int                      `json:"exit,omitempty" std:"done.exit"`
+	LastOutput   []string                  `json:"last_output,omitempty" jsonschema:"the run's last output lines, without colour codes or harness noise: a failed run's says why"`
+	Follow       *FollowOutput             `json:"follow,omitempty"`
+	Missing      string                    `json:"missing_step,omitempty" jsonschema:"the step named by step, which the run does not have"`
+	Resumable    bool                      `json:"resumable"`
+	Foreign      bool                      `json:"foreign,omitempty" jsonschema:"another process runs it: the server answers it and sends it controls, and only that process cancels or resumes it"`
+	PID          int                       `json:"pid,omitempty"`
+	Dir          string                    `json:"dir"`
+	Logs         string                    `json:"logs,omitempty" std:"run.logs" jsonschema:"the run's log folder, relative to dir"`
+	Checkpoint   string                    `json:"checkpoint,omitempty" std:"run.checkpoint" jsonschema:"the run's checkpoint file, relative to dir"`
 }
 
 // StateOutput is one run's [state] in a RunOutput.
@@ -357,7 +398,9 @@ type StepOutput struct {
 	Loops        int             `json:"loops,omitempty" std:"step.loops"`
 	Retries      []string        `json:"retries,omitempty" std:"step.retry,step.feedback" jsonschema:"the feedback of each retry of the step's current loop, in order, empty for one with none or no longer kept"`
 	Accepted     *bool           `json:"accepted,omitempty" std:"step.accepted"`
-	Items        []ItemOutput    `json:"items,omitempty" std:"step.item" jsonschema:"a for_each step's items, by index"`
+	Items        []ItemOutput    `json:"items,omitempty" std:"step.item" jsonschema:"a for_each step's items, by index; in a run in short only those that run or failed, without outputs: get_looprail_steps with step gives every one"`
+	ItemsTotal   int             `json:"items_total,omitempty" std:"step.item" jsonschema:"in a run in short, how many items the for_each step has"`
+	ItemCounts   map[string]int  `json:"item_counts,omitempty" std:"step.item,step.status" jsonschema:"in a run in short, how many of the for_each step's items are in each status"`
 	Waiting      string          `json:"waiting,omitempty" std:"step.waiting,question.description" jsonschema:"what a running step waits for, such as a slot, or a wait step's description while it waits on its condition"`
 	Outcome      string          `json:"outcome,omitempty" std:"step.outcome" jsonschema:"how the step ended, such as limited"`
 	Decision     string          `json:"decision,omitempty" std:"step.status,step.loops,step.retry" jsonschema:"what the run last decided about the step's run: a gate's verdict, a skip, a failure, a person's retry or a loop going round"`
@@ -512,7 +555,7 @@ type EventsOutput struct {
 	// Inputs are the run's own static inputs, as its run event gave them,
 	// or before that event the inputs the server started its runner with.
 	// It takes the place of RunOutput's inputs by prefix, which keeps the
-	// answer's inputs as they always were: get_looprail_status gives the
+	// answer's inputs as they always were: get_looprail_inputs gives the
 	// inputs of the runs of the looprail steps.
 	Inputs map[string]any `json:"inputs,omitempty" std:"run.inputs"`
 	// Updated is when the run entered its state.
@@ -553,9 +596,16 @@ func runOutput(rv runView, v view, now time.Time) RunOutput {
 	out := RunOutput{ID: f.ID, Title: strings.Join(strings.Fields(m.Title), " "), TitleBy: m.TitleBy, State: rv.state, Note: f.Note, Started: f.Started, Finished: f.Finished,
 		File: f.File, Line: machineLine(rv), Done: done, Total: total, Steps: []StepOutput{}, Pending: []RequestOutput{}, Limited: limited(m), Errors: runErrors(rv),
 		Resumable: f.Resumable && rv.state != runPassed, Foreign: f.Foreign, PID: f.PID, Dir: f.Dir,
-		Session: m.Session, Pause: m.Pause, Controls: m.Controls, Ask: m.Ask, Resume: m.Resume, Inputs: m.Inputs, End: m.End, Signals: m.Signals,
+		Session: m.Session, Pause: m.Pause, Controls: m.Controls, Ask: m.Ask, Resume: m.Resume, End: m.End, Signals: m.Signals,
 		Logs: m.Logs, Checkpoint: m.Checkpoint, Migrated: m.Migrated}
 	out.Starting = live(rv.state) && (m.State == "" || m.State == events.RunStarting)
+	for prefix, in := range m.Inputs {
+		if prefix != "" {
+			out.InputRuns++
+		} else if in != nil {
+			out.Inputs = map[string]map[string]any{"": in}
+		}
+	}
 	if m.Design != nil {
 		out.Looprail = m.Design.Looprail
 	}
@@ -563,6 +613,9 @@ func runOutput(rv runView, v view, now time.Time) RunOutput {
 		out.Sessions = append(out.Sessions, SessionOutput{N: s.N, Exit: s.Exit, End: s.End, Changes: s.Changes})
 	}
 	whole := v.whole(rv)
+	// capped is a normal or full answer about a live run with too many
+	// steps to list: it lists those a brief one does, and no earlier loops.
+	capped := whole && live(rv.state) && len(m.Steps) > maxSteps
 	if whole {
 		out.Outputs = m.Outputs
 		out.Changes = m.Changes
@@ -581,6 +634,9 @@ func runOutput(rv runView, v view, now time.Time) RunOutput {
 			out.States = append(out.States, StateOutput{Key: st.Key, Prefix: st.Prefix, Session: st.Session, Values: st.Values, Changes: st.Changes})
 		}
 		for _, s := range m.Earlier {
+			if capped {
+				break
+			}
 			out.Earlier = append(out.Earlier, stepOutput(s, now, false))
 		}
 		q := "'" + strings.ReplaceAll(f.Dir, "'", `'\''`) + "'"
@@ -597,10 +653,17 @@ func runOutput(rv runView, v view, now time.Time) RunOutput {
 			out.Tokens.In, out.Tokens.Out, out.Tokens.Context = out.Tokens.In+t.In, out.Tokens.Out+t.Out, out.Tokens.Context+t.Context
 			out.Tokens.Unknown = out.Tokens.Unknown || t.Unknown
 		}
-		if !whole && s.Status != model.Running && s.Status != model.Failed && (v.step == "" || s.Name != v.step) {
+		if (!whole || capped) && s.Status != model.Running && s.Status != model.Failed && (v.step == "" || s.Name != v.step) {
 			continue
 		}
-		out.Steps = append(out.Steps, runStepOutput(m, s, now, s.Name == v.step))
+		so := runStepOutput(m, s, now, s.Name == v.step)
+		if v.short() || capped {
+			shortItems(&so)
+		}
+		out.Steps = append(out.Steps, so)
+	}
+	if capped {
+		out.StepsLeftOut = len(m.Steps) - len(out.Steps)
 	}
 	for _, r := range m.Requests {
 		out.Pending = append(out.Pending, requestOutput(rv, r))
@@ -717,6 +780,24 @@ func stepOutput(s *model.Step, now time.Time, files bool) StepOutput {
 		out.Items = append(out.Items, itemOutput(it))
 	}
 	return out
+}
+
+// shortItems keeps of the items of the for_each step so those that run or
+// failed, without their outputs, and counts them all and by status.
+func shortItems(so *StepOutput) {
+	if len(so.Items) == 0 {
+		return
+	}
+	so.ItemsTotal, so.ItemCounts = len(so.Items), map[string]int{}
+	var kept []ItemOutput
+	for _, it := range so.Items {
+		so.ItemCounts[it.Status]++
+		if it.Status == model.Running || it.Status == model.Failed {
+			it.Outputs = nil
+			kept = append(kept, it)
+		}
+	}
+	so.Items = kept
 }
 
 // itemOutput is the item it of a for_each step.

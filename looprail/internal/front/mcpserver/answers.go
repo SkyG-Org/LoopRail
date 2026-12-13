@@ -61,6 +61,7 @@ func Answers() []Answer {
 		tool("get_looprail_logs", true, LogsOutput{}),
 		tool("get_looprail_output", true, OutputOutput{}),
 		tool("get_looprail_limits", true, LimitsOutput{}),
+		tool("get_looprail_inputs", true, InputsOutput{}, PrefixInputsOutput{}),
 		writes("provide_looprail_input", "answer", "inputs", "continue",
 			"confirm", "migrate"),
 		writes("control_looprail_run", "control"),
@@ -91,5 +92,7 @@ func Answers() []Answer {
 		resource("looprail-run-step-output"),
 		resource("looprail-run-events", EventsOutput{}),
 		resource("looprail-run-limits", LimitsOutput{}),
+		resource("looprail-run-inputs", InputsOutput{}),
+		resource("looprail-run-prefix-inputs", PrefixInputsOutput{}),
 	}
 }

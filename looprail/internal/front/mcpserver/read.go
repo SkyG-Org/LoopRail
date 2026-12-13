@@ -58,6 +58,11 @@ func partValue(rv runView, ref runRef, now time.Time) (any, error) {
 		return turnPartOutput(rv, ref.arg)
 	case partLimits:
 		return limitsOutput(rv), nil
+	case partInputs:
+		if ref.arg == "" {
+			return inputsOutput(rv), nil
+		}
+		return prefixInputsOutput(rv, ref.arg)
 	}
 	return nil, fmt.Errorf("a run has no part %q", ref.part)
 }

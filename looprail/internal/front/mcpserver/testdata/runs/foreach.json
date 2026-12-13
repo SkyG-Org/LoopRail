@@ -29,6 +29,15 @@
       }
     ]
   },
+  "get_looprail_inputs": {
+    "run_id": "foreach",
+    "runs": [
+      {
+        "prefix": "",
+        "sizes": {}
+      }
+    ]
+  },
   "get_looprail_limits": {
     "run_id": "foreach",
     "limits": {

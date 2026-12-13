@@ -23,7 +23,7 @@ import (
 // events, which every event touches.
 func TestEachFieldOfAChangeHasItsResources(t *testing.T) {
 	const run = RunURI + "r-1"
-	tc := touch{requests: []string{"q1"}, turns: []string{"3", "t3"}, items: map[string][]string{"each": {"each[0]"}}}
+	tc := touch{requests: []string{"q1"}, turns: []string{"3", "t3"}, items: map[string][]string{"each": {"each[0]"}}, inputs: []string{"", "w[0]/"}}
 	step := func(name string) []string {
 		return []string{run + "/steps/" + name, run + "/logs/" + name, run + "/output/" + name}
 	}
@@ -38,7 +38,7 @@ func TestEachFieldOfAChangeHasItsResources(t *testing.T) {
 		set  func(*model.Change)
 		want []string
 	}{
-		"Run":      {func(c *model.Change) { c.Run = true }, []string{run, RunsURI, run + "/events"}},
+		"Run":      {func(c *model.Change) { c.Run = true }, []string{run, RunsURI, run + "/inputs", run + "/inputs/w[0]/", run + "/events"}},
 		"Session":  {func(c *model.Change) { c.Session = true }, []string{run, RunsURI, run + "/events"}},
 		"Errors":   {func(c *model.Change) { c.Errors = true }, []string{run, RunsURI, run + "/events"}},
 		"Design":   {func(c *model.Change) { c.Design = true }, []string{run + "/design", run, run + "/events"}},
@@ -85,7 +85,8 @@ func TestAnOperatorUpdateTouchesNoStep(t *testing.T) {
 }
 
 // touchOf names the requests that opened or closed, the turns that changed
-// by their folder's number and id, and the items of a step that changed.
+// by their folder's number and id, the items of a step that changed, and
+// the prefixes of the runs whose inputs changed.
 func TestTouchNamesWhatAFlagCovers(t *testing.T) {
 	m := model.New()
 	m.Apply(&events.Run{State: events.RunRunning, Operator: true})
@@ -109,6 +110,14 @@ func TestTouchNamesWhatAFlagCovers(t *testing.T) {
 	one := 1
 	if tc := apply(&events.Step{Step: "each", Item: &one, Status: "running"}); !slices.Equal(tc.items["each"], []string{"each[1]"}) {
 		t.Errorf("an item started %q", tc.items)
+	}
+	in := map[string]map[string]any{"": {"slug": "a"}, "w[0]/": {"task": "x"}}
+	if tc := apply(&events.Run{State: events.RunRunning, Operator: true, Inputs: in}); !slices.Equal(tc.inputs, []string{"", "w[0]/"}) {
+		t.Errorf("the inputs came %q", tc.inputs)
+	}
+	in = map[string]map[string]any{"": {"slug": "a"}, "w[0]/": {"task": "y"}}
+	if tc := apply(&events.Run{State: events.RunRunning, Operator: true, Inputs: in}); !slices.Equal(tc.inputs, []string{"w[0]/"}) {
+		t.Errorf("one run's inputs changed %q", tc.inputs)
 	}
 }
 
