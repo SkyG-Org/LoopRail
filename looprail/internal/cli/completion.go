@@ -153,7 +153,7 @@ func init() {
 			{0, "Printed the script."},
 			{2, "The shell was missing or is not one of bash, zsh, fish and nushell."},
 		},
-		run: func(c *call) int { return completionCmd(c.args, c.stdout, c.stderr) },
+		run: completionCmd,
 	})
 	register(&node{
 		name: completeCommand, hidden: true, quiet: true, rawArgs: true, usage: "[word]...",
@@ -165,27 +165,23 @@ func init() {
 		},
 		arguments: []argument{{name: "word", variadic: true, complete: completeNone, about: "The words after looprail, the last the one being completed."}},
 		exits:     []exitCode{{0, "Printed the candidates, or none, even on an error."}},
-		run:       func(c *call) int { return completeCmd(c.env, c.args, c.stdout) },
+		run:       func(c *call) int { return completeCmd(c.env, c.pos, c.stdout) },
 	})
 }
 
 // completionCmd prints the completion script for a shell.
-func completionCmd(args []string, stdout, stderr io.Writer) int {
-	fs := newFlags("completion", stderr)
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return 2
-	}
+func completionCmd(c *call) int {
+	pos := c.pos
 	if len(pos) != 1 {
-		return usageError(stderr, "completion")
+		return c.usage()
 	}
 	shell := pos[0]
 	if s, ok := shellAliases[shell]; ok {
 		shell = s
 	}
 	if !slices.Contains(completionShells, shell) {
-		return usageError(stderr, "completion")
+		return c.usage()
 	}
-	io.WriteString(stdout, completionScripts[shell])
+	io.WriteString(c.stdout, completionScripts[shell])
 	return 0
 }

@@ -154,76 +154,59 @@ func init() {
 			{2, "The invocation or the file was wrong."},
 		},
 		output: outputOf[doctorReport],
-		flags:  func(fs *flag.FlagSet) { doctorFlags(fs, spec.Sets{}, io.Discard) },
-		run:    func(c *call) int { return doctorIn(c.ctx, c.env, c.args, c.stdin, c.stdout, c.stderr) },
+		flags:  doctorFlags,
+		run:    doctorCmd,
 	})
 }
 
-// doctorFlags registers the flags of doctor on fs, its --sets going to
-// sets, and returns --json, --verbose and what parses the --sets.
-func doctorFlags(fs *flag.FlagSet, sets spec.Sets, stderr io.Writer) (asJSON, verbose *bool, parseSets func() error) {
-	asJSON = fs.Bool("json", false, "print the report as JSON: the same checks as one object, with the harnesses, each named agent with its llm rows, the models a step could switch to, and nix")
-	verbose = fs.Bool("verbose", false, "show under each check the harness's path, how long it took, its raw error and its own log lines; with --json the log lines go to stderr")
-	return asJSON, verbose, setFlag(fs, sets, nil, stderr)
+// doctorOptions are doctor's flags: --json, --verbose, and the --sets,
+// which parseSets parses into sets.
+type doctorOptions struct {
+	asJSON, verbose bool
+	sets            spec.Sets
+	parseSets       func(stderr io.Writer) error
 }
 
-func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	return doctorAt(ctx, args, nil, stdout, stderr)
+func doctorFlags(fs *flag.FlagSet) any {
+	o := &doctorOptions{sets: spec.Sets{}}
+	fs.BoolVar(&o.asJSON, "json", false, "print the report as JSON: the same checks as one object, with the harnesses, each named agent with its llm rows, the models a step could switch to, and nix")
+	fs.BoolVar(&o.verbose, "verbose", false, "show under each check the harness's path, how long it took, its raw error and its own log lines; with --json the log lines go to stderr")
+	o.parseSets = setFlag(fs, o.sets, nil)
+	return o
 }
 
-// usageOn writes the usage line of the command path names on o, and is the
-// exit code of a wrong invocation.
-func usageOn(o *ui.Out, path string) int { return usageOf(o, path) }
-
-// doctorAt is doctor in this process's environment.
-func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	return doctorIn(ctx, processEnviron(), args, stdin, stdout, stderr)
-}
-
-// doctorIn checks the harnesses a looprail names, or with no looprail the
+// doctorCmd checks the harnesses a looprail names, or with no looprail the
 // known ones on PATH: it starts each, sends initialize, opens a session
 // and applies the model as a step would. It needs no inputs and runs no
 // step. A looprail of an older spec major gets the offer to update it when
 // stdin and stdout are terminals.
-func doctorIn(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	errs := ui.New(stderr, env.get)
-	fs := newFlags("doctor", stderr)
-	sets := spec.Sets{}
-	asJSON, verbose, parseSets := doctorFlags(fs, sets, stderr)
-	args, err := pairSets(args)
-	if err == nil {
-		err = fs.Parse(args)
-		if err != nil {
-			err = errFlagsShown
-		}
-	}
-	if err == nil {
-		err = parseSets()
-	}
+func doctorCmd(c *call) int {
+	ctx, env, stdin, stdout, stderr := c.ctx, c.env, c.stdin, c.stdout, c.stderr
+	errs, o, pos := c.errs(), c.opts.(*doctorOptions), c.pos
+	sets := o.sets
+	err := o.parseSets(stderr)
 	if err != nil {
-		if !errors.Is(err, errFlagsShown) {
-			errs.Error(err.Error())
-		}
+		errs.Error(err.Error())
 		return 2
 	}
-	if fs.NArg() > 1 || fs.NArg() == 0 && len(sets) > 0 {
+	if len(pos) > 1 || len(pos) == 0 && len(sets) > 0 {
 		errs.Error("doctor takes one looprail file, or none to check the harnesses on PATH")
-		return usageOn(errs, "doctor")
+		return c.usage()
 	}
-	if !*asJSON {
+	if !o.asJSON {
 		telemetry.Notice(stderr)
 	}
 	update.Start()
 	r := doctorReport{Version: version, Steps: []stepReport{}, Agents: []namedAgentReport{}}
 	var f *spec.File
-	if fs.NArg() == 1 {
-		path := fs.Arg(0)
+	if len(pos) == 1 {
+		path := pos[0]
 		r.Looprail = path
 		f, err = loadAll(path)
 		hint := ""
 		if err != nil {
 			var updated bool
-			updated, hint = newMigrateAsk(ctx, stdin, stdout, stderr, !*asJSON, !*asJSON).offer(path, path)
+			updated, hint = newMigrateAsk(ctx, stdin, stdout, stderr, !o.asJSON, !o.asJSON).offer(path, path)
 			if updated {
 				f, err = loadAll(path)
 				hint = ""
@@ -244,7 +227,7 @@ func doctorIn(ctx context.Context, env environ, args []string, stdin io.Reader, 
 		named, rows = newRowChecker().plan(f)
 	}
 	var checks []*harnessCheck
-	if *asJSON || f == nil {
+	if o.asJSON || f == nil {
 		checks = harnessChecks(f, named)
 	}
 	for _, p := range spec.Providers {
@@ -264,23 +247,23 @@ func doctorIn(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	// The lines are planned before the probes start, which then write what
 	// the lines read once they end.
 	var view *doctorView
-	if !*asJSON {
+	if !o.asJSON {
 		again := "looprail doctor --verbose"
 		if f != nil {
 			again += " " + r.Looprail
 		}
 		var lines []*doctorLine
 		if f != nil {
-			lines = append(namedLines(named, again, *verbose), decisionLines(f)...)
+			lines = append(namedLines(named, again, o.verbose), decisionLines(f)...)
 		} else {
-			lines = append(harnessLines(checks, again, *verbose), providerLines(r.Providers, *verbose)...)
+			lines = append(harnessLines(checks, again, o.verbose), providerLines(r.Providers, o.verbose)...)
 		}
 		lines = append(lines, configLine(r.Config))
 		if reports := installReports(env); len(reports) > 0 {
 			lines = append(lines, installLine(reports))
 		}
 		lines = append(lines, nixLines(r.Nix)...)
-		view = newDoctorView(ui.New(stdout, env.get), *verbose, again, cmp.Or(r.Looprail, "harnesses on PATH"), lines)
+		view = newDoctorView(ui.New(stdout, env.get), o.verbose, again, cmp.Or(r.Looprail, "harnesses on PATH"), lines)
 	}
 	run := startProbes(ctx, probes)
 	if view != nil {
@@ -310,11 +293,11 @@ func doctorIn(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	} else {
 		warnings = projectWarnings(".")
 	}
-	if *asJSON {
+	if o.asJSON {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
 		enc.Encode(r)
-		if *verbose {
+		if o.verbose {
 			printProbeLogs(stderr, probes)
 		}
 		printWarnings(stderr, warnings)

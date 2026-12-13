@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"flag"
 	"io"
 	"strings"
@@ -37,8 +36,8 @@ func init() {
 			{2, "The invocation was wrong, or the run folder could not be found or read."},
 		},
 		aliases: []alias{{path: "ask", until: "2027-03-06"}},
-		flags:   func(fs *flag.FlagSet) { projectFlag(fs) },
-		run:     func(c *call) int { return askCmd(c.ctx, c.env, c.args, c.stdout, c.stderr) },
+		flags:   projectOnly,
+		run:     askCmd,
 	})
 }
 
@@ -51,30 +50,29 @@ func projectFlag(fs *flag.FlagSet) *string {
 	return fs.String("project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
 }
 
-func askCmd(ctx context.Context, env environ, args []string, stdout, stderr io.Writer) int {
-	errs := ui.New(stderr, env.get)
-	fs := newFlags("runs ask", stderr)
-	project := projectFlag(fs)
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return 2
-	}
+// projectOpts hold --project, the one flag of runs ask and runs reflect.
+type projectOpts struct{ project *string }
+
+func projectOnly(fs *flag.FlagSet) any { return &projectOpts{project: projectFlag(fs)} }
+
+func askCmd(c *call) int {
+	errs, pos := c.errs(), c.pos
 	question := strings.TrimSpace(strings.Join(pos[min(len(pos), 1):], " "))
 	if len(pos) < 2 || question == "" {
 		recordError(telemetry.ClassInvalidInvocation, whereAsk)
-		return usageTo(errs, "runs ask")
+		return c.usage()
 	}
-	dir, ok := findRun(*project, pos[0], whereAsk, errs)
+	dir, ok := findRun(*c.opts.(*projectOpts).project, pos[0], whereAsk, errs)
 	if !ok {
 		return 2
 	}
-	answer, path, err := oprun.AskRun(ctx, dir, question, nil)
+	answer, path, err := oprun.AskRun(c.ctx, dir, question, nil)
 	if err != nil {
 		recordError(telemetry.ClassOther, whereAsk)
 		errs.Error(err.Error())
 		return 1
 	}
-	io.WriteString(stdout, withNewline(answer))
+	io.WriteString(c.stdout, withNewline(answer))
 	errs.Line("looprail: the answer is in " + path)
 	return 0
 }
@@ -90,24 +88,6 @@ func findRun(project, arg, where string, errs *ui.Out) (string, bool) {
 		return "", false
 	}
 	return dir, true
-}
-
-// usageTo prints the usage line of the command path names on errs, and is
-// the exit code of a wrong invocation.
-func usageTo(errs *ui.Out, path string) int {
-	n := commandNode(path)
-	if n == nil {
-		return 2
-	}
-	line := "looprail " + n.path
-	if n.hasFlags() {
-		line += " [flags]"
-	}
-	if n.usage != "" {
-		line += " " + n.usage
-	}
-	errs.Usage(line)
-	return 2
 }
 
 func withNewline(s string) string {

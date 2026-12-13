@@ -280,7 +280,7 @@ func TestStdUnattendedStopsAtTheFailure(t *testing.T) {
 		t.Errorf("steps %v", got)
 	}
 	var out, errb strings.Builder
-	if code := statusCmd(t.Context(), []string{dir}, strings.NewReader(""), &out, &errb); code != 0 {
+	if code := runPath(t.Context(), processEnviron(), "runs status", []string{dir}, strings.NewReader(""), &out, &errb); code != 0 {
 		t.Fatalf("status: exit %d: %s", code, errb.String())
 	}
 	for _, want := range []string{"needs a person", "and step ci asked\n", "    ask: Step ci failed: run[0] (echo FAIL TestLogin; exit 1) exited 1",

@@ -33,12 +33,12 @@ func followRun(ctx context.Context, env environ, v runsView, project string, std
 	d := v.chosen
 	switch v.next {
 	case runsResume:
-		return resumeIn(ctx, env, []string{"--project", project, d.info.Run}, stdin, stdout, stderr, runCmd)
+		return runPath(ctx, env, "runs resume", []string{"--project", project, d.info.Run}, stdin, stdout, stderr)
 	case runsWatch:
 		if d.live {
-			return statusCmd(ctx, []string{"--watch", d.info.Dir}, stdin, stdout, stderr)
+			return runPath(ctx, env, "runs status", []string{"--watch", d.info.Dir}, stdin, stdout, stderr)
 		}
-		return statusCmd(ctx, []string{d.info.Dir}, stdin, stdout, stderr)
+		return runPath(ctx, env, "runs status", []string{d.info.Dir}, stdin, stdout, stderr)
 	}
 	return 0
 }

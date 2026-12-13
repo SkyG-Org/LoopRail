@@ -61,7 +61,8 @@ func init() {
 			{1, "It could not write its switch."},
 			{2, "An event or a flag was wrong, or the config file cannot be used."},
 		},
-		run: notifyOnCmd,
+		literal: isEventList,
+		run:     notifyOnCmd,
 	})
 	register(&node{
 		name: "off", parent: "notify", position: 20,
@@ -71,7 +72,7 @@ func init() {
 			notifyWrites,
 		},
 		exits: exitsNotifyWrite,
-		run: notifyAction("notify off", 0, 0, nil, func(n *notifier, _ []string, _ bool) int {
+		run: notifyAction(0, 0, func(n *notifier, _ []string, _ bool) int {
 			return n.write(func(e *userconfig.Editor) error { return e.Set("notify.enabled", false) }, n.printState)
 		}),
 	})
@@ -88,8 +89,8 @@ func init() {
 			{2, "An argument or a flag was wrong, or the config file cannot be used."},
 		},
 		output: outputOf[notifyStatus],
-		flags:  func(fs *flag.FlagSet) { notifyStatusFlags(fs) },
-		run: notifyAction("notify status", 0, 0, notifyStatusFlags, func(n *notifier, _ []string, asJSON bool) int {
+		flags:  jsonFlag("print the status as JSON"),
+		run: notifyAction(0, 0, func(n *notifier, _ []string, asJSON bool) int {
 			return n.status(asJSON)
 		}),
 	})
@@ -105,7 +106,7 @@ func init() {
 			{1, "It sent nothing with no notify command, or the notify command failed."},
 			{2, "An argument or a flag was wrong, or the config file cannot be used."},
 		},
-		run: notifyAction("notify test", 0, 0, nil, func(n *notifier, _ []string, _ bool) int { return n.test() }),
+		run: notifyAction(0, 0, func(n *notifier, _ []string, _ bool) int { return n.test() }),
 	})
 
 	// The old spellings, hidden, that config's keys replace.
@@ -118,9 +119,9 @@ func init() {
 		},
 		arguments: []argument{{name: "switch", required: true, choices: []string{"on", "off"}, complete: completeChoices, about: "on adds the first line, off takes it away."}},
 		exits:     exitsNotifyWrite,
-		run: notifyAction("notify detail", 1, 1, nil, func(n *notifier, args []string, _ bool) int {
+		run: notifyAction(1, 1, func(n *notifier, args []string, _ bool) int {
 			if args[0] != "on" && args[0] != "off" {
-				return usageOf(n.errs, "notify detail")
+				return n.usage()
 			}
 			return n.write(func(e *userconfig.Editor) error { return e.Set("notify.detail", args[0] == "on") }, func() int {
 				n.out.Line("Notification detail is " + args[0] + ".")
@@ -146,7 +147,7 @@ func init() {
 		},
 		arguments: []argument{{name: "command", required: true, complete: completeNone, about: "The command, for sh -c. It may not be empty."}},
 		exits:     exitsNotifyWrite,
-		run: notifyAction("notify command set", 1, 1, nil, func(n *notifier, args []string, _ bool) int {
+		run: notifyAction(1, 1, func(n *notifier, args []string, _ bool) int {
 			if strings.TrimSpace(args[0]) == "" {
 				n.errs.Error("notify command set: the command is empty; use notify command clear to take it away")
 				return 2
@@ -165,7 +166,7 @@ func init() {
 			notifyMoved("looprail config unset notify.command"),
 		},
 		exits: exitsNotifyWrite,
-		run: notifyAction("notify command clear", 0, 0, nil, func(n *notifier, _ []string, _ bool) int {
+		run: notifyAction(0, 0, func(n *notifier, _ []string, _ bool) int {
 			return n.write(func(e *userconfig.Editor) error { return e.Unset("notify.command") }, func() int {
 				n.out.Line("The notify command is cleared.")
 				return n.printCommandOverride()
@@ -185,21 +186,11 @@ func init() {
 			{2, "An argument or a flag was wrong, or the config file cannot be used."},
 		},
 		output: outputOf[notifyCommandShow],
-		flags:  func(fs *flag.FlagSet) { notifyCommandShowFlags(fs) },
-		run: notifyAction("notify command show", 0, 0, notifyCommandShowFlags, func(n *notifier, _ []string, asJSON bool) int {
+		flags:  jsonFlag("print the command and its source as JSON"),
+		run: notifyAction(0, 0, func(n *notifier, _ []string, asJSON bool) int {
 			return n.showCommand(asJSON)
 		}),
 	})
-}
-
-// notifyStatusFlags registers the flags of notify status on fs.
-func notifyStatusFlags(fs *flag.FlagSet) (asJSON *bool) {
-	return fs.Bool("json", false, "print the status as JSON")
-}
-
-// notifyCommandShowFlags registers the flags of notify command show on fs.
-func notifyCommandShowFlags(fs *flag.FlagSet) (asJSON *bool) {
-	return fs.Bool("json", false, "print the command and its source as JSON")
 }
 
 // started is how the run was started, as its notifications say: detached
@@ -274,53 +265,38 @@ type notifyCommandShow struct {
 	Source string `json:"source"`
 }
 
-// parseAction parses c's arguments with fs, the flags of the command path
-// names, and wants from lo to hi positional arguments. On a wrong
-// invocation it says what is wrong, and is false.
-func parseAction(c *call, fs *flag.FlagSet, path string, lo, hi int) ([]string, bool) {
-	pos, err := parseFlags(fs, c.args)
-	if err != nil {
-		return nil, false
+// argsWithin says whether c has from lo to hi arguments, and prints its
+// usage when not.
+func argsWithin(c *call, lo, hi int) bool {
+	if len(c.pos) < lo || len(c.pos) > hi {
+		c.usage()
+		return false
 	}
-	if len(pos) < lo || len(pos) > hi {
-		usageOf(ui.New(c.stderr, c.env.get), path)
-		return nil, false
-	}
-	return pos, true
+	return true
 }
 
-// notifyAction is the run function of the notify action path names: it
-// parses its flags, which flags registers when it is not nil, and from lo
-// to hi arguments, loads the config file and runs act.
-func notifyAction(path string, lo, hi int, flags func(*flag.FlagSet) *bool, act func(n *notifier, args []string, asJSON bool) int) func(*call) int {
+// notifyAction is the run function of a notify action: it wants from lo
+// to hi arguments, loads the config file and runs act, with --json when
+// the action has it.
+func notifyAction(lo, hi int, act func(n *notifier, args []string, asJSON bool) int) func(*call) int {
 	return func(c *call) int {
-		fs := newFlags(path, c.stderr)
-		asJSON := new(bool)
-		if flags != nil {
-			asJSON = flags(fs)
-		}
-		pos, ok := parseAction(c, fs, path, lo, hi)
-		if !ok {
+		if !argsWithin(c, lo, hi) {
 			return 2
 		}
 		n, ok := newNotifier(c)
 		if !ok {
 			return 2
 		}
-		return act(n, pos, *asJSON)
+		return act(n, c.pos, c.asJSON())
 	}
 }
 
 // notifyOnCmd turns notifications on, writing the events it names, or
 // taking them away when it names none.
 func notifyOnCmd(c *call) int {
-	fs := newFlags("notify on", c.stderr)
-	pos := c.args
-	if !isEventList(fs, c.args) {
-		var ok bool
-		if pos, ok = parseAction(c, fs, "notify on", 0, 1); !ok {
-			return 2
-		}
+	pos := c.pos
+	if !argsWithin(c, 0, 1) {
+		return 2
 	}
 	n, ok := newNotifier(c)
 	if !ok {
@@ -352,6 +328,8 @@ type notifier struct {
 	stdout, stderr io.Writer
 	// out draws on stdout, and errs on stderr.
 	out, errs *ui.Out
+	// usage prints the action's usage line.
+	usage func() int
 }
 
 // newNotifier loads the config file for c. It says why on stderr, and is
@@ -362,7 +340,7 @@ func newNotifier(c *call) (*notifier, bool) {
 		return nil, false
 	}
 	return &notifier{env: c.env, cfg: cfg, stdout: c.stdout, stderr: c.stderr,
-		out: ui.New(c.stdout, c.env.get), errs: ui.New(c.stderr, c.env.get)}, true
+		out: ui.New(c.stdout, c.env.get), errs: c.errs(), usage: c.usage}, true
 }
 
 func (n *notifier) resolve() (notify.Resolved, error) {

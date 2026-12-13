@@ -48,7 +48,7 @@ func TestRunsListsNewestFirst(t *testing.T) {
 	writeRun(t, p, "x-old", `{"loop":"x","started":"2026-11-09T09:00:00Z","exit":0,"steps":[{"name":"a","status":"passed"}]}`, false)
 	writeRun(t, p, "x-new", `{"loop":"x","file":"x.toml","started":"2026-11-09T10:00:00Z","exit":1,"steps":[{"name":"a","status":"passed"},{"name":"b","status":"failed"}]}`, true)
 	var out, errb bytes.Buffer
-	if code := runsCmd(t.Context(), environ{}, []string{"--project", p}, strings.NewReader(""), &out, &errb); code != 0 {
+	if code := runPath(t.Context(), environ{}, "runs", []string{"--project", p}, strings.NewReader(""), &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	got := out.String()
@@ -69,7 +69,7 @@ func TestRunsSharedRunDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errb bytes.Buffer
-	if code := runsCmd(t.Context(), environ{}, []string{"--dir", project}, strings.NewReader(""), &out, &errb); code != 0 {
+	if code := runPath(t.Context(), environ{}, "runs", []string{"--dir", project}, strings.NewReader(""), &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	if got := out.String(); !strings.Contains(got, "x-shared") || strings.Contains(got, "x-local") {
@@ -112,7 +112,7 @@ run = ["test -f ok"]
 		t.Errorf("recorded project %q, want %q", st.Project, project)
 	}
 	errb.Reset()
-	if code := resumeCmd(t.Context(), []string{"--std", id}, strings.NewReader(""), io.Discard, &errb); code != 0 {
+	if code := resumeWith(t.Context(), []string{"--std", id}, strings.NewReader(""), io.Discard, &errb, runCmd); code != 0 {
 		t.Errorf("runs resume from another folder: exit %d: %s", code, errb.String())
 	}
 }
@@ -191,7 +191,7 @@ func TestRunsTableFitsSixtyColumnsInAPipe(t *testing.T) {
 	writeRun(t, p, "x-old", `{"loop":"x","started":"2026-11-09T09:00:00Z","exit":0,"steps":[{"name":"a","status":"passed"}]}`, false)
 	var out, errb bytes.Buffer
 	env := environ{vars: []string{"COLUMNS=60", "FORCE_COLOR=1"}}
-	if code := runsCmd(t.Context(), environ{vars: []string{"COLUMNS=60"}}, []string{"--project", p}, strings.NewReader(""), &out, &errb); code != 0 {
+	if code := runPath(t.Context(), environ{vars: []string{"COLUMNS=60"}}, "runs", []string{"--project", p}, strings.NewReader(""), &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	if strings.Contains(out.String(), "\x1b") {
@@ -206,7 +206,7 @@ func TestRunsTableFitsSixtyColumnsInAPipe(t *testing.T) {
 		}
 	}
 	out.Reset()
-	if code := runsCmd(t.Context(), env, []string{"--project", p}, strings.NewReader(""), &out, &errb); code != 0 || !strings.Contains(out.String(), "\x1b") {
+	if code := runPath(t.Context(), env, "runs", []string{"--project", p}, strings.NewReader(""), &out, &errb); code != 0 || !strings.Contains(out.String(), "\x1b") {
 		t.Errorf("FORCE_COLOR: exit %d, table %q", code, out.String())
 	}
 }

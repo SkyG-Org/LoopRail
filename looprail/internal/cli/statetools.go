@@ -1,9 +1,7 @@
 package cli
 
 import (
-	"context"
 	"fmt"
-	"io"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 )
@@ -18,15 +16,16 @@ func init() {
 		},
 		arguments: []argument{{name: "socket", required: true, complete: completeFile, about: "The run's socket for the step's state."}},
 		exits:     exitsToolServer,
-		run:       func(c *call) int { return stateToolsCmd(c.ctx, c.args, c.stdin, c.stdout, c.stderr) },
+		run:       stateToolsCmd,
 	})
 }
 
 // stateToolsCmd serves an agent step's state tools on stdin and stdout, for
 // its harness, passing each call on to the run over the socket it names.
 // It is hidden from help, and quiet, so nothing but MCP reaches stdout.
-func stateToolsCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	socket, ok := toolServerArg(kinds.StateToolsCommand, args, stderr)
+func stateToolsCmd(c *call) int {
+	ctx, stdin, stdout, stderr := c.ctx, c.stdin, c.stdout, c.stderr
+	socket, ok := toolServerArg(c)
 	if !ok {
 		return 2
 	}

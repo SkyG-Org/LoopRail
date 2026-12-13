@@ -1,9 +1,7 @@
 package cli
 
 import (
-	"context"
 	"fmt"
-	"io"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/optools"
@@ -19,7 +17,7 @@ func init() {
 		},
 		arguments: []argument{{name: "run folder", required: true, complete: completeFolder, about: "The folder of the run whose operator the tools serve."}},
 		exits:     exitsToolServer,
-		run:       func(c *call) int { return operatorToolsCmd(c.ctx, c.args, c.stdin, c.stdout, c.stderr) },
+		run:       operatorToolsCmd,
 	})
 }
 
@@ -34,8 +32,9 @@ var exitsToolServer = []exitCode{
 // one run folder on stdin and stdout, for the harness of the run's
 // operator. It is hidden from help, and quiet, so nothing but MCP reaches
 // stdout.
-func operatorToolsCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	dir, ok := toolServerArg(operator.ToolsCommand, args, stderr)
+func operatorToolsCmd(c *call) int {
+	ctx, stdin, stdout, stderr := c.ctx, c.stdin, c.stdout, c.stderr
+	dir, ok := toolServerArg(c)
 	if !ok {
 		return 2
 	}

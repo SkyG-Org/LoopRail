@@ -115,7 +115,69 @@ func dispatch(ctx context.Context, env environ, args []string, stdin io.Reader, 
 		return 0
 	}
 	if n.run == nil {
-		return usageError(stderr, n.path)
+		return usageError(stderr, env.get, n)
 	}
-	return n.run(&call{ctx: ctx, env: env, args: rest, stdin: stdin, stdout: stdout, stderr: stderr, ev: ev, alias: typed})
+	c := &call{ctx: ctx, env: env, node: n, args: rest, pos: rest, stdin: stdin, stdout: stdout, stderr: stderr, ev: ev, alias: typed}
+	if c.parse() != nil {
+		return 2
+	}
+	return n.run(c)
+}
+
+// callOf is a call of the command at path with args, the arguments after
+// its path, its flags parsed as dispatch parses them, for a command that
+// runs another. A wrong flag is printed on stderr and recorded, and is
+// errFlagsShown.
+func callOf(ctx context.Context, env environ, path string, args []string, stdin io.Reader, stdout, stderr io.Writer) (*call, error) {
+	c := &call{ctx: ctx, env: env, node: commandNode(path), args: args, pos: args, stdin: stdin, stdout: stdout, stderr: stderr, ev: &telemetry.CommandEvent{}}
+	return c, c.parse()
+}
+
+// runPath runs the command at path with args, as callOf makes its call.
+func runPath(ctx context.Context, env environ, path string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	c, err := callOf(ctx, env, path, args, stdin, stdout, stderr)
+	if err != nil {
+		return 2
+	}
+	return c.node.run(c)
+}
+
+// parse parses c.args on a flag set of its node's flags, into c.opts, and
+// leaves the arguments that are no flag in c.pos. Each --set and the two
+// arguments after it are one flag. The arguments of a rawArgs node, or that
+// its literal takes as they are, stay as they are. A wrong flag is printed
+// on stderr and recorded, as parseFlags does, and is errFlagsShown.
+func (c *call) parse() error {
+	n := c.node
+	if n.rawArgs {
+		return nil
+	}
+	fs := newFlags(n.path, c.stderr)
+	if n.flags != nil {
+		c.opts = n.flags(fs)
+	}
+	if c.alias != nil && n.oldFlags != nil {
+		n.oldFlags(fs, c.opts)
+	}
+	args := c.args
+	if n.literal != nil && n.literal(fs, args) {
+		return nil
+	}
+	if fs.Lookup(setName) != nil {
+		paired, err := pairSets(args)
+		if err != nil {
+			if !n.isQuiet() {
+				telemetry.Record(telemetry.ErrorEvent{Class: telemetry.ClassInvalidInvocation, Where: whereName(n.path)})
+			}
+			drawOn(c.stderr).Error(err.Error())
+			return errFlagsShown
+		}
+		args = paired
+	}
+	pos, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	c.pos = pos
+	return nil
 }

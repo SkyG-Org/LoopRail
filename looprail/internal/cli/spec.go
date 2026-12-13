@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"flag"
-	"io"
 
 	"github.com/google/jsonschema-go/jsonschema"
 
@@ -35,47 +34,47 @@ func init() {
 				Description: "The looprail file format, or with --std the --std protocol's lines, as a JSON Schema.",
 			}, nil
 		},
-		flags: func(fs *flag.FlagSet) { specFlags(fs) },
-		run:   func(c *call) int { return specCmd(c.args, c.stdout, c.stderr, &c.ev.Page) },
+		flags: specFlags,
+		run:   specCmd,
 	})
 }
 
-// specFlags registers the flags of spec on fs.
-func specFlags(fs *flag.FlagSet) (asJSON, all, std *bool) {
-	asJSON = fs.Bool("json", false, "print a JSON Schema instead of Markdown")
-	all = fs.Bool("all", false, "print every page as one document")
-	std = fs.Bool("std", false, "print the JSON Schema of the --std protocol's lines instead of the format")
-	return asJSON, all, std
+// specOptions are the flags of spec.
+type specOptions struct{ asJSON, all, std bool }
+
+func specFlags(fs *flag.FlagSet) any {
+	o := &specOptions{}
+	fs.BoolVar(&o.asJSON, "json", false, "print a JSON Schema instead of Markdown")
+	fs.BoolVar(&o.all, "all", false, "print every page as one document")
+	fs.BoolVar(&o.std, "std", false, "print the JSON Schema of the --std protocol's lines instead of the format")
+	return o
 }
 
-// specCmd prints the format, and sets page to the page telemetry records.
-func specCmd(args []string, stdout, stderr io.Writer, page *string) int {
+// specCmd prints the format, and sets the call event's page to the page
+// telemetry records.
+func specCmd(c *call) int {
 	// Another program can serve the spec from lrinfo, so both print the same bytes.
-	fs := newFlags("spec", stderr)
-	asJSON, all, std := specFlags(fs)
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return 2
-	}
+	stdout, stderr, pos, o, page := c.stdout, c.stderr, c.pos, c.opts.(*specOptions), &c.ev.Page
+	var err error
 	picked := 0
-	for _, on := range []bool{len(pos) > 0, *asJSON, *all, *std} {
+	for _, on := range []bool{len(pos) > 0, o.asJSON, o.all, o.std} {
 		if on {
 			picked++
 		}
 	}
 	if len(pos) > 1 || picked > 1 {
 		drawOn(stderr).Error("spec takes one page, --all, --json or --std")
-		return usageError(stderr, "spec")
+		return c.usage()
 	}
 	var out []byte
 	switch {
-	case *std:
+	case o.std:
 		*page = "std"
 		out, err = events.JSONSchema()
-	case *asJSON:
+	case o.asJSON:
 		*page = "json"
 		out, err = specdoc.JSONSchema()
-	case *all:
+	case o.all:
 		*page = "all"
 		out, err = lrinfo.SpecAll()
 	case len(pos) == 1:

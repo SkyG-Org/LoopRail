@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
@@ -45,9 +46,16 @@ type node struct {
 	exits      []exitCode
 	// output is the JSON Schema of what --json prints.
 	output func() (*jsonschema.Schema, error)
-	// flags registers its flags on a flag set: the flags its run function
-	// parses, which help and help --json list.
-	flags func(*flag.FlagSet)
+	// flags registers its flags on a flag set, which help and help --json
+	// list, and returns what holds their values: dispatch parses them and
+	// hands that to run as the call's opts.
+	flags func(*flag.FlagSet) any
+	// oldFlags registers, into what flags returned, the flags only a call
+	// by one of its aliases takes, which help does not list.
+	oldFlags func(fs *flag.FlagSet, opts any)
+	// literal says args, which may look like flags of fs, are its
+	// arguments as they are, so dispatch parses none of them.
+	literal func(fs *flag.FlagSet, args []string) bool
 	// run runs it. A node with none only holds its children.
 	run func(*call) int
 	// hidden leaves it out of the overview, help --json's listing and
@@ -127,14 +135,45 @@ var completeKinds = []completeKind{completeNone, completeChoices, completeSettin
 
 // call is one call of a command: what its run function gets.
 type call struct {
-	ctx            context.Context
-	env            environ
-	args           []string
+	ctx  context.Context
+	env  environ
+	node *node
+	// args are the arguments after its path as given. opts is what
+	// node.flags returned, its flags parsed, and pos the arguments that
+	// are no flag: every one of args for a rawArgs node.
+	args, pos      []string
+	opts           any
 	stdin          io.Reader
 	stdout, stderr io.Writer
 	ev             *telemetry.CommandEvent
 	// alias is the alias path typed, nil for the command's own.
 	alias *alias
+}
+
+// usage prints the command's usage line, and is the exit code of a wrong
+// invocation.
+func (c *call) usage() int { return usageError(c.stderr, c.env.get, c.node) }
+
+// errs is where the command writes its errors.
+func (c *call) errs() *ui.Out { return ui.New(c.stderr, c.env.get) }
+
+// jsonOption is the flags of a command whose one flag is --json.
+type jsonOption struct{ asJSON bool }
+
+// jsonFlag registers --json, which usage describes, as a command's one flag.
+func jsonFlag(usage string) func(*flag.FlagSet) any {
+	return func(fs *flag.FlagSet) any {
+		o := &jsonOption{}
+		fs.BoolVar(&o.asJSON, "json", false, usage)
+		return o
+	}
+}
+
+// asJSON says whether the call's --json was given, false for a command
+// with no --json.
+func (c *call) asJSON() bool {
+	o, ok := c.opts.(*jsonOption)
+	return ok && o.asJSON
 }
 
 // groups are the overview's headings, in order.
