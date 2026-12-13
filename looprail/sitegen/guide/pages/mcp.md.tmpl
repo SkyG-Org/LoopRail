@@ -172,6 +172,8 @@ Each part of a run has a resource, JSON but for the output log, which is plain t
 | `looprail://run/<id>/output/<step>` | The last 64 KiB of a shell step's latest output log, or an item's, as `text/plain`, from a line's start. |
 | `looprail://run/<id>/events` | The run with its last 50 events: the JSON of `get_looprail_events` with its `run_id`. |
 | `looprail://run/<id>/limits` | The limit slots the run holds and waits for, by limit key, while it is live. |
+| `looprail://run/<id>/inputs` | The index of the inputs of the run and of each looprail step's run: each prefix with its inputs' names and the size of each value, the JSON of `get_looprail_inputs`. |
+| `looprail://run/<id>/inputs/<prefix>` | The input values of a looprail step's run, such as `checks[1]/`, each whole. |
 
 - `resources/list` gives `looprail://runs` and the documentation, then `looprail://run/<id>` for each run the server reports, its own and the foreign ones alike, newest first. It pages them with the cursor MCP defines. The parts of a run are reached from the run: they are resource templates, in `resources/templates/list`.
 - The trail, a log, an output log and the events give their newest part, and say in `more` where the rest is: the `get_looprail_events` call that gives the events before, or the `get_looprail_trail` call that pages through the trail or a log from its start. An output log that is cut says it on its first line, `[looprail: the first <n> bytes are left out; get_looprail_output with from gives them, and the whole log is <path>, on the server's machine]`.
@@ -187,6 +189,7 @@ The server follows each run's events into its model, and each event says what it
 | What the event changed | URIs |
 | --- | --- |
 | The run's own fields, a new session, its errors | `looprail://run/<id>`, `looprail://runs` |
+| The run's own fields, when they change its inputs | `/inputs`, and `/inputs/<prefix>` for each prefix whose inputs changed, other than the run's own |
 | The design | `/design`, `looprail://run/<id>` |
 | A step, a step of an earlier loop, or a step that moved to an earlier loop | `/steps`, `/steps/<path>` for each step and its items, `/trail`, `/logs/<path>`, `/output/<path>`, `looprail://run/<id>` |
 | The requests | `/requests`, `/requests/<request>` for each that opened or closed, `looprail://run/<id>` |
