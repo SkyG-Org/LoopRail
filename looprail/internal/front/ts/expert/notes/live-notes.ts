@@ -179,7 +179,7 @@ namespace looprail.liveNotes {
         note.dataset.noteKey = n.key || n.keys.join(' ');
         note.dataset.noteLoop = String(n.loop);
         if (note.dataset.sig !== sig) {
-          note.innerHTML = html;
+          looprail.markup.put(note, html);
           note.dataset.sig = sig;
           changed = true;
         }

@@ -232,6 +232,8 @@ namespace looprail.kit {
   // 2^53 compares as its nearest float, and a pattern is a RegExp, so a
   // leading (?i), (?m) or (?s) becomes its flag, and a pattern JavaScript
   // cannot compile is passed over, as the run passes over one Go cannot.
+  // ts/common/schema.cases.json holds the page and the run to the same
+  // cases, those patterns among them.
 
   type Table = Record<string, unknown>;
 

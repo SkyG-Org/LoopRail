@@ -306,12 +306,14 @@ namespace looprail.trailFlat {
 
     function skeleton(host: HTMLElement): void {
       host.classList.add('fl');
-      host.innerHTML =
+      looprail.markup.put(
+        host,
         '<div class="fl-top"><div class="fl-bar"><label class="fl-steps"><input type="checkbox" data-fl="steps"> hide step events</label>' +
         '<span class="fl-hint">Drag the trail to 640 px or wider for every column.</span></div>' +
         '<div class="fl-r fl-hd" role="row"><span role="columnheader">time</span><span role="columnheader">type</span><span class="fl-k" role="columnheader">kind</span>' +
         '<span class="fl-n" role="columnheader">name</span><span class="fl-id" role="columnheader">step.id</span><span class="fl-s" role="columnheader">step</span>' +
-        '<span class="fl-in" role="columnheader">inputs</span><span role="columnheader">text</span></div></div><div class="fl-rows" role="rowgroup"></div>';
+        '<span class="fl-in" role="columnheader">inputs</span><span role="columnheader">text</span></div></div><div class="fl-rows" role="rowgroup"></div>',
+      );
       host.setAttribute('role', 'table');
       host.setAttribute('aria-label', 'The rows of the run, oldest first');
     }
@@ -332,7 +334,7 @@ namespace looprail.trailFlat {
             .join('') || '<p class="tr-empty">' + (L.all().length ? 'No step has started yet.' : 'The run is starting.') + '</p>';
         const list = host.querySelector<HTMLElement>('.fl-rows');
         if (list && list.dataset.sig !== html) {
-          list.innerHTML = html;
+          looprail.markup.put(list, html);
           list.dataset.sig = html;
         }
       },

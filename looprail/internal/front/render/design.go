@@ -8,27 +8,30 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ts/tsbuild"
 )
 
-// The page's TypeScript, in ../ts/expert/ and ../ts/common/, compiles to
-// assets/gen/, which Git does not track: run go generate ./... in looprail/
-// first. Until then the build fails with
-// "undefined: run_go_generate_in_looprail_first", so the compiler's own
-// message names the command. ts_gen.go declares it once the scripts are built.
+// The page's scripts are not built in a fresh clone: run "go generate ./..."
+// in looprail/ (or looprail-dev gen). The page's TypeScript, in ../ts/expert/
+// and ../ts/common/, compiles to the outDir of ../ts/expert/tsconfig.json,
+// which Git does not track. Until it is built the build fails with
+// "undefined: run_go_generate_in_looprail_first": an undefined symbol carries
+// no prose, so its name says the command. ts_gen.go declares it, with
+// builtDir, where the scripts are, and builtFrom, the hash of their sources,
+// which loadAssets holds them to in a test binary (tsbuild.Fresh), so a test
+// of any package that imports render fails on stale scripts.
 //
 //go:generate tsc -p ../ts/expert
-//go:generate go run ../ts/stamp ../ts assets/gen
+//go:generate go run ../ts/stamp ../ts/expert
 var _ = run_go_generate_in_looprail_first
 
 // assetFiles are the template, styles and scripts of the page, in assets/:
-// the compiled TypeScript in assets/gen/, and the scripts vendored as
+// the compiled TypeScript in builtDir, and the scripts vendored as
 // released in assets/vendor/.
 //
 //go:embed assets
 var assetFiles embed.FS
-
-// builtDir is where tsc writes the page's compiled TypeScript.
-const builtDir = "assets/gen"
 
 // vendorScripts are the vendored scripts, which the page carries first:
 // markdown.js, compiled from ../ts/common/markdown.ts, wraps markdown-it.
@@ -40,12 +43,12 @@ var vendorScripts = []string{"markdown-it.min.js"}
 // holds the steps the Line view draws, and page.js comes last, so the views
 // it routes to are ready when it routes the first time. A file whose name
 // starts with live is a live asset instead, carried by the live page,
-// live.css and live.js first, then the rest by name, and by no other but
-// the ones stateStyles and stateScripts name. A script is named by the base
-// name of its compiled TypeScript.
+// live.css first, and live.js then live-answer.js (liveHead), then the rest
+// by name, and by no other but the ones stateStyles and stateScripts name.
+// A script is named by the base name of its compiled TypeScript.
 var (
 	pageStyles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css", "setup.css", "pageswitch.css", "json.css"}
-	pageScripts = []string{"escape.js", "format.js", "kit.js", "values.js", "json.js", "content.js", "markdown.js", "theme.js", "design.js", "line-fit.js", "line.js", "chooser.js", "page.js"}
+	pageScripts = []string{"escape.js", "markup.js", "format.js", "kit.js", "values.js", "json.js", "content.js", "markdown.js", "theme.js", "design.js", "line-fit.js", "line.js", "chooser.js", "page.js"}
 )
 
 // stateStyles and stateScripts are what a page looprail render wrote
@@ -88,9 +91,10 @@ type assets struct {
 }
 
 // simpleScripts and simpleStyles are the live scripts and sheets the
-// Simple page carries, in the live page's order: live.js first, then the
-// rest by name. They draw the requests, failures and the offer to update
-// the files, with their modals, a form's list as a grid and the JSON
+// Simple page carries, in the live page's order: live.js and
+// live-answer.js first, then the rest by name. They draw the requests,
+// failures and the offer to update the files, with their modals, a form's
+// list as a grid and the JSON
 // editor among them; the run's controls and the Stop modal; Release… and
 // Fail… of a wait on until.signal, with the modal they ask in; the
 // Outputs modal; and the Ask Operator view, which shows the operator's
@@ -106,6 +110,9 @@ var (
 var pageAssets = loadAssets()
 
 func loadAssets() assets {
+	if err := tsbuild.Fresh(builtSources, builtFrom); err != nil {
+		panic("render: " + err.Error())
+	}
 	read := func(name string) string {
 		b, err := assetFiles.ReadFile(name)
 		if err != nil {
@@ -133,7 +140,7 @@ func loadAssets() assets {
 		for i, name := range names {
 			p, ok := scripts[name]
 			if !ok {
-				panic("render: the page's script " + name + " is not in " + builtDir + ": run go generate ./... in looprail/")
+				panic("render: " + tsbuild.NotBuilt + " (" + name + " is not in " + builtDir + ")")
 			}
 			paths[i] = p
 		}
@@ -154,11 +161,11 @@ func loadAssets() assets {
 		JS:        join(in("vendor", vendorScripts)) + "\n" + join(js(pageScripts)),
 		ThemeJS:   read(js([]string{"theme-head.js"})[0]),
 		LiveCSS:   join(in("css", liveNames(styles, "live.css"))),
-		LiveJS:    runIconsJS + join(js(liveNames(slices.Collect(maps.Keys(scripts)), "live.js"))),
+		LiveJS:    runIconsJS + join(js(liveNames(slices.Collect(maps.Keys(scripts)), liveHead...))),
 		StateCSS:  join(in("css", stateStyles)),
 		StateJS:   join(js(stateScripts)),
 		JSONCSS:   read("assets/css/json.css"),
-		JSONJS:    join(js([]string{"escape.js", "values.js", "json.js"})),
+		JSONJS:    join(js([]string{"escape.js", "markup.js", "values.js", "json.js"})),
 		SimpleJS:  join(in("vendor", vendorScripts)) + "\n" + join(js(simpleScripts)),
 		SimpleCSS: join(in("css", simpleStyles)),
 	}
@@ -185,16 +192,22 @@ func scriptPaths() map[string]string {
 	return paths
 }
 
-// liveNames are the live names of names, first and then the others sorted.
-func liveNames(names []string, first string) []string {
+// liveHead is the head of the live scripts, in order: live.js, which the
+// rest add to, then live-answer.js, which the scripts that answer a request
+// read as they load. The rest follow by name.
+var liveHead = []string{"live.js", "live-answer.js"}
+
+// liveNames are the live names of names: head first, in its order, then
+// the others sorted.
+func liveNames(names []string, head ...string) []string {
 	var rest []string
 	for _, name := range names {
-		if isLive(name) && name != first {
+		if isLive(name) && !slices.Contains(head, name) {
 			rest = append(rest, name)
 		}
 	}
 	slices.Sort(rest)
-	return append([]string{first}, rest...)
+	return append(slices.Clone(head), rest...)
 }
 
 func isLive(name string) bool { return strings.HasPrefix(name, "live") }

@@ -247,7 +247,7 @@ namespace looprail.trailEpisodes {
         host.classList.add('tr-eps');
         const html = model.roots.map(episode).join('') || '<p class="tr-empty">' + (L.all().length ? 'No step has started yet.' : 'The run is starting.') + '</p>';
         if (host.dataset.sig !== html) {
-          host.innerHTML = html;
+          looprail.markup.put(host, html);
           host.dataset.sig = html;
         }
       },

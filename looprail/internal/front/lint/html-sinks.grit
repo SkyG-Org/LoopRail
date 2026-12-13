@@ -1,32 +1,56 @@
-// No HTML sink fed with markup that is not static.
+// No HTML sink fed with markup that is not static, and no document.write.
 //
 // The pages build their HTML as strings, so a lint rule cannot tell an
 // escaped string from an unescaped one once it sits in a variable. This
 // plugin holds the line at the sink instead: a script writes innerHTML or
-// outerHTML (= and +=), or calls insertAdjacentHTML, only with a string
-// literal or a template literal with no substitution, which no input can
-// reach. Every other value is an error.
+// outerHTML (= and +=), or calls insertAdjacentHTML, by its name or by its
+// name quoted in brackets, only with a string literal or a template literal
+// with no substitution, which no input can reach. Every other value is an
+// error. document.write and document.writeln are errors whatever they write.
+// A key in brackets that is not a quoted name, el[k], is not caught: the
+// lint cannot know what k holds.
 //
-// A script whose HTML is safe for a reason the lint cannot see is a stated
-// exception in ../biome.json: its path is left out of this plugin's
-// "includes", and lint/README.md says why. A source never suppresses this
-// rule itself (sourceRules in render/tslint_test.go).
+// A built string crosses into the page only through ts/common/markup.ts,
+// looprail.markup.put and add, the one script ../biome.json leaves out of
+// this plugin's "includes". lint/README.md says which scripts call it and
+// why their HTML is safe, and render/tslint_test.go holds the two to the
+// same calls. A source never suppresses this rule itself (sourceRules in
+// render/tslint_test.go).
 language js
 
 or {
-  `$el.innerHTML = $html`,
-  `$el.outerHTML = $html`,
-  `$el.innerHTML += $html`,
-  `$el.outerHTML += $html`,
-  `$el.insertAdjacentHTML($where, $html)`
-} where {
-  $html <: not or {
-    JsStringLiteralExpression(),
-    and { JsTemplateExpression(), not contains JsTemplateElement() }
+  or {
+    `$el.innerHTML = $html`,
+    `$el.outerHTML = $html`,
+    `$el.innerHTML += $html`,
+    `$el.outerHTML += $html`,
+    `$el.insertAdjacentHTML($where, $html)`,
+    `$el?.insertAdjacentHTML($where, $html)`,
+    `$el[$key] = $html` where { $key <: or { r"^['\"`]innerHTML['\"`]$", r"^['\"`]outerHTML['\"`]$" } },
+    `$el[$key] += $html` where { $key <: or { r"^['\"`]innerHTML['\"`]$", r"^['\"`]outerHTML['\"`]$" } },
+    `$el[$key]($where, $html)` where { $key <: r"^['\"`]insertAdjacentHTML['\"`]$" },
+    `$el?.[$key]($where, $html)` where { $key <: r"^['\"`]insertAdjacentHTML['\"`]$" }
+  } where {
+    $html <: not or {
+      JsStringLiteralExpression(),
+      and { JsTemplateExpression(), not contains JsTemplateElement() }
+    },
+    register_diagnostic(
+      span = $html,
+      message = "HTML sink fed with markup that is not a static string: write it with DOM calls or textContent, or through looprail.markup with a row in lint/README.md.",
+      severity = "error"
+    )
   },
-  register_diagnostic(
-    span = $html,
-    message = "HTML sink fed with markup that is not a static string: write it with DOM calls or textContent, or state the script as an exception in biome.json and lint/README.md.",
-    severity = "error"
-  )
+  or {
+    `$doc.write($args)`,
+    `$doc.writeln($args)`,
+    `$doc[$key]($args)` where { $key <: or { r"^['\"`]write['\"`]$", r"^['\"`]writeln['\"`]$" } }
+  } as $call where {
+    $doc <: or { `document`, r"^.*\.document$" },
+    register_diagnostic(
+      span = $call,
+      message = "document.write or writeln: build the page with DOM calls instead.",
+      severity = "error"
+    )
+  }
 }

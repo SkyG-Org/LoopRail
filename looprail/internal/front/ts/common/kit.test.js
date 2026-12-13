@@ -218,3 +218,22 @@ test('columns are the properties of the items of an array of objects', () => {
   ]);
   for (const bare of [null, {}, { items: 'x' }, { items: { properties: 'x' } }, { items: null }]) assert.deepEqual(schema.columns(bare), [], JSON.stringify(bare));
 });
+
+// The cases of schema.cases.json, which the confirmation's Draft.Check runs
+// through the run's FromText too, so the page and the run read the same
+// text the same way. A case the page leaves "unchecked" has a pattern only
+// Go reads: the page passes over it, as it never refuses on a schema rule.
+test('the page reads an input as the run does, by the shared schema cases', () => {
+  const cases = require('./schema.cases.json');
+  assert.ok(cases.length > 0);
+  for (const c of cases) {
+    assert.ok(('json' in c) !== ('error' in c), c.name + ': one of json and error');
+    const passes = schema.check(c.schema, schema.read(c.schema, c.text));
+    if ('json' in c) {
+      assert.equal(schema.json(c.schema, c.text), c.json, c.name);
+      assert.equal(passes, true, c.name);
+    } else {
+      assert.equal(passes, c.page === 'unchecked', c.name);
+    }
+  }
+});

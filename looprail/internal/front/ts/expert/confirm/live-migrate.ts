@@ -15,7 +15,7 @@
 // close every diff and Cancel when no text box has focus; Esc or Answer
 // later shuts the dialog and leaves a card in #requests that opens it
 // again. A run that ends at the offer, with no design, leaves a note there
-// that says why, from the run's view on a page opened after it ended. Every answer goes through looprail.live.answer. It is
+// that says why, from the run's view on a page opened after it ended. Every answer goes through looprail.requests.post. It is
 // looprail.migrate:
 //
 //   shows()   Whether the offer, or the note of a run that ended at it,
@@ -409,17 +409,19 @@ namespace looprail.migrate {
     fillCard(p, o);
     focusFirst(p);
     const post: { migrate: MigratePost } = { migrate: { update } };
-    void p.live.answer(id, post).then((res) => {
-      if (req.taken(res) || seen !== id) return;
-      chose = null;
-      busy = false;
-      // seen is still id, so r is the offer it names, maybe taken again.
-      const again = r || o;
-      fill(p, again);
-      fillCard(p, again);
-      say(p, req.refusal(res));
-      const back = p.dialog.querySelector<HTMLElement>('[data-lrm="' + from + '"]');
-      if (p.dialog.open && back) back.focus({ preventScroll: true });
+    req.post(id, post, {
+      alive: () => seen === id,
+      refused: (_res, words) => {
+        chose = null;
+        busy = false;
+        // seen is still id, so r is the offer it names, maybe taken again.
+        const again = r || o;
+        fill(p, again);
+        fillCard(p, again);
+        say(p, words);
+        const back = p.dialog.querySelector<HTMLElement>('[data-lrm="' + from + '"]');
+        if (p.dialog.open && back) back.focus({ preventScroll: true });
+      },
     });
   }
 

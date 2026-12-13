@@ -399,7 +399,7 @@ namespace looprail.io {
     if (whole) {
       const K = looprail.kit;
       const s = v.step;
-      title.innerHTML = K.mini(s.kind, 28) + '<span class="lio-name">' + E(v.title) + '</span><span class="pill k-' + E(s.kind) + '">' + K.icon(s.kind) + E(s.kind) + '</span>';
+      looprail.markup.put(title, K.mini(s.kind, 28) + '<span class="lio-name">' + E(v.title) + '</span><span class="pill k-' + E(s.kind) + '">' + K.icon(s.kind) + E(s.kind) + '</span>');
       defPart.replaceChildren(defined(s));
       livePart.replaceChildren();
       delete livePart.dataset.sig;
@@ -415,7 +415,7 @@ namespace looprail.io {
     if (runPart.dataset.sig !== v.html) {
       const back = looprail.json.held(runPart);
       runPart.dataset.sig = v.html;
-      runPart.innerHTML = v.html;
+      looprail.markup.put(runPart, v.html);
       back(runPart);
     }
     if (!v.state) {
@@ -524,7 +524,8 @@ namespace looprail.io {
           acts.className = 'rl-acts';
           tx.append(acts);
         }
-        acts.insertAdjacentHTML(
+        looprail.markup.add(
+          acts,
           'beforeend',
           button('io|' + (path || '#' + id), () => {
             const s = line.step(id);

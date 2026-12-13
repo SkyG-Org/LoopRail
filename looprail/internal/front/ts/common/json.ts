@@ -487,7 +487,7 @@ namespace looprail.json {
   // valueEl is v drawn as the value component, as an element.
   export function valueEl(v: unknown, opts?: ValueOpts): HTMLElement {
     const box = document.createElement('span');
-    box.innerHTML = value(v, opts);
+    looprail.markup.put(box, value(v, opts));
     const first = box.firstElementChild;
     return first instanceof HTMLElement ? first : box;
   }
@@ -630,7 +630,7 @@ namespace looprail.json {
   export function view(v: unknown, opts?: Opts): HTMLElement {
     keep(document);
     const box = document.createElement('div');
-    box.innerHTML = html(v, opts);
+    looprail.markup.put(box, html(v, opts));
     const first = box.firstElementChild;
     return first instanceof HTMLElement ? first : box;
   }

@@ -284,7 +284,7 @@ namespace looprail {
       el.dataset.ll = String(r.ll);
       el.dataset.d = String(d);
       el.style.paddingLeft = r.gp + 'px';
-      el.innerHTML = r.html;
+      looprail.markup.put(el, r.html);
     }
 
     function render(dir: 'in' | 'back' | null, flashId?: string): void {
@@ -306,7 +306,7 @@ namespace looprail {
             (k ? '<span class="rl-sep">›</span>' : '') +
             (k === path.length ? '<span class="rl-crumb is-here" aria-current="page"' + at + '>' + E(name) + '</span>' : '<button type="button" class="rl-crumb" data-k="' + k + '"' + at + '>' + E(name) + '</button>');
         });
-        trail.innerHTML = h + '</div>';
+        looprail.markup.put(trail, h + '</div>');
         $('.rl-crumbs').scrollLeft = 9999;
       }
       closeBrief(false);
@@ -381,7 +381,7 @@ namespace looprail {
     function openDetail(it: HTMLElement): void {
       const row = $(':scope > .rl-row', it);
       const id = it.dataset.id ?? '';
-      row.insertAdjacentHTML('afterend', detail(known(id)));
+      looprail.markup.add(row, 'afterend', detail(known(id)));
       row.classList.add('is-open');
       row.setAttribute('aria-expanded', 'true');
       openId = id;
@@ -628,10 +628,10 @@ namespace looprail {
       svg.setAttribute('width', String(br.width));
       svg.setAttribute('height', String(br.height));
       svg.setAttribute('viewBox', '0 0 ' + br.width + ' ' + br.height);
-      svg.innerHTML = Kit.defs('rail') + out.join('');
+      looprail.markup.put(svg, Kit.defs('rail') + out.join(''));
     }
 
-    $('.rl-bh').insertAdjacentHTML('afterbegin', Kit.mini('agent', 28));
+    looprail.markup.add($('.rl-bh'), 'afterbegin', Kit.mini('agent', 28));
     const sheet = $('.rl-ov');
     const sheetBody = $('.rl-bb');
     const closeButton = $('.rl-x');
@@ -640,7 +640,7 @@ namespace looprail {
       const s = known(it.dataset.id ?? '');
       const brief = s.brief ?? { path: '', text: '' };
       opener = btn;
-      $('.rl-bt .t').innerHTML = 'Brief for <b>' + E(s.name) + '</b>';
+      looprail.markup.put($('.rl-bt .t'), 'Brief for <b>' + E(s.name) + '</b>');
       $('.rl-bt .p').textContent = brief.path;
       $('.rl-bnote').hidden = !looprail.markdown.hasPlaceholder(brief.text, s.path);
       sheetBody.replaceChildren(looprail.markdown.brief(brief.text, s.path));

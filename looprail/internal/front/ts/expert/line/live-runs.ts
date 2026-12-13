@@ -198,7 +198,7 @@ namespace looprail.liveRuns {
           }
           if (box.dataset.sig !== html) {
             box.dataset.sig = html;
-            box.innerHTML = html;
+            looprail.markup.put(box, html);
             redraw = true;
           }
         }

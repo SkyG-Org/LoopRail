@@ -6,11 +6,12 @@ This folder holds the TypeScript of the two web pages `--web` serves, the Simple
 
 | Folder | Holds |
 | ------ | ----- |
-| `common/` | The modules both pages share, such as `escape.ts` (the one `esc`), `values.ts` (secret names), `json.ts` (the value component), `live-modal.ts` (the modal shell) and `events.d.ts`, the `--std` events the Simple page reads, which `TestEventTypesMatchTheProtocol` holds to `front/events`. |
+| `common/` | The modules both pages share, such as `escape.ts` (the one `esc`), `markup.ts` (the one way in for built HTML), `values.ts` (secret names), `json.ts` (the value component) and `events.d.ts` (the `--std` events the Simple page reads). `TestEventTypesMatchTheProtocol` holds those to `front/events`. |
 | `simple/` | The Simple page, with its `tsconfig.json`. |
 | `expert/<area>/` | The Expert page, one folder per area, such as `page/` and `shell/`, with one `tsconfig.json` for the page in `expert/`. |
 | `stamp/` | The Go command `go generate` runs after `tsc`, below. |
-| `load.js` | What the unit tests load the compiled scripts with. |
+| `tsbuild/` | The Go package `stamp` and the pages' tests read a tsconfig with: its `outDir`, and the hash of the sources it compiles. |
+| `load.js` | What the unit tests load the compiled scripts with, from the `outDir` of each page's `tsconfig.json`. |
 
 Each tsconfig takes its files by glob: its own `**/*.ts` and `../common/**/*.ts`. A new file needs no change to a tsconfig.
 
@@ -34,13 +35,13 @@ Each file is a script, not a module, and puts what it exports in a namespace und
 
 ## How a page carries its scripts
 
-`tsc` writes each page's files under its Go package, in `assets/gen/`, which Git ignores, with the paths they have under `ts/`. Each package embeds the whole of its `assets/`.
+`tsc` writes each page's files under its Go package, in the `outDir` of the page's `tsconfig.json`, `assets/gen/`, which Git ignores, with the paths they have under `ts/`. Each package embeds the whole of its `assets/`. The tsconfig is the one place that names the folder: `stamp` writes it into the package as `builtDir`, and `load.js` reads it.
 
-- The Expert page: `loadAssets` in `render/design.go` names its scripts by base name, in `pageScripts`, `stateScripts` and `theme-head.js`, and joins them in that order. It reads each from `assets/gen/`, and from nowhere else. The live set is `live.js` first, then every other `live*.js` by base name. Two compiled scripts of one base name panic.
-- The Simple page: `common` and `scripts` in `web2/web2.go` list its compiled files in order: `common/escape.js`, `common/format.js`, `common/kit.js`, `common/values.js`, `common/json.js`, `common/content.js`, `common/markdown.js`, `common/live-chips.js`, `common/live-header.js`, `common/live-modal.js` and `common/live-opctl.js`; then `render.SimpleScript`, markdown-it and the Expert page's live scripts that `simpleScripts` in `render/design.go` names, `live.js` first; then `simple/page.js`.
+- The Expert page: `loadAssets` in `render/design.go` names its scripts by base name, in `pageScripts`, `stateScripts` and `theme-head.js`, and joins them in that order. It reads each from `builtDir`, and from nowhere else. The live set is `live.js`, then `live-answer.js`, which the scripts that answer a request read as they load (`liveHead`), then every other `live*.js` by base name, which `TestTheLiveScriptsLoadInTheirOrder` holds. Two compiled scripts of one base name panic.
+- The Simple page: `common` and `scripts` in `web2/web2.go` list its compiled files in order: `common/escape.js`, `common/markup.js`, `common/format.js`, `common/kit.js`, `common/values.js`, `common/json.js`, `common/content.js`, `common/markdown.js`, `common/live-chips.js`, `common/live-header.js`, `common/live-modal.js` and `common/live-opctl.js`. Then come `render.SimpleScript`, markdown-it and the Expert page's live scripts that `simpleScripts` in `render/design.go` names, in the live order, as `TestTheSimplePageCarriesItsLiveScriptsInTheLiveOrder` holds. Last comes `simple/page.js`.
 - The Simple page's body is `data-page="simple"`, which runs `live.js` headless: it follows the run's events and starts the scripts that draw the Expert page's requests, modals, controls, outputs and Ask Operator view, and paints none of the header, which the server draws.
-- A shared module is carried by each page that lists it. The Expert page carries `escape.js` and `format.js` first, so every script after them can use them, and `values.js`, `json.js` and `content.js` after `kit.js`.
-- The MCP app, `mcpserver/app.html`, carries `escape.js`, `values.js` and `json.js`, and `json.css`, inlined as it is served, through `render.JSONScript` and `render.JSONStyle`.
+- A shared module is carried by each page that lists it. The Expert page carries `escape.js`, `markup.js` and `format.js` first, so every script after them can use them, and `values.js`, `json.js` and `content.js` after `kit.js`.
+- The MCP app, `mcpserver/app.html`, carries `escape.js`, `markup.js`, `values.js` and `json.js`, and `json.css`, inlined as it is served, through `render.JSONScript` and `render.JSONStyle`.
 - `content.ts` names the addresses of the server's content route, which the Expert page reads through `looprail.live` and the Simple page's Steps panel on Show log.
 - The Steps panel is drawn on the server, in `web2/steps.go` and `web2/assets/page.html.tmpl`, with the headings, section order and `lv-` class names of `expert/detail/live-detail.ts` and `expert/line/live-io.ts`, copied, not shared. `TestTheStepsPanelReadsAsTheExpertPage` in `web2` fails when one of those headings or classes is no longer in the Expert page. [What the Simple page does on the server](#what-the-simple-page-does-on-the-server) lists the rest.
 - The Simple page draws its values on the server with `render.Value`, the twin of `json.ts`'s `value`. A shared module whose name starts with `live`, as `common/live-chips.ts`, the header's path chips, or `common/live-modal.ts`, is in the Expert page's live set, so its static page leaves it out.
@@ -74,7 +75,14 @@ Run this in `looprail/`, once in a fresh clone and again after a change to a `.t
 go generate ./...
 ```
 
-Each page's package has two `//go:generate` lines: `tsc -p ../ts/<page>`, then `go run ../ts/stamp ../ts assets/gen`. The stamp removes each compiled script whose `.ts` is gone, and writes `ts_gen.go`, which Git ignores and which declares `run_go_generate_in_looprail_first`. The package refers to it, so a `go build` before `go generate` fails with `undefined: run_go_generate_in_looprail_first`: the compiler's own message names the command.
+Each page's package has two `//go:generate` lines: `tsc -p ../ts/<page>`, then `go run ../ts/stamp ../ts/<page>`. The stamp reads the page's `tsconfig.json`, removes each compiled script of its `outDir` whose `.ts` is gone, and writes `ts_gen.go`, which Git ignores. It declares four constants:
+
+- `run_go_generate_in_looprail_first`, which the package refers to, so a `go build` before `go generate` fails with `undefined: run_go_generate_in_looprail_first`. An undefined symbol carries no prose, so its name says the command; the comments above the `//go:generate` lines, and the panic of a script that is not built, say `the page's scripts are not built: run "go generate ./..." in looprail/ (or looprail-dev gen)`.
+- `builtDir`, the `outDir` from the package's folder, where the package reads its scripts.
+- `builtSources`, the page's tsconfig folder from the root of the module.
+- `builtFrom`, the hash of the `tsconfig.json` and the `.ts` files it compiles (`tsbuild.Hash`).
+
+In a test binary, `render` and `web2` recompute `builtFrom` as they load their scripts, at package init (`tsbuild.Fresh`). They read the sources at `builtSources` in the checkout the binary was compiled in, wherever it runs, and panic with the words above when the sources changed since the build. A test of any package that imports either fails before it runs, so no test runs on stale scripts. Such packages include `parity`, `cli` and `sitegen/sitetest`, which also read the compiled files on disk. A released binary carries no sources and checks nothing.
 
 `looprail-dev` runs `go generate ./...` before every command that compiles Go, in the checkout or in the staged copy a check makes. The nix packages run it before they build, with `typescript` from nixpkgs, and CI runs it before `go list` and `go test`. Nothing reaches the network.
 
@@ -82,8 +90,12 @@ Each page's package has two `//go:generate` lines: `tsc -p ../ts/<page>`, then `
 
 A module that decides with no page under it has its tests beside it, as `<name>.test.js`, such as `common/format.test.js`. They run under `node --test` on the compiled scripts.
 
-- A test loads what it tests with `require('<path to ts>/load.js').load('common/format')`, which runs the compiled scripts named, by their path under `ts/` without `.ts`, in one global scope, and returns `looprail`.
+- A test loads what it tests with `require('<path to ts>/load.js').load('common/format')`, which runs the compiled scripts named, by their path under `ts/` without `.ts`, in one global scope, and returns `looprail`. It finds them in the `outDir` of the page's `tsconfig.json`: `simple/` names the Simple page's, and every other the Expert page's.
 - `TestPageModulesInNode` in `render` finds every `*.test.js` under `ts/`, so a new test needs no change to it. A test that fails fails it.
+- `common/schema.cases.json` holds the page's reading of an input's text, `kit.schema`, to the run's, `Draft.Check` in `front/confirm` and `FromText`: each case is `{name, schema, text, json | error, page?}`, and `kit.test.js` and `TestAnInputsTextIsReadByTheSharedSchemaCases` run them all.
+  - `json` is the JSON the page writes of the value, which the run reads as the same value.
+  - `error` is the run's message, where the page's check fails too.
+  - A case with `page: "unchecked"` has a pattern only Go reads, such as `\A`, `(?P<n>…)` or `[[:alpha:]]`: the page cannot compile it and passes over it, as it never refuses on a schema rule.
 - The tests are JavaScript: the shell has no Node declarations for `tsc`.
 
 ## The root

@@ -262,13 +262,17 @@ namespace looprail.confirm {
     return !t.trim() && f.required ? 'is required' : '';
   }
 
+  // MAX_INT is the largest int of the run, Go's int on a 64-bit machine.
+  const MAX_INT = BigInt('9223372036854775807');
+
   // limitProblem is what is wrong with a limit's text, or '', as the
   // confirmation's Draft.Check says it: front/confirm/testdata/limits.json
-  // holds both to the same cases.
+  // holds both to the same cases. A limit is digits only, with no sign, of at
+  // least 1 and at most the run's largest int, compared as a BigInt.
   export function limitProblem(text: string, isCapped: boolean): string {
     const t = text.trim();
     if (!t) return isCapped ? 'needs a whole number of at least 1' : '';
-    if (!/^\d+$/.test(t) || Number(t) < 1) return JSON.stringify(t) + ' is not a whole number of at least 1';
+    if (!/^\d+$/.test(t) || BigInt(t) < BigInt(1) || BigInt(t) > MAX_INT) return JSON.stringify(t) + ' is not a whole number of at least 1';
     return '';
   }
 

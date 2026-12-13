@@ -604,6 +604,18 @@ def "test affected selects what a read_by_tests file or folder names, and less w
   assert equal (affected [site/mds/usage.md looprail/internal/a/sub/s.go] ($reads | reject "site/mds/usage.md")) [$"($m)/internal/a/sub"]
 }
 
+def "test a change to the pages' lint config runs the render package's tests" [] {
+  let top = ^git rev-parse --show-toplevel | str trim
+  let m = $affected_module
+  let front = {|d| { path: $"($m)/internal/front/($d)", dir: $"looprail/internal/front/($d)", deps: [] } }
+  let pkgs = [(do $front render) (do $front confirm) (do $front web2)]
+  let reads = go-packages $top read_by_tests
+  for f in [looprail/internal/front/biome.json looprail/internal/front/lint/html-sinks.grit looprail/internal/front/lint/README.md] {
+    assert equal (affected-selection [$f] $pkgs $reads $m) [$"($m)/internal/front/render"] $"($f) does not run the render tests"
+  }
+  assert equal (affected-selection [looprail/internal/front/ts/common/schema.cases.json] $pkgs $reads $m) [$"($m)/internal/front/render" $"($m)/internal/front/confirm" $"($m)/internal/front/web2"]
+}
+
 def "test affected selects everything for the module and flake files and with no merge base" [] {
   for f in [looprail/go.mod looprail/go.sum flake.nix flake.lock] {
     assert equal (affected [docs/other.md $f] (affected-reads)) ["./..."] $"($f) does not select everything"
@@ -1632,6 +1644,7 @@ def main [] {
     { name: "Go test JSON includes outcomes and diagnostics", run: { test Go test JSON includes outcomes and diagnostics } }
     { name: "affected selects the package a change is in and its importers, and no other", run: { test affected selects the package a change is in and its importers, and no other } }
     { name: "affected selects what a read_by_tests file or folder names, and less without the entry", run: { test affected selects what a read_by_tests file or folder names, and less without the entry } }
+    { name: "a change to the pages' lint config runs the render package's tests", run: { test a change to the pages' lint config runs the render package's tests } }
     { name: "affected selects everything for the module and flake files and with no merge base", run: { test affected selects everything for the module and flake files and with no merge base } }
     { name: "affected selects nothing for a change that reaches no package", run: { test affected selects nothing for a change that reaches no package } }
     { name: "test affected and race run go test on what the changes of the branch reach", run: { test test affected and race run go test on what the changes of the branch reach } }

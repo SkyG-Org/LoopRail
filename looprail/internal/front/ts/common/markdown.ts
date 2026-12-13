@@ -75,9 +75,14 @@ namespace looprail.markdown {
   const host = globalThis as Host;
   const esc = looprail.escape.esc;
   const REF = /\{\{[\s\S]*?\}\}/g;
-  const MARK = /(\d+)/g;
+  // A reference with no value is its number between U+E000 and U+E001,
+  // which pass through markdown-it as text, in a listing and a link too. They
+  // are written as escapes: a literal one is invisible, an editor may strip
+  // it, and then MARK is every number in the text (sourceRules in
+  // render/tslint_test.go fails one).
+  const MARK = /\uE000(\d+)\uE001/g;
   const MARK_URL = /%EE%80%80(\d+)%EE%80%81/g;
-  const PRIVATE = /[]/g;
+  const PRIVATE = /[\uE000\uE001]/g;
   let engine: MarkdownIt | null = null;
 
   // allowed is a link to http(s), a #section or a relative path. A path
@@ -149,7 +154,7 @@ namespace looprail.markdown {
       const v = typeof refs === 'function' ? refs(ref.slice(2, -2).trim()) : undefined;
       if (v !== undefined && v !== null) return String(v).replace(PRIVATE, '');
       marked.push(ref);
-      return '' + (marked.length - 1) + '';
+      return '\uE000' + (marked.length - 1) + '\uE001';
     });
   }
 
@@ -179,7 +184,7 @@ namespace looprail.markdown {
   export function container(source: unknown, opts?: Options): HTMLDivElement {
     const box = document.createElement('div');
     box.className = opts && opts.cls ? 'md ' + opts.cls : 'md';
-    box.innerHTML = html(source, opts);
+    looprail.markup.put(box, html(source, opts));
     return box;
   }
 
