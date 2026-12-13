@@ -36,7 +36,11 @@ const MachineLinePrefix = "looprail-run:"
 const defaultLimit = 20
 
 // maxChanges is the most changes a since answer gives: the newest, with
-// how many it left out, which get_looprail_steps with since gives.
+// how many it left out, which get_looprail_steps with since gives. It is
+// 25, not the 40 that #1573 proposed, so that a since answer on a long
+// nested run stays under the 16 KiB a client reads (maxAnswer in
+// size_test.go): each change names the step's whole path twice, and with
+// 40 the since answer of that test holds about 17.9 KB.
 const maxChanges = 25
 
 // maxSteps is the most steps a live run may have for a normal or full
