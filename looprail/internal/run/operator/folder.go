@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 )
 
 // Dir is the operator folder's name inside a run folder.
@@ -202,41 +204,10 @@ func allocate(dir string, p numbered, claim func(path string) error) (int, error
 // appears whole: it is written aside and linked into place, which fails when
 // the name is taken.
 func createNumbered(dir string, p numbered, data []byte) (int, error) {
-	tmp, err := writeTemp(dir, data)
+	tmp, err := fsx.CreateTemp(dir, "write", data, 0)
 	if err != nil {
 		return 0, err
 	}
 	defer os.Remove(tmp)
 	return allocate(dir, p, func(path string) error { return os.Link(tmp, path) })
-}
-
-func writeTemp(dir string, data []byte) (string, error) {
-	tmp, err := os.CreateTemp(dir, ".write-*")
-	if err != nil {
-		return "", err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return "", err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmp.Name())
-		return "", err
-	}
-	return tmp.Name(), nil
-}
-
-// writeAtomic replaces path with data, so a reader sees the old file or the
-// new one, never part of it.
-func writeAtomic(path string, data []byte) error {
-	tmp, err := writeTemp(filepath.Dir(path), data)
-	if err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return nil
 }

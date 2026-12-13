@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 )
 
 // Write writes each file r rewrites, whole or not at all, and records in r
@@ -45,11 +47,11 @@ func write(f *File) error {
 	backup := ""
 	if !f.Tracked {
 		backup = BackupPath(f.Path, f.From)
-		if err := replace(backup, data, info.Mode().Perm()); err != nil {
+		if err := fsx.Replace(backup, data, fsx.Options{Mode: info.Mode().Perm()}); err != nil {
 			return fmt.Errorf("cannot keep a copy in %s: %w", backup, err)
 		}
 	}
-	if err := replace(f.Path, []byte(f.After), info.Mode().Perm()); err != nil {
+	if err := fsx.Replace(f.Path, []byte(f.After), fsx.Options{Mode: info.Mode().Perm()}); err != nil {
 		if backup != "" {
 			_ = os.Remove(backup)
 		}
@@ -74,42 +76,11 @@ func Writable(path string) error {
 		return err
 	}
 	_ = fh.Close()
-	tmp, err := tempBeside(path)
+	tmp, err := fsx.CreateTemp(filepath.Dir(path), filepath.Base(path), nil, 0)
 	if err != nil {
 		return err
 	}
-	_ = tmp.Close()
-	return os.Remove(tmp.Name())
-}
-
-// tempBeside makes the temporary file through which path is replaced, in
-// the same folder.
-func tempBeside(path string) (*os.File, error) {
-	return os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
-}
-
-// replace writes data to path through a temporary file beside it and a
-// rename, so path holds the old bytes or the new ones, never a part.
-func replace(path string, data []byte, mode os.FileMode) error {
-	tmp, err := tempBeside(path)
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	_, err = tmp.Write(data)
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(name, mode)
-	}
-	if err == nil {
-		err = os.Rename(name, path)
-	}
-	if err != nil {
-		_ = os.Remove(name)
-	}
-	return err
+	return os.Remove(tmp)
 }
 
 // GitState says whether git tracks path, and whether it has changes not yet

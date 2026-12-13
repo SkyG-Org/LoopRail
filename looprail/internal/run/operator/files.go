@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 )
 
 // WriteAnswer writes the answer to a person's question to the next
@@ -39,7 +40,7 @@ func (f *Folder) WriteReflection(text string) (string, error) {
 	if err := os.MkdirAll(f.root, 0o755); err != nil {
 		return "", err
 	}
-	if err := writeAtomic(f.ReflectionPath(), []byte(withNewline(f.hidden(text)))); err != nil {
+	if err := fsx.Replace(f.ReflectionPath(), []byte(withNewline(f.hidden(text))), fsx.Options{}); err != nil {
 		return "", fmt.Errorf("reflection: %w", err)
 	}
 	return f.ReflectionPath(), nil

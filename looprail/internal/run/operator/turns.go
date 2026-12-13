@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 )
 
 // TurnKind is what one turn of the operator is for.
@@ -94,7 +95,7 @@ func (f *Folder) SetCurrent(session string, t Turn) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(path, append(b, '\n'))
+	return fsx.Replace(path, append(b, '\n'), fsx.Options{})
 }
 
 // Current reads the turn in progress of session.
@@ -293,7 +294,7 @@ func (f *Folder) WriteQuestion(n int, q askhuman.Request) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(f.TurnDir(n), questionFile), append(b, '\n'))
+	return fsx.Replace(filepath.Join(f.TurnDir(n), questionFile), append(b, '\n'), fsx.Options{})
 }
 
 // ReadQuestion reads the question of proposal turn n.

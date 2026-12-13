@@ -10,6 +10,7 @@ import (
 	"slices"
 	"syscall"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 )
 
@@ -119,7 +120,7 @@ func Create(home string) (*File, error) {
 		if err := checkNew(f); err != nil {
 			return f, err
 		}
-		if err := writeAtomic(f.Resolved, []byte(header)); err != nil {
+		if err := fsx.Replace(f.Resolved, []byte(header), fsx.Options{DirMode: 0o700, Sync: true}); err != nil {
 			return f, err
 		}
 		return Load(home)
@@ -164,7 +165,7 @@ func update(home string, change func(*Editor) error) error {
 	if err != nil {
 		return fmt.Errorf("the change would break the file, so it was not written: %w", err)
 	}
-	if err := writeAtomic(f.Resolved, out); err != nil {
+	if err := fsx.Replace(f.Resolved, out, fsx.Options{DirMode: 0o700, Sync: true}); err != nil {
 		return err
 	}
 	if slices.Contains(e.touched, "telemetry.enabled") {
@@ -198,37 +199,6 @@ func Lock(home string) (func(), error) {
 	return func() { fh.Close() }, nil
 }
 
-// writeAtomic replaces path whole: a temp file in its folder, at mode 0600
-// before any content, synced, then renamed over it.
-func writeAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	err = tmp.Chmod(0o600)
-	if err == nil {
-		_, err = tmp.Write(data)
-	}
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(name, path)
-	}
-	if err != nil {
-		os.Remove(name)
-	}
-	return err
-}
-
 // mirrorTelemetry keeps off in telemetry's state file the same as
 // telemetry.enabled, so an older looprail stays off, and marks the file
 // moved. A file that does not parse is written anew, as telemetry on did
@@ -255,5 +225,5 @@ func mirrorTelemetry(home string, enabled bool) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(path, append(out, '\n'))
+	return fsx.Replace(path, append(out, '\n'), fsx.Options{DirMode: 0o700, Sync: true})
 }

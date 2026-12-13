@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
@@ -25,7 +26,7 @@ func (s Sessions) Save(recs map[string]engine.SessionRecord) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(s.Dir, SessionsFile), append(b, '\n'))
+	return fsx.Replace(filepath.Join(s.Dir, SessionsFile), append(b, '\n'), fsx.Options{Sync: true})
 }
 
 // ReadSessions reads the session records of the run folder dir, none when

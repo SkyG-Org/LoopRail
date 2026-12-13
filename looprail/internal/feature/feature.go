@@ -1,15 +1,12 @@
 // Package feature holds what the features that run beside a command share:
 // telemetry, the update check and the notifier. Their switch variables, the
-// rule for a release build, whether a writer reaches a person at a
-// terminal, and replacing a small state file whole. It imports nothing of
-// looprail, so each of them can use it.
+// rule for a release build, and whether a writer reaches a person at a
+// terminal. It imports nothing of looprail, so each of them can use it.
 package feature
 
 import (
-	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -51,39 +48,4 @@ func Terminal(w io.Writer) bool {
 	// /dev/null is a character device too, and a notice must reach a person.
 	null, err := os.Stat(os.DevNull)
 	return err != nil || !os.SameFile(fi, null)
-}
-
-// WriteFile replaces path whole, making its folder at mode 0700, so a
-// reader never sees half a file.
-func WriteFile(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	tmp, err := WriteTemp(dir, filepath.Base(path)+".*.tmp", data)
-	if err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return nil
-}
-
-// WriteTemp writes data to a new temp file in dir named after pattern, as
-// os.CreateTemp names it, and returns its path. A failed write leaves no
-// file.
-func WriteTemp(dir, pattern string, data []byte) (string, error) {
-	f, err := os.CreateTemp(dir, pattern)
-	if err != nil {
-		return "", err
-	}
-	_, werr := f.Write(data)
-	cerr := f.Close()
-	if err := errors.Join(werr, cerr); err != nil {
-		os.Remove(f.Name())
-		return "", err
-	}
-	return f.Name(), nil
 }

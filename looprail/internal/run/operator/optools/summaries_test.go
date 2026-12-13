@@ -14,8 +14,8 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-// writeState writes the record of the run folder dir, with steps.
-func writeState(t *testing.T, dir string, steps ...engine.StepState) {
+// writeRunState writes the record of the run folder dir, with steps.
+func writeRunState(t *testing.T, dir string, steps ...engine.StepState) {
 	t.Helper()
 	b, err := json.Marshal(rundir.State{Looprail: "loop", Steps: steps})
 	if err != nil {
@@ -41,13 +41,13 @@ func writeSummary(t *testing.T, path, text string, n int) {
 func childRun(t *testing.T) string {
 	t.Helper()
 	runDir := t.TempDir()
-	writeState(t, runDir,
+	writeRunState(t, runDir,
 		engine.StepState{Name: "child", Kind: spec.KindLooprail, Status: engine.Failed, Loops: 1},
 		engine.StepState{Name: "code", Kind: spec.KindAgent, Status: engine.Pending})
 	loop := filepath.Join(runDir, "steps", "child", "1")
 	inner := engine.StepState{Name: "inner", Kind: spec.KindAgent, Status: engine.Failed}
-	writeState(t, filepath.Join(loop, "run"), inner)
-	writeState(t, filepath.Join(loop, "items", "1", "run"), inner)
+	writeRunState(t, filepath.Join(loop, "run"), inner)
+	writeRunState(t, filepath.Join(loop, "items", "1", "run"), inner)
 
 	writeSummary(t, filepath.Join(runDir, "steps", "child", "0", engine.FailureSummaryFile), "child loop 0", 1)
 	writeSummary(t, filepath.Join(loop, "items", "0", engine.FailureSummaryFile), "child item 0", 2)

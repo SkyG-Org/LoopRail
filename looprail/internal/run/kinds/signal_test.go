@@ -249,7 +249,7 @@ func TestASignalThatCannotBeKeptAsTheRunStopsLeavesATrace(t *testing.T) {
 		spoil func(signals string) error
 	}{
 		{"marking the wait", func(signals string) error { return os.WriteFile(signals, nil, 0o644) }},
-		{"writing the signal", func(signals string) error { return os.MkdirAll(filepath.Join(signals, "q.json.tmp"), 0o755) }},
+		{"writing the signal", func(signals string) error { return os.MkdirAll(filepath.Join(signals, "q.json", "full"), 0o755) }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			runDir := t.TempDir()

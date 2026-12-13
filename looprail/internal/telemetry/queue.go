@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/feature"
+	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
 )
 
 func queuePath(dir string) string { return filepath.Join(dir, "queue.jsonl") }
@@ -133,7 +133,7 @@ func writeLines(path string, lines []string) error {
 		b.WriteString(l)
 		b.WriteByte('\n')
 	}
-	return feature.WriteFile(path, []byte(b.String()))
+	return fsx.Replace(path, []byte(b.String()), fsx.Options{DirMode: 0o700})
 }
 
 // capLines drops the oldest lines until the queue fits its cap.
