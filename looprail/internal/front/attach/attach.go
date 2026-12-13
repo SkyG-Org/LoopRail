@@ -4,6 +4,11 @@
 // replies.jsonl. It gives the front end the content.Reader that reads what
 // the events point to. A run folder an older looprail wrote has no
 // events.jsonl, and Attach refuses it.
+//
+// A front end that follows a runner wraps itself in an Adapter, which
+// applies each event to a front/model Run and hands the model, the change
+// and the content reader on. The Adapter lives here, so the model never
+// reaches internal/run/ through front/content.
 package attach
 
 import (

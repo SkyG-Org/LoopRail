@@ -1,7 +1,9 @@
 // Package term holds the terminal text helpers: the step table, the compact
 // line, the operator's response as lines, a declaration in words, and the
 // painting and layout they share with the terminal front end. The painting
-// is the output package's, ui: its palette and its escapes.
+// is the output package's, ui: its palette and its escapes. It is the text
+// of looprail watch and the TUI's shared helpers, draws front/model steps,
+// and imports nothing under internal/run/ but run/logs.
 package term
 
 import (

@@ -3,7 +3,8 @@
 // value came from, the check that only its owner can read and write it,
 // the move of the older JSON files into it, and locked atomic writes. The
 // features read their settings through it, and none keeps a file of its
-// own.
+// own. The guide's Configuration page, site/mds/configuration.md, says what
+// a person sees.
 package userconfig
 
 import (

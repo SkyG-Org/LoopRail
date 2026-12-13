@@ -1,7 +1,9 @@
 // Package follow is the one call by which a front end follows a run: run,
 // which follows the runner it started, runs status, which follows a run by
 // its folder or id, and the MCP server, which follows every run it
-// reports, each hand their front end to Attach.
+// reports, each hand their front end to Attach. A command of internal/cli
+// reaches it through attachFront in cli/follow.go, and it follows each run
+// into a model.Run.
 package follow
 
 import (

@@ -1,5 +1,8 @@
 // Package migrate rewrites a looprail file to a later spec version where the
 // change is mechanical, and names the places a person must change by hand.
+// It holds the migrators, each breaking version's in v<version>.go, and
+// plans and writes the update of a file and of what it runs. looprail
+// migrate, the offer to update and migrate_looprail call it.
 //
 // A Doc is the file as written, TOML or JSON. It edits the text itself, by
 // the byte ranges a lossless scan of the file finds for each key, so every

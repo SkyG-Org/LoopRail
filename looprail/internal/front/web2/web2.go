@@ -68,6 +68,14 @@
 // a slot. The
 // rendering holds no looprail's or step's name: everything it shows comes
 // from the design and the events.
+//
+// front/web serves it beside the Expert page. It takes the run's progress,
+// timings and estimate from front/progress and keeps only their words.
+// View.Text gives the status bar's words as one line, which the MCP server's
+// progress notifications send. It renders agent text on the server through
+// lrinfo.MD, in md.go, and strips it to plain text with plain wherever it
+// clips a line. Its tests replay trimmed copies of real runs' events.jsonl,
+// in testdata/, which the tests of optools read too.
 package web2
 
 import (

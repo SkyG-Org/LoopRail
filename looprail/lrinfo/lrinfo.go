@@ -2,6 +2,13 @@
 // looprail: the pages of the spec `looprail spec` prints and a file's static
 // inputs. It sits outside internal/ so that program can import it, and it only
 // passes on what looprail's own code produces, so the two can't drift apart.
+// It also holds the one Markdown renderer, MD, which the site builds on.
+//
+// The site's pages and the Spec page render through MD: sitegen/guide passes
+// its own Link, which turns a link into the page's anchor and records each
+// that goes nowhere. MD names each heading with the one slug,
+// internal/anchor's, which specdoc writes its links with too, so a link the
+// spec checks goes to an id the page has.
 package lrinfo
 
 import (

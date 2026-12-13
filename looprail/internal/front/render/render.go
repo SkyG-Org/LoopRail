@@ -1,5 +1,16 @@
 // Package render draws a self-contained Line, Detail and Setup page for a file,
 // a folder of looprails, or a live run.
+//
+// The page's CSP allows no external host, so a library the page uses is
+// vendored, unmodified, in assets/vendor/, with its licence; its README
+// records each file's version, source and sha256, and a test fails when a
+// file differs. ts/common/markdown.ts wraps markdown-it, and every view that
+// shows agent text renders it through that wrapper.
+//
+// Every page draws a value through the one value component, json.ts's
+// value; Value, in value.go, draws the same markup on the server, for the
+// Simple page and a page looprail render wrote. ts/README.md says who draws
+// with which.
 package render
 
 import (

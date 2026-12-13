@@ -1,7 +1,9 @@
 // Package fsx replaces a file whole, so a reader sees the old file or the
 // new one, never part of it. Each write goes through a temp file of its own
 // beside the target, named .<base>.*.tmp, so two writers to one path never
-// share one. It imports nothing of looprail.
+// share one. Replace's Options set the file's mode, make its folder, fsync
+// it, and run a last check before the rename. Every writer that replaces a
+// file goes through Replace. It imports nothing of looprail.
 package fsx
 
 import (

@@ -2,8 +2,16 @@
 // into notifications, when a run needs a person, fails or ends, and hands
 // them to sinks: the freedesktop notification server on Linux, and the
 // person's notify command, which reads each as JSON on stdin. It runs in
-// the runner, the one writer of a run's events, and imports nothing under
-// run/.
+// the runner, the one writer of a run's events. It imports protocol/events
+// and nothing under run/. It holds the notifier's settings, the classifier
+// of the events and the rate-limited dispatcher. The guide's Notifications
+// page, site/mds/notifications.md, says what a person sees.
+//
+// Notifications are off in a Go test binary, the runners it starts included,
+// so no test reaches the desktop or runs a notify command it did not give. A
+// test that checks what a run notifies sets LOOPRAIL_NOTIFY_TEST_SINK
+// (EnvTestSink) to a file, which the runner appends each notification to as
+// a JSON line, as internal/cli/notify_test.go does.
 package notify
 
 import (

@@ -4,7 +4,7 @@
 // tool's result and where attachments may come from and uploads go.
 //
 // It imports nothing under internal/run/ or internal/front/, so any front end
-// may use it.
+// may import it.
 package askhuman
 
 import (

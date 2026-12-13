@@ -4,7 +4,7 @@
 // serves the spec, and the site is built from both.
 // nix/dev/generated-files.toml lists what it writes, and a test
 // keeps the two in step.
-// Run it from looprail/: go run ./cmd/looprail-gen
+// Run it from looprail/: go run ./cmd/looprail-gen. looprail-dev gen runs it.
 package main
 
 import (

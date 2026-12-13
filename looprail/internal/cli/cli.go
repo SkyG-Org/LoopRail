@@ -1,4 +1,61 @@
-// Package cli holds the looprail commands.
+// Package cli holds the looprail commands: the registry, registry.go, and a
+// file per command.
+//
+// # Commands
+//
+// Each command is a node of the registry, declared in a file of its own,
+// which adds it with register from its init. A subcommand names its
+// parent's path in parent. Dispatch, the help, help --json, the usage
+// errors, the completions and the command line's pages of the guide all
+// read that tree, so a new command edits no shared table.
+//
+// TestEveryNodeIsComplete asks each node, hidden ones included, for a
+// summary, details, an example that calls it and exit codes, and a
+// top-level one for a group and a position of its own. It also asks for a
+// completion kind for each argument and each flag that takes a value, flag
+// rules that name only its own flags, and a --json flag exactly when it has
+// an output schema.
+//
+// Every command prints through front/ui: an Out made for its writer from the
+// call's environment, and its helpers. A command writes no escape code,
+// imports no lipgloss and writes no usage line by hand, since usageError
+// builds it from the node. TestSourceDrawsOnTheOutputPackage, which the
+// generated check runs, holds the rule: no non-test file here writes an ANSI
+// escape, imports lipgloss, or writes a usage line of its own outside
+// help.go.
+//
+// looprail's own completions come from looprail completion
+// bash|zsh|fish|nushell, in completion.go, whose scripts ask the binary and
+// walk its registry to complete commands, flags and values.
+//
+// # Old names
+//
+// To rename a command, give its node the new name, and add the old path to
+// its aliases with until, the date the hint says it works until. Nothing
+// expires by the clock, and an alias marked removed runs nothing, names the
+// new command and exits 2. A command replaced by another path (replacedBy
+// on its node) can carry until too, which its hint prints the same way an
+// alias's does, as notify detail and notify command set, clear and show do
+// with notifyMovesUntil.
+//
+// A call by an alias runs the command, and records the old name as alias on
+// its telemetry command event. At a terminal it prints `looprail: "ask" is
+// now "runs ask"; the old name works until <date>.` at most once a day,
+// never for a quiet command. help <old name> shows the command's help.
+// TestOldNamesGuideGivesTheCLIsDates holds the "Old names" table of
+// site/mds/configuration.md to every old name the CLI still takes, with its
+// date or "no date".
+//
+// An alias works for at least 90 days and two releases. status and answer,
+// now runs status and runs answer, keep theirs for 180 days, and until the
+// alias field shows them in under about 5% of those commands' calls.
+//
+// # Runs
+//
+// cli runs no looprail in its own process: every mode of run starts the
+// runner with runner.Start and attaches to it, and a command that follows a
+// run reaches its front end through attachFront, in follow.go, which calls
+// front/follow. looprail-dev check parity fails on a call of runner.Run here.
 package cli
 
 import (

@@ -2,7 +2,9 @@
 // Luna and Gemini Decision 1, which several providers serve over three wire
 // formats. Request and Response are shaped as the System One format of its
 // name, and Decide translates them to and from the provider's format. It
-// knows nothing of looprail files.
+// knows nothing of looprail files. It holds the providers' presets.
+//
+// Its tests' helpers, with the fake server, are in systemonetest.
 package systemone
 
 import (
