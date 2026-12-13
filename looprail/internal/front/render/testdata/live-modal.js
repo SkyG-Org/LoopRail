@@ -3,7 +3,8 @@
 // sets: make refuses a modal with no data-el; a modal opens with the page
 // behind inert and not scrolling, focus inside, Tab kept in and focus back
 // once Esc or the scrim closes it; one modal is open at a time; its size,
-// its foot in view and its body that scrolls; busy; the toast; the queue,
+// its foot in view and its body that scrolls; busy, with focus on an
+// answer, on body or with no close button; the toast; the queue,
 // in arrival order, once a modal of the shell or a dialog that is not the
 // shell's closes; the free callback, once such a dialog closes, never in
 // the middle of an open, and unsubscribed; an onOpen that throws, which
@@ -114,9 +115,27 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(document.activeElement === $('.x', b.sheet) && $$('[data-answer]', b.foot).every(e => e.disabled) && b.sheet.getAttribute('aria-busy') === 'true', 'busy did not move focus to the close button and disable the answers');
  b.busy(false);
  check($$('[data-answer]', b.foot).every(e => !e.disabled) && !b.sheet.hasAttribute('aria-busy'), 'busy off did not give the answers back');
+ // With focus outside the sheet, on body, busy moves it to the close
+ // button too.
+ /** @type {HTMLElement} */ (document.activeElement).blur();
+ check(document.activeElement === document.body, 'focus did not leave the sheet');
+ b.busy(true);
+ check(document.activeElement === $('.x', b.sheet) && $$('[data-answer]', b.foot).every(e => e.disabled), 'busy with focus on body did not move it to the close button');
+ b.busy(false);
  b.busy(true);
  key(document.activeElement, 'Escape');
  check(!b.isOpen() && $$('[data-answer]', b.foot).every(e => !e.disabled), 'Esc did not close a busy modal, or left its answers disabled');
+ // A modal made without close goes busy without throwing, and still
+ // disables its answers.
+ const bare = M.make({ el: 'demo-bare' });
+ bare.foot.innerHTML = '<button type="button" data-answer>Yes</button><button type="button" data-answer>No</button>';
+ bare.open(opener);
+ $('[data-answer]', bare.foot).focus();
+ bare.busy(true);
+ check($$('[data-answer]', bare.foot).every(e => e.disabled) && bare.sheet.getAttribute('aria-busy') === 'true', 'busy on a modal without close did not disable its answers');
+ bare.busy(false);
+ check($$('[data-answer]', bare.foot).every(e => !e.disabled), 'busy off on a modal without close did not give the answers back');
+ bare.close();
 
  // The toast, one for the page.
  M.toast('First.');
