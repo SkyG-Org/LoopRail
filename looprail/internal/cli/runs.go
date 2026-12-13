@@ -205,13 +205,19 @@ func painter(o *ui.Out, c ui.Color) func(string) string {
 	return func(s string) string { return o.Paint(c, s) }
 }
 
+// endedBadly reports whether a run's state is an end other than passed:
+// failed, with or without its exit code, cancelled or interrupted.
+func endedBadly(state string) bool {
+	return strings.HasPrefix(state, events.EndFailed) || state == events.EndCancelled || state == events.EndInterrupted
+}
+
 // stateDraw draws a run's state: in Good when it passed, in Bad when it
-// failed, and otherwise plain, which is nil.
+// ended otherwise, and otherwise plain, which is nil.
 func stateDraw(o *ui.Out, state string) func(string) string {
 	switch {
-	case state == "passed":
+	case state == events.EndPassed:
 		return painter(o, ui.Good)
-	case strings.HasPrefix(state, "failed"):
+	case endedBadly(state):
 		return painter(o, ui.Bad)
 	}
 	return nil

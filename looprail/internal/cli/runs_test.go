@@ -423,8 +423,15 @@ func TestACancelledRunReadsCancelled(t *testing.T) {
 	if got := w.exit(t); got != 1 || !strings.Contains(w.out.String(), "run wf-1  cancelled") {
 		t.Errorf("the watch exits %d:\n%s", got, w.out.String())
 	}
-	if runs, err := listRuns(p); err != nil || len(runs) != 1 || runs[0].State != rundir.EndCancelled {
-		t.Errorf("looprail runs lists %+v, %v", runs, err)
+	runs, err := listRuns(p)
+	if err != nil || len(runs) != 1 || runs[0].State != rundir.EndCancelled {
+		t.Fatalf("looprail runs lists %+v, %v", runs, err)
+	}
+	var colored bytes.Buffer
+	co := &ui.Out{W: &colored, Color: true, Width: 200}
+	writeRuns(co, runs, p)
+	if !strings.Contains(colored.String(), co.Paint(ui.Bad, "cancelled")) {
+		t.Errorf("a cancelled run is not drawn as bad:\n%q", colored.String())
 	}
 	got := hookFor(t, map[string]any{"tool_name": "mcp__looprail__get_looprail_status", "tool_input": map[string]any{"run_id": "wf-1"}, "cwd": p}, home)
 	if !strings.HasPrefix(got, "⚙ wf wf-1: cancelled, ") {
