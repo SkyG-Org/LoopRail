@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/lrp"
 )
 
 // Result is a plan of one or more files, and once written, what writing did.
@@ -248,7 +249,7 @@ func (p *planner) planFile(path string) (File, *Doc) {
 		f.Error = fmt.Sprintf("%s: spec_version: %v", path, err)
 		return f, d
 	}
-	if compareVersions(from, p.opts.To) > 0 {
+	if lrp.CompareVersionStrings(from, p.opts.To) > 0 {
 		f.Status = Newer
 		return f, d
 	}
@@ -299,15 +300,6 @@ func loadErrors(path string, d *Doc, to string) []string {
 		out = append(out, e.Error())
 	}
 	return out
-}
-
-func compareVersions(a, b string) int {
-	va, errA := spec.ParseVersion(a)
-	vb, errB := spec.ParseVersion(b)
-	if errA != nil || errB != nil {
-		return strings.Compare(a, b)
-	}
-	return va.Compare(vb)
 }
 
 // OlderMajor tells whether the plan rewrites a file of an older spec major
