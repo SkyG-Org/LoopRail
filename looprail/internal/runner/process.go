@@ -22,6 +22,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
 	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -681,8 +682,7 @@ func (r *replies) follow(f *rundir.RepliesFollower) {
 // such word leaves the stream to the replies files. It says whether in
 // ended with the word.
 func (r *replies) lines(in io.Reader) bool {
-	sc := bufio.NewScanner(in)
-	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	sc := events.NewScanner(in)
 	for sc.Scan() {
 		switch line := sc.Text(); {
 		case line == endMsg:
