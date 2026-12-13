@@ -73,7 +73,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
  await send({ type: 'snapshot', run: { state: 'starting', loop: 'ship' }, steps: [], requests: [], limits: {} });
- const opener = $('#theme-toggle');
+ const opener = $('#theme-open');
  opener.focus();
 
  // The review opens by itself in a modal dialog, filled in, with every

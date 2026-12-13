@@ -1,6 +1,6 @@
 // status-simple-switch.js feeds the Expert page status --web served the
 // snapshot it gave, from window.statusFed, and checks its header: one
-// selector of the views, before the theme toggle, whose Simple leads to
+// selector of the views, before the Theme button, whose Simple leads to
 // simple, with Expert marked on the Line, where the address opens the
 // step; its entries in one row, each at least 44px high; Setup and Expert
 // change the view in place, with no page load, though the page is not at
@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const simple = entry('simple');
  check(simple.getAttribute('href') === 'simple', 'Simple is ' + simple.outerHTML);
  check(nav.closest('header.top .hdr-right'), 'the selector is not in the title row');
- check(nav.compareDocumentPosition($('#theme-toggle')) & Node.DOCUMENT_POSITION_FOLLOWING, 'the selector comes after the theme toggle');
+ check(nav.compareDocumentPosition($('#theme-open')) & Node.DOCUMENT_POSITION_FOLLOWING, 'the selector comes after the Theme button');
  await until(() => mode() === 'line', 'the Line');
  const on = $('.pageswitch [aria-current="page"]');
  check(on && on === entry('expert'), 'the selector does not mark Expert on the Line: ' + nav.outerHTML);

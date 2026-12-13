@@ -13,6 +13,7 @@ events = "needs-input,error,done,-done.passed"
 
 [web]
 first_page = "expert"           # default: "simple"
+theme_mode = "dark"             # default: "auto"
 
 [global_limits]
 agent = 2
@@ -25,6 +26,7 @@ agent = 2
 - `run.dir` may start with `~` for your home. A relative folder is read against the working directory, as `LOOPRAIL_RUN_DIR` is.
 - `web.first_page` is the page `run --web` and `runs status --web` open first: exactly `simple`, the [Simple page](glossary.md#simple-page), or `expert`, the [Expert page](glossary.md#expert-page). Each page links to the other, as [The Simple and Expert pages](running.md#the-simple-and-expert-pages) says. Any other value, `Expert` too, is refused, in the file, in `config set` and in `LOOPRAIL_WEB_FIRST_PAGE`, with an error that names the two.
 - If you ran `--web` before, you now land on the Simple page. `looprail config set web.first_page expert` keeps the Expert page first.
+- `web.theme_mode`, `web.theme_style` and `web.color_vision` are the look of the run pages, which their [Theme dialog](looprail-page.md#the-views) sets as you pick. `theme_mode` takes `auto`, which follows the device, `light` or `dark`. `theme_style` takes `autumn`, `hearth`, `oat`, `ink-and-cream`, `clay`, `moss`, `plum`, `harbour`, `tidewater`, `kingfisher` or `letterpress`. `color_vision` takes `none`, `protanopia`, `deuteranopia` or `tritanopia`. Any other value is refused, with an error that names the ones it takes. The dialog unsets a key you set back to its default.
 
 ## Every setting
 
@@ -38,6 +40,9 @@ agent = 2
 | `update.check` | none | `LOOPRAIL_UPDATE_CHECK`, `DO_NOT_TRACK=1` | `true` |
 | `run.dir` | none | `LOOPRAIL_RUN_DIR` | each project's own runs folder |
 | `web.first_page` | none | `LOOPRAIL_WEB_FIRST_PAGE` | `simple` |
+| `web.theme_mode` | none | none | `auto` |
+| `web.theme_style` | none | none | `autumn` |
+| `web.color_vision` | none | none | `none` |
 | `global_limits.agent`, `.shell`, `.mcp`, `.api` | `--kind-limit kind=N` on `run` and `mcp` | none | 30, 10 per CPU, 50, 50 |
 
 The file never holds what changes what a run does or where its data goes. `LOOPRAIL_MODELS`, `LOOPRAIL_MCP_SERVERS`, `LOOPRAIL_TELEMETRY_URL`, `LOOPRAIL_UPDATE_URL` and every flag of one run stay in the environment and on the command line. Telemetry's ID, queue and notice, the update check's cache in `~/.looprail/update/` and the slots in `~/.looprail/slots/` are state, not settings, and stay where they are.

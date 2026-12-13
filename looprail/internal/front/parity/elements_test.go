@@ -223,7 +223,7 @@ func TestEveryElementHasAPaneOrAnExemption(t *testing.T) {
 
 func TestTheAssetsNameTheElementsTheyDraw(t *testing.T) {
 	web := webElements(t, assets)
-	for _, want := range []string{"run-bar", "line", "rows", "trail", "failure", "theme-toggle", "chooser", "controls"} {
+	for _, want := range []string{"run-bar", "line", "rows", "trail", "failure", "theme", "chooser", "controls"} {
 		if !slices.Contains(web, want) {
 			t.Errorf("the page's assets name no data-el=%q: %v", want, web)
 		}
@@ -278,15 +278,15 @@ func TestCoverageNamesAPaneWithNoEntry(t *testing.T) {
 func TestCoverageNamesWhatIsWrongWithAnEntry(t *testing.T) {
 	e := elements{
 		Element: []element{{Web: "line", Pane: "steps", Facts: []string{"steps", "colour"}}, {Web: "gone", Pane: "steps"}, {Web: "rows"}, {Web: "line", Pane: "steps"}},
-		Exempt:  []exemption{{Web: "theme-toggle", What: "the theme toggle"}, {What: "hover highlights", Reason: "no hover"}},
+		Exempt:  []exemption{{Web: "theme", What: "the Theme button and its dialog"}, {What: "hover highlights", Reason: "no hover"}},
 	}
-	got := coverage(e, []string{"line", "rows", "theme-toggle"}, []string{"steps"})
+	got := coverage(e, []string{"line", "rows", "theme"}, []string{"steps"})
 	want := []string{
 		`../parity.toml lists data-el="gone", which no element of the page has`,
 		`data-el="line" compares the fact "colour", which the replay does not read`,
 		`data-el="line" has 2 entries in ../parity.toml`,
 		`data-el="rows" names no pane of the TUI in ../parity.toml, nor is it exempt`,
-		`the exemption of theme-toggle in ../parity.toml gives no reason`,
+		`the exemption of theme in ../parity.toml gives no reason`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("coverage %q, want %q", got, want)

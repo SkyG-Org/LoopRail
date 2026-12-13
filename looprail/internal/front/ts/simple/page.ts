@@ -1,11 +1,12 @@
 // The simple page's script. The server renders the page, and each change
 // of the run as the HTML of the parts it changed: this swaps those parts
-// in, counts the clocks on, sets the run's title through the reply route,
-// and keeps the theme. A part's first change that draws it as the server
-// drew it in the page leaves it as it is. The header's path chips copy
-// their paths as looprail.chips says, and the header is drawn anew once a
-// chip's "copied" ends, with the tip under the chip the pointer is on. The
-// Run details card and its folds stay open or closed as a person left them
+// in, counts the clocks on and sets the run's title through the reply
+// route; looprail.theme draws the Theme dialog. A part's first change
+// that draws it as the server drew it in the page leaves it as it is.
+// The header's path chips copy their paths as looprail.chips says, and the
+// header is drawn anew once a chip's "copied" ends, with the tip under
+// the chip the pointer is on. The Run details card and its folds stay open
+// or closed as a person left them
 // while their part is swapped, and each value's chip opens the value viewer
 // of looprail.json, which is in no part. The focus and the scroll inside a
 // part stay where they were, but for a Steps panel drawn for another pin,
@@ -590,28 +591,6 @@ function showOperator(on: boolean, focus = false): void {
   }
 }
 
-const themeKey = 'looprail-theme';
-
-function dark(): boolean {
-  const root = document.documentElement;
-  if (root.dataset.theme) return root.dataset.theme === 'dark';
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
-}
-
-function labelTheme(button: HTMLElement): void {
-  button.setAttribute('aria-label', dark() ? 'Switch to the light theme' : 'Switch to the dark theme');
-}
-
-function toggleTheme(button: HTMLElement): void {
-  document.documentElement.dataset.theme = dark() ? 'light' : 'dark';
-  try {
-    localStorage.setItem(themeKey, document.documentElement.dataset.theme);
-  } catch {
-    // no storage: the choice lasts until the page reloads
-  }
-  labelTheme(button);
-}
-
 function start(): void {
   document.documentElement.classList.add('js');
   keepDrawn();
@@ -620,8 +599,6 @@ function start(): void {
   document.addEventListener('toggle', toggled, true);
   document.addEventListener('click', (e: MouseEvent) => {
     const t = e.target instanceof Element ? e.target : null;
-    const theme = t?.closest<HTMLElement>('[data-theme-toggle]');
-    if (theme) toggleTheme(theme);
     if (t?.closest('[data-retitle]')) retitle();
     if (t?.closest('[data-op-open]')) {
       if (operatorShown()) closeOperator();
@@ -663,8 +640,6 @@ function start(): void {
   });
   window.addEventListener('popstate', () => follow());
   window.addEventListener('hashchange', () => showOperator(location.hash === '#operator'));
-  const theme = document.querySelector<HTMLElement>('[data-theme-toggle]');
-  if (theme) labelTheme(theme);
   setInterval(tick, 1000);
   tick();
   stamps(document.body);

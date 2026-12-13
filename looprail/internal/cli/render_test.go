@@ -1050,7 +1050,7 @@ func TestRenderFolderShowsEachStepsBrief(t *testing.T) {
 }
 
 // lineMarks are on the Line page.
-var lineMarks = []string{`id="theme-toggle"`, `<section class="railhost"`, `<ol class="stepdata" hidden>`}
+var lineMarks = []string{`id="theme-open"`, `<section class="railhost"`, `<ol class="stepdata" hidden>`}
 
 func TestRenderDrawsTheLinePage(t *testing.T) {
 	file := renderPage(t, writeRenderLooprail(t))

@@ -82,7 +82,7 @@ func TestThePageAddressServesTheFirstPage(t *testing.T) {
 }
 
 // Each page's selector of the views links to the other page's own
-// address, once, before the theme toggle, which it reaches from every
+// address, once, before the Theme button, which it reaches from every
 // address the page has, whichever page comes first.
 func TestEachPageSwitchesToTheOther(t *testing.T) {
 	links := map[string]string{"expert": `<a href="simple" data-to="simple"`, "simple": `<a href="expert#overview~line" data-to="expert"`}
@@ -102,8 +102,8 @@ func TestEachPageSwitchesToTheOther(t *testing.T) {
 			if n := strings.Count(body, link); n != 1 {
 				t.Fatalf("expert first %v: %q has %d links to the other page", expertFirst, at, n)
 			}
-			if toggle := map[string]string{"simple": `<button class="theme-toggle"`, "expert": `id="theme-toggle"`}[page]; strings.Index(body, link) > strings.Index(body, toggle) {
-				t.Errorf("expert first %v: on %q the selector comes after the theme toggle", expertFirst, at)
+			if button := strings.Index(body, `id="theme-open"`); button < 0 || strings.Index(body, link) > button {
+				t.Errorf("expert first %v: on %q the selector comes after the Theme button", expertFirst, at)
 			}
 			other := map[string]string{"simple": "expert", "expert": "simple"}[page]
 			from, err := url.Parse("/test/" + at)

@@ -93,9 +93,14 @@ func TestEveryPageHasTheLayout(t *testing.T) {
 				}
 			}
 			for _, want := range []string{
-				`id="theme-toggle"`,
+				`id="theme-open"`,
+				`aria-haspopup="dialog"`,
 				`localStorage.getItem("looprail-theme")`,
-				`localStorage.setItem("looprail-theme"`,
+				`localStorage.getItem("looprail-theme-style")`,
+				`localStorage.getItem("looprail-color-vision")`,
+				`stores = { mode: "looprail-theme", style: "looprail-theme-style", vision: "looprail-color-vision" }`,
+				`:root[data-palette="letterpress"] {`,
+				`:root[data-vision="tritanopia"] {`,
 				"body::before",
 				"--rails: light-dark(",
 				".tk-s {",
@@ -104,8 +109,8 @@ func TestEveryPageHasTheLayout(t *testing.T) {
 					t.Errorf("the page lacks %s", want)
 				}
 			}
-			if !regexp.MustCompile(`(?s)<div class="tools" role="group"[^>]*>\s*<button\s+class="btn theme-toggle"`).MatchString(header.FindString(page)) {
-				t.Error("the header does not end with the group of buttons that holds the theme toggle")
+			if !regexp.MustCompile(`(?s)<div class="tools" role="group"[^>]*>\s*<button\s+class="btn theme-open"\s+id="theme-open"`).MatchString(header.FindString(page)) {
+				t.Error("the header does not end with the group of buttons that holds the Theme button")
 			}
 			// What a page loads is the src or href of any element but <a>.
 			// A link a person follows loads nothing, so it may go to

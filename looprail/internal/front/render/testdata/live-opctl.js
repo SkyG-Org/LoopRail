@@ -42,8 +42,8 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  await until(() => $('header.top .hdr-right .pageswitch') && document.body.dataset.mode === 'line', 'the selector of the views');
  const right = $('header.top .hdr-right'), wrap = $('.opwrap', right);
- check(wrap && wrap.dataset.part === 'op' && !wrap.previousElementSibling && wrap.nextElementSibling.dataset.part === 'views' && wrap.nextElementSibling.nextElementSibling.id === 'theme-toggle',
-  'the title row\'s right is not Ask Operator, the selector and the theme: ' + [...right.children].map(e => e.className).join(', '));
+ check(wrap && wrap.dataset.part === 'op' && !wrap.previousElementSibling && wrap.nextElementSibling.dataset.part === 'views' && wrap.nextElementSibling.nextElementSibling.id === 'theme-open',
+  'the title row\'s right is not Ask Operator, the selector and the Theme button: ' + [...right.children].map(e => e.className).join(', '));
  check(!$('.opmode') && !$('.modes') && !sw('operator'), 'the Expert page has an Ask Operator link of its own');
  check(!ctl(), 'the control shows before the part came');
  check(current(sw('expert')) && !current(sw('simple')), 'the selector does not mark Expert: ' + $('.pageswitch').outerHTML);

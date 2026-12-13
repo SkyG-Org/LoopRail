@@ -99,6 +99,12 @@ func buildKeys() []Key {
 			Doc: "One runs folder for every project; ~ is your home.", check: checkDir},
 		{Name: "web.first_page", Type: String, Default: FirstPageSimple, Env: EnvFirstPage,
 			Doc: "The page run --web and runs status --web open first: simple or expert. Each page links to the other.", check: checkFirstPage},
+		{Name: KeyThemeMode, Type: String, Default: ThemeModes[0],
+			Doc: "The mode of the run pages: auto follows the device, or light or dark. Their Theme dialog sets it.", check: oneOf(ThemeModes)},
+		{Name: KeyThemeStyle, Type: String, Default: ThemeStyles[0],
+			Doc: "The style of the run pages, one of their eleven palettes: " + list(ThemeStyles) + ". Their Theme dialog sets it.", check: oneOf(ThemeStyles)},
+		{Name: KeyColorVision, Type: String, Default: ColorVisions[0],
+			Doc: "The colour vision the run pages move the kind and state colours apart for: none, protanopia, deuteranopia or tritanopia. Their Theme dialog sets it.", check: oneOf(ColorVisions)},
 	}
 	defaults := spec.DefaultKindLimits(runtime.NumCPU())
 	for _, kind := range spec.KindLimitKeys {
@@ -332,6 +338,25 @@ func checkFirstPage(v any) error {
 		return nil
 	}
 	return fmt.Errorf("takes %s or %s, not %q", FirstPageSimple, FirstPageExpert, v)
+}
+
+// oneOf takes the values exactly as they are written, and refuses any
+// other naming them.
+func oneOf(values []string) func(any) error {
+	return func(v any) error {
+		if slices.Contains(values, v.(string)) {
+			return nil
+		}
+		return fmt.Errorf("takes %s, not %q", list(values), v)
+	}
+}
+
+// list is values as a person reads them: a, b or c.
+func list(values []string) string {
+	if len(values) < 2 {
+		return strings.Join(values, "")
+	}
+	return strings.Join(values[:len(values)-1], ", ") + " or " + values[len(values)-1]
 }
 
 func checkLimit(v any) error {

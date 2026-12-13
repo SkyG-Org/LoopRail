@@ -39,7 +39,7 @@ func TestEveryPageShowsTheBuiltVersionAndTheGitHubLink(t *testing.T) {
 				t.Errorf("%s of the build %q: the release label is %q, want %s linking %q", name, c.version, m, c.label, c.href)
 			}
 			if m := github.FindStringSubmatch(head); m == nil || m[1] != build.Repo {
-				t.Errorf("%s: no GitHub link to %s after the theme toggle: %q", name, build.Repo, m)
+				t.Errorf("%s: no GitHub link to %s after the Theme button: %q", name, build.Repo, m)
 			}
 		}
 	}
@@ -152,7 +152,7 @@ const harness = `
         var gh = document.querySelector("header .tools a.github");
         must(gh && gh.getAttribute("aria-label") === "GitHub" && gh.textContent.trim() === "",
             "the GitHub link's name is not GitHub");
-        must(gh.previousElementSibling && gh.previousElementSibling.id === "theme-toggle", "the GitHub link is not next to the theme toggle");
+        must(gh.previousElementSibling && gh.previousElementSibling.id === "theme-open", "the GitHub link does not follow the Theme button");
         must(gh.tabIndex === 0, "the GitHub link is out of the tab order");
         gh.focus();
         must(document.activeElement === gh, "the GitHub link takes no focus");

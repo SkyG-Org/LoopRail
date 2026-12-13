@@ -22,7 +22,12 @@ The Line view shows how the steps run. The Setup view shows their configuration.
 - **State.** A looprail that declares [run state](glossary.md#run-state), or runs one that does, shows it as the live pages do, from the same part of the [`design`](../../docs/reference/protocol/events/design.md) event: state chips on the Line's stops, Its state on a looprail stop, and the selector's State after Setup, `#<looprail>~state`. [The State view](state-view.md) says what each shows. A file with no `[state]` draws none of it.
 - **Step details.** A stop's link to every detail opens the step's card (`#<step>`) beside a searchable list of the steps. `j` and `k` move between steps, and `Esc` or Back returns to the Line.
 - **Chooser.** On a folder's page, the page is named after the folder, and the looprail's name in the header opens a list of every looprail, with a search box. Names that match come first, then descriptions, then what the steps and their briefs say.
-- **Theme.** The sun or moon button switches between light and dark. The page starts from the device's theme and remembers the choice in the browser's `localStorage`, as `looprail-theme`.
+- **Theme.** The Theme button, a half-filled circle, opens a small dialog with three choices. A change shows at once and is saved at once, and Reset returns all three to their defaults. Escape, Done, the close button or a click outside closes it.
+  - **Mode** is Auto, which follows the device and changes with it, Light or Dark.
+  - **Style** is Autumn, the default, Hearth, Oat, Ink & Cream, Clay, Moss, Plum, Harbour, Tidewater, Kingfisher or Letterpress. A strip under it shows the style's colours.
+  - **Colour vision** is Standard colours, Protanopia, Deuteranopia or Tritanopia. Each moves the step-kind and state colours further apart, and leaves the page, text and buttons as the style has them.
+  - On the live pages of `run --web` and `runs status --web`, each change is saved to `~/.looprail/config.toml` as [`web.theme_mode`, `web.theme_style` and `web.color_vision`](configuration.md#every-setting), so every later run opens both pages in that look, from the first paint and with scripts off. A choice the file refuses, such as a managed file, says "Not saved" and why, and the tab keeps it until it reloads. The old button's choice in the browser is not carried over.
+  - A page `looprail render` wrote, or a page saved to a file, keeps the three choices in the browser's `localStorage`, as `looprail-theme` (the mode, as the old button kept it), `looprail-theme-style` and `looprail-color-vision`.
 
 ## The live pages
 
@@ -41,7 +46,7 @@ The two pages of `run --web` and `runs status --web`, the [Simple page](glossary
 
 | Part | Holds |
 | ---- | ----- |
-| Title row | The run's [title](operator.md#the-runs-title), or the looprail's name while the run has none, with a pencil. Then the `toml`, `run` and `checkpoint` chips, Ask Operator, the selector of the views and the theme button. |
+| Title row | The run's [title](operator.md#the-runs-title), or the looprail's name while the run has none, with a pencil. Then the `toml`, `run` and `checkpoint` chips, Ask Operator, the selector of the views and the Theme button. |
 | Name line | The looprail's name and the short run id, then the description on one line. A click on the description opens it in full on the Expert page, and a press opens it in place on the Simple page, as [the Simple page](simple-page.md#what-it-is) says. |
 | Run bar | The state pill, then Slots & totals: a meter per [limit](glossary.md#limits) of each agent and of shell, the total tokens, and the code added, removed, edited and read. Then the run time, Connected and Follow live. |
 | Inputs | The run's inputs as `name=value` chips, each value a [JSON value](#json-values), secrets masked, with `+N` for the rest, which opens every input of the run in a modal of its own, on either page. |
@@ -60,7 +65,7 @@ The two pages of `run --web` and `runs status --web`, the [Simple page](glossary
 - Until the run has a limit slot, tokens or code changes, Slots & totals has nothing to show, and both pages hide its chevron.
 - The address names the open sections, as `?open=slots,inputs,now`. Each chevron click rewrites it in place, so a reload or a shared link opens the same sections. Every entry of the selector carries it with its `#…`, so the page it opens opens them too, at its view. Nothing else stores it.
 - As the page scrolls, only the title row and the status bar stay pinned. On the Expert page's desktop layout, whose panes scroll in place of the page, a pane scrolled down drops the other parts until it is back at its top.
-- Under 700 px wide the button rows are centred and fill the width: Ask Operator by its ring alone, the selector across the width that is left and the theme button on one row, and Pause and Stop… as two equal buttons. An open status bar folds to its thin form once the page scrolls.
+- Under 700 px wide the button rows are centred and fill the width: Ask Operator by its ring alone, the selector across the width that is left and the Theme button on one row, and Pause and Stop… as two equal buttons. An open status bar folds to its thin form once the page scrolls.
 
 ## Setup, live
 
