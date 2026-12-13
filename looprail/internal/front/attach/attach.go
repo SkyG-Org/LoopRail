@@ -53,7 +53,8 @@ type options struct {
 
 // Caught has Attach call f once, as soon as front was handed every event
 // written so far: when it waits for the runner's next line, or once it
-// read the last.
+// read the last. An Attach that fails before it caught up never calls f,
+// so its caller learns of the end, and why, only from what Attach returns.
 func Caught(f func()) Option {
 	return func(o *options) { o.caught = f }
 }
@@ -73,10 +74,14 @@ func optionsOf(opts []Option) options {
 // started in a folder of its own and went on in the run folder, Attach goes
 // on reading there, so front sees one stream. A run folder an older
 // looprail wrote, with a state.json and no events.jsonl, fails at once.
-func Attach(ctx context.Context, dir string, front Front, opts ...Option) error {
+func Attach(ctx context.Context, dir string, front Front, opts ...Option) (err error) {
 	o := optionsOf(opts)
-	defer o.caught()
-	if err := hasEvents(ctx, dir); err != nil {
+	defer func() {
+		if err == nil {
+			o.caught()
+		}
+	}()
+	if err = hasEvents(ctx, dir); err != nil {
 		return err
 	}
 	reader := content.Open(dir)

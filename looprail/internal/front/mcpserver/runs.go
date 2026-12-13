@@ -278,6 +278,12 @@ func (t *tracker) caught(fr *followed, front *followFront) {
 	if fr.attempt != front.attempt {
 		return
 	}
+	t.endRead(fr)
+}
+
+// endRead ends fr's first read, if one goes on. It must be called with t.mu
+// held.
+func (t *tracker) endRead(fr *followed) {
 	if !fr.reading {
 		return
 	}
@@ -315,13 +321,16 @@ func (t *tracker) follow(fr *followed, f Facts) {
 		if fr.attempt != front.attempt {
 			return
 		}
-		fr.following, fr.read, fr.reply = false, true, nil
+		// A follow that failed did not end its first read: the read ends
+		// here, once the reason is set, so no status of the run lacks it.
 		if t.ctx.Err() == nil {
 			fr.followErr, fr.legacy = "", errors.Is(err, attach.ErrNoEvents)
 			if err != nil {
 				fr.followErr = "reading the run's events: " + err.Error()
 			}
 		}
+		t.endRead(fr)
+		fr.following, fr.read, fr.reply = false, true, nil
 		// A process the server started meanwhile has events of its own.
 		if fr.facts.Gen != fr.gen && t.ctx.Err() == nil {
 			t.follow(fr, fr.facts)
