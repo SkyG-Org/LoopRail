@@ -62,10 +62,12 @@ func fit(most int, size func(k int) int) int {
 }
 
 // The kinds of page a get_looprail_steps cursor names: a page of the run's
-// steps, or of one step's parts.
+// steps, a page of the steps that changed since a cursor, or a page of one
+// step's parts.
 const (
-	stepsPage = 's'
-	partsPage = 'p'
+	stepsPage   = 's'
+	changedPage = 'c'
+	partsPage   = 'p'
 )
 
 // pageCursor is the opaque next_page of a page of kind that starts at the
@@ -74,15 +76,23 @@ func pageCursor(kind byte, key string) string {
 	return base64.RawURLEncoding.EncodeToString(append([]byte{kind, ' '}, key...))
 }
 
-// pageKey is the key of the cursor page, which a page of kind gave.
+// pageKinds name the answer each kind of page is of, as an error says it.
+var pageKinds = map[byte]string{
+	stepsPage:   "the steps, without since",
+	changedPage: "the steps that changed, with since",
+	partsPage:   "one step, with step",
+}
+
+// pageKey is the key of the cursor page, which a page of kind gave. A
+// cursor of another kind is an error that names the answer it is of, so
+// that the client calls again with that answer's arguments.
 func pageKey(page string, kind byte) (string, error) {
 	b, err := base64.RawURLEncoding.DecodeString(page)
-	if err != nil || len(b) < 2 || b[0] != kind || b[1] != ' ' {
-		what := "a list of steps"
-		if kind == partsPage {
-			what = "one step"
-		}
-		return "", errors.New("page is not a next_page that an answer of " + what + " gave: call again with the next_page of the last answer and the same other arguments")
+	if err != nil || len(b) < 2 || pageKinds[b[0]] == "" || b[1] != ' ' {
+		return "", errors.New("page is not a next_page that an answer of get_looprail_steps gave: call again with the next_page of the last answer and the same other arguments")
+	}
+	if b[0] != kind {
+		return "", errors.New("page is the next_page of an answer of " + pageKinds[b[0]] + ", and this call asks for " + pageKinds[kind] + ": call again with the same other arguments as the answer that gave it")
 	}
 	return string(b[2:]), nil
 }
@@ -99,58 +109,89 @@ type stepsQuery struct {
 	cursor, since, expired *uint64
 }
 
-// stepRow is one step of a StepsOutput, and whether it is of an earlier
+// stepRef is one step a page of steps may give: the step, the item of it
+// that under names, which it gives alone, and whether it is of an earlier
 // loop.
-type stepRow struct {
-	row     StepRowOutput
+type stepRef struct {
+	s       *model.Step
+	item    *model.Item
 	earlier bool
 }
 
+// row is the row of the step at now.
+func (r stepRef) row(m *model.Run, now time.Time) StepRowOutput {
+	if r.earlier {
+		return StepRowOutput{StepOutput: stepOutput(r.s, now, false), Attempts: attemptOutputs(r.s.Attempts), Dropped: r.s.Dropped}
+	}
+	row := StepRowOutput{StepOutput: runStepOutput(m, r.s, now, false), Attempts: attemptOutputs(r.s.Attempts), Dropped: r.s.Dropped}
+	if r.item != nil {
+		row.Items = []ItemOutput{itemOutput(r.item)}
+	}
+	return row
+}
+
 // stepsOutput is the page q names of the steps of the run rv, at now: its
-// steps in run order, then those of earlier loops. A step whose row alone
-// is over maxPage comes in short, as shortRow makes it.
+// steps in run order, then those of earlier loops. It builds the rows of
+// that page only. A step whose page alone is over maxPage comes in short,
+// as shortRow makes it.
+//
+// A page of a since answer names its kind in its cursor, so that a page
+// that follows it once the since cursor expired, as expired says, lists
+// every step from the first rather than every step from the cursor's,
+// which would leave out the steps before it that did not change.
 func stepsOutput(rv runView, q stepsQuery, now time.Time) (StepsOutput, error) {
-	rows, err := stepRows(rv, q.under, now)
+	refs, err := stepRefs(rv, q.under, q.changed)
 	if err != nil {
 		return StepsOutput{}, err
 	}
+	kind := byte(stepsPage)
 	if q.changed != nil {
-		rows = slices.DeleteFunc(rows, func(r stepRow) bool { return !q.changed[r.row.Name] })
+		kind = changedPage
 	}
 	if q.page != "" {
-		name, err := pageKey(q.page, stepsPage)
+		name, err := pageKey(q.page, kind)
 		if err != nil {
-			return StepsOutput{}, err
+			// A page of a since answer whose cursor expired since starts
+			// at the first step.
+			if _, e := pageKey(q.page, changedPage); e != nil || q.expired == nil {
+				return StepsOutput{}, err
+			}
+		} else {
+			i := slices.IndexFunc(refs, func(r stepRef) bool { return r.s.Name == name })
+			if i < 0 {
+				return StepsOutput{}, errors.New("page names step " + strconv.Quote(name) + ", which the run no longer lists so: call again without page")
+			}
+			refs = refs[i:]
 		}
-		i := slices.IndexFunc(rows, func(r stepRow) bool { return r.row.Name == name })
-		if i < 0 {
-			return StepsOutput{}, errors.New("page names step " + strconv.Quote(name) + ", which the run no longer lists so: call again without page")
-		}
-		rows = rows[i:]
 	}
-	page := func(k int) StepsOutput {
+	most := min(pageLimit(q.limit), len(refs))
+	rows := make([]StepRowOutput, most)
+	for i, r := range refs[:most] {
+		rows[i] = r.row(rv.m, now)
+	}
+	// page is the page of the rows from the ref first, then next_page
+	// names the ref next.
+	page := func(first int, rows []StepRowOutput, next int) StepsOutput {
 		out := StepsOutput{RunID: rv.facts.ID, Steps: []StepRowOutput{}, Cursor: q.cursor, Since: q.since, Expired: q.expired}
-		for _, r := range rows[:k] {
-			if r.earlier {
-				out.Earlier = append(out.Earlier, r.row)
+		for i, r := range rows {
+			if refs[first+i].earlier {
+				out.Earlier = append(out.Earlier, r)
 			} else {
-				out.Steps = append(out.Steps, r.row)
+				out.Steps = append(out.Steps, r)
 			}
 		}
-		if k < len(rows) {
-			out.NextPage = pageCursor(stepsPage, rows[k].row.Name)
+		if next < len(refs) {
+			out.NextPage = pageCursor(kind, refs[next].s.Name)
 		}
 		return out
 	}
-	most := min(pageLimit(q.limit), len(rows))
-	for i := range rows[:most] {
-		shortRow(&rows[i].row, func(r StepRowOutput) bool {
-			alone := page(0)
-			alone.Steps = []StepRowOutput{r}
-			return len(asJSON(alone))+room <= maxPage
+	for i := range rows {
+		shortRow(&rows[i], func(r StepRowOutput) bool {
+			return len(asJSON(page(i, []StepRowOutput{r}, i+1))) <= maxPage
 		})
 	}
-	return page(fit(most, func(k int) int { return len(asJSON(page(k))) })), nil
+	k := fit(most, func(k int) int { return len(asJSON(page(0, rows[:k], k))) })
+	return page(0, rows[:k], k), nil
 }
 
 // shortRow leaves out of the row r, while a page of it alone does not fit,
@@ -166,22 +207,44 @@ func shortRow(r *StepRowOutput, fits func(StepRowOutput) bool) {
 			return
 		}
 	}
+	var parts []leavable
 	if len(r.Outputs) > 0 {
-		if r.LeftOut, r.Outputs = append(r.LeftOut, "outputs"), nil; fits(*r) {
-			return
-		}
+		parts = append(parts, leavable{"outputs", func() { r.Outputs = nil }})
 	}
 	if len(r.Attempts) > 0 {
-		if r.LeftOut, r.Attempts = append(r.LeftOut, "attempts"), nil; fits(*r) {
+		parts = append(parts, leavable{"attempts", func() { r.Attempts = nil }})
+	}
+	// The outputs come first, so they are not among the largest fields.
+	for _, f := range fieldsOf(&r.StepOutput, append(slices.Clone(stepKeeps), "outputs")...) {
+		parts = append(parts, leavable{f.name, f.v.SetZero})
+	}
+	leaveOut(parts, func(left []string) bool {
+		r.LeftOut = left
+		return fits(*r)
+	})
+}
+
+// leavable is a part of an answer that a page may leave out: its name, and
+// what clears it.
+type leavable struct {
+	name  string
+	clear func()
+}
+
+// leaveOut clears the parts in order while the answer does not fit, as
+// fits says once it set in the answer the names of the parts left out,
+// left: the answer holds them when leaveOut returns. Each caller orders its
+// parts: the largest first, after those a page leaves out first.
+func leaveOut(parts []leavable, fits func(left []string) bool) {
+	var left []string
+	for _, p := range parts {
+		if fits(left) {
 			return
 		}
+		p.clear()
+		left = append(left, p.name)
 	}
-	for _, f := range fieldsOf(&r.StepOutput, stepKeeps...) {
-		f.v.SetZero()
-		if r.LeftOut = append(r.LeftOut, f.name); fits(*r) {
-			return
-		}
-	}
+	fits(left)
 }
 
 // stepKeeps and itemKeeps are the fields of a step and of an item, by their
@@ -229,36 +292,37 @@ func setField(p any, name string, v any) {
 	}
 }
 
-// stepRows are the rows of the steps of the run rv, at now, in run order:
-// its steps, then those of earlier loops. With under, they are only the
-// step or the item under names, and the steps below it; a for_each step's
-// item gives the step with that item alone.
-func stepRows(rv runView, under string, now time.Time) ([]stepRow, error) {
-	var rows []stepRow
+// stepRefs are the steps of the run rv in run order: its steps, then those
+// of earlier loops. With under, they are only the step or the item under
+// names, and the steps below it; a for_each step's item gives the step with
+// that item alone. Then with changed, they are only those it names.
+func stepRefs(rv runView, under string, changed map[string]bool) ([]stepRef, error) {
+	var refs []stepRef
 	var each *model.Step
 	var item *model.Item
 	if under != "" && rv.m.Step(under) == nil {
 		each, item = stepAt(rv.m, under)
 	}
 	for _, s := range rv.m.Steps {
-		row := StepRowOutput{StepOutput: runStepOutput(rv.m, s, now, false), Attempts: attemptOutputs(s.Attempts), Dropped: s.Dropped}
 		switch {
 		case s == each && item != nil:
-			row.Items = []ItemOutput{itemOutput(item)}
-		case !below(s.Name, under):
-			continue
+			refs = append(refs, stepRef{s: s, item: item})
+		case below(s.Name, under):
+			refs = append(refs, stepRef{s: s})
 		}
-		rows = append(rows, stepRow{row: row})
 	}
 	for _, s := range rv.m.Earlier {
 		if below(s.Name, under) {
-			rows = append(rows, stepRow{row: StepRowOutput{StepOutput: stepOutput(s, now, false), Attempts: attemptOutputs(s.Attempts), Dropped: s.Dropped}, earlier: true})
+			refs = append(refs, stepRef{s: s, earlier: true})
 		}
 	}
-	if under != "" && len(rows) == 0 {
+	if under != "" && len(refs) == 0 {
 		return nil, missing("run %s has no step or item %q, nor a step below it", rv.facts.ID, under)
 	}
-	return rows, nil
+	if changed != nil {
+		refs = slices.DeleteFunc(refs, func(r stepRef) bool { return !changed[r.s.Name] })
+	}
+	return refs, nil
 }
 
 // below says whether the step name is the step or item path names, or a
@@ -443,12 +507,14 @@ func headParts(h *StepPartOutput) []stepPart {
 	}
 	slices.SortStableFunc(fields, func(a, b headField) int { return b.size - a.size })
 	var parts []stepPart
+	var leave []leavable
 	for _, f := range fields {
-		parts = append(parts, stepPart{f.kind, f.name, f.v.Interface()})
-		if f.v.SetZero(); len(asJSON(*h))+room <= maxPage {
-			break
-		}
+		leave = append(leave, leavable{f.name, func() {
+			parts = append(parts, stepPart{f.kind, f.name, f.v.Interface()})
+			f.v.SetZero()
+		}})
 	}
+	leaveOut(leave, func([]string) bool { return len(asJSON(*h))+room <= maxPage })
 	return parts
 }
 
@@ -466,19 +532,18 @@ func runeEnd(s string, from, end int) int {
 }
 
 // eventsOutput is the events answer of the run rv with the page p: the run
-// in short, as a brief status of it while it is live gives it, and of the
-// page's events as many as fit in maxPage. A run in short too large for a
-// page with one event comes without its largest parts, as shortRun leaves
-// them out, and an event that does not fit alone with its largest fields
-// left out, which left_out names.
+// as a brief status of it gives it, and of the page's events as many as fit
+// in maxPage. A run too large for a page with one event comes without its
+// largest parts, as shortRun leaves them out, and an event that does not
+// fit alone with its largest fields left out, which left_out names.
 func eventsOutput(rv runView, p eventsPage) EventsOutput {
-	base := EventsOutput{RunOutput: runOutput(rv, view{detail: DetailBrief, atWork: true}, time.Now()), Updated: rv.updated, Dropped: p.Dropped}
+	base := EventsOutput{RunOutput: runOutput(rv, view{detail: DetailBrief}, time.Now()), Updated: rv.updated, Dropped: p.Dropped}
 	base.Loop = base.Looprail
 	base.Inputs = rv.facts.Given
 	if in := rv.m.Inputs[""]; in != nil {
 		base.Inputs = in
 	}
-	base.Next = "Call get_looprail_status " + call(map[string]any{"run_id": rv.facts.ID}) + " for the rest of the run: every step, its outputs, tokens and operator."
+	base.Next = "Call get_looprail_status " + call(map[string]any{"run_id": rv.facts.ID}) + " for the rest of the run, such as its operator, and while it is live every step with its outputs and tokens."
 	base.Events = []json.RawMessage{}
 	shortRun(&base, func(o EventsOutput) bool { return len(asJSON(o))+room <= maxPage })
 	evs := slices.Clone(p.Events)
@@ -514,11 +579,10 @@ func eventsOutput(rv runView, p eventsPage) EventsOutput {
 }
 
 // room is what a page keeps to spare once the part it always gives is cut
-// to fit: for one event past an events answer's run in short, an event too
-// large for it coming short, as shortEvent makes it; for the next_page past
-// the one step of a page of steps, as shortRow cuts it; and for the
-// next_page, left_out and piece past the head of a page of a step's parts,
-// as headParts cuts it.
+// to fit: for one event past an events answer's run, an event too large for
+// it coming short, as shortEvent makes it; and for the next_page, left_out
+// and piece past the head of a page of a step's parts, as headParts cuts
+// it.
 const room = 1 << 10
 
 // runParts are the parts of the run in short of an events answer that
@@ -567,15 +631,17 @@ func shortRun(o *EventsOutput, fits func(EventsOutput) bool) {
 		}
 	}
 	slices.SortStableFunc(parts, func(a, b part) int { return b.saves - a.saves })
-	next := o.Next
+	var leave []leavable
 	for _, p := range parts {
-		p.clear(o)
-		o.LeftOut = append(o.LeftOut, p.name)
-		o.Next = next + " This page leaves out the run's " + strings.Join(o.LeftOut, ", ") + ", too large for it: get_looprail_status gives them, get_looprail_requests the pending requests whole, get_looprail_inputs the inputs and get_looprail_steps the steps."
-		if fits(*o) {
-			return
-		}
+		leave = append(leave, leavable{p.name, func() { p.clear(o) }})
 	}
+	next := o.Next
+	leaveOut(leave, func(left []string) bool {
+		if o.LeftOut = left; len(left) > 0 {
+			o.Next = next + " This page leaves out the run's " + strings.Join(left, ", ") + ", too large for it: get_looprail_status gives them, get_looprail_requests the pending requests whole, get_looprail_inputs the inputs and get_looprail_steps the steps."
+		}
+		return fits(*o)
+	})
 }
 
 // shortEvent is the event ev, or when a page of it alone does not fit, the
@@ -601,15 +667,17 @@ func shortEvent(ev json.RawMessage, fits func(json.RawMessage) bool) json.RawMes
 		}
 		return strings.Compare(a, b)
 	})
-	short, left := ev, []string{}
+	var leave []leavable
 	for _, name := range names {
-		delete(fields, name)
-		left = append(left, name)
-		fields["left_out"], _ = json.Marshal(left)
-		short, _ = json.Marshal(fields)
-		if fits(short) {
-			break
-		}
+		leave = append(leave, leavable{name, func() { delete(fields, name) }})
 	}
+	short := ev
+	leaveOut(leave, func(left []string) bool {
+		if len(left) > 0 {
+			fields["left_out"], _ = json.Marshal(left)
+			short, _ = json.Marshal(fields)
+		}
+		return fits(short)
+	})
 	return short
 }

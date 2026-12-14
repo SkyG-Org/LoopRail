@@ -78,10 +78,6 @@ type view struct {
 	expired *uint64
 	// listed is one run of a listing that is not full: the run in short.
 	listed bool
-	// atWork is a brief answer that gives the run as it does while the run
-	// is live, once it ended too: the steps that run or failed, which keeps
-	// it short however many steps the run has.
-	atWork bool
 }
 
 // full says whether the answer gives every part: the full view does, and
@@ -91,10 +87,10 @@ func (v view) full() bool {
 }
 
 // whole says whether the answer gives every step, the tokens, the changes
-// and the outputs: every view does but a listing's and atWork's, and brief
-// and since while the run is live.
+// and the outputs: every view does but a listing's, and brief and since
+// while the run is live.
 func (v view) whole(rv runView) bool {
-	return !v.listed && !v.atWork && (!live(rv.state) || v.since == nil && v.detail != DetailBrief)
+	return !v.listed && (!live(rv.state) || v.since == nil && v.detail != DetailBrief)
 }
 
 // short says whether the answer gives the run in short: a brief or since
@@ -550,9 +546,8 @@ type ChangeOutput struct {
 	Text    string `json:"text"`
 }
 
-// EventsOutput is the answer of get_looprail_events: the run in short, as
-// a brief status of it while it is live shows it, with its static inputs
-// and a page of its events.
+// EventsOutput is the answer of get_looprail_events: the run as a brief
+// status of it shows it, with its static inputs and a page of its events.
 type EventsOutput struct {
 	RunOutput
 	// Loop is the looprail's name, as looprail is, under the key the events
@@ -579,7 +574,7 @@ type EventsOutput struct {
 	Next string `json:"next"`
 	// LeftOut names the parts of the run in short too large for the page,
 	// which it comes without.
-	LeftOut []string `json:"left_out,omitempty" jsonschema:"the parts of the run in short too large for the page, as inputs or pending, which it comes without: next names the calls that give them"`
+	LeftOut []string `json:"left_out,omitempty" jsonschema:"the parts of the run as a brief status gives it too large for the page, as inputs or pending, which it comes without: next names the calls that give them"`
 	// Dropped counts the events after the one asked for that the server no
 	// longer keeps.
 	Dropped int `json:"dropped,omitempty"`
