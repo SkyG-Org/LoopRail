@@ -2,7 +2,9 @@
 // telemetry, the update check and the notifier, and what the config file,
 // front/ui and front/tui read of them: their switch variables' values, the
 // rule for a release build, and whether a writer reaches a person at a
-// terminal. It imports nothing of looprail, so each of them can use it.
+// terminal. It also holds the registry of feature flags, Flags, which the
+// config file's [features] table is built from. It imports nothing of
+// looprail, so each of them can use it.
 package feature
 
 import (

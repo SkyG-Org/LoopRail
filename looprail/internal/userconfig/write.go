@@ -52,9 +52,13 @@ func (e *Editor) Set(name string, v any) error {
 	return nil
 }
 
-// Unset takes name out of the file, when it is there.
+// Unset takes name out of the file, when it is there. It takes a retired
+// flag too, which Set refuses.
 func (e *Editor) Unset(name string) error {
 	k, ok := Lookup(name)
+	if _, retired := Retired(name); !ok && retired {
+		k, ok = Key{Name: name}, true
+	}
 	if !ok {
 		return UnknownKey(name)
 	}
@@ -161,7 +165,7 @@ func update(home string, change func(*Editor) error) error {
 		return err
 	}
 	out := doc.Bytes()
-	values, err := decode(f.Shown, out)
+	values, _, err := decode(f.Shown, out)
 	if err != nil {
 		return fmt.Errorf("the change would break the file, so it was not written: %w", err)
 	}

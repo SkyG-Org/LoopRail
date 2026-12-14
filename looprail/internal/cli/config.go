@@ -400,6 +400,9 @@ func configUnsetCmd(c *call) int {
 	if !r.load() {
 		return 2
 	}
+	if _, retired := userconfig.Retired(pos[0]); retired {
+		return r.unsetRetired(pos[0])
+	}
 	k, ok := r.key(pos[0])
 	if !ok {
 		return 2
@@ -416,6 +419,18 @@ func configUnsetCmd(c *call) int {
 		return 0
 	}
 	r.out.Line(fmt.Sprintf("%s is unset from the file: %s is in force, from %s.", k.Name, s.Text(), s.Source))
+	return 0
+}
+
+// unsetRetired takes a retired flag, which is no setting, out of the file.
+func (r *configRun) unsetRetired(name string) int {
+	cfg, err := userconfig.Update(r.home, func(e *userconfig.Editor) error { return e.Unset(name) })
+	if err != nil {
+		r.fail(err)
+		return settingsExit(err)
+	}
+	r.cfg = cfg
+	r.out.Line(fmt.Sprintf("%s is unset: it is no longer a flag, and the file no longer has it.", name))
 	return 0
 }
 

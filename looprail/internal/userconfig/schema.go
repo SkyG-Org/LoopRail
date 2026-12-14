@@ -8,6 +8,7 @@
 package userconfig
 
 import (
+	"errors"
 	"fmt"
 	"runtime"
 	"slices"
@@ -115,7 +116,7 @@ func buildKeys() []Key {
 		keys = append(keys, Key{Name: "global_limits." + kind, Type: Int, Default: def, Flag: "--kind-limit " + kind + "=N",
 			Doc: "How many " + kind + " steps run at once, across every run in this home.", check: checkLimit})
 	}
-	return keys
+	return append(keys, featureKeys()...)
 }
 
 // envOnly are the settings only the environment sets, by the names a
@@ -153,12 +154,21 @@ func Sections() []string {
 			out = append(out, k.Section())
 		}
 	}
+	// A retired flag still loads, so the table stays while only retired
+	// ones are left.
+	if hasFlags() && !slices.Contains(out, FeaturesSection) {
+		out = append(out, FeaturesSection)
+	}
 	return out
 }
 
 // UnknownKey says that name is no setting, and what to use instead: the
-// environment variable of an env-only setting, or the nearest key.
+// environment variable of an env-only setting, how to remove a retired
+// flag, or the nearest key.
 func UnknownKey(name string) error {
+	if line, ok := Retired(name); ok {
+		return errors.New(line)
+	}
 	lower := strings.ToLower(name)
 	for key, env := range envOnly {
 		if lower == key || strings.EqualFold(name, env) {

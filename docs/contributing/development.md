@@ -116,6 +116,18 @@ The ticket workflows check CI before starting work on the target branch. The rel
 
 `ticket-waves` takes `waves` as an array of arrays of issue numbers, such as `[[16,17],[19]]`. Its optional `wave_issues` lists one parent issue per wave in the same order. Both planners return the same wave structure for filed or existing tickets.
 
+## Feature flags
+
+A feature flag lets a feature merge to `main` switched off, so a person turns it on in `~/.looprail/config.toml` before it is on for everyone. Every flag is off by default. [Feature flags](../../site/mds/configuration.md#feature-flags) says what a person sees.
+
+To add one:
+
+1. Add a line to `Flags` in `internal/feature/flags.go`: its name, `[a-z][a-z0-9_]*`, a one-line doc and the stage `feature.Preview`. There is no default to set. `userconfig` makes the key `features.<name>` and the variable `LOOPRAIL_FEATURE_<NAME>` from it, so `looprail config`, the config view and completion take it with no code of their own.
+2. Gate the feature through `userconfig.Feature(file, environment, "<name>")`, the only way code asks whether a flag is on. A name that is no live flag panics in a test.
+3. Add the flag's row to the table of the [Feature flags](../../site/mds/configuration.md#feature-flags) section, which a test of `internal/userconfig` checks against `Flags`, and name it on the feature's own page.
+
+When the feature graduates, or is taken out, remove the gate and, in the same pull request, change the line's stage to `feature.Retired`, with `Why` saying what became of it, such as `the Gen view is always on`. Never delete the line: a person's file that still sets the flag then loads with a warning, rather than stopping every command on an unknown key. Change its row on the Configuration page to say it is retired.
+
 ## Tests
 
 Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `go` is not on the PATH, and the tests that need `claude-agent-acp`, `tsc`, `biome`, `node`, `chromium`, `dbus-daemon`, `zsh`, `fish` or `nushell` (`nu`) skip themselves, so the run proves less. The tests that call outside tools are in [Repository checks](checks.md#harness-contract-tests).
@@ -219,6 +231,7 @@ Update the matching doc in the same change.
 | The run folder, checkpoints, `runs` or `status` | [The run folder](../../site/mds/run-folder.md) |
 | Install or upgrade | [Installing looprail](../../site/mds/install.md), which Docs shows |
 | A setting of `~/.looprail/config.toml`: its key, default, source order or who may write the file | [Configuration](../../site/mds/configuration.md), and the key in `internal/userconfig/schema.go` |
+| A feature flag, added or retired | Its line in `internal/feature/flags.go`, and its row in [Feature flags](../../site/mds/configuration.md#feature-flags), as [Feature flags](#feature-flags) says |
 | A harness or provider looprail knows | [Setting up agents](../../site/mds/agent-setup.md) |
 | A telemetry event, field, switch, file or env var | [Telemetry](https://looprails.skyg.ca/guide/#telemetry), from the sources under [Generated files](#generated-files): an event or field is its struct's `desc` tag, and the rest is the page's template. |
 | A check or a contract test | [Repository checks](checks.md) |

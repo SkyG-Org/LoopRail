@@ -1,6 +1,7 @@
+| `features.<name>`, one per [feature flag](#feature-flags) | none | `LOOPRAIL_FEATURE_<NAME>` | `false` |
 # Configuration
 
-This page covers your own looprail settings: the one file that keeps them, `~/.looprail/config.toml`, which source wins for each setting, who may read and write the file, the `looprail config` command that reads and changes it, and the move of the older settings files into it. It also covers shell completion, how every command behaves, and the old names of renamed commands. A looprail file's own `[limits]` are no part of it; they are in [Run control](run-control.md).
+This page covers your own looprail settings: the one file that keeps them, `~/.looprail/config.toml`, which source wins for each setting, the feature flags, who may read and write the file, the `looprail config` command that reads and changes it, and the move of the older settings files into it. It also covers shell completion, how every command behaves, and the old names of renamed commands. A looprail file's own `[limits]` are no part of it; they are in [Run control](run-control.md).
 
 ## The file
 
@@ -17,6 +18,9 @@ theme_mode = "dark"             # default: "auto"
 
 [global_limits]
 agent = 2
+
+[features]
+# <name> = true                # a feature flag; every one is off by default
 ```
 
 - [Every setting](#every-setting) lists the keys with their defaults. [Watch and answer a run](../docs/#watch) sets `notify.command`, and [Control how much runs at once](../docs/#parallel) the kind limits.
@@ -45,7 +49,7 @@ agent = 2
 | `web.color_vision` | none | none | `none` |
 | `global_limits.agent`, `.shell`, `.mcp`, `.api` | `--kind-limit kind=N` on `run` and `mcp` | none | 30, 10 per CPU, 50, 50 |
 
-The file never holds what changes what a run does or where its data goes. `LOOPRAIL_MODELS`, `LOOPRAIL_MCP_SERVERS`, `LOOPRAIL_TELEMETRY_URL`, `LOOPRAIL_UPDATE_URL` and every flag of one run stay in the environment and on the command line. Telemetry's ID, queue and notice, the update check's cache in `~/.looprail/update/` and the slots in `~/.looprail/slots/` are state, not settings, and stay where they are.
+The file never holds what a run talks to or where its data goes: the models, the MCP servers and the URLs. A [feature flag](#feature-flags) may turn on a feature of looprail itself, and nothing more. `LOOPRAIL_MODELS`, `LOOPRAIL_MCP_SERVERS`, `LOOPRAIL_TELEMETRY_URL`, `LOOPRAIL_UPDATE_URL` and every flag of one run stay in the environment and on the command line. Telemetry's ID, queue and notice, the update check's cache in `~/.looprail/update/` and the slots in `~/.looprail/slots/` are state, not settings, and stay where they are.
 
 ## Which source wins
 
@@ -57,6 +61,22 @@ For every setting, a flag wins over an environment variable, which wins over the
 - `--kind-limit` merges over `[global_limits]` kind by kind: `--kind-limit agent=5` over `agent = 2` and `shell = 20` gives agent 5 and shell 20.
 
 `looprail mcp` loads the same file when it starts, so the runs an agent starts get the same settings: the global caps from the server's start, and the notify settings read again for each run.
+
+## Feature flags
+
+A feature flag lets a new feature of looprail ship switched off, so you can turn it on before it is on for everyone. Every flag is off by default, and none has a default of its own: a feature that is on for everyone is no longer a flag.
+
+```toml
+[features]
+<name> = true
+```
+
+- Each flag is a key `features.<name>` of the `[features]` table, `true` or `false`. `looprail config set features.<name> true` turns it on, and `config unset` turns it back off. `config list`, `get`, `edit` and completion show the flags with the other settings.
+- `LOOPRAIL_FEATURE_<NAME>`, the name in upper case, outranks the file both ways: `LOOPRAIL_FEATURE_<NAME>=on` turns the flag on over a file that says `false`, and `off` turns it off over `true`. It takes the same words as every boolean setting, `on`, `off`, `true`, `false`, `1`, `0`, `yes` or `no`. An empty variable counts as unset, and any other value stops the commands that load settings with exit 2 and an error that names the variable.
+- A name that is no flag is an error at its line and column, as any unknown key is, with the nearest flag when one is close.
+- A flag is retired when its feature is now always on or was taken out. A file that still sets it loads: the key is ignored, and one warning on stderr says why and how to remove it, such as `features.<name> is no longer a flag (...); remove it with: looprail config unset features.<name>`. `config unset` removes it, `config set` refuses it with the same line, and `config list` no longer shows it.
+
+There are no flags yet. Each flag, live or retired, will get a row of a table here, `Flag | Stage | What it turns on`, and its feature's own page names it too. A test keeps the table and the flags looprail knows the same.
 
 ## Who may read and write it
 
