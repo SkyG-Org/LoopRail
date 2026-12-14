@@ -153,6 +153,8 @@ var tuiConsumer = Consumer{
 		"operator.seconds":   "the TUI says how long a turn took from the times of its operator_turn event",
 		"operator.verdict":   "the TUI says how an investigation ended from its turn's verdict and from the operator's response on the failure",
 		"operator.edited":    "whether a person edited a fix the model keeps only on its list of operator events, which the TUI does not show",
+		"operator.report":    "the progress report is the web page's Gen view's alone: the TUI's operator pane shows the operator's status updates and notes, which say the same of the run in words",
+		"operator.plain":     "who wrote a note, the operator or a rule, only the web page's Gen view marks; the TUI's Notes list shows every note as the operator's, as it did before",
 		"operator.eta.check": "how the estimate is checked is for the operator's next update; the TUI shows the estimate, its confidence, who made it and its basis",
 
 		"operator_work.current.queued": "a running turn shows how long it has run, from its start; only a queued turn shows when it was queued",

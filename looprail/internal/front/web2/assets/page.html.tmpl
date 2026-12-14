@@ -12,7 +12,7 @@
 <style>{{ .LiveCSS }}</style>
 <style>{{ .CSS }}</style>
 </head>
-<body data-page="simple"{{ with .End }} data-end="{{ . }}"{{ end }}>
+<body data-page="simple"{{ if .Gen }} data-view="gen"{{ end }}{{ with .End }} data-end="{{ . }}"{{ end }}>
 {{ .Sprite }}
 <a class="skip" href="#main">Skip to the run</a>
 <header class="top blend{{ if not .Open.Slots }} c-slots{{ end }}{{ if not .Open.Inputs }} c-inputs{{ end }}{{ if not .Open.Now }} c-now{{ end }}">
@@ -38,7 +38,8 @@
 <main id="main" class="simplewrap">
 <div class="panel">
 <section id="requests" class="requests" aria-label="What the run asks" hidden></section>
-<div data-part="time">{{ template "time" . }}</div>
+<div data-part="time">{{ template "time" . }}</div>{{ if .Gen }}
+<div data-part="gen">{{ template "gen" . }}</div>{{ end }}
 <div data-part="stack">{{ template "stack" . }}</div>
 <div data-part="detail">{{ template "detail" . }}</div>
 <div data-part="details">{{ template "details" . }}</div>
@@ -184,3 +185,32 @@
 </section>
 {{- end }}{{ end }}
 {{- define "itemrow" }}<li><a class="lv-item st-{{ .State }}" href="{{ .Href }}" data-pin{{ if .Current }} aria-current="true"{{ end }}><span class="lv-st st-{{ .State }}">{{ .Words }}</span> <span class="lv-name">{{ .Label }}</span>{{ with .Sub }} <span class="lv-note">{{ . }}</span>{{ end }}</a></li>{{ end }}
+{{- define "gen" }}{{ with .Gen }}
+<section class="gen" aria-label="Gen: the operator's report on the run">
+{{ with .Needs }}<section class="gn-needs" aria-labelledby="gn-needs-h"><h2 id="gn-needs-h">Needs you</h2><ul>{{ range . }}<li class="gn-need{{ if .Fail }} fail{{ end }}"><span class="gn-need-t">{{ if .Fail }}Failed, and the run asks what to do{{ else }}The run asks you{{ end }}{{ with .Words }}: {{ . }}{{ end }}</span>{{ if .Path }} <button type="button" class="btn primary lv-answer" data-path="{{ .Path }}"{{ with .Item }} data-item="{{ . }}"{{ end }}>{{ if .Fail }}Open the failure{{ else }}Answer{{ end }}</button>{{ end }}</li>{{ end }}</ul></section>{{ end }}
+{{ with .Headline }}<p class="gn-headline"><span class="mut">Operator's latest update:</span> {{ . }}</p>{{ end }}
+{{ if .Report }}<section class="gn-report" aria-labelledby="gn-title">
+<p class="gn-by">Report by the operator · written {{ .Age }}</p>
+{{ with .Title }}<h2 id="gn-title" class="gn-title">{{ . }}</h2>{{ else }}<h2 id="gn-title" class="gn-title">The operator's report</h2>{{ end }}
+{{ range .Blocks }}{{ template "genblock" . }}{{ end }}
+</section>{{ end }}
+{{ if .Rest }}<section class="gn-rest" aria-labelledby="gn-rest-h"><h2 id="gn-rest-h">{{ .RestHead }}</h2>{{ range .Rest }}{{ template "genblock" . }}{{ end }}</section>{{ end }}
+<section class="gn-since" aria-labelledby="gn-since-h"><h2 id="gn-since-h">{{ .SinceHead }}</h2>{{ if .Since }}<ul class="gn-lines">{{ range .Since }}<li class="st-{{ .State }}">{{ .Shape }}<b>{{ .Name }}</b> <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ with .Text }} <span class="gn-line">{{ . }}</span>{{ end }}{{ with .By }} <span class="gn-mark">{{ . }}</span>{{ end }}{{ template "genlinks" .Links }}</li>{{ end }}</ul>{{ with .SinceMore }}<p class="mut">and {{ . }} more</p>{{ end }}{{ else }}<p class="mut">Nothing finished since.</p>{{ end }}</section>
+</section>
+{{- end }}{{ end }}
+{{- define "genlinks" }}{{ with . }} <span class="gn-links"><a href="{{ .Simple }}" title="Open it on the Simple page">Simple</a> <a href="{{ .Expert }}" title="Open it on the Expert page's Line">Expert</a></span>{{ end }}{{ end }}
+{{- define "genstate" }}{{ with .Words }} <span class="lv-st st-{{ $.State }}">{{ . }}</span>{{ end }}{{ with .Count }} <span class="gn-count">{{ . }}</span>{{ end }}{{ with .Time }} <span class="gn-time">{{ . }}</span>{{ end }}{{ end }}
+{{- define "genblock" }}
+{{- if .Missing }}<div class="gn-block gn-missing">{{ with .Label }}<b>{{ . }}</b> {{ end }}{{ .MD }}<span class="gn-mark">{{ .Words }}</span>{{ range .Body }}{{ template "genblock" . }}{{ end }}</div>
+{{- else if eq .El "text" }}<div class="gn-block gn-text md">{{ .MD }}</div>
+{{- else if eq .El "section" }}<details class="gn-block gn-section st-{{ .State }}"{{ if not .Fold }} open{{ end }}><summary>{{ .Icon }}<b class="gn-label">{{ .Label }}</b>{{ template "genstate" . }}{{ template "genlinks" .Links }}</summary>
+{{ with .Note }}<p class="gn-note">{{ . }}</p>{{ end }}{{ with .OpNote }}<p class="gn-opnote mut">{{ .Text }} <span class="gn-mark">{{ .By }}</span></p>{{ end }}{{ with .Live }}<p class="gn-live">Now: {{ .Shape }}<b>{{ .Name }}</b> <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ template "genlinks" .Links }}</p>{{ end }}
+{{ range .Body }}{{ template "genblock" . }}{{ end }}</details>
+{{- else if eq .El "steps" }}<div class="gn-block gn-steps">{{ range .Phases }}<div class="gn-phase st-{{ .State }}"><p class="gn-phase-h">{{ .Icon }}<b>{{ .Label }}</b>{{ template "genstate" . }}{{ with .Live }} <span class="gn-live">now {{ . }}</span>{{ end }}</p>{{ template "genrows" .Rows }}</div>{{ end }}{{ template "genrows" .Rows }}</div>
+{{- else if eq .El "items" }}<div class="gn-block gn-items st-{{ .State }}"><p class="gn-phase-h">{{ .Icon }}<b>{{ .Label }}</b>{{ template "genstate" . }}{{ template "genlinks" .Links }}</p>{{ with .Live }}<p class="gn-live">Now: {{ .Shape }}<b>{{ .Name }}</b> <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ template "genlinks" .Links }}</p>{{ end }}{{ if .Bar }}<p class="gn-bar">{{ range .Rows }}<a class="c st-{{ .State }}" href="{{ with .Links }}{{ .Simple }}{{ end }}" title="{{ .Name }}: {{ .Words }}"><span class="sr">{{ .Name }}: {{ .Words }}</span></a>{{ end }}</p>{{ else }}{{ template "genrows" .Rows }}{{ end }}{{ with .More }}<p class="mut">{{ . }}</p>{{ end }}</div>
+{{- else if eq .El "rounds" }}<div class="gn-block gn-rounds st-{{ .State }}"><p class="gn-phase-h">{{ .Icon }}<b>{{ .Label }}</b>{{ template "genstate" . }}{{ template "genlinks" .Links }}</p>{{ template "genrows" .Rows }}</div>
+{{- else if eq .El "callout" }}<div class="gn-block gn-callout gn-{{ .Kind }}" role="note"><div class="md">{{ .MD }}</div>{{ with .Request }}<p class="gn-need">{{ .Words }}{{ if .Path }} <button type="button" class="btn primary lv-answer" data-path="{{ .Path }}"{{ with .Item }} data-item="{{ . }}"{{ end }}>{{ if .Fail }}Open the failure{{ else }}Answer{{ end }}</button>{{ end }}</p>{{ end }}{{ if .Words }}<p>{{ template "genstate" . }}{{ template "genlinks" .Links }}</p>{{ end }}{{ with .OpNote }}<p class="gn-opnote mut">{{ .Text }} <span class="gn-mark">{{ .By }}</span></p>{{ end }}{{ with .Live }}<p class="gn-live">Now: {{ .Shape }}<b>{{ .Name }}</b> <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ template "genlinks" .Links }}</p>{{ end }}</div>
+{{- else if eq .El "facts" }}<dl class="gn-block gn-facts">{{ range .Facts }}<dt>{{ .Label }}</dt><dd>{{ if .Href }}<a href="{{ .Href }}" target="_blank" rel="noopener noreferrer">{{ .Value }}</a>{{ else }}{{ .Value }}{{ end }}</dd>{{ end }}</dl>
+{{- end }}
+{{- end }}
+{{- define "genrows" }}{{ if . }}<ul class="gn-rows">{{ range . }}<li class="st-{{ .State }}">{{ .Shape }}<b>{{ .Name }}</b> <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ with .Sub }} <span class="gn-count">{{ . }}</span>{{ end }}{{ with .Time }} <span class="gn-time">{{ . }}</span>{{ end }}{{ range .Phases }} <span class="gn-dot st-{{ .State }}" title="{{ .Label }}: {{ .Words }}">{{ .Label }}</span>{{ end }}{{ template "genlinks" .Links }}</li>{{ end }}</ul>{{ end }}{{ end }}

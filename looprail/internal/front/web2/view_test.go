@@ -81,13 +81,19 @@ var looprailWords = regexp.MustCompile(`\b(waves?|tickets?|plans?|reviews?|code|
 var codeElement = regexp.MustCompile(`(^|[\s,>(])code([\s,.:>)\[{])`)
 
 // Nothing on the page names a looprail's own words: it says round, item
-// and step, and the names it shows are the design's.
+// and step, and the names it shows are the design's. front/gen, which the
+// Gen view draws a report with, holds none either.
 func TestThePageHoldsNoLooprailsWords(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	files = append(files, "assets/page.html.tmpl", "assets/page.css")
+	shared, err := filepath.Glob(filepath.Join("..", "gen", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, shared...)
 	for _, dir := range []string{"common", "simple"} {
 		ts, err := filepath.Glob(filepath.Join("..", "ts", dir, "*.ts"))
 		if err != nil {

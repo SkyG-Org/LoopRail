@@ -67,8 +67,10 @@ func TestTheLookIsSavedUnderWeb(t *testing.T) {
 		t.Error("an unknown style wrote the mode")
 	}
 
+	// Others can read the file, and its group can write it, which root
+	// refuses too: root's own file nobody else can write is managed.
 	open := t.TempDir()
-	path := writeConfig(t, open, "[web]\nfirst_page = \"simple\"\n", 0o644)
+	path := writeConfig(t, open, "[web]\nfirst_page = \"simple\"\n", 0o664)
 	if err := SaveTheme(open, want); err == nil {
 		t.Error("a file others can read was written")
 	}

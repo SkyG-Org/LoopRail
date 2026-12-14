@@ -37,10 +37,14 @@ test('an entry keeps its #… with the open sections, and an entry of this page 
   assert.equal(switchTo('expert?open=now#overview~setup', []), 'expert#overview~setup');
   assert.equal(switchTo('expert?open=now#overview~state', ['slots', 'inputs']), 'expert?open=slots,inputs#overview~state');
   assert.equal(switchTo('#overview~line', ['now']), '#overview~line');
+  assert.equal(switchTo('simple?view=gen', ['now']), 'simple?view=gen&open=now');
+  assert.equal(switchTo('simple?view=gen&open=now', []), 'simple?view=gen');
 });
 
 test('one entry is current: Simple on the Simple page, the view on the Expert page, none on the Operator view', () => {
   assert.equal(current('simple', ''), 'simple');
+  assert.equal(current('gen', ''), 'gen');
+  assert.equal(current('gen', 'operator'), '');
   assert.equal(current('simple', 'operator'), '');
   assert.equal(current('expert', 'line'), 'expert');
   assert.equal(current('expert', 'detail'), 'expert');

@@ -883,6 +883,8 @@ func opPurpose(t events.Turn) string {
 		return "reflecting on the run"
 	case "status":
 		return "writing a status update"
+	case "report":
+		return "writing a progress report"
 	}
 	return "taking a turn"
 }
@@ -904,6 +906,8 @@ func opTitle(t events.Turn) string {
 		return "reflection on the run"
 	case "status":
 		return "status update"
+	case "report":
+		return "progress report"
 	}
 	return t.Kind
 }

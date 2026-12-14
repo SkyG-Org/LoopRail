@@ -37,7 +37,7 @@
 // selector's Simple shows the run and its Expert, Setup and State open
 // the Expert page at those views.
 
-type PartName = 'head' | 'ident' | 'state' | 'slots' | 'runclock' | 'inputs' | 'now' | 'op' | 'views' | 'time' | 'stack' | 'detail' | 'details' | 'end';
+type PartName = 'head' | 'ident' | 'state' | 'slots' | 'runclock' | 'inputs' | 'now' | 'op' | 'views' | 'time' | 'gen' | 'stack' | 'detail' | 'details' | 'end';
 
 // Update is one change of the page, as web2.Update sends it.
 interface Update {
@@ -604,9 +604,10 @@ function start(): void {
       if (operatorShown()) closeOperator();
       else showOperator(true, true);
     }
-    // The selector's Simple is this page: from the Operator view it shows
-    // the run, and else it stays as it is.
-    if (t?.closest('header.top .pageswitch a[data-to="simple"]') && looprail.header.plain(e)) {
+    // The selector's Simple, or Gen on the Gen view, is this page: from the
+    // Operator view it shows the run, and else it stays as it is.
+    const self = document.body.dataset.view === 'gen' ? 'gen' : 'simple';
+    if (t?.closest('header.top .pageswitch a[data-to="' + self + '"]') && looprail.header.plain(e)) {
       e.preventDefault();
       showOperator(false, true);
     }

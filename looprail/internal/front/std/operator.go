@@ -13,7 +13,7 @@ import (
 // title stands. It makes Std a flow.OperatorObserver. A
 // note on a step is also kept, cut the same way, for the step's next events.
 // A status event carries its update, cut to the bounds its fields' docs
-// state.
+// state, and a report event its report, which report.post bounded.
 func (s *Std) Operator(ev engine.OperatorEvent) {
 	if ev.Kind == engine.OperatorTitle {
 		s.operatorTitle(strings.TrimSpace(ev.Text))
@@ -23,9 +23,12 @@ func (s *Std) Operator(ev engine.OperatorEvent) {
 		s.note(ev.Step, line)
 	}
 	out := events.Operator{Event: "operator", Kind: ev.Kind, Step: ev.Step, Item: ev.Item, Text: line,
-		Tokens: ev.Tokens, Seconds: ev.Seconds, Verdict: ev.Verdict, Edited: ev.Edited}
+		Tokens: ev.Tokens, Seconds: ev.Seconds, Verdict: ev.Verdict, Edited: ev.Edited, Plain: ev.Plain}
 	if ev.Kind == engine.OperatorStatus && ev.Status != nil {
 		statusUpdate(&out, ev.Status)
+	}
+	if ev.Kind == engine.OperatorReport && len(ev.Report) > 0 {
+		out.Report = ev.Report
 	}
 	s.emit(out)
 }

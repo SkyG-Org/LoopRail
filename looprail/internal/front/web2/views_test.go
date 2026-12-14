@@ -114,7 +114,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   check(location.pathname === '/run/expert' && location.hash === '#overview~` + c.to + `', 'the press opened ' + location.href);
   await sendParts({ views: ` + string(views) + ` });
   const nav = $('header.top .pageswitch');
-  check($$('a', nav).map(a => a.firstChild.textContent).join() === 'Simple,Expert,Setup,State', 'the selector is ' + nav.outerHTML);
+  check($$('a', nav).map(a => a.firstChild.textContent).join() === 'Gen,Simple,Expert,Setup,State', 'the selector is ' + nav.outerHTML);
   check($$('a[aria-current]', nav).map(a => a.dataset.to).join() === '` + c.to + `', 'the selector marks ' + nav.outerHTML);
   check(document.title.startsWith('` + c.title + ` - '), 'the tab says ' + document.title);
   pass();

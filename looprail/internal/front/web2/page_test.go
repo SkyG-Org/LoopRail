@@ -200,7 +200,7 @@ document.addEventListener('DOMContentLoaded', function () { var tries = 0; (func
   sum.click();
   if (document.querySelectorAll('.pathchip').length !== 3) fail('the header has ' + document.querySelectorAll('.pathchip').length + ' chips');
   var nav = $('.hdr-right .pageswitch'), entries = [].slice.call(nav.querySelectorAll('a')), boxes = entries.map(function (a) { return a.getBoundingClientRect(); });
-  if (entries.map(function (a) { return a.firstChild.textContent; }).join() !== 'Simple,Expert,Setup,State' || $('.stcount', nav).textContent !== '123') fail('the selector is ' + nav.outerHTML);
+  if (entries.map(function (a) { return a.firstChild.textContent; }).join() !== 'Gen,Simple,Expert,Setup,State' || $('.stcount', nav).textContent !== '123') fail('the selector is ' + nav.outerHTML);
   boxes.forEach(function (b, i) { if (Math.abs(b.top - boxes[0].top) > 1 || b.height < 44 || b.right > innerWidth + 0.5 || entries[i].scrollWidth > entries[i].clientWidth + 1) fail(entries[i].textContent + ' is at ' + b.left + '..' + b.right + ', ' + b.top + '+' + b.height + ', ' + entries[i].scrollWidth + 'px wide in ' + entries[i].clientWidth); });
   var row = ['.hdr-right .opctl', '.hdr-right .pageswitch', '.hdr-right .theme-open'].map(box);
   row.forEach(function (b, i) { if (b.height === 0 || (i && b.left < row[i - 1].right - 0.5) || Math.abs((b.top + b.bottom) / 2 - (row[0].top + row[0].bottom) / 2) > 2) fail('Ask Operator, the selector and the theme are ' + row.map(function (r) { return r.left + '..' + r.right + '@' + r.top; }).join(' ')); });
