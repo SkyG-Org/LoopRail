@@ -59,32 +59,24 @@ agent = { name = "operator" }
 # ===============
 #
 [state.feedback]
-description = "What the merge and the review left for the coder, each with a title, a body and its category, empty when the audit left it unanswered; round hands it to implement and empties it."
+description = "What the merge and the review left for the coder, each with a title and a body; round hands it to implement and empties it."
 schema = {
   type = "array",
   items = {
     type = "object",
     required = ["title", "body"],
-    properties = {
-      title = { type = "string" },
-      body = { type = "string" },
-      category = { type = "string" }
-    }
+    properties = { title = { type = "string" }, body = { type = "string" } }
   }
 }
 
 [state.optional_fix]
-description = "The findings each review sorted into optional_fix, each with a title, a body and its category, left for a follow-up."
+description = "The findings each review sorted into optional_fix, each with a title and a body, left for a follow-up."
 schema = {
   type = "array",
   items = {
     type = "object",
     required = ["title", "body"],
-    properties = {
-      title = { type = "string" },
-      body = { type = "string" },
-      category = { type = "string" }
-    }
+    properties = { title = { type = "string" }, body = { type = "string" } }
   }
 }
 
@@ -249,9 +241,9 @@ on_fail = "round"
 max_loops = 2
 
 [outputs.must_fix]
-description = "The must_fix findings the last review left after the coder's two rounds to fix them, each with a title, a body and its category, empty when the audit left it unanswered; empty when it left none."
+description = "The must_fix findings the last review left after the coder's two rounds to fix them, each with a title and a body; empty when it left none."
 from = "{{ state.feedback }}"
 
 [outputs.optional_fix]
-description = "The findings the reviews sorted into optional_fix, each with a title, a body and its category, left for a follow-up."
+description = "The findings the reviews sorted into optional_fix, each with a title and a body, left for a follow-up."
 from = "{{ state.optional_fix }}"
