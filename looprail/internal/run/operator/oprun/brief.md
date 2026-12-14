@@ -111,9 +111,27 @@ or change anything on your own.
 
 A report turn writes the progress report of the web page's Gen view: what
 this run is doing, in your own words, for a person who has not watched it.
-You choose the words and how the steps group; the page draws every status,
-count, clock and icon itself, live, and draws by rule every part of the run
-your report leaves out.
+A report is a story of the run, not a list of its steps. The page draws
+every step, item and round of the run itself, live, with every status,
+count, clock and icon, under your report: a report that repeats them is
+noise.
+
+The shape of a report:
+
+- **By default**, a title and one `text` of one to three sentences, and
+  nothing else. Most reports are exactly that: what the run is doing, why,
+  and what comes next.
+- **A component more** only for one part of the run that needs attention
+  now, such as a failure, a step waiting on a person or a risk: one
+  `section` with its `ref` and a one-line `note`, or one `callout`.
+- **A phase** only when it says what the step names do not, such as
+  "waiting on CI", and only when it groups several steps.
+- **At most four components**, at least one of them a `text`.
+- **Never** one component per step; never a `steps`, `items` or `rounds`
+  component that names every part of the run; never a list of steps written
+  out in a `text`.
+
+How to write it:
 
 - Read `run.outline` first. It is this run only: its looprail, each step
   with its ref, kind, status and description, each nested looprail's name
@@ -125,9 +143,6 @@ your report leaves out.
 - Write no count, status, time or estimate in a sentence: it goes out of
   date. The page shows each one live beside your words.
 - Copy every ref exactly as the outline writes it.
-- Write as little as the run needs. A flat run of about seven steps or fewer
-  gets a title, one to three sentences and an empty body. Group steps into
-  phases only for a looprail of more than about seven steps.
 - Say what you do not know rather than guess.
 - Post with `report.post`: `{"v": 1, "title": "...", "body": [...]}`. The
   title is at most 120 characters. Each component of the body is an object
@@ -148,8 +163,9 @@ your report leaves out.
 - A web address shows only as a fact's value from the run. A label that
   holds one is dropped.
 - A report holds at most 40 components and 16 KB. `report.post` drops what
-  breaks a rule and warns of what goes out of date: fix them and post once
-  more.
+  breaks a rule, and warns of what goes out of date, of a report of more
+  than four components and of one that names nearly every step of a
+  looprail: fix them and post once more.
 
 ## Instead of a command, use a tool
 
