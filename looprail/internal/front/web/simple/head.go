@@ -1,4 +1,4 @@
-package web2
+package simple
 
 import (
 	"path/filepath"
@@ -32,8 +32,8 @@ var runHash = regexp.MustCompile(`-([0-9a-f]{12})$`)
 
 // runID is the run's id, from its folder dir: the hash its name ends with,
 // else the whole name, as looprail.chips.runId in
-// ../ts/common/live-chips.ts says. The two follow the cases of
-// ../ts/common/head.cases.json.
+// ../../ts/common/live-chips.ts says. The two follow the cases of
+// ../../ts/common/head.cases.json.
 func runID(dir string) string {
 	name := strings.TrimRight(dir, `/\`)
 	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
@@ -46,9 +46,9 @@ func runID(dir string) string {
 }
 
 // relative is path as the header shows it, as looprail.chips.relative in
-// ../ts/common/live-chips.ts says: relative to root, the folder the run started
+// ../../ts/common/live-chips.ts says: relative to root, the folder the run started
 // in, or its last two parts after …/ when it lies outside root or the page
-// was not told it. The two follow the cases of ../ts/common/head.cases.json,
+// was not told it. The two follow the cases of ../../ts/common/head.cases.json,
 // and the page's script reads the result from data-rel.
 func relative(path, root string) string {
 	if root != "" {

@@ -1,5 +1,5 @@
 /* The one header of a run's two pages, Simple and Expert, which both
-   carry this sheet (render.HeaderStyle hands it to front/web2) beside
+   carry this sheet (render.HeaderStyle hands it to front/web/simple) beside
    live.css, live-control.css, live-retitle.css and pageswitch.css.
    Top to bottom: the title row, with the Ask Operator control, the
    looprail's name with the short run id, the description, the run bar,

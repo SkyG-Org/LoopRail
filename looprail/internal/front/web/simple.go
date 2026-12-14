@@ -13,7 +13,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web/simple"
 )
 
 const (
@@ -35,9 +35,9 @@ func (w *Web) isExpertFirst() bool {
 // simpleView is the Simple page as the run stands now, in its view view,
 // with the step or item pin pinned and the header's sections open names
 // open.
-func (w *Web) simpleView(view, pin, open string) web2.View {
+func (w *Web) simpleView(view, pin, open string) simple.View {
 	w.mu.Lock()
-	in := web2.Input{View: view, Pin: pin, Open: open, Retitle: w.mayRetitle(), Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
+	in := simple.Input{View: view, Pin: pin, Open: open, Retitle: w.mayRetitle(), Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
 		Version: render.Version, UpdateURL: w.updateURL, Root: w.recorded}
 	if pin != "" {
 		in.Lines = w.simpleLines()
@@ -51,10 +51,10 @@ func (w *Web) simpleView(view, pin, open string) web2.View {
 	}
 	w.mu.Unlock()
 	in.Now = time.Now()
-	var v web2.View
+	var v simple.View
 	w.model.Read(func(run *model.Run) {
 		in.Run = run
-		v = web2.Build(in)
+		v = simple.Build(in)
 	})
 	return v
 }
@@ -62,8 +62,8 @@ func (w *Web) simpleView(view, pin, open string) web2.View {
 // simpleLines are the last lines each step wrote in the run it is on, as
 // the Steps panel of the simple page shows a running step's: only a page
 // with a stop pinned draws them. w.mu must be held.
-func (w *Web) simpleLines() map[string][]web2.Line {
-	out := map[string][]web2.Line{}
+func (w *Web) simpleLines() map[string][]simple.Line {
+	out := map[string][]simple.Line{}
 	for name, ls := range w.live {
 		times, ok := w.times[name]
 		if !ok {
@@ -73,9 +73,9 @@ func (w *Web) simpleLines() map[string][]web2.Line {
 		if len(recent) == 0 {
 			continue
 		}
-		lines := make([]web2.Line, len(recent))
+		lines := make([]simple.Line, len(recent))
 		for i, l := range recent {
-			lines[i] = web2.Line{Item: l.Item, Kind: l.Kind, Text: l.Text}
+			lines[i] = simple.Line{Item: l.Item, Kind: l.Kind, Text: l.Text}
 		}
 		out[name] = lines
 	}
@@ -106,7 +106,7 @@ func (w *Web) serveSimple(rw http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	view := q.Get("view")
-	if view == web2.ViewGen && !w.hasOperator() {
+	if view == simple.ViewGen && !w.hasOperator() {
 		to := "simple"
 		if open := q.Get("open"); open != "" {
 			to += "?open=" + url.QueryEscape(open)
@@ -114,7 +114,7 @@ func (w *Web) serveSimple(rw http.ResponseWriter, r *http.Request) {
 		http.Redirect(rw, r, to, http.StatusFound)
 		return
 	}
-	page, err := web2.Page(w.simpleView(view, q.Get("pin"), q.Get("open")))
+	page, err := simple.Page(w.simpleView(view, q.Get("pin"), q.Get("open")))
 	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
@@ -123,7 +123,7 @@ func (w *Web) serveSimple(rw http.ResponseWriter, r *http.Request) {
 }
 
 // serveView sends the simple page's parts that changed, drawn again as the
-// run's view changes and as time passes, as events of web2.Update, the
+// run's view changes and as time passes, as events of simple.Update, the
 // first with every part. A page that follows them counts as open, and the
 // run's end waits for it as for one that follows the events.
 func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
@@ -161,7 +161,7 @@ func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 	rw.WriteHeader(http.StatusOK)
 	sent := map[string]string{}
 	push := func() (bool, error) {
-		u, err := web2.UpdateOf(w.simpleView(view, pin, ""))
+		u, err := simple.UpdateOf(w.simpleView(view, pin, ""))
 		if err != nil {
 			return false, err
 		}

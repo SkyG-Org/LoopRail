@@ -21,7 +21,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web/simple"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
@@ -203,7 +203,7 @@ type Web struct {
 	updateURL   string
 	// themes reads and saves the pages' look.
 	themes  Themes
-	waits   *web2.Waits
+	waits   *simple.Waits
 	redrawn chan struct{}
 }
 
@@ -218,7 +218,7 @@ func New(addr, token string, ready func(url string)) *Web {
 		uploadBytes: map[string]int64{}, answering: map[string]string{}, reserved: map[string]inFlight{}, uploadTotal: askhuman.MaxUploadTotal,
 		states: map[string]*stateView{}, startStates: map[string]bool{}, finished: make(chan struct{}), reflectWait: reflectWait, tailEvery: tailEvery,
 		closing: make(chan struct{}), stirred: make(chan struct{}), attached: make(chan struct{}),
-		waits: web2.NewWaits(time.Now()), redrawn: make(chan struct{}),
+		waits: simple.NewWaits(time.Now()), redrawn: make(chan struct{}),
 	}
 	w.model = attach.Adapt(w)
 	w.view.run = runView{State: events.RunRunning}

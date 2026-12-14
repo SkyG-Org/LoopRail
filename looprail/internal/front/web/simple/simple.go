@@ -1,4 +1,4 @@
-// Package web2 draws the Simple page of a run, which run --web and runs
+// Package simple draws the Simple page of a run, which run --web and runs
 // status --web serve beside the Expert page: the one header the two pages
 // share, with the run bar's slots and totals, the inputs and the status bar
 // of the Now strip and the progress bar, whose inputs and status bar the
@@ -15,7 +15,7 @@
 // headline, which no report hides (gen.go). The server renders the page from
 // the run's model, and each change as the HTML of the parts it changed,
 // which the page's script swaps in. Its script is TypeScript, in
-// ../ts/simple/, compiled to builtDir.
+// ../../ts/simple/, compiled to builtDir.
 //
 // What a person answers or does is the Expert page's, drawn by the Expert
 // page's own scripts, which the page carries (render.SimpleScript) and
@@ -81,7 +81,7 @@
 // lrinfo.MD, in md.go, and strips it to plain text with plain wherever it
 // clips a line. Its tests replay trimmed copies of real runs' events.jsonl,
 // in testdata/, which the tests of optools read too.
-package web2
+package simple
 
 import (
 	"bytes"
@@ -95,16 +95,16 @@ import (
 )
 
 // The page's scripts are not built in a fresh clone: run "go generate ./..."
-// in looprail/ (or looprail-dev gen). The page's TypeScript, in ../ts/simple/
-// and ../ts/common/, compiles to the outDir of ../ts/simple/tsconfig.json,
+// in looprail/ (or looprail-dev gen). The page's TypeScript, in ../../ts/simple/
+// and ../../ts/common/, compiles to the outDir of ../../ts/simple/tsconfig.json,
 // which Git does not track. Until it is built the build fails with
 // "undefined: run_go_generate_in_looprail_first": an undefined symbol carries
 // no prose, so its name says the command. ts_gen.go declares it, with
 // builtDir, where the scripts are, and builtFrom, the hash of their sources,
 // which pageScript holds them to in a test binary (tsbuild.Fresh).
 //
-//go:generate tsc -p ../ts/simple
-//go:generate go run ../ts/stamp ../ts/simple
+//go:generate tsc -p ../../ts/simple
+//go:generate go run ../../ts/stamp ../../ts/simple
 var _ = run_go_generate_in_looprail_first
 
 //go:embed assets
@@ -130,7 +130,7 @@ func read(name string) string {
 func built(name string) string {
 	b, err := assets.ReadFile(path.Join(builtDir, name))
 	if err != nil {
-		panic("web2: " + tsbuild.NotBuilt + " (" + err.Error() + ")")
+		panic("simple: " + tsbuild.NotBuilt + " (" + err.Error() + ")")
 	}
 	return string(b)
 }
@@ -140,7 +140,7 @@ func built(name string) string {
 // page's scripts it carries to theirs as it loads them.
 func pageScript() string {
 	if err := tsbuild.Fresh(builtSources, builtFrom); err != nil {
-		panic("web2: " + err.Error())
+		panic("simple: " + err.Error())
 	}
 	var parts []string
 	for _, name := range common {

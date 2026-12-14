@@ -1,12 +1,12 @@
 // live-opctl.js keeps the Ask Operator control of a run's header, the one
-// both pages show: the server draws it, from the op template of web2's
+// both pages show: the server draws it, from the op template of web/simple's
 // page, as the header's op part, and this script counts on its badge how
 // many of the operator's status updates are new to this browser. The
 // server marks each update it keeps by its place among every update the
 // run posted, 1 for the first, so two updates that say the same count as
 // two, and a mark stays the same across servers that follow the same run.
 // Its name starts with live, so the Expert page carries it in its live set
-// only, and the Simple page names it in web2's scripts.
+// only, and the Simple page names it in web/simple's scripts.
 //
 // The control works the same on both pages. Ask Operator opens the
 // Operator view: the Simple page shows it at #operator, in place of the

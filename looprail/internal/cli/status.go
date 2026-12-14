@@ -32,11 +32,10 @@ func init() {
 			"--watch follows the run until it ends: at a terminal it redraws the steps and the questions waiting, otherwise it prints a line per step change. --web follows it on the pages run --web serves.",
 			"--watch and --web exit 0 when the run passed and 1 when it failed or its process died, and then print how to continue it. Ctrl-C stops watching, never the run.",
 		},
-		arguments:  []argument{{name: "run", required: true, complete: completeRunID, about: "A run folder, or the id of a run under --project."}},
-		values:     joinValues(projectValues, map[string]value{"addr": {complete: completeNone}}),
-		deprecated: []string{"web2"},
-		conflicts:  [][]string{{"json", "watch", "web"}},
-		requires:   map[string][]string{"addr": {"web"}},
+		arguments: []argument{{name: "run", required: true, complete: completeRunID, about: "A run folder, or the id of a run under --project."}},
+		values:    joinValues(projectValues, map[string]value{"addr": {complete: completeNone}}),
+		conflicts: [][]string{{"json", "watch", "web"}},
+		requires:  map[string][]string{"addr": {"web"}},
 		exits: []exitCode{
 			{0, "Printed the run, or with --watch or --web, the run passed."},
 			{1, "With --watch or --web, the run failed or its process died."},
@@ -56,8 +55,8 @@ func init() {
 // statusOptions are the flags of runs status, and dir the run that the old
 // status's deprecated --dir names.
 type statusOptions struct {
-	dir, project, addr       string
-	asJSON, watch, web, web2 bool
+	dir, project, addr string
+	asJSON, watch, web bool
 }
 
 // statusFlags registers the flags of runs status on fs.
@@ -67,7 +66,6 @@ func statusFlags(fs *flag.FlagSet) any {
 	fs.BoolVar(&o.asJSON, "json", false, "print the record and checkpoint as JSON, with the open questions in waiting and, once the run ended, its outputs in state.outputs")
 	fs.BoolVar(&o.watch, "watch", false, "follow the run until it ends, with each typed question's kind, options under their groups, proposal and answer command, and exit 0 when it passed or 1 when it failed")
 	fs.BoolVar(&o.web, "web", false, "follow the run on the Simple and Expert pages served on 127.0.0.1 until it ends, and exit as --watch does")
-	fs.BoolVar(&o.web2, "web2", false, "deprecated: the old name of --web")
 	fs.StringVar(&o.addr, "addr", "", "with --web, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
 	return o
 }
@@ -89,10 +87,6 @@ func statusRun(c *call, h webHooks) int {
 	if o.dir == "" && len(pos) == 1 {
 		o.dir = pos[0]
 		pos = nil
-	}
-	if o.web2 {
-		errs.Warning(web2Deprecated)
-		o.web = true
 	}
 	if o.dir == "" || len(pos) > 0 || moreThanOne(o.watch, o.asJSON, o.web) || (o.addr != "" && !o.web) {
 		recordError(telemetry.ClassInvalidInvocation, whereStatus)

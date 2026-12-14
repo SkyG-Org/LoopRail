@@ -1,4 +1,4 @@
-package web2
+package simple
 
 import (
 	"encoding/json"
@@ -93,7 +93,7 @@ func TestTheExpertModalsAnswerTheRunOnThePage(t *testing.T) {
 	}
 	var head strings.Builder
 	head.WriteString(`<script>window.testDesign = {"looprail":"demo","steps":[{"step":"build","kind":"shell"},{"step":"ask","kind":"agent","needs":["build"]}]};</script>`)
-	for _, name := range []string{filepath.Join("..", "render", "testdata", "live-prelude.js"), filepath.Join("testdata", "simple-modals.js")} {
+	for _, name := range []string{filepath.Join("..", "..", "render", "testdata", "live-prelude.js"), filepath.Join("testdata", "simple-modals.js")} {
 		b, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -129,7 +129,7 @@ func TestReleaseOnThePageAsksAndPostsTheSignal(t *testing.T) {
 		t.Fatal(err)
 	}
 	head := `<script>window.testDesign = {"looprail":"demo","steps":[{"step":"go","kind":"wait"}]};</script>`
-	for _, name := range []string{filepath.Join("..", "render", "testdata", "live-prelude.js"), filepath.Join("testdata", "simple-signal.js")} {
+	for _, name := range []string{filepath.Join("..", "..", "render", "testdata", "live-prelude.js"), filepath.Join("testdata", "simple-signal.js")} {
 		b, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)

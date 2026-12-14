@@ -35,7 +35,7 @@
 #             order is each trail's own: the page's come from the steps,
 #             one per run and retry, the TUI's from the records
 #
-# The Simple page (front/web2), which run --web serves beside this one,
+# The Simple page (front/web/simple), which run --web serves beside this one,
 # the Expert page, keeps its exemption: it sums up the run, and leaves out
 # on purpose much of what this page and the TUI show, so the two have no
 # pane for each of its parts to match. Its header is this page's: both draw
@@ -46,7 +46,7 @@
 # own elements, drawn by this page's scripts, which it carries: requests,
 # failure, operator-status, controls, run-outputs and the Ask Operator view,
 # operator, so the entries here hold for it too. The layering check holds
-# front/web2 to the same rules as front/web, and its own tests replay
+# front/web/simple to the same rules as front/web, and its own tests replay
 # recorded real runs into it.
 
 [[element]]

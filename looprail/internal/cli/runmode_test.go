@@ -185,30 +185,6 @@ func TestRunTakesOneModeFlag(t *testing.T) {
 	if _, err := parseRunArgs([]string{"--tui", "--addr", "8080", "wf.toml"}, io.Discard); err == nil || err.Error() != "--addr goes with --web" {
 		t.Errorf("--addr without --web: %v", err)
 	}
-	if err := errModeConflict.Error(); strings.Contains(err, "--web2") {
-		t.Errorf("the conflict names --web2: %s", err)
-	}
-}
-
-// --web2, the old name of --web, still runs as --web does, with --web too
-// and with --addr, and warns that it is deprecated; it conflicts with the
-// other modes as --web does.
-func TestWeb2IsADeprecatedNameOfWeb(t *testing.T) {
-	for _, args := range [][]string{{"--web2", "wf.toml"}, {"--web2", "--addr", "8080", "wf.toml"}, {"--web", "--web2", "wf.toml"}} {
-		var stderr bytes.Buffer
-		if opts, err := parseRunArgs(args, &stderr); err != nil || !opts.web {
-			t.Errorf("%v: web %v, %v", args, opts.web, err)
-		}
-		if !strings.Contains(stderr.String(), "warning: --web2 is deprecated: use --web") {
-			t.Errorf("%v: stderr %q", args, stderr.String())
-		}
-	}
-	if _, err := parseRunArgs([]string{"--web2", "--tui", "wf.toml"}, io.Discard); !errors.Is(err, errModeConflict) {
-		t.Errorf("--web2 --tui: %v", err)
-	}
-	if !slices.Contains(commandNode("run").deprecated, "web2") || !slices.Contains(commandNode("runs resume").deprecated, "web2") || !slices.Contains(commandNode("runs status").deprecated, "web2") {
-		t.Error("--web2 is not marked deprecated on run, runs resume and runs status")
-	}
 }
 
 // TestRunAsksForAModeBeforeAnyRunner runs run, run --continue and run

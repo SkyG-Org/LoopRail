@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web/simple"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
@@ -137,13 +137,13 @@ func TestTheViewStreamSendsTheRedrawnParts(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	updates := make(chan web2.Update, 10)
+	updates := make(chan simple.Update, 10)
 	go func() {
 		sc := bufio.NewScanner(resp.Body)
 		sc.Buffer(make([]byte, 64<<10), 4<<20)
 		for sc.Scan() {
 			if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
-				var u web2.Update
+				var u simple.Update
 				if json.Unmarshal([]byte(data), &u) == nil {
 					updates <- u
 				}
@@ -151,7 +151,7 @@ func TestTheViewStreamSendsTheRedrawnParts(t *testing.T) {
 		}
 		close(updates)
 	}()
-	next := func(what string) web2.Update {
+	next := func(what string) simple.Update {
 		t.Helper()
 		select {
 		case u, ok := <-updates:
@@ -162,9 +162,9 @@ func TestTheViewStreamSendsTheRedrawnParts(t *testing.T) {
 		case <-time.After(30 * time.Second):
 			t.Fatalf("no update with %s", what)
 		}
-		return web2.Update{}
+		return simple.Update{}
 	}
-	if first := next("every part"); len(first.Parts) != len(web2.Parts) {
+	if first := next("every part"); len(first.Parts) != len(simple.Parts) {
 		t.Errorf("the first update has %d parts", len(first.Parts))
 	}
 	feedQuestion(t, a)
@@ -205,7 +205,7 @@ func TestTheViewStreamSendsOnlyThePartsNamed(t *testing.T) {
 		if !ok {
 			continue
 		}
-		var u web2.Update
+		var u simple.Update
 		if err := json.Unmarshal([]byte(data), &u); err != nil {
 			t.Fatal(err)
 		}
@@ -236,9 +236,9 @@ func TestGenIsServedOnlyForARunWithAnOperator(t *testing.T) {
 			if err := a.w.Begin(Page{}); err != nil {
 				t.Fatal(err)
 			}
-			gen := getPath(a.w, web2.GenURL)
-			simple := getPath(a.w, "simple").Body.String()
-			offered := strings.Contains(simple, `data-to="gen"`)
+			gen := getPath(a.w, simple.GenURL)
+			body := getPath(a.w, "simple").Body.String()
+			offered := strings.Contains(body, `data-to="gen"`)
 			switch {
 			case op && (gen.Code != http.StatusOK || !strings.Contains(gen.Body.String(), `data-view="gen"`) || !strings.Contains(gen.Body.String(), `aria-current="page" title="The operator's progress report on this run">Gen</a>`)):
 				t.Errorf("operator, ended %v: the Gen view answers %d %.300s", ended, gen.Code, gen.Body.String())

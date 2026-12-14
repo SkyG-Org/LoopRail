@@ -27,7 +27,7 @@ import (
 // which the tests of the simple page replay.
 func replayFolder(t *testing.T, name string, lines int) (string, time.Time, *progress.Snapshot) {
 	t.Helper()
-	f, err := os.Open(filepath.Join("..", "..", "..", "front", "web2", "testdata", name+".jsonl.gz"))
+	f, err := os.Open(filepath.Join("..", "..", "..", "front", "web", "simple", "testdata", name+".jsonl.gz"))
 	if err != nil {
 		t.Fatal(err)
 	}

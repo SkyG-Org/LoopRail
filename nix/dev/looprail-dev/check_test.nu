@@ -608,12 +608,12 @@ def "test a change to the pages' lint config runs the render package's tests" []
   let top = ^git rev-parse --show-toplevel | str trim
   let m = $affected_module
   let front = {|d| { path: $"($m)/internal/front/($d)", dir: $"looprail/internal/front/($d)", deps: [] } }
-  let pkgs = [(do $front render) (do $front confirm) (do $front web2)]
+  let pkgs = [(do $front render) (do $front confirm) (do $front web/simple)]
   let reads = go-packages $top read_by_tests
   for f in [looprail/internal/front/biome.json looprail/internal/front/lint/html-sinks.grit looprail/internal/front/lint/README.md] {
     assert equal (affected-selection [$f] $pkgs $reads $m) [$"($m)/internal/front/render"] $"($f) does not run the render tests"
   }
-  assert equal (affected-selection [looprail/internal/front/ts/common/schema.cases.json] $pkgs $reads $m) [$"($m)/internal/front/render" $"($m)/internal/front/confirm" $"($m)/internal/front/web2"]
+  assert equal (affected-selection [looprail/internal/front/ts/common/schema.cases.json] $pkgs $reads $m) [$"($m)/internal/front/render" $"($m)/internal/front/confirm" $"($m)/internal/front/web/simple"]
 }
 
 def "test affected selects everything for the module and flake files and with no merge base" [] {

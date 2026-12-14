@@ -22,10 +22,6 @@ const (
 
 var errModeConflict = errors.New("pass one of --web, --tui, --std and --detach, not two")
 
-// web2Deprecated is the warning a call by --web2, the old name of --web,
-// prints.
-const web2Deprecated = "--web2 is deprecated: use --web, which now serves the Simple and Expert pages"
-
 // modeConflict says whether more than one of the mode flags is set.
 func modeConflict(set ...bool) error {
 	n := 0

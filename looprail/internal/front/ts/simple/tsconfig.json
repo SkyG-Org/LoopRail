@@ -5,7 +5,7 @@
     "lib": ["es2020", "dom", "dom.iterable"],
     "types": [],
     "rootDir": "..",
-    "outDir": "../../web2/assets/gen",
+    "outDir": "../../web/simple/assets/gen",
     "newLine": "lf",
     "noEmitOnError": true,
     "noUnusedLocals": true,

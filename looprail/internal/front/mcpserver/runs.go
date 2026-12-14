@@ -17,7 +17,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/follow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web/simple"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
@@ -108,7 +108,7 @@ type followed struct {
 	posted time.Time
 	// waits is what the server saw of the run's waits, which no event
 	// times, for the words of the status bar.
-	waits *web2.Waits
+	waits *simple.Waits
 	// applied counts the lines of the run folder's events the model took,
 	// across processes, so a follow of the run folder starts after them.
 	applied int
@@ -228,7 +228,7 @@ func (t *tracker) sync(all []Facts) {
 	for _, f := range all {
 		fr := t.byID[f.ID]
 		if fr == nil {
-			fr = &followed{id: f.ID, m: model.New(), facts: f, version: t.epoch, logFrom: t.epoch, ready: make(chan struct{}), waits: web2.NewWaits(time.Now())}
+			fr = &followed{id: f.ID, m: model.New(), facts: f, version: t.epoch, logFrom: t.epoch, ready: make(chan struct{}), waits: simple.NewWaits(time.Now())}
 			fr.seen = t.mark(fr)
 			t.byID[f.ID] = fr
 			if f.Live {
@@ -610,7 +610,7 @@ type runView struct {
 	version uint64
 	// waits is what the server saw of the run's waits, nil for a view no
 	// tracker made.
-	waits *web2.Waits
+	waits *simple.Waits
 	// lastEvent is when the run's latest event came, posted when its
 	// operator's latest status update did, and updated when the run entered
 	// its state.

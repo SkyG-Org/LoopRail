@@ -1,5 +1,5 @@
 // Tests of live-chips.ts: the path a chip's tip shows, the run id and what
-// a screen reader hears once it copied. relative and runID in web2/head.go
+// a screen reader hears once it copied. relative and runID in web/simple/head.go
 // draw the Simple page's header the same way: both follow head.cases.json,
 // which TestTheHeaderShowsPathsAsTheExpertPageDoes holds Go to.
 'use strict';

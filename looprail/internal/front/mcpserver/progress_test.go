@@ -16,7 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web/simple"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
@@ -274,7 +274,7 @@ func TestProgressSaysWhatTheStatusBarSays(t *testing.T) {
 		return d
 	}
 	bar := func(rv runView) string {
-		return web2.Build(web2.Input{Run: rv.m, Now: now, Waits: rv.waits}).Text()
+		return simple.Build(simple.Input{Run: rv.m, Now: now, Waits: rv.waits}).Text()
 	}
 	m := model.New()
 	for _, ev := range []any{

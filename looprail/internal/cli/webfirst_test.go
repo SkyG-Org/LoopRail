@@ -32,8 +32,7 @@ func fetch(t *testing.T, url string) (int, string) {
 
 // status --web follows a run that ended on the Simple page, drawn whole on
 // the server, with the Expert page beside it, or with web.first_page set
-// to expert the other way round, and exits as the run did. --web2, its
-// old name, does the same and warns that it is deprecated.
+// to expert the other way round, and exits as the run did.
 func TestStatusWebServesTheFirstPage(t *testing.T) {
 	const simple, expert = `data-part="now"`, `data-el="run-bar"`
 	for _, tc := range []struct {
@@ -44,7 +43,6 @@ func TestStatusWebServesTheFirstPage(t *testing.T) {
 		{"passed", "<b>Finished: passed</b>", 0, 0, "--web", ""},
 		{"failed", "<b>Stopped after a failure</b>", 3, 1, "--web", ""},
 		{"expert first", "<b>Finished: passed</b>", 0, 0, "--web", "expert"},
-		{"web2", "<b>Finished: passed</b>", 0, 0, "--web2", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(userconfig.EnvFirstPage, tc.first)
@@ -92,9 +90,6 @@ func TestStatusWebServesTheFirstPage(t *testing.T) {
 			case <-time.After(time.Minute):
 				t.Fatalf("status %s did not exit", tc.flag)
 			}
-			if warned := strings.Contains(out.String(), "--web2 is deprecated: use --web"); warned != (tc.flag == "--web2") {
-				t.Errorf("status %s warned %v: %s", tc.flag, warned, out.String())
-			}
 		})
 	}
 }
@@ -129,17 +124,17 @@ func TestWebFirstPageIsSimpleOrExpert(t *testing.T) {
 	}
 }
 
-// --web2 goes as --web does: with --addr, never with another mode.
-func TestWeb2IsAModeFlag(t *testing.T) {
+// --web is a mode flag: it goes with --addr, never with another mode.
+func TestWebIsAModeFlag(t *testing.T) {
 	project := t.TempDir()
 	for _, c := range []struct {
 		args []string
 		want string
 	}{
-		{[]string{"run", "--web2", "--detach", "wf.toml"}, "pass one of --web, --tui, --std and --detach, not two"},
+		{[]string{"run", "--web", "--detach", "wf.toml"}, "pass one of --web, --tui, --std and --detach, not two"},
 		{[]string{"run", "--tui", "--addr", "8080", "wf.toml"}, "--addr goes with --web"},
-		{[]string{"status", "--watch", "--web2", "wf-abc"}, "usage"},
-		{[]string{"runs", "resume", "--dir", project, "--web2", "--std", "wf-abc"}, "pass one of --web, --tui, --std and --detach, not two"},
+		{[]string{"status", "--watch", "--web", "wf-abc"}, "usage"},
+		{[]string{"runs", "resume", "--dir", project, "--web", "--std", "wf-abc"}, "pass one of --web, --tui, --std and --detach, not two"},
 		{[]string{"runs", "resume", "--dir", project, "--tui", "--addr", "8080", "wf-abc"}, "--addr goes with --web"},
 	} {
 		var stderr bytes.Buffer

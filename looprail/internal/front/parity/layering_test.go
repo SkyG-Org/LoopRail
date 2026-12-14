@@ -29,7 +29,7 @@ var forbidden = []string{"run/engine", "run/flow", "run/operator", "run/supervis
 
 // fronts are the front ends held to forbidden: the pages, the TUI, the
 // text of watch and the MCP server.
-var fronts = []string{"front/web", "front/web2", "front/tui", "front/term", "front/mcpserver"}
+var fronts = []string{"front/web", "front/web/simple", "front/tui", "front/term", "front/mcpserver"}
 
 // exempt are the packages a front end reaches that still reach a forbidden
 // package, each with its reason. A front end reaches a forbidden package
@@ -39,7 +39,7 @@ var fronts = []string{"front/web", "front/web2", "front/tui", "front/term", "fro
 var exempt = map[string]string{
 	"front/attach":  "attach follows a run folder through run/rundir, and signals a run through run/engine's signal answers",
 	"front/content": "content reads what an event points to, the operator's notes and turns through run/operator, so a front end does not",
-	"lrinfo": "lrinfo holds the Markdown renderer front/web2 draws agent text with, the spec pages docgen/specdoc " +
+	"lrinfo": "lrinfo holds the Markdown renderer front/web/simple draws agent text with, the spec pages docgen/specdoc " +
 		"builds from the code, and run/kinds' environment names; docgen/specdoc and run/kinds import run/engine",
 }
 
@@ -241,7 +241,7 @@ func walk(from string, importsOf func(pkg string) []string, stop func(pkg string
 // runner, never the other way round.
 var (
 	engineSide = []string{"runner"}
-	noFront    = []string{"front/web", "front/web2", "front/tui"}
+	noFront    = []string{"front/web", "front/web/simple", "front/tui"}
 )
 
 // frontImports is each import of a front end in noFront by a package of

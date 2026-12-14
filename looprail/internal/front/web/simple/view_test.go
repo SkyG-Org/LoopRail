@@ -1,4 +1,4 @@
-package web2
+package simple
 
 import (
 	"encoding/json"
@@ -89,13 +89,13 @@ func TestThePageHoldsNoLooprailsWords(t *testing.T) {
 		t.Fatal(err)
 	}
 	files = append(files, "assets/page.html.tmpl", "assets/page.css")
-	shared, err := filepath.Glob(filepath.Join("..", "gen", "*.go"))
+	shared, err := filepath.Glob(filepath.Join("..", "..", "gen", "*.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	files = append(files, shared...)
 	for _, dir := range []string{"common", "simple"} {
-		ts, err := filepath.Glob(filepath.Join("..", "ts", dir, "*.ts"))
+		ts, err := filepath.Glob(filepath.Join("..", "..", "ts", dir, "*.ts"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -543,11 +543,11 @@ func TestTheHeaderEscapesNamesAndPaths(t *testing.T) {
 }
 
 // The header shows a path and the run id as looprail.chips.relative and
-// looprail.chips.runId in ../ts/common/live-chips.ts do: both follow the
-// cases of ../ts/common/head.cases.json, which live-chips.test.js holds the
+// looprail.chips.runId in ../../ts/common/live-chips.ts do: both follow the
+// cases of ../../ts/common/head.cases.json, which live-chips.test.js holds the
 // script to.
 func TestTheHeaderShowsPathsAsTheExpertPageDoes(t *testing.T) {
-	b, err := os.ReadFile("../ts/common/head.cases.json")
+	b, err := os.ReadFile("../../ts/common/head.cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -839,11 +839,11 @@ func TestTheDetailsPartChangesWithTheState(t *testing.T) {
 }
 
 // The card hides a secret by the rules of looprail.values, in
-// ../ts/common/values.ts, and says a value by render's, which
-// looprail.json's tests, in ../ts/common/json.test.js, hold to the same
+// ../../ts/common/values.ts, and says a value by render's, which
+// looprail.json's tests, in ../../ts/common/json.test.js, hold to the same
 // cases.
 func TestDetailsFollowTheSharedRules(t *testing.T) {
-	ts, err := os.ReadFile(filepath.Join("..", "ts", "common", "values.ts"))
+	ts, err := os.ReadFile(filepath.Join("..", "..", "ts", "common", "values.ts"))
 	if err != nil {
 		t.Fatal(err)
 	}

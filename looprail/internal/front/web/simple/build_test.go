@@ -1,4 +1,4 @@
-package web2
+package simple
 
 import (
 	"os"
@@ -27,7 +27,7 @@ var (
 // Each field of the events events.d.ts declares is a field of protocol/events,
 // so the page's types say what the protocol does.
 func TestEventTypesMatchTheProtocol(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "ts", "common", "events.d.ts"))
+	src, err := os.ReadFile(filepath.Join("..", "..", "ts", "common", "events.d.ts"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -45,7 +45,6 @@ Flags
                   exit 0 when it passed or 1 when it failed
   --web           follow the run on the Simple and Expert pages served on
                   127.0.0.1 until it ends, and exit as --watch does
-  --web2          deprecated: the old name of --web
 
 Exit codes
   0    Printed the run, or with --watch or --web, the run passed.

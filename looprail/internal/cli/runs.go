@@ -107,7 +107,7 @@ func init() {
 		},
 		arguments:  []argument{{name: "run", complete: completeRunID, about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out. Needed with --std."}},
 		values:     map[string]value{"project": {complete: completeFolder}, "dir": {complete: completeFolder}, "addr": {complete: completeNone}, "stop-with-parent": {complete: completeNone}, "redo": {complete: completeNone}},
-		deprecated: []string{"dir", "web2"},
+		deprecated: []string{"dir"},
 		conflicts:  [][]string{{"web", "tui", "std", "detach"}},
 		requires:   map[string][]string{"addr": {"web"}, "stop-with-parent": {"std"}, "json": {"detach"}},
 		exits: []exitCode{
@@ -332,10 +332,10 @@ type resumedRun struct {
 
 // resumeOptions are the flags of runs resume.
 type resumeOptions struct {
-	project, addr                                          string
-	web, web2, tui, std, detach, force, unattended, asJSON bool
-	stopWithParent                                         time.Duration
-	redo                                                   []string
+	project, addr                                    string
+	web, tui, std, detach, force, unattended, asJSON bool
+	stopWithParent                                   time.Duration
+	redo                                             []string
 }
 
 // resumeFlags registers the flags of runs resume on fs.
@@ -344,7 +344,6 @@ func resumeFlags(fs *flag.FlagSet) any {
 	projectFlags(fs, &o.project)
 	fs.BoolVar(&o.asJSON, "json", false, "with --detach, print the resumed run as JSON, its id and its folder")
 	fs.BoolVar(&o.web, "web", false, "follow and answer the run in the browser, as run --web does")
-	fs.BoolVar(&o.web2, "web2", false, "deprecated: the old name of --web")
 	fs.StringVar(&o.addr, "addr", "", "with --web, the loopback `address` or port to serve on, as run --addr says")
 	fs.BoolVar(&o.tui, "tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
 	fs.BoolVar(&o.std, "std", false, "use --std events instead of the terminal UI; needs the run named")
@@ -377,10 +376,6 @@ func resumeRun(c *call, start func(context.Context, []string, io.Reader, io.Writ
 	errs, pos, o := c.errs(), c.pos, c.opts.(*resumeOptions)
 	if len(pos) > 1 {
 		return c.usage()
-	}
-	if o.web2 {
-		errs.Warning(web2Deprecated)
-		o.web = true
 	}
 	if err := modeConflict(o.web, o.tui, o.std, o.detach); err != nil {
 		errs.Error(err.Error())
