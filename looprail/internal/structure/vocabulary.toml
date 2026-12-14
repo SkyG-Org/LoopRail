@@ -1,0 +1,46 @@
+# The vocabularies that have one owner. Each row names the package that owns
+# its values and the packages held to it, which must not declare one of the
+# values again. A row holds only the packages where the value means the
+# owner's: other packages may give the same word or limit a meaning of their
+# own. docs/contributing/structure.md says what the gate fails on.
+
+# The longest line of the --std protocol. internal/cli, internal/run/kinds,
+# internal/run/supervisor, internal/run/operator/optools and
+# internal/systemone each declare another limit of the same size.
+[[vocabulary]]
+name = "std-line-cap"
+owner = "internal/protocol/events"
+values = [16777216]
+held = ["internal/front/std", "internal/runner"]
+
+# The statuses of a step. internal/run/engine and internal/front/model also
+# declare the operator's states and event kinds, running and failed among
+# them.
+[[vocabulary]]
+name = "step-status"
+owner = "internal/spec"
+values = ["pending", "running", "passed", "failed", "skipped"]
+held = ["internal/front/progress"]
+
+# The outcomes of a failed step.
+[[vocabulary]]
+name = "step-outcome"
+owner = "internal/spec"
+values = ["limited", "rejected", "timed_out"]
+held = ["internal/run/engine", "internal/front/model"]
+
+# How a run ended, as the done event and the run's record say it.
+# internal/run/rundir also declares the operator's state failed.
+[[vocabulary]]
+name = "run-end"
+owner = "internal/protocol/events"
+values = ["passed", "failed", "cancelled", "interrupted"]
+held = [
+  "internal/cli",
+  "internal/front/icons",
+  "internal/front/mcpserver",
+  "internal/front/tui",
+  "internal/front/web",
+  "internal/front/web2",
+  "internal/notify",
+]
