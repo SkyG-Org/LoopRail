@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -46,6 +47,35 @@ func TestInterruptedNeedsADeadOwner(t *testing.T) {
 	defer f.Close()
 	if Interrupted(dir, st) {
 		t.Error("a run an MCP server holds counts as interrupted")
+	}
+}
+
+// A probe of a folder's locks holds what it takes until it is done, so a
+// second probe meanwhile must not take the first for an owner.
+func TestAProbeIsNoOwner(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, RunLock), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	probe, err := os.Open(filepath.Join(dir, RunLock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer probe.Close()
+	if err := syscall.Flock(int(probe.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	if Owned(dir) {
+		t.Error("another probe of the folder counts as its owner")
+	}
+	probe.Close()
+	f, err := Hold(dir, RunLock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if !Owned(dir) {
+		t.Error("the folder's owner is not seen")
 	}
 }
 

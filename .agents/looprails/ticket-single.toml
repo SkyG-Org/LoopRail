@@ -391,7 +391,7 @@ run = [
   '''jq --arg issue {{ inputs.issue }} --arg title {{ steps.ticket.outputs.title }} --arg pr {{ steps.pr.outputs.url }} '
     def section($heading; $found):
       if ($found | length) == 0 then []
-      else ["## \($heading)", ($found | map("### \(.title)\n\n\(.body)") | join("\n\n"))]
+      else ["## \($heading)", ($found | map("### \(if (.category // "") != "" then "\(.category): " else "" end)\(.title)\n\n\(.body)") | join("\n\n"))]
       end;
     def body:
       ["## Summary", "The reviews of #\($issue) left these findings. The change merged in \($pr)."]

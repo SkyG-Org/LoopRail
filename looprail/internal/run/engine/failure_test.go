@@ -2,17 +2,21 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/BurntSushi/toml"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -567,5 +571,75 @@ func TestFailedAskWording(t *testing.T) {
 	want := "Step w failed: child.toml exited 1. If you stop, the looprail it runs keeps its checkpoint, and --continue (or runs resume) resumes it where it stopped. Continue, or stop?"
 	if got := FailedAsk("w", spec.KindLooprail, errors.New("child.toml exited 1")); got != want {
 		t.Errorf("FailedAsk of a looprail step = %q, want %q", got, want)
+	}
+}
+
+// Review.toml's sort takes each finding whose audit answered a category, and
+// its unanswered each finding sort does not: an item whose failure a person
+// skipped has no answer in its entry, and no answer equals no category. This
+// runs the two whens of .agents/looprails/review.toml on a finding of every
+// category of its audit and on one whose audit a person skipped.
+func TestReviewSortAndUnansweredSplitTheAuditsFindings(t *testing.T) {
+	var review struct {
+		Step map[string][]struct {
+			When      string
+			Questions map[string]struct{ Criteria map[string]string }
+		}
+	}
+	if _, err := toml.DecodeFile(filepath.Join("..", "..", "..", "..", ".agents", "looprails", "review.toml"), &review); err != nil {
+		t.Fatal(err)
+	}
+	categories := slices.Sorted(maps.Keys(review.Step["audit"][0].Questions["audit"].Criteria))
+	if len(categories) == 0 {
+		t.Fatal("review.toml's audit has no categories")
+	}
+	enum, _ := json.Marshal(categories)
+	h := newHarness(t, "[limits.shell]\nmax_parallel = 1\n"+
+		shell("review", "[step.review.outputs]\nclean = { description = \"Whether it is clean.\", schema = { type = \"boolean\" } }")+
+		shell("slice", "needs = [\"review\"]\n[step.slice.outputs]\nfindings = { description = \"The findings.\", schema = { type = \"array\" } }")+
+		shell("audit", "needs = [\"slice\"]\nfor_each = \"{{ steps.slice.outputs.findings }}\"\n[step.audit.outputs]\naudit = { description = \"The category.\", schema = { type = \"string\", enum = "+string(enum)+" } }")+
+		shell("sort", "needs = [\"audit\"]\nfor_each = \"{{ steps.audit.outputs }}\"\nwhen = "+strconv.Quote(review.Step["sort"][0].When))+
+		shell("unanswered", "needs = [\"audit\"]\nfor_each = \"{{ steps.audit.outputs }}\"\nwhen = "+strconv.Quote(review.Step["unanswered"][0].When)))
+	h.fake.fn["review"] = func(context.Context, *Task, int) Result {
+		return Result{Outputs: map[string]any{"clean": false}}
+	}
+	// The skipped finding comes last: a failed item stops the items not yet
+	// run, which then have no answer either.
+	var findings []any
+	for _, c := range categories {
+		findings = append(findings, map[string]any{"title": c})
+	}
+	findings = append(findings, map[string]any{"title": "skipped"})
+	h.fake.fn["slice"] = func(context.Context, *Task, int) Result {
+		return Result{Outputs: map[string]any{"findings": findings}}
+	}
+	h.fake.fn["audit"] = func(_ context.Context, t *Task, _ int) Result {
+		title := t.Item.(map[string]any)["title"]
+		if title == "skipped" {
+			return Result{Err: errors.New("the decision model did not answer")}
+		}
+		return Result{Outputs: map[string]any{"audit": title}}
+	}
+	var mu sync.Mutex
+	ran := map[string][]string{}
+	record := func(_ context.Context, t *Task, _ int) Result {
+		mu.Lock()
+		defer mu.Unlock()
+		ran[t.Step.Name] = append(ran[t.Step.Name], t.Item.(map[string]any)["title"].(string))
+		return Result{}
+	}
+	h.fake.fn["sort"], h.fake.fn["unanswered"] = record, record
+	var asked []Question
+	h.att = answering(&asked, Answer{Action: ActionSkip})
+	if code := h.run(); code != 0 || len(asked) != 1 {
+		t.Fatalf("exit %d, asked %+v", code, asked)
+	}
+	entries := h.state("audit").Entries
+	if got := entries[len(entries)-1]; !reflect.DeepEqual(got, map[string]any{"title": "skipped"}) {
+		t.Errorf("the skipped finding's entry %v holds an answer", got)
+	}
+	slices.Sort(ran["sort"])
+	if want := map[string][]string{"sort": categories, "unanswered": {"skipped"}}; !reflect.DeepEqual(ran, want) {
+		t.Errorf("ran %v, want %v", ran, want)
 	}
 }

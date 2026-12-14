@@ -66,7 +66,7 @@ Every status answer ends with a text block of its own holding two lines. The fir
 
 Give that number back as `since`, and the answer is only what changed since then. That is the state, the counts, the `changes`: the steps that started or finished and the requests that opened or were answered, each with a short `text`, and `closed`, the ids of the requests answered or closed. It also gives the steps that run or failed, what the run waits for and `next`, whose call carries the new cursor. Once the run ended, it gives every step.
 
-It gives the newest 25 `changes`, and `changes_left_out` counts the older ones: `get_looprail_steps` with the same `since` gives every step that changed, and `next` names that call.
+It gives the newest 25 `changes`, and `changes_left_out` counts the older ones: `get_looprail_steps` with the same `since` pages through every step that changed, and `next` names that call. Follow its `next_page` until none comes.
 
 The answer comes at once when a step or a request already changed since the cursor, and otherwise waits as `wait_seconds` and `wait_for` say, on the same changes the cursor counts, so a change between two calls is never missed. A cursor the run no longer knows gives the brief status instead, with that cursor as `expired`. That is a cursor from before the last few hundred changes, or from another server, such as this one before it restarted: the epoch tells them apart, so a cursor kept across a restart gets the brief status, never only some of the changes.
 
@@ -82,8 +82,12 @@ Leave `run_id` out for each run in short: its state, counts, the steps that run 
 {"state": "live", "limit": 5}
 ```
 
-`get_looprail_events` gives a run's events as JSON, oldest first, with its own static inputs as `inputs`; `get_looprail_inputs` gives those of the runs of its looprail steps too. It names the looprail as `loop` beside `looprail`.
-It gives the last few by default, or with `after`, the `cursor` an earlier answer gave, the events after it. Events are numbered from 1 as the server saw them, across resumes, and `dropped` counts those after the cursor that the server no longer keeps. `more` holds the `get_looprail_events` call that gives the events before these, and is left out when the server keeps none.
+`get_looprail_events` gives a page of a run's events as JSON, oldest first, with its own static inputs as `inputs`; `get_looprail_inputs` gives those of the runs of its looprail steps too. It names the looprail as `loop` beside `looprail`. The run comes as a brief status gives it: while it is live only the steps that run or failed, and once it ended every step, with its outputs, tokens and changes. `next` names the `get_looprail_status` call that gives the rest.
+It gives the last events by default, or with `after`, the `cursor` an earlier answer gave, the events after it. Events are numbered from 1 as the server saw them, across resumes, and `dropped` counts those after the cursor that the server no longer keeps. `more` holds the `get_looprail_events` call that gives the events before these, and is left out when the server keeps none.
+
+A page holds at most `limit` events, 50 by default and at most 500, and stops before the event that would take the answer past 16 KiB, the most a client such as Claude Code reads whole. It always holds one event at least, so paging always moves on. While the server keeps events after the page, `after` is set: call again with it as `after` for the next page. An event too large for a page on its own comes with its largest fields left out, and its `left_out` names them: the `inputs` of a run event, for one, which `get_looprail_inputs` gives.
+
+When the run is itself too large to leave room for an event, the answer comes without its largest parts, such as its `inputs`, `pending` or `steps`, and the answer's own `left_out` names them: `next` names the calls that give them.
 
 ### The run resources
 
@@ -94,8 +98,8 @@ Each part of a run is also a resource, JSON a client can list, read and subscrib
 | `looprail://runs` | Every run the server reports, each in short, as `get_looprail_status` lists them with no `run_id`. |
 | `looprail://run/<id>` | The run, the JSON of `get_looprail_status` with its `run_id`. |
 | `looprail://run/<id>/design` | The design, as its event gave it. |
-| `looprail://run/<id>/steps` | Every step, and the steps of each looprail step's earlier loops. |
-| `looprail://run/<id>/steps/<path>` | One step, such as `single[0]/review` or `w@1[0]/probe`, with its attempts, items and files, or one item of a `for_each` step, such as `rollout[1]`. |
+| `looprail://run/<id>/steps` | The first page of the steps, and of the steps of each looprail step's earlier loops, as `get_looprail_steps` with its `run_id` gives it. |
+| `looprail://run/<id>/steps/<path>` | One step, such as `single[0]/review` or `w@1[0]/probe`, with its attempts, files and first page of items, or one item of a `for_each` step, such as `rollout[1]`. |
 | `looprail://run/<id>/requests` | Every open request, each with the call that answers it. |
 | `looprail://run/<id>/requests/<request>` | One open request, by its id. |
 | `looprail://run/<id>/state` | The run's `[state]`, with what changed each entry. |
@@ -105,14 +109,14 @@ Each part of a run is also a resource, JSON a client can list, read and subscrib
 | `looprail://run/<id>/trail` | The trail's newest records. |
 | `looprail://run/<id>/logs/<step>` | The newest records of a step's log folder, or an item's. |
 | `looprail://run/<id>/output/<step>` | The end of a shell step's output log, or an item's, as plain text. |
-| `looprail://run/<id>/events` | The run with its last events, the JSON of `get_looprail_events` with its `run_id`. |
+| `looprail://run/<id>/events` | The run as a brief status gives it, with its last events, the JSON of `get_looprail_events` with its `run_id`. |
 | `looprail://run/<id>/limits` | The limit slots the run holds and waits for. |
 | `looprail://run/<id>/inputs` | Each run with inputs, the run's own and each looprail step's run's, by its prefix, with its inputs' names and the size of each value. |
 | `looprail://run/<id>/inputs/<prefix>` | The input values of a looprail step's run, such as `checks[1]/`, each whole. |
 
 `resources/list` gives `looprail://runs`, the documentation and each run, newest first, a page at a time; the parts of a run are templates, in `resources/templates/list`. A URI of a run, a step, a request, a state, or a turn the server does not know is a resource-not-found error that names it.
 
-The trail, a log, an output log and the events give their newest part. `more` holds the call that gives the rest: `get_looprail_events` for the events, `get_looprail_trail` for the trail and a log. An output log that is cut says so on its first line, and `get_looprail_output` gives any part of it.
+The trail, a log, an output log and the events give their newest part. `more` holds the call that gives the rest: `get_looprail_events` for the events, `get_looprail_trail` for the trail and a log. The steps, and a step's outputs, items and attempts, give their first page, and `next_page` the `page` of `get_looprail_steps` that gives the next. An output log that is cut says so on its first line, and `get_looprail_output` gives any part of it.
 
 A client that subscribes to a resource gets `notifications/resources/updated` with its URI when the run's events change it, from any front end, or, for `looprail://run/<id>` and `looprail://runs`, when the run's process ends or is interrupted, and reads it again. It gets at most one a second for each URI, and always one after the last change. A client that subscribed to nothing gets none.
 
@@ -129,7 +133,7 @@ Each part of a run also has a tool, for a client that only uses tools. Each take
 | Tool | Gives |
 | --- | --- |
 | `get_looprail_design` | The design: the steps with their kind, description, `needs`, `on_fail`, `for_each`, `max_loops`, brief, agents and the looprails they run, and the agents with their lifetime, files and models. |
-| `get_looprail_steps` | Every step with every field of its step events, its `attempts` with their feedback, and each `for_each` item as a row with its label, state and output. `step` gives one step or item, and `since` only the steps that changed since a cursor, with the new `cursor`. |
+| `get_looprail_steps` | A page of the steps, with every field of their step events, their `attempts` and each `for_each` item as a row. `step` gives one step or item, `under` a path's steps, as `single-ticket[2]`, and `since` the steps that changed since a cursor, with the new `cursor`. |
 | `get_looprail_requests` | Every open request of any kind, each with the call that answers it; `id` gives one. |
 | `get_looprail_state` | The run's `[state]`, or with `key` a looprail step's run's, with each entry's value, the steps that wrote it, and in `units` its history. |
 | `get_looprail_operator` | The operator's state and note, its status updates, and its turns queued, running and ended; `turn` gives one turn with its transcript. |
@@ -138,6 +142,16 @@ Each part of a run also has a tool, for a client that only uses tools. Each take
 | `get_looprail_output` | A shell step's output log: its end, or with `from`, a byte offset, only what follows it. `next` is the `from` that gives what is written after this answer. |
 | `get_looprail_limits` | The limit slots the run holds and waits for. |
 | `get_looprail_inputs` | The index of the inputs of the run and of each looprail step's run: each `prefix` with the size of each input. `prefix` gives one run's values whole. |
+
+`get_looprail_steps` pages the steps in run order, then the steps of earlier loops. `under` keeps a path's steps first, then `since` keeps those that changed, then a page holds at most `limit` steps, 50 by default and at most 500, and stops before the step that would take the answer past 16 KiB, with one step at least. While more follow, `next_page` is set: give it as `page`, with the same other arguments, for the next page. `under` takes no `step`, which names one step.
+
+A `next_page` goes only with the arguments of the answer that gave it: one of a `since` answer needs a `since`, one of an answer without `since` needs none, and one of a `step` answer needs that `step`. Any other is an error that names the answer it is of. A `since` cursor that expired between two pages gives every step from the first, with `expired`, whatever `page` says, so no step is missed: read the pages again from that answer.
+
+A step too large for a page on its own comes without its items, and `items_left_out` counts them. One still too large comes without its `outputs`, then its `attempts`, then its largest other fields, such as `retries`, until it fits, and `left_out` names them. It always keeps its `name` and `status`. `get_looprail_steps` with that `step` pages them with the same `limit`, `page` and `next_page`: the step's outputs by name, then its items, then its attempts, or an item's outputs, then its attempts.
+
+A step, or an item, whose own fields are too large to come with it on a page comes without its largest ones, and the answer's `left_out` names them, such as `step.retries` or `item.label`. The pages give them first, before its outputs.
+
+One of them too large for a page on its own comes in pieces: `piece` gives its name in `of`, such as `step.retries`, `outputs.plan`, `items[3]` or `attempts[0]`, its JSON text from the byte `from` and its `size`. Join the `text` of each piece in order, following `next_page`, and read it as JSON.
 
 ### The parts of a status
 
@@ -154,7 +168,7 @@ Each run in `runs` has:
   - its `brief`, the path of its brief file, and `input` and `output`, one-line summaries of what it is given and what it produced.
   - its `changes`, `loops`, `retries` with their feedback, `accepted`, `waiting`, `outcome`, `decision`, what the run last decided about it, the first line of its `error`, its `failover` and the operator's note.
   - its `outputs` once it ended, `tools`, the tool calls its agents started, and `log`, `output_log` and `start_state`, its latest run's files, relative to the run folder. A step of a looprail step's run gives its `loop_path`. A for_each step gives its `items`, each with its `index`, its `label`, the item's value as JSON, its `status`, times, `error`, `outputs` and `tries`.
-  - in a run in short, a brief or `since` answer or a listing's, only the items of a for_each step that run or failed, without their `outputs`, with `items_total` and `item_counts`, how many there are in each status: `get_looprail_steps` with `step` gives every item.
+  - in a run in short, a brief or `since` answer or a listing's, only the items of a for_each step that run or failed, without their `outputs`, with `items_total` and `item_counts`, how many there are in each status: `get_looprail_steps` with `step` pages through every item.
 - `tokens`, the run's total so far, and `changes`: the lines the run's agents added and removed, and the files they edited and read. Once the run ended, `outputs`, the run's outputs by name with each value whole.
 - `pending`, what the run waits for a person to answer: each request with its `id`, `kind`, what it asks, the `command` a question about the operator's command asks to run, the inputs, agents and limits of the `confirm` request under `confirm`, and `answer`, the `provide_looprail_input` arguments that answer it.
 - `waiting`, the wait steps waiting on their condition: each with its `id`, `step`, `item`, `description`, `until`, the condition, `since`, when it began to wait, and `waited`. No answer ends a wait, so show it as waiting for: <description>, never as a question. A wait whose `until` is `signal` ends with a signal: `signal_looprail` sends one, which the step takes, a stopped run keeps, or the run refuses, saying when it came early. A run whose steps at work all wait is `waiting`.
@@ -166,7 +180,7 @@ Each run in `runs` has:
 
 Once a session, when a newer looprail release is out, `update` says so, with the release and how to install it. A later answer's `update` can say that the looprail install is outdated and how to update it, or that it was updated. Show it to the user as it is: you cannot update looprail yourself.
 
-`detail` says how much of that an answer gives. `brief` and a `since` answer give, while the run goes, only the steps that run or failed, with no tokens, changes or operator; once it ended they give every step. `normal` gives every step, and `full` adds what is listed above. For a live run of more than 60 steps, `normal` and `full` too give only the steps that run or failed, and no `earlier`: `steps_left_out` counts the others, and `next` names `get_looprail_steps`, which gives every one.
+`detail` says how much of that an answer gives. `brief` and a `since` answer give, while the run goes, only the steps that run or failed, with no tokens, changes or operator; once it ended they give every step. `normal` gives every step, and `full` adds what is listed above. For a live run of more than 60 steps, `normal` and `full` too give only the steps that run or failed, and no `earlier`: `steps_left_out` counts the others, and `next` names `get_looprail_steps`, which pages through every one.
 
 A client that sends a `progressToken` with `get_looprail_status` or `start_looprail` gets `notifications/progress` while the call waits. They come on each change and every few seconds, with the steps finished out of all the steps. Their message is what the status bar of `run --web` says at that moment, such as `review step 3 of 4 · Can't tell yet · 1 more step`. It names the step the run is at and where, the wait steps waiting on their condition and the estimate, and each run's id when there are more. They stop when the call answers.
 

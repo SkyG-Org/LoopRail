@@ -46,7 +46,7 @@ const maxChanges = 25
 
 // maxSteps is the most steps a live run may have for a normal or full
 // answer to list every one: past it, the answer lists the steps a brief one
-// does, and get_looprail_steps gives every step.
+// does, and get_looprail_steps pages through every step.
 const maxSteps = 60
 
 // pollWait is the wait_seconds of the get_looprail_status call that follows
@@ -132,13 +132,13 @@ func runStatusAt(rv runView, v view, now time.Time) *StatusOutput {
 	changes := v.changes
 	if over := len(changes) - maxChanges; over > 0 {
 		out.ChangesLeftOut, changes = over, changes[over:]
-		out.Next += fmt.Sprintf(" This answer gives the newest %d changes and leaves out %d older ones: get_looprail_steps %s gives every step that changed since the cursor.", maxChanges, over, call(map[string]any{"run_id": rv.facts.ID, "since": *v.since}))
+		out.Next += fmt.Sprintf(" This answer gives the newest %d changes and leaves out %d older ones: get_looprail_steps %s gives every step that changed since the cursor, a page at a time: call it again with each next_page as page until none comes.", maxChanges, over, call(map[string]any{"run_id": rv.facts.ID, "since": *v.since}))
 	}
 	for _, d := range changes {
 		out.Changes = append(out.Changes, changeOutput(d))
 	}
 	if n := out.Runs[0].StepsLeftOut; n > 0 {
-		out.Next += fmt.Sprintf(" This answer lists only the steps that run or failed, and leaves out %d: get_looprail_steps %s gives every step.", n, call(map[string]any{"run_id": rv.facts.ID}))
+		out.Next += fmt.Sprintf(" This answer lists only the steps that run or failed, and leaves out %d: get_looprail_steps %s gives every step, a page at a time: call it again with each next_page as page until none comes.", n, call(map[string]any{"run_id": rv.facts.ID}))
 	}
 	out.Runs[0].Closed = closedSince(v.changes)
 	return out
@@ -300,7 +300,7 @@ type StatusOutput struct {
 	Since          *uint64        `json:"since,omitempty" jsonschema:"the cursor the changes are after"`
 	Changes        []ChangeOutput `json:"changes,omitempty" jsonschema:"what changed since the cursor since, left out when nothing did"`
 	Expired        *uint64        `json:"expired,omitempty" jsonschema:"the since cursor the server does not know, as one from before it restarted or older than the changes it keeps, so the answer is the run's brief status"`
-	ChangesLeftOut int            `json:"changes_left_out,omitempty" jsonschema:"how many older changes since the cursor a since answer left out past its newest 25: get_looprail_steps with since gives every step that changed"`
+	ChangesLeftOut int            `json:"changes_left_out,omitempty" jsonschema:"how many older changes since the cursor a since answer left out past its newest 25: get_looprail_steps with since pages through every step that changed, following next_page"`
 	More           int            `json:"more,omitempty" jsonschema:"how many older runs the listing left out; a larger limit lists them"`
 	Update         string         `json:"update,omitempty" jsonschema:"each line once a session, maybe in a later answer: a newer looprail release is out and how to install it, or the install is outdated and how to update it, or was updated: show it to the user as it is"`
 	Next           string         `json:"next" jsonschema:"the one thing to do next, with the call to make"`
@@ -332,7 +332,7 @@ type RunOutput struct {
 	Done         int                       `json:"done" std:"step.status" jsonschema:"the steps that passed or were skipped"`
 	Total        int                       `json:"total" std:"step"`
 	Steps        []StepOutput              `json:"steps" std:"step" jsonschema:"every step in the order the run named them, or in a run in short, or of a live run of over 60 steps, only the steps that run or failed and the step named by step"`
-	StepsLeftOut int                       `json:"steps_left_out,omitempty" std:"step" jsonschema:"in a normal or full answer about a live run of over 60 steps, how many steps it left out: get_looprail_steps gives every one"`
+	StepsLeftOut int                       `json:"steps_left_out,omitempty" std:"step" jsonschema:"in a normal or full answer about a live run of over 60 steps, how many steps it left out: get_looprail_steps pages through every one, following next_page"`
 	Earlier      []StepOutput              `json:"earlier,omitempty" std:"step.loop_path" jsonschema:"in a full answer, the steps of each looprail step's loops before its latest, each named by its loop path"`
 	Tokens       *events.Tokens            `json:"tokens,omitempty" std:"step.tokens" jsonschema:"what the steps' agents spent so far, summed: input with cached tokens, output, the context of running turns; unknown: a cut-off turn went unreported"`
 	Changes      *events.Changes           `json:"changes,omitempty" std:"done.changes,step.run_changes" jsonschema:"the lines the run's agents added and removed, and the files they edited and read"`
@@ -399,7 +399,7 @@ type StepOutput struct {
 	Loops        int             `json:"loops,omitempty" std:"step.loops"`
 	Retries      []string        `json:"retries,omitempty" std:"step.retry,step.feedback" jsonschema:"the feedback of each retry of the step's current loop, in order, empty for one with none or no longer kept"`
 	Accepted     *bool           `json:"accepted,omitempty" std:"step.accepted"`
-	Items        []ItemOutput    `json:"items,omitempty" std:"step.item" jsonschema:"a for_each step's items, by index; in a run in short only those that run or failed, without outputs: get_looprail_steps with step gives every one"`
+	Items        []ItemOutput    `json:"items,omitempty" std:"step.item" jsonschema:"a for_each step's items, by index; in a run in short only those that run or failed, without outputs: get_looprail_steps with step pages through every one, following next_page"`
 	ItemsTotal   int             `json:"items_total,omitempty" std:"step.item" jsonschema:"in a run in short, how many items the for_each step has"`
 	ItemCounts   map[string]int  `json:"item_counts,omitempty" std:"step.item,step.status" jsonschema:"in a run in short, how many of the for_each step's items are in each status"`
 	Waiting      string          `json:"waiting,omitempty" std:"step.waiting,question.description" jsonschema:"what a running step waits for, such as a slot, or a wait step's description while it waits on its condition"`
@@ -546,8 +546,8 @@ type ChangeOutput struct {
 	Text    string `json:"text"`
 }
 
-// EventsOutput is the answer of get_looprail_events: the run, as a full
-// status shows it, with its static inputs and its events.
+// EventsOutput is the answer of get_looprail_events: the run as a brief
+// status of it shows it, with its static inputs and a page of its events.
 type EventsOutput struct {
 	RunOutput
 	// Loop is the looprail's name, as looprail is, under the key the events
@@ -561,33 +561,26 @@ type EventsOutput struct {
 	Inputs map[string]any `json:"inputs,omitempty" std:"run.inputs"`
 	// Updated is when the run entered its state.
 	Updated time.Time `json:"updated"`
-	// Events are the run's last events, oldest first.
-	Events []json.RawMessage `json:"events"`
+	// Events are the page's events, oldest first. One too large for a page
+	// alone has its largest fields left out, and left_out names them.
+	Events []json.RawMessage `json:"events" jsonschema:"the page's events, oldest first; one too large for a page alone has its largest fields left out, which its left_out names"`
 	// Cursor is the number of the last event given, which after takes to
 	// give the events after it.
 	Cursor int `json:"cursor"`
+	// After is the cursor again when the server keeps events after the
+	// page, which a call with it as after gives.
+	After *int `json:"after,omitempty" jsonschema:"set when more events follow the page: the after of the call that gives them"`
+	// Next is the get_looprail_status call that gives the rest of the run.
+	Next string `json:"next"`
+	// LeftOut names the parts of the run in short too large for the page,
+	// which it comes without.
+	LeftOut []string `json:"left_out,omitempty" jsonschema:"the parts of the run as a brief status gives it too large for the page, as inputs or pending, which it comes without: next names the calls that give them"`
 	// Dropped counts the events after the one asked for that the server no
 	// longer keeps.
 	Dropped int `json:"dropped,omitempty"`
 	// More is the get_looprail_events call that gives the events the server
 	// keeps before these, empty when it keeps none.
 	More string `json:"more,omitempty"`
-}
-
-// eventsOutput is the events answer of the run rv with the page p.
-func eventsOutput(rv runView, p eventsPage) EventsOutput {
-	out := EventsOutput{RunOutput: runOutput(rv, view{}, time.Now()), Updated: rv.updated, Events: p.Events, Cursor: p.Cursor, Dropped: p.Dropped}
-	out.Loop = out.Looprail
-	if p.Earlier > 0 && len(p.Events) > 0 {
-		n := min(p.Limit, p.Earlier)
-		first := p.Cursor - len(p.Events) + 1
-		out.More = "Call get_looprail_events " + call(map[string]any{"run_id": rv.facts.ID, "after": first - 1 - n, "limit": n}) + " for the events before these."
-	}
-	out.Inputs = rv.facts.Given
-	if in := rv.m.Inputs[""]; in != nil {
-		out.Inputs = in
-	}
-	return out
 }
 
 // runOutput is rv as v shows it, with the elapsed times at now.
