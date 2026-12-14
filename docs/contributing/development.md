@@ -124,7 +124,7 @@ To add one:
 
 1. Add a line to `Flags` in `internal/feature/flags.go`: its name, `[a-z][a-z0-9_]*`, a one-line doc and the stage `feature.Preview`. There is no default to set. `userconfig` makes the key `features.<name>` and the variable `LOOPRAIL_FEATURE_<NAME>` from it, so `looprail config`, the config view and completion take it with no code of their own.
 2. Gate the feature through `userconfig.Feature(file, environment, "<name>")`, the only way code asks whether a flag is on. A name that is no live flag panics in a test.
-3. Add the flag's row to the table of the [Feature flags](../../site/mds/configuration.md#feature-flags) section, which a test of `internal/userconfig` checks against `Flags`, and name it on the feature's own page.
+3. Add the flag's row, ``| `features.<name>` | preview | what it turns on |``, to the table of the [Feature flags](../../site/mds/configuration.md#feature-flags) section, which a test of `internal/userconfig` checks against `Flags`, and name it on the feature's own page.
 
 When the feature graduates, or is taken out, remove the gate and, in the same pull request, change the line's stage to `feature.Retired`, with `Why` saying what became of it, such as `the Gen view is always on`. Never delete the line: a person's file that still sets the flag then loads with a warning, rather than stopping every command on an unknown key. Change its row on the Configuration page to say it is retired.
 

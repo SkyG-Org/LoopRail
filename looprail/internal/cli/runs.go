@@ -393,10 +393,14 @@ func resumeRun(c *call, start func(context.Context, []string, io.Reader, io.Writ
 		errs.Error("--json goes with --detach")
 		return c.usage()
 	}
-	// The run command loads the settings; a config file it would stop on
-	// stops the resume before it picks a run.
+	// The run command loads the settings; a config file or a variable it
+	// would stop on stops the resume before it picks a run.
 	home, _ := env.home()
-	if _, err := userconfig.Load(home); err != nil {
+	_, err := userconfig.Load(home)
+	if err == nil {
+		err = userconfig.CheckEnvironment(userconfig.Environment{Getenv: env.get})
+	}
+	if err != nil {
 		printSettingsError(stderr, err)
 		return 2
 	}

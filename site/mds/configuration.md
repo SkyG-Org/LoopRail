@@ -1,4 +1,3 @@
-| `features.<name>`, one per [feature flag](#feature-flags) | none | `LOOPRAIL_FEATURE_<NAME>` | `false` |
 # Configuration
 
 This page covers your own looprail settings: the one file that keeps them, `~/.looprail/config.toml`, which source wins for each setting, the feature flags, who may read and write the file, the `looprail config` command that reads and changes it, and the move of the older settings files into it. It also covers shell completion, how every command behaves, and the old names of renamed commands. A looprail file's own `[limits]` are no part of it; they are in [Run control](run-control.md).
@@ -48,6 +47,7 @@ agent = 2
 | `web.theme_style` | none | none | `autumn` |
 | `web.color_vision` | none | none | `none` |
 | `global_limits.agent`, `.shell`, `.mcp`, `.api` | `--kind-limit kind=N` on `run` and `mcp` | none | 30, 10 per CPU, 50, 50 |
+| `features.<name>`, one per [feature flag](#feature-flags) | none | `LOOPRAIL_FEATURE_<NAME>` | `false` |
 
 The file never holds what a run talks to or where its data goes: the models, the MCP servers and the URLs. A [feature flag](#feature-flags) may turn on a feature of looprail itself, and nothing more. `LOOPRAIL_MODELS`, `LOOPRAIL_MCP_SERVERS`, `LOOPRAIL_TELEMETRY_URL`, `LOOPRAIL_UPDATE_URL` and every flag of one run stay in the environment and on the command line. Telemetry's ID, queue and notice, the update check's cache in `~/.looprail/update/` and the slots in `~/.looprail/slots/` are state, not settings, and stay where they are.
 
@@ -76,7 +76,12 @@ A feature flag lets a new feature of looprail ship switched off, so you can turn
 - A name that is no flag is an error at its line and column, as any unknown key is, with the nearest flag when one is close.
 - A flag is retired when its feature is now always on or was taken out. A file that still sets it loads: the key is ignored, and one warning on stderr says why and how to remove it, such as `features.<name> is no longer a flag (...); remove it with: looprail config unset features.<name>`. `config unset` removes it, `config set` refuses it with the same line, and `config list` no longer shows it.
 
-There are no flags yet. Each flag, live or retired, will get a row of a table here, `Flag | Stage | What it turns on`, and its feature's own page names it too. A test keeps the table and the flags looprail knows the same.
+The table lists every flag looprail knows, live or retired, and a test keeps it and looprail the same. Each flag's feature page names it too. There are no flags yet, so the table has no row.
+
+| Flag | Stage | What it turns on |
+| ---- | ----- | ---------------- |
+
+A live flag's row gives its key, such as `features.<name>` in backticks, the stage `preview`, and what it turns on, with a link to its feature's page. When the flag is retired, its row stays, with the stage `retired` and what became of the feature in its last cell.
 
 ## Who may read and write it
 

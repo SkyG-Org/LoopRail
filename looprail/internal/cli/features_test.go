@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"bytes"
+	"context"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -75,5 +78,19 @@ func TestConfigTakesAFeatureFlag(t *testing.T) {
 	}
 	if !strings.Contains(v.View(), "features.x") {
 		t.Errorf("the view lacks the flag:\n%s", v.View())
+	}
+
+	// doctor and runs resume load the file on their own, and still say a
+	// flag's variable that is no boolean.
+	t.Setenv("HOME", home)
+	t.Setenv("LOOPRAIL_FEATURE_X", "maybe")
+	if c := checkConfig(); c.OK || !strings.Contains(c.Error, "LOOPRAIL_FEATURE_X=maybe") {
+		t.Errorf("doctor's config check: %+v", c)
+	}
+	ran := false
+	start := func(context.Context, []string, io.Reader, io.Writer, io.Writer) int { ran = true; return 0 }
+	var stderr bytes.Buffer
+	if code := resumeWith(t.Context(), []string{"--project", t.TempDir()}, strings.NewReader(""), io.Discard, &stderr, start); code != 2 || ran || !strings.Contains(stderr.String(), "LOOPRAIL_FEATURE_X=maybe") {
+		t.Errorf("runs resume: exit %d, ran %v, %q", code, ran, stderr.String())
 	}
 }
