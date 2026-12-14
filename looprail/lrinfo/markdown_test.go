@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/anchor"
 )
 
 func TestAnSVGImageIsDrawnInThePage(t *testing.T) {
@@ -243,8 +245,9 @@ func TestInlineHasNoBlocks(t *testing.T) {
 }
 
 var (
-	hrefRE = regexp.MustCompile(`href="([^"]+)"`)
-	idRE   = regexp.MustCompile(`\sid="([^"]+)"`)
+	hrefRE      = regexp.MustCompile(`href="([^"]+)"`)
+	idRE        = regexp.MustCompile(`\sid="([^"]+)"`)
+	mdHeadingRE = regexp.MustCompile(`^#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$`)
 )
 
 func idsOf(html string) map[string]bool {
@@ -255,9 +258,30 @@ func idsOf(html string) map[string]bool {
 	return ids
 }
 
+// sluggedHeadings checks that the page rendered from md has, for each heading
+// outside a code fence, the id anchor.Slug makes of the heading as written.
+func sluggedHeadings(t *testing.T, page, md string, ids map[string]bool) {
+	t.Helper()
+	fenced := false
+	for line := range strings.SplitSeq(md, "\n") {
+		if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			fenced = !fenced
+			continue
+		}
+		m := mdHeadingRE.FindStringSubmatch(line)
+		if fenced || m == nil {
+			continue
+		}
+		if id := anchor.Slug(m[1]); !ids[id] {
+			t.Errorf("%s has the heading %q, and no id %q", page, m[1], id)
+		}
+	}
+}
+
 // The spec writes its links with the slug MD names each heading with, so
 // every link of every page, LRP and migration guide, and of the document of
-// them all, goes to an id the rendered page has, whatever its heading holds.
+// them all, goes to an id the rendered page has, whatever its heading holds,
+// and every heading has the id anchor.Slug makes of it as written.
 func TestEverySpecLinkGoesToAnIDTheRenderedPageHas(t *testing.T) {
 	html, ids := map[string]string{}, map[string]map[string]bool{}
 	for _, p := range SpecPages() {
@@ -267,6 +291,7 @@ func TestEverySpecLinkGoesToAnIDTheRenderedPageHas(t *testing.T) {
 		}
 		html[p.Path], _ = MD{Relative: true}.HTML(string(text))
 		ids[p.Path] = idsOf(html[p.Path])
+		sluggedHeadings(t, p.Path, string(text), ids[p.Path])
 	}
 	for from, body := range html {
 		for _, m := range hrefRE.FindAllStringSubmatch(body, -1) {
@@ -289,6 +314,7 @@ func TestEverySpecLinkGoesToAnIDTheRenderedPageHas(t *testing.T) {
 	}
 	body, _ := MD{}.HTML(string(all))
 	have := idsOf(body)
+	sluggedHeadings(t, "the whole spec", string(all), have)
 	for _, m := range hrefRE.FindAllStringSubmatch(body, -1) {
 		if frag, ok := strings.CutPrefix(m[1], "#"); ok && !have[frag] {
 			t.Errorf("the whole spec links %s, and has no id %q", m[1], frag)

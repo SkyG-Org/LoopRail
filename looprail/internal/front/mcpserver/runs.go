@@ -986,7 +986,7 @@ func (t *tracker) events(id string, after *int, n int) (runView, eventsPage, err
 		to = min(from+n, len(fr.events))
 		p.Cursor = min(max(*after, 0), fr.seq)
 	}
-	p.Earlier, p.Limit = from, n
+	p.Earlier, p.Later, p.Limit, p.Forward = from, len(fr.events)-to, n, after != nil
 	p.Events = slices.Clone(fr.events[from:to])
 	if p.Events == nil {
 		p.Events = []json.RawMessage{}
@@ -1002,8 +1002,12 @@ type eventsPage struct {
 	Events  []json.RawMessage
 	Cursor  int
 	Dropped int
-	// Earlier counts the events the server keeps before the page, and
-	// Limit is the most events a page holds.
+	// Earlier counts the events the server keeps before the page, Later
+	// those it keeps after it, and Limit is the most events a page holds.
+	// Forward says the page starts after a cursor, so a page cut to fit
+	// keeps its first events, and else its last.
 	Earlier int
+	Later   int
 	Limit   int
+	Forward bool
 }

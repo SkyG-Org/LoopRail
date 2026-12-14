@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -42,9 +41,9 @@ func partValue(rv runView, ref runRef, now time.Time) (any, error) {
 		return rv.m.Design, nil
 	case partSteps:
 		if ref.arg == "" {
-			return stepsOutput(rv, now), nil
+			return stepsOutput(rv, stepsQuery{}, now)
 		}
-		return stepPartOutput(rv, ref.arg, now)
+		return stepPartOutput(rv, ref.arg, partQuery{}, now)
 	case partRequests:
 		if ref.arg == "" {
 			return requestsOutput(rv), nil
@@ -93,35 +92,54 @@ type stepsIn struct {
 	RunID string `json:"run_id" jsonschema:"the run's id, as start_looprail or get_looprail_status gave it"`
 	Step  string `json:"step,omitempty" jsonschema:"one step, by its name as single[0]/review or loop path as w@1[0]/probe, or an item as rollout[1], with its attempts and files; every step when left out"`
 	Since *int   `json:"since,omitempty" jsonschema:"the cursor a status or an earlier answer gave: only the steps that changed since, with the new cursor; a cursor the server does not know, as one from before it restarted, gives every step"`
+	Under string `json:"under,omitempty" jsonschema:"only the step or item of this path, as batch[0]/run-waves[0]/single-ticket[2], and the steps below it; not with step"`
+	Page  string `json:"page,omitempty" jsonschema:"the next_page an answer gave: the page after it, called with the same other arguments"`
+	Limit int    `json:"limit,omitempty" jsonschema:"how many steps, or with step its outputs, items and attempts, a page holds: 50 by default, at most 500; a page also stops before 16 KiB, and holds one at least"`
 }
 
 func (h *handlers) steps(_ context.Context, _ *mcp.CallToolRequest, in stepsIn) (*mcp.CallToolResult, any, error) {
-	if in.Since == nil {
-		return h.readPart(in.RunID, runRef{part: partSteps, arg: in.Step})
-	}
-	if in.Step != "" || *in.Since < 0 {
+	switch {
+	case in.Step != "" && in.Under != "":
+		return nil, nil, errors.New("under takes no step: step names one step, and under the steps below a path")
+	case in.Since != nil && (in.Step != "" || *in.Since < 0):
 		return nil, nil, errors.New("since takes no step, and is a cursor an earlier answer gave")
 	}
-	since := uint64(*in.Since)
-	rv, changes, ok, err := h.t.since(in.RunID, since)
+	q := stepsQuery{under: in.Under, page: in.Page, limit: in.Limit}
+	var rv runView
+	var err error
+	if in.Since == nil {
+		rv, err = h.t.one(in.RunID)
+	} else {
+		since := uint64(*in.Since)
+		var changes []Delta
+		var ok bool
+		if rv, changes, ok, err = h.t.since(in.RunID, since); err == nil {
+			q.cursor = &rv.version
+			if !ok {
+				q.expired = &since
+			} else {
+				q.since, q.changed = &since, map[string]bool{}
+				for _, d := range changes {
+					if d.What == DeltaStep {
+						q.changed[d.Name] = true
+					}
+				}
+			}
+		}
+	}
 	if err != nil {
 		return nil, nil, err
 	}
-	out := stepsOutput(rv, time.Now())
-	out.Cursor = &rv.version
-	if !ok {
-		out.Expired = &since
-		return textResult(asJSON(out)), nil, nil
+	var v any
+	if in.Step != "" {
+		v, err = stepPartOutput(rv, in.Step, partQuery{page: in.Page, limit: in.Limit}, time.Now())
+	} else {
+		v, err = stepsOutput(rv, q, time.Now())
 	}
-	var changed []string
-	for _, d := range changes {
-		if d.What == DeltaStep {
-			changed = append(changed, d.Name)
-		}
+	if err != nil {
+		return nil, nil, err
 	}
-	keep := func(s StepRowOutput) bool { return !slices.Contains(changed, s.Name) }
-	out.Since, out.Steps, out.Earlier = &since, slices.DeleteFunc(out.Steps, keep), slices.DeleteFunc(out.Earlier, keep)
-	return textResult(asJSON(out)), nil, nil
+	return textResult(asJSON(v)), nil, nil
 }
 
 type requestsIn struct {

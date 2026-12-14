@@ -543,13 +543,8 @@ func (o *openAsk) logQuestion() {
 	}
 	o.logged = true
 	q := o.q
-	data := logs.QuestionData{ID: o.id, Choices: q.Choices, Source: q.Source, Prompt: q.Prompt, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
-	for _, opt := range q.Options {
-		data.Options = append(data.Options, logs.QuestionOption{ID: opt.ID, Label: opt.Label, Description: opt.Description})
-	}
-	for _, at := range q.Attachments {
-		data.Attachments = append(data.Attachments, logs.QuestionAttachment{Path: at.Path, Label: at.Label, Size: at.Size, Type: at.Type})
-	}
+	data := logs.QuestionData{ID: o.id, Choices: q.Choices, Source: q.Source, Prompt: q.Prompt, Kind: q.Kind, Options: q.Options, Schema: q.Schema,
+		Default: q.Default, Attachments: q.Attachments}
 	o.u.log.w.Write(logs.Entry{Source: logs.SourceAgent, Kind: logs.KindQuestion, Text: q.Ask, Data: data})
 }
 

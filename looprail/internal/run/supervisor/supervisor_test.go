@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
@@ -259,3 +260,19 @@ func TestChangedClosesOnTheNextChange(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// A long line of the runner's stderr is cut before the character that
+// would straddle lineMax, so last_output never ends in half of one.
+func TestALongOutputLineIsCutOnACharacter(t *testing.T) {
+	var r run
+	line := strings.Repeat("a", lineMax-1) + "é" + strings.Repeat("b", 10)
+	r.addOutput(line)
+	r.addOutput(strings.Repeat("c", lineMax))
+	got := r.output[0]
+	if !utf8.ValidString(got) || got != strings.Repeat("a", lineMax-1)+"…" {
+		t.Errorf("the long line kept as %q", got[len(got)-8:])
+	}
+	if r.output[1] != strings.Repeat("c", lineMax) {
+		t.Errorf("a line of lineMax bytes was cut: %d bytes", len(r.output[1]))
+	}
+}

@@ -16,6 +16,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 const (
@@ -173,9 +174,7 @@ func (s *Supervisor) readOutput(r *run, errOut io.Reader) {
 }
 
 func (r *run) addOutput(line string) {
-	if len(line) > lineMax {
-		line = line[:lineMax] + "…"
-	}
+	line = text.ClipBytes(line, lineMax, nil)
 	r.output = append(r.output, line)
 	if len(r.output) > keepOutput {
 		r.output = slices.Delete(r.output, 0, len(r.output)-keepOutput)

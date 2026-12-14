@@ -42,14 +42,14 @@ func writeSession(t *testing.T, dir string, recs ...askRecord) {
 	}
 }
 
-func agentQ(id, kind string, options ...logs.QuestionOption) logs.QuestionData {
+func agentQ(id, kind string, options ...engine.Option) logs.QuestionData {
 	return logs.QuestionData{ID: id, Source: engine.SourceAgent, Kind: kind, Options: options}
 }
 
 func TestAContinuedRunTellsTheStepTheQuestionsAlreadyAnswered(t *testing.T) {
 	dir := t.TempDir()
 	one := 1
-	base := agentQ("1-1", "choice", logs.QuestionOption{ID: "main"}, logs.QuestionOption{ID: "dev"})
+	base := agentQ("1-1", "choice", engine.Option{ID: "main"}, engine.Option{ID: "dev"})
 	base.Prompt = "Which base?"
 	// The records but the first have no prompt, as a log written before
 	// the field: they list their text.

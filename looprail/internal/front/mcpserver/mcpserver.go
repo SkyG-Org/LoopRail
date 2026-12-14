@@ -58,7 +58,7 @@ Tools:
 - A status answer is data: the run's state, its steps with their times, models, tokens and summaries, what it waits for a person to answer under pending, the wait steps waiting on their condition under waiting, which no answer ends, and next, the one call to make next; follow it. Show the user that data in the way that suits them and their question. After each call say what changed; show the steps once more when the run ends; on a failure name the failed step and its last output; after a limited step say when to resume. Report only what the data says, and never guess a step's result.
 - A run in the state awaiting_inputs or needs_input does not move on until provide_looprail_input answers its pending request, of any kind: the offer to update its files, the confirmation, the inputs, a question, a checkpoint or a proceed. It answers any run, one another process runs too. Only a person decides to give the operator's proposal.
 - get_looprail_design, get_looprail_steps, get_looprail_requests, get_looprail_state, get_looprail_operator, get_looprail_trail, get_looprail_logs, get_looprail_output, get_looprail_limits and get_looprail_inputs each read one part of a run as JSON.
-- A status stays short: it gives the run's own inputs, and get_looprail_inputs those of its looprail steps' runs; a brief or since status lists a for_each step's running and failed items, and get_looprail_steps with step gives every one; a since status gives the newest changes, and get_looprail_steps with since every step that changed.
+- A status stays short: it gives the run's own inputs, and get_looprail_inputs those of its looprail steps' runs; a brief or since status lists a for_each step's running and failed items, and get_looprail_steps with step pages through every one; a since status gives the newest changes, and get_looprail_steps with since pages through every step that changed. A get_looprail_steps or get_looprail_events answer is one page: follow its next_page or after until none comes.
 - control_looprail_run pauses, resumes or kills a live run, set_looprail_title gives it a person's title, and stop_operator_turn stops one of its operator's turns; each answers with the run's status.
 - signal_looprail sends a signal to a wait step on until.signal of a running or stopped run, to release it or fail it. One sent before the step waits is refused as early: send it again until it is taken.
 - ask_operator puts a person's question to the operator of a running or ended run whose looprail has one, and reflect has it look back at an ended run; each answers with what the operator wrote, and the operator never answers the run's questions on its own.
@@ -474,15 +474,11 @@ func (h *handlers) provide(ctx context.Context, _ *mcp.CallToolRequest, in provi
 type eventsIn struct {
 	RunID string `json:"run_id" jsonschema:"the run's id"`
 	After *int   `json:"after,omitempty" jsonschema:"the cursor an earlier answer gave: the events after it, oldest first; the last events when left out"`
-	Limit int    `json:"limit,omitempty" jsonschema:"how many events, 50 by default"`
+	Limit int    `json:"limit,omitempty" jsonschema:"how many events, 50 by default, at most 500; a page also stops before 16 KiB, and holds one at least"`
 }
 
 func (h *handlers) events(_ context.Context, _ *mcp.CallToolRequest, in eventsIn) (*mcp.CallToolResult, any, error) {
-	limit := in.Limit
-	if limit <= 0 {
-		limit = taskEvents
-	}
-	rv, page, err := h.t.events(in.RunID, in.After, limit)
+	rv, page, err := h.t.events(in.RunID, in.After, pageLimit(in.Limit))
 	if err != nil {
 		return nil, nil, err
 	}

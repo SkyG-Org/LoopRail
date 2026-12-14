@@ -12,7 +12,6 @@ import (
 )
 
 const (
-	taskEvents   = 50
 	pollInterval = 2000
 )
 

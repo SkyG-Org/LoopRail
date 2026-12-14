@@ -201,39 +201,14 @@ type QuestionData struct {
 	// record's text adds, and Kind, Options, Schema, Default and
 	// Attachments the shape of the answer it wants and the files it shows.
 	// Proposal is the answer the run's operator proposed.
-	Source      string               `json:"source,omitempty"`
-	Prompt      string               `json:"prompt,omitempty"`
-	Kind        string               `json:"kind,omitempty"`
-	Options     []QuestionOption     `json:"options,omitempty"`
-	Schema      json.RawMessage      `json:"schema,omitempty"`
-	Default     any                  `json:"default,omitempty"`
-	Attachments []QuestionAttachment `json:"attachments,omitempty"`
-	Proposal    *QuestionProposal    `json:"proposal,omitempty"`
-}
-
-// QuestionOption is one option of a choice or multi_choice question.
-type QuestionOption struct {
-	ID          string `json:"id"`
-	Label       string `json:"label,omitempty"`
-	Description string `json:"description,omitempty"`
-	Group       string `json:"group,omitempty"`
-	Selected    bool   `json:"selected,omitempty"`
-}
-
-// QuestionAttachment is a file a question shows.
-type QuestionAttachment struct {
-	Path  string `json:"path"`
-	Label string `json:"label,omitempty"`
-	Size  int64  `json:"size,omitempty"`
-	Type  string `json:"type,omitempty"`
-}
-
-// QuestionProposal is the answer the run's operator proposed to an agent's
-// question.
-type QuestionProposal struct {
-	Value    any    `json:"value,omitempty"`
-	Text     string `json:"text,omitempty"`
-	Evidence string `json:"evidence,omitempty"`
+	Source      string              `json:"source,omitempty"`
+	Prompt      string              `json:"prompt,omitempty"`
+	Kind        string              `json:"kind,omitempty"`
+	Options     []events.Option     `json:"options,omitempty"`
+	Schema      json.RawMessage     `json:"schema,omitempty"`
+	Default     any                 `json:"default,omitempty"`
+	Attachments []events.Attachment `json:"attachments,omitempty"`
+	Proposal    *events.Proposal    `json:"proposal,omitempty"`
 }
 
 // OperatorData is the data of an operator record: which event it is, one of
@@ -278,27 +253,17 @@ type ClosedData struct {
 // api, when it began to wait, and what the wait met so far, as
 // engine.Wait has it.
 type WaitData struct {
-	ID        string       `json:"id"`
-	Until     string       `json:"until"`
-	Since     time.Time    `json:"since"`
-	Attempt   int          `json:"attempt,omitempty"`
-	Attempts  int          `json:"attempts,omitempty"`
-	Timeout   string       `json:"timeout,omitempty"`
-	TimeoutAt *time.Time   `json:"timeout_at,omitempty"`
-	RetryAt   *time.Time   `json:"retry_at,omitempty"`
-	Signal    bool         `json:"takes_signal,omitempty"`
-	Command   string       `json:"runs,omitempty"`
-	API       *WaitAPIData `json:"api,omitempty"`
-}
-
-// WaitAPIData is what the requests of a wait on until.api met, as
-// engine.WaitAPI has it.
-type WaitAPIData struct {
-	Requests      int        `json:"requests"`
-	Status        int        `json:"status,omitempty"`
-	Unanswered    int        `json:"unanswered"`
-	MaxUnanswered int        `json:"max_unanswered"`
-	NextAt        *time.Time `json:"next_at,omitempty"`
+	ID        string          `json:"id"`
+	Until     string          `json:"until"`
+	Since     time.Time       `json:"since"`
+	Attempt   int             `json:"attempt,omitempty"`
+	Attempts  int             `json:"attempts,omitempty"`
+	Timeout   string          `json:"timeout,omitempty"`
+	TimeoutAt *time.Time      `json:"timeout_at,omitempty"`
+	RetryAt   *time.Time      `json:"retry_at,omitempty"`
+	Signal    bool            `json:"takes_signal,omitempty"`
+	Command   string          `json:"runs,omitempty"`
+	API       *events.WaitAPI `json:"api,omitempty"`
 }
 
 // AnswerData is the data of an answer: the question's id and the choice

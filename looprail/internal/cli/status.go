@@ -231,10 +231,5 @@ func recordedUpdate(st rundir.State) (events.Operator, bool) {
 		return events.Operator{}, false
 	}
 	u := st.Operator.Status
-	ev := events.Operator{Kind: engine.OperatorStatus, Headline: u.Headline, Detail: u.Detail, Worries: u.Worries, Confidence: u.Confidence}
-	if u.ETA != nil {
-		eta := events.ETA(*u.ETA)
-		ev.ETA = &eta
-	}
-	return ev, true
+	return events.Operator{Kind: engine.OperatorStatus, Headline: u.Headline, Detail: u.Detail, Worries: u.Worries, ETA: u.ETA, Confidence: u.Confidence}, true
 }

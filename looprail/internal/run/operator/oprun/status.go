@@ -333,7 +333,9 @@ func statusUpdate(s operator.Status) *engine.StatusUpdate {
 		u.Posted = time.Now().UTC()
 	}
 	if e := s.ETA; e != nil {
-		u.ETA = &engine.ETA{From: e.From, To: e.To, Basis: e.Basis, Source: cmp.Or(e.Source, events.ETAComputed), Check: e.Check}
+		eta := *e
+		eta.Source = cmp.Or(eta.Source, events.ETAComputed)
+		u.ETA = &eta
 	}
 	return u
 }
