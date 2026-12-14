@@ -374,6 +374,10 @@ field = "EventsOutput.more"
 reason = "The call that gives the events the server keeps before a page: it numbers them as it saw them, and its own call is what reads them."
 
 [[server_fact]]
+field = "EventsOutput.after, EventsOutput.next, EventsOutput.left_out"
+reason = "A page of events stops at its limit or at the 16 KiB a client reads: after is the server's cursor to the next page, next its advice to call get_looprail_status for the rest of the run, and left_out names the parts of the run in short too large for the page."
+
+[[server_fact]]
 field = "EventsOutput.inputs"
 reason = "The run's own inputs, from its run event, or before that event the inputs the server started the runner with, which only the server knows; it takes the place of the status's inputs, and get_looprail_inputs gives those of the runs of its looprail steps."
 
@@ -388,6 +392,10 @@ reason = "Asking the operator of a run that ended, or having it look back, start
 [[server_fact]]
 field = "StepsOutput.cursor, StepsOutput.since, StepsOutput.expired"
 reason = "The run's version and the changes since a cursor are this server's log of the model's changes, as for get_looprail_status."
+
+[[server_fact]]
+field = "StepsOutput.next_page, StepPartOutput.next_page, StepPartOutput.piece, StepPartOutput.left_out, StepRowOutput.left_out"
+reason = "The server pages the steps and a step's parts so each answer stays under the 16 KiB a client reads: next_page is its cursor to the next page, piece a cut of a part too large for a page alone, and left_out names what a step too large for a page comes without."
 
 [[server_fact]]
 field = "TurnPartOutput.transcript, TurnPartOutput.lines, TurnPartOutput.missing"

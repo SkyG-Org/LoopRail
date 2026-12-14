@@ -94,8 +94,8 @@ func RunResources() []RunResource {
 	return []RunResource{
 		r("", "looprail-run", "The run: its state, session, title, counts, steps in short, open requests, waits, limits, operator in short, resume and outputs. The same JSON as get_looprail_status with its run_id.", jsonMIME),
 		r("/"+partDesign, "looprail-run-design", "The run's design, as its design event gave it: the looprail's steps with their kinds, needs and loops, and its agents. Before the event it is not found, as get_looprail_design errors then.", jsonMIME),
-		r("/"+partSteps, "looprail-run-steps", "Every step of the run, in the order its events named them, and the steps of each looprail step's earlier loops by their loop paths.", jsonMIME),
-		r("/"+partSteps+"/{+path}", "looprail-run-step", "One step, by its name as single[0]/review or its loop path as w@1[0]/probe, with its attempts, items and files; or one item of a for_each step, as rollout[1], with its attempts.", jsonMIME),
+		r("/"+partSteps, "looprail-run-steps", fmt.Sprintf("The first page of the run's steps, in the order its events named them, then the steps of each looprail step's earlier loops by their loop paths: at most %d steps and %d KiB. next_page names the page of get_looprail_steps that gives the rest.", pageRecords, maxPage>>10), jsonMIME),
+		r("/"+partSteps+"/{+path}", "looprail-run-step", fmt.Sprintf("One step, by its name as single[0]/review or its loop path as w@1[0]/probe, with its files and the first page of its parts, its outputs, items and attempts: at most %d and %d KiB, a part too large for a page alone cut into pieces. Or one item of a for_each step, as rollout[1], with the first page of its outputs and attempts. next_page names the page of get_looprail_steps with step that gives the rest.", pageRecords, maxPage>>10), jsonMIME),
 		r("/"+partRequests, "looprail-run-requests", "Every request the run waits for a person to answer, each with the provide_looprail_input call that answers it.", jsonMIME),
 		r("/"+partRequests+"/{request}", "looprail-run-request", "One open request, by its id, with the call that answers it.", jsonMIME),
 		r("/"+partState, "looprail-run-state", "The run's [state]: its values, how many changes it had, and each entry's changes, writers and latest change.", jsonMIME),
@@ -105,7 +105,7 @@ func RunResources() []RunResource {
 		r("/"+partTrail, "looprail-run-trail", fmt.Sprintf("The newest %d records of the run's trail, oldest first. When the trail holds older ones, more names the get_looprail_trail call that pages through them. Its resources/updated comes when a step changes: tail it in between with get_looprail_trail after the last record it gave.", trailRecords), jsonMIME),
 		r("/"+partLogs+"/{+step}", "looprail-run-step-logs", fmt.Sprintf("The newest %d records of a step's latest log folder, or a for_each item's, as rollout[1], oldest first. When it holds older ones, more names the call that gives them. Its resources/updated comes when its step changes: tail it in between with get_looprail_logs after the last record it gave.", logRecords), jsonMIME),
 		r("/"+partOutput+"/{+step}", "looprail-run-step-output", fmt.Sprintf("The output log of a shell step's latest run, or a for_each item's, as rollout[1]: its last %d KiB. When it is longer, a first line says so, and get_looprail_output with from gives any part of it. Its resources/updated comes when its step changes: tail it in between with get_looprail_output from the next of its last answer.", outputBytes>>10), textMIME),
-		r("/"+partEvents, "looprail-run-events", fmt.Sprintf("The run with its last %d events, oldest first. The same JSON as get_looprail_events with only its run_id.", taskEvents), jsonMIME),
+		r("/"+partEvents, "looprail-run-events", fmt.Sprintf("The run in short with its last events, oldest first: at most %d events and %d KiB. The same JSON as get_looprail_events with only its run_id.", pageRecords, maxPage>>10), jsonMIME),
 		r("/"+partLimits, "looprail-run-limits", "The limit slots the run holds and waits for, by limit key, while it is live.", jsonMIME),
 		r("/"+partInputs, "looprail-run-inputs", "The index of the inputs of the run and of each looprail step's run: each prefix, as checks[1]/, with its inputs' names and the size of each value.", jsonMIME),
 		r("/"+partInputs+"/{+prefix}", "looprail-run-prefix-inputs", "The input values of a looprail step's run, by its prefix, as checks[1]/, each whole.", jsonMIME),
@@ -184,7 +184,7 @@ func (h *handlers) readRun(_ context.Context, req *mcp.ReadResourceRequest) (*mc
 	}
 	if ref.part == partEvents {
 		// The same answer as get_looprail_events with only its run_id.
-		rv, page, err := h.t.events(ref.id, nil, taskEvents)
+		rv, page, err := h.t.events(ref.id, nil, pageRecords)
 		if err != nil {
 			return nil, runErr(uri, ref.id, err)
 		}
@@ -255,9 +255,9 @@ func runPart(rv runView, ref runRef, now time.Time) (string, string, error) {
 		v = rv.m.Design
 	case partSteps:
 		if ref.arg == "" {
-			v = stepsOutput(rv, now)
+			v, err = stepsOutput(rv, stepsQuery{}, now)
 		} else {
-			v, err = stepPartOutput(rv, ref.arg, now)
+			v, err = stepPartOutput(rv, ref.arg, partQuery{}, now)
 		}
 	case partRequests:
 		if ref.arg == "" {
@@ -296,10 +296,10 @@ func runPart(rv runView, ref runRef, now time.Time) (string, string, error) {
 	return asJSON(v), jsonMIME, nil
 }
 
-// StepsOutput is every step of a run.
+// StepsOutput is a page of the steps of a run.
 type StepsOutput struct {
 	RunID   string          `json:"run_id"`
-	Steps   []StepRowOutput `json:"steps" std:"step" jsonschema:"every step in the order the run named them"`
+	Steps   []StepRowOutput `json:"steps" std:"step" jsonschema:"the page's steps, in the order the run named them"`
 	Earlier []StepRowOutput `json:"earlier,omitempty" std:"step.loop_path" jsonschema:"the steps of each looprail step's loops before its latest, each named by its loop path"`
 	// Cursor is the run's version, which since takes, in an answer of
 	// get_looprail_steps; Since is the cursor whose changed steps it gives,
@@ -307,6 +307,9 @@ type StepsOutput struct {
 	Cursor  *uint64 `json:"cursor,omitempty"`
 	Since   *uint64 `json:"since,omitempty"`
 	Expired *uint64 `json:"expired,omitempty"`
+	// NextPage is the page argument that gives the steps after these,
+	// empty on the last page.
+	NextPage string `json:"next_page,omitempty" jsonschema:"set when more steps follow: the page of the call, with the same other arguments, that gives them"`
 }
 
 // StepRowOutput is one step of StepsOutput, with the runs it made before
@@ -315,22 +318,18 @@ type StepRowOutput struct {
 	StepOutput
 	Attempts []AttemptOutput `json:"attempts,omitempty" std:"step.status,step.started_at"`
 	Dropped  int             `json:"dropped_attempts,omitempty" std:"step.status,step.started_at"`
-}
-
-// stepsOutput is every step of the run rv, at now.
-func stepsOutput(rv runView, now time.Time) StepsOutput {
-	out := StepsOutput{RunID: rv.facts.ID, Steps: []StepRowOutput{}}
-	for _, s := range rv.m.Steps {
-		out.Steps = append(out.Steps, StepRowOutput{StepOutput: runStepOutput(rv.m, s, now, false), Attempts: attemptOutputs(s.Attempts), Dropped: s.Dropped})
-	}
-	for _, s := range rv.m.Earlier {
-		out.Earlier = append(out.Earlier, StepRowOutput{StepOutput: stepOutput(s, now, false), Attempts: attemptOutputs(s.Attempts), Dropped: s.Dropped})
-	}
-	return out
+	// ItemsLeftOut counts the items of a for_each step whose row with
+	// them is over a page: get_looprail_steps with the step pages them.
+	ItemsLeftOut int `json:"items_left_out,omitempty" std:"step.item" jsonschema:"how many items a for_each step too large for a page comes without: get_looprail_steps with step pages them"`
+	// LeftOut names the parts of a step still too large for a page without
+	// its items, which it comes without: its outputs, then its attempts,
+	// then its largest other fields, by their JSON names.
+	LeftOut []string `json:"left_out,omitempty" jsonschema:"what a step too large for a page comes without: its outputs, then its attempts, then its largest other fields, as retries, by name; get_looprail_steps with step pages them"`
 }
 
 // StepPartOutput is one step of a run with its files and the runs it made
-// before, or one item of a for_each step with its tries before.
+// before, or one item of a for_each step with its tries before: a page of
+// its parts, its outputs, items and attempts, as pageStep cuts them.
 type StepPartOutput struct {
 	RunID string `json:"run_id"`
 	// Step is the step, or for an item the for_each step without its
@@ -341,6 +340,25 @@ type StepPartOutput struct {
 	// is on, the first and the latest; Dropped counts the others.
 	Attempts []AttemptOutput `json:"attempts,omitempty" std:"step.status,step.started_at"`
 	Dropped  int             `json:"dropped_attempts,omitempty" std:"step.status,step.started_at"`
+	// Piece is a piece of the one part a page gives when that part is too
+	// large for a page alone.
+	Piece *PieceOutput `json:"piece,omitempty"`
+	// LeftOut names the fields of the step, or of the item, too large to
+	// come with it on a page, that the next pages give as parts.
+	LeftOut []string `json:"left_out,omitempty" jsonschema:"the fields of the step or the item, as step.retries or item.label, too large to come with it, that the next pages give as parts, in pieces when too large for a page alone"`
+	// NextPage is the page argument that gives the step's parts after
+	// these, empty on the last page.
+	NextPage string `json:"next_page,omitempty" jsonschema:"set when more of the step's outputs, items or attempts follow: the page of the call, with the same step, that gives them"`
+}
+
+// PieceOutput is a piece of one part of a step too large for a page alone:
+// its JSON text from the byte From. Joined in order with the pieces the
+// next pages give, the texts are the part's JSON.
+type PieceOutput struct {
+	Of   string `json:"of" jsonschema:"the part it is a piece of: a field of the step or the item as step.retries or item.label, an output as outputs.plan, an item as items[3], or an attempt as attempts[0]"`
+	From int    `json:"from" jsonschema:"the byte of the part's JSON text where the piece starts"`
+	Size int    `json:"size" jsonschema:"the length of the part's JSON text in bytes"`
+	Text string `json:"text" jsonschema:"the part's JSON text from from on: join the texts of the pieces that next_page gives, in order, and read them as JSON"`
 }
 
 // AttemptOutput is one run a step, or an item, made before the one it is
@@ -403,8 +421,19 @@ func stepAt(m *model.Run, path string) (*model.Step, *model.Item) {
 	return nil, nil
 }
 
-// stepPartOutput is the step, or the item, path names of the run rv.
-func stepPartOutput(rv runView, path string, now time.Time) (StepPartOutput, error) {
+// stepPartOutput is the step, or the item, path names of the run rv, with
+// the page q names of its parts.
+func stepPartOutput(rv runView, path string, q partQuery, now time.Time) (StepPartOutput, error) {
+	out, err := wholeStep(rv, path, now)
+	if err != nil {
+		return StepPartOutput{}, err
+	}
+	return out, pageStep(&out, q)
+}
+
+// wholeStep is the step, or the item, path names of the run rv, with
+// every part.
+func wholeStep(rv runView, path string, now time.Time) (StepPartOutput, error) {
 	s, it := stepAt(rv.m, path)
 	if s == nil {
 		return StepPartOutput{}, missing("run %s has no step %q", rv.facts.ID, path)

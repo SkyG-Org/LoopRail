@@ -117,10 +117,12 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.status)
 			}},
-		{"Report a run's events as JSON, oldest first, with its static inputs and status.",
+		{"Report a page of a run's events as JSON, oldest first, with its static inputs and the run in short.",
 			[]string{
 				"Its cursor is the number of the last event it gives, which after takes on the next call.",
 				"dropped counts the events after the cursor that the server no longer keeps.",
+				"A page stops at limit or before 16 KiB, with one event at least; after is set while more follow. An event too large alone has its largest fields left out, named by left_out.",
+				"The run comes as a brief status of a live run gives it, and next names get_looprail_status for the rest. Parts of it too large for a page, as inputs or pending, are left out, named by left_out.",
 			},
 			`{"run_id":"release-3f9a01c2","after":120,"limit":50}`, eventsIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
@@ -139,6 +141,9 @@ func toolSpecs() []toolSpec {
 			[]string{
 				"Steps come in the design's order, then in earlier the steps of each looprail step's earlier loops, by their loop paths.",
 				"An item has its index, label, state, output, times and tries. With since, only the steps that changed come, with the new cursor.",
+				"A page stops at limit or before 16 KiB, with one step at least; next_page, as page with the same other arguments, gives the rest.",
+				"With step, its outputs, items and attempts page so; one too large for a page alone comes in pieces of its JSON text, joined in order. Its fields too large for it, named by left_out, page so too.",
+				"A step too large for a page alone comes without its items, counted by items_left_out, then its outputs, its attempts and its largest other fields, named by left_out: step pages them.",
 				"It is the same JSON as the resource looprail://run/<id>/steps, or with step as looprail://run/<id>/steps/<step>.",
 			},
 			`{"run_id":"release-3f9a01c2","step":"rollout[1]"}`, stepsIn{},
