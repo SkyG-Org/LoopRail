@@ -8,7 +8,7 @@
 //
 // The site folder holds:
 //
-//	templates/layout.html          the head with the script that applies the saved look, the header and the footer of every page
+//	templates/layout.html          the head with the link previews' tags and the script that applies the saved look, the header and the footer of every page
 //	templates/<page>/body.html     a page's body, run as an html/template inside the layout
 //	static/site.css, static/site.js the shared look, the Theme button's dialog and the release label, on every page
 //	static/<page>/*.css, *.js      a page's own styles and scripts
@@ -79,6 +79,15 @@ type Data struct {
 	// Page is landing, docs, cheatsheet or guide.
 	Page  string
 	Title string
+	// Description is the page's summary, for search results and link
+	// previews.
+	Description string
+	// URL is the page's address on the site, at Address.
+	URL string
+	// Animation is the link previews' first picture, og.gif beside the
+	// pages, and Image the still one, og.png, for those that take no GIF.
+	Animation string
+	Image     string
 	// Root is the relative path from the page to the site's root: "" on
 	// Home, "../" on the others.
 	Root string
@@ -106,15 +115,23 @@ type Link struct {
 }
 
 type page struct {
-	name, file, title, label string
+	name, file, title, label, description string
 }
 
 var pages = []page{
-	{"landing", "index.html", "Looprails", "Home"},
-	{"docs", "docs/index.html", "Looprails docs", "Docs"},
-	{"cheatsheet", "cheatsheet/index.html", "Looprails cheatsheet", "Cheatsheet"},
-	{"guide", "guide/index.html", "Looprails spec", "Spec"},
+	{"landing", "index.html", "Looprails", "Home",
+		"Tired of agents skipping steps or eating a million tokens just to call a single shell script? Try Looprails!"},
+	{"docs", "docs/index.html", "Looprails docs", "Docs",
+		"Install looprail, run your first looprail and write your own."},
+	{"cheatsheet", "cheatsheet/index.html", "Looprails cheatsheet", "Cheatsheet",
+		"The commands and MCP tools that run, watch, answer and resume a looprail, on one page."},
+	{"guide", "guide/index.html", "Looprails spec", "Spec",
+		"The looprail file format, its load rules, the command line, the MCP tools and the protocols."},
 }
+
+// Address is the site's address, where Caddy serves it. Link previews need
+// a page's and the picture's full address.
+const Address = "https://looprails.skyg.ca/"
 
 // Repo is the repository's GitHub page. A release's page is under it.
 const Repo = "https://github.com/SkyG-Org/LoopRail"
@@ -184,12 +201,16 @@ func render(o Options, p page, layout *template.Template, funcs template.FuncMap
 		return nil, err
 	}
 	d := Data{
-		Page:    p.name,
-		Title:   p.title,
-		Version: o.Version,
-		Release: o.Version != "",
-		CSS:     template.CSS(shared.css + own.css),
-		JS:      template.JS(shared.js + own.js),
+		Page:        p.name,
+		Title:       p.title,
+		Description: p.description,
+		URL:         Address + strings.TrimSuffix(p.file, "index.html"),
+		Animation:   Address + "og.gif",
+		Image:       Address + "og.png",
+		Version:     o.Version,
+		Release:     o.Version != "",
+		CSS:         template.CSS(shared.css + own.css),
+		JS:          template.JS(shared.js + own.js),
 	}
 	if d.Release {
 		d.ReleaseURL = Repo + "/releases/tag/looprail-" + d.Version
