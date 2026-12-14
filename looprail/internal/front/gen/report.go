@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -45,6 +46,14 @@ const (
 	MaxNote       = 160
 	MaxCallout    = 300
 	MaxLabel      = 80
+)
+
+// What report.post warns of as an inventory of the run rather than a
+// report of it: more than Budget components, or Inventory steps or more of
+// one looprail named, three in four of its steps at least.
+const (
+	Budget    = 4
+	Inventory = 3
 )
 
 // The components a report is made of.
@@ -159,7 +168,8 @@ func Parse(raw []byte) (Report, error) {
 }
 
 // Check validates the report raw against the run: it keeps what is valid,
-// drops the rest and warns of what goes out of date, as Result says. It
+// drops the rest and warns of what goes out of date and of a report that
+// is an inventory of the run, as Result says. It
 // fails only on what leaves no report: no JSON object, more than MaxBytes,
 // or another version.
 func Check(raw []byte, run *model.Run) (Result, error) {
@@ -191,7 +201,94 @@ func Check(raw []byte, run *model.Run) (Result, error) {
 		c.drop("body: it is a list of components")
 	}
 	r.Body = c.components(body, "body", 1)
+	c.inventory(r.Body)
 	return Result{Report: r, Drops: c.drops, Warnings: c.warnings}, nil
+}
+
+// inventory warns of a report that lists the run rather than tells it: one
+// of more than Budget components, and one that names nearly every step of
+// a looprail, which the page draws itself.
+func (c *checker) inventory(body []Component) {
+	if c.count > Budget {
+		c.warn("the report has %d components, over %d: that is a list. A report is a title and a text of one to three sentences, with a section or a callout only for what needs attention now", c.count, Budget)
+	}
+	named := map[string]bool{}
+	c.named(body, named)
+	for _, key := range slices.Sorted(maps.Keys(c.shape.kids)) {
+		kids := c.shape.kids[key]
+		n := 0
+		for _, k := range kids {
+			if named[join(key, k)] {
+				n++
+			}
+		}
+		if n >= Inventory && n*4 >= len(kids)*3 {
+			of := "the run"
+			if key != "" {
+				of = "the looprail of " + key
+			}
+			c.warn("the report names %d of the %d steps of %s: the page draws every step itself, live, so name only the one that needs attention now", n, len(kids), of)
+		}
+	}
+}
+
+// named marks in named the design key of each step body refers to, and of
+// each step above it.
+func (c *checker) named(body []Component, named map[string]bool) {
+	mark := func(ref string) {
+		r, ok := parseStep(ref)
+		if !ok {
+			return
+		}
+		key := ""
+		for _, sg := range r.segs {
+			key = join(key, sg.name)
+			named[key] = true
+		}
+	}
+	phases := func(key string, list []Phase) {
+		for _, p := range list {
+			for _, r := range p.Refs {
+				named[join(key, r)] = true
+			}
+		}
+	}
+	for _, comp := range body {
+		if comp.Missing {
+			continue
+		}
+		switch comp.El {
+		case ElSection:
+			mark(comp.Ref)
+			for _, r := range comp.Refs {
+				mark(r)
+			}
+			c.named(comp.Body, named)
+		case ElSteps:
+			key, _ := c.shape.frameOf(comp.Of)
+			mark(comp.Of)
+			phases(key, comp.Phases)
+		case ElItems:
+			mark(comp.Ref)
+			d, _ := c.shape.design(comp.Ref)
+			phases(d.Step, comp.Phases)
+		case ElRounds, ElCallout:
+			mark(comp.Ref)
+		case ElFacts:
+			for _, row := range comp.Rows {
+				mark(row.Ref)
+			}
+		}
+	}
+}
+
+// join is the design key of the step name of the looprail whose design key
+// is key.
+func join(key, name string) string {
+	if key == "" {
+		return name
+	}
+	return key + "/" + name
 }
 
 // strictJSON decodes b into v, refusing more after the value.

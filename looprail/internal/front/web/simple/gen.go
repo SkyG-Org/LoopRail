@@ -39,7 +39,8 @@ type Gen struct {
 	Title, Age string
 	Blocks     []Block
 	// RestHead heads Rest, the parts drawn by rule: "Not covered by this
-	// report", or, before the first report, the outline of the whole run.
+	// report", drawn shut so the view opens on the report, or, before the
+	// first report, the outline of the whole run, drawn open.
 	RestHead string
 	Rest     []Block
 	// SinceHead heads Since, what finished after the report, newest first,

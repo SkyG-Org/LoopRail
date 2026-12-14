@@ -297,3 +297,10 @@ a.hlink[aria-current] .hlab { color: var(--fg); font-weight: 700 }
 .gn-facts dd { margin: 0; overflow-wrap: anywhere }
 .gn-missing { color: var(--muted) }
 .gn-rest, .gn-since { padding-top: .6rem; border-top: 1px solid var(--line) }
+/* The parts drawn by rule fold shut under a report: the page opens on it. */
+.gn-rest > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: .4rem }
+.gn-rest > summary::-webkit-details-marker { display: none }
+.gn-rest > summary::before { content: "▸"; color: var(--muted); transition: transform .15s }
+.gn-rest[open] > summary::before { transform: rotate(90deg) }
+.gn-rest > summary h2 { margin: 0 }
+.gn-rest[open] > summary { margin-bottom: .4rem }

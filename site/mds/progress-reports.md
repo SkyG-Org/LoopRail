@@ -4,7 +4,11 @@ This page covers the progress report the [operator](operator.md#what-the-operato
 
 ## What a report is
 
-A report says what the run is doing, in the operator's own words, for a person who has not watched it. The operator chooses the words and how the steps group. The page draws every status, count, clock and icon from the run, live.
+A report says what the run is doing, in the operator's own words, for a person who has not watched it. It tells the run rather than lists it: the page draws every step, item and round of the run itself, live, with every status, count, clock and icon.
+
+- By default a report is a title and one `text` of one to three sentences, and nothing else.
+- A component more is for one part of the run that needs attention now, such as a failure, a step waiting on a person or a risk: one `section` with a one-line note, or one `callout`. A phase names what the step names do not, and only when it groups several steps.
+- A report has at most four components, at least one of them prose. It never has a component per step, a `steps`, `items` or `rounds` component that names every part of the run, or a list of steps written out in a `text`.
 
 - The operator reads no earlier run to decide how to report, keeps nothing per looprail file, and its instructions hold no example from a real looprail. Its nouns come from `run.outline`: the looprail's own names and descriptions.
 - A report is JSON, `{"v": 1, "title": "...", "body": [...]}`, posted with `report.post` and kept in `operator/reports.jsonl`. A later report replaces an earlier one on the page.
@@ -36,6 +40,7 @@ A report says what the run is doing, in the operator's own words, for a person w
 - It drops an unknown component or field, `items` on a step with no `for_each` and `rounds` on a step with no `on_fail`. It drops a phase that names a step its looprail does not have, an icon outside the list, a text over its limit, and a label that holds a web address.
 - A reference to a part not in the run keeps its component, drawn as plain text marked `not in this run`, and is warned of. A section's `ref` and `refs` name steps, items or rounds, and a callout's `ref` also a request: one of another kind, such as `input:<name>`, is dropped, and its component drawn the same way.
 - It warns of a title or a text that states a count or a status, which goes out of date, of `steps` with no phases, which the page draws as well by itself, and of a step in two phases.
+- It warns of a report that is an inventory of the run: one of more than 4 components, and one that names 3 or more of the steps of a looprail, and at least 3 in 4 of them. A step counts as named when a component refers to it, to a part of it, or lists it in a phase.
 
 ## When the operator writes one
 
