@@ -91,8 +91,10 @@ The layer map fails on:
 
 - A denied import that no exemption names.
 - An exemption for an edge the tree does not have: the import is gone.
+- An exemption for an edge the rule does not deny.
 - An exemption with both `debt` and `keep`, or neither, and a `debt` that is neither `#<number>` nor `ST-01`.
 - A rule with no `why`.
+- A key of `layers.toml` that no gate reads, such as a misspelt `kep`.
 
 ## The vocabulary owners
 

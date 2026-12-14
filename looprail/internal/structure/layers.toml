@@ -1,0 +1,45 @@
+# The layer rules. Each rule names the packages it holds (from), what they
+# may not import (deny), what is allowed inside that (allow) and why. A
+# pattern ending in /... is that package and every package below it. Each
+# exemption is one edge, with exactly one of debt, the open issue as
+# #<number> or the review finding ST-01 whose fix removes it, or keep, the
+# reason it is right by design. docs/contributing/structure.md says what
+# the gate fails on.
+
+[[rule]]
+name = "run-and-spec-import-no-front-end"
+from = ["internal/run/...", "internal/spec/..."]
+deny = ["internal/front/..."]
+why = "a front end attaches to the runner, never the other way round; the --std protocol lives in internal/protocol/events"
+exempt = [
+  {
+    from = "internal/run/supervisor",
+    to = "internal/front/attach",
+    debt = "ST-01"
+  },
+  {
+    from = "internal/run/operator/oprun",
+    to = "internal/front/attach",
+    debt = "ST-01"
+  },
+  {
+    from = "internal/run/operator/oprun",
+    to = "internal/front/progress",
+    keep = "the operator reads a run as the simple page does"
+  },
+  {
+    from = "internal/run/operator/optools",
+    to = "internal/front/progress",
+    keep = "the operator reads a run as the simple page does"
+  },
+  {
+    from = "internal/run/operator/optools",
+    to = "internal/front/model",
+    keep = "the operator's progress tools read the model"
+  },
+  {
+    from = "internal/run/supervisor",
+    to = "internal/front/mcpserver",
+    keep = "supervisor.Run is the MCP server's Facts, declared there so the server reaches no run package"
+  },
+]
