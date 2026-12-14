@@ -14,10 +14,15 @@ import (
 
 // loadSettings opens the person's config file under home, for a command
 // that loads settings: it moves the older files into it first, and says
-// the file's warnings. A file that cannot be used is said on stderr, and
-// the command stops with exit 2 rather than fall back to the defaults.
-func loadSettings(home string, stderr io.Writer) (*userconfig.File, bool) {
+// the file's warnings. A file that cannot be used, or a variable getenv
+// reads that outranks it with a value it cannot take, such as
+// LOOPRAIL_FEATURE_<NAME>=maybe, is said on stderr, and the command stops
+// with exit 2 rather than fall back to the defaults.
+func loadSettings(home string, getenv func(string) string, stderr io.Writer) (*userconfig.File, bool) {
 	f, err := userconfig.Open(home, stderr)
+	if err == nil {
+		err = userconfig.CheckEnvironment(userconfig.Environment{Getenv: getenv})
+	}
 	if err != nil {
 		printSettingsError(stderr, err)
 		return f, false
@@ -25,16 +30,17 @@ func loadSettings(home string, stderr io.Writer) (*userconfig.File, bool) {
 	return f, true
 }
 
-// processSettings is loadSettings under this process's home.
+// processSettings is loadSettings under this process's home and
+// environment.
 func processSettings(stderr io.Writer) (*userconfig.File, bool) {
 	home, _ := os.UserHomeDir()
-	return loadSettings(home, stderr)
+	return loadSettings(home, os.Getenv, stderr)
 }
 
 // settings is loadSettings under the environ's home.
 func (e environ) settings(stderr io.Writer) (*userconfig.File, bool) {
 	home, _ := e.home()
-	return loadSettings(home, stderr)
+	return loadSettings(home, e.get, stderr)
 }
 
 // printSettingsError says why the config file could not be used or

@@ -3,6 +3,7 @@ package feature
 import (
 	"bytes"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -43,5 +44,36 @@ func TestDevNullIsNotATerminal(t *testing.T) {
 	defer f.Close()
 	if Terminal(f) || Terminal(&bytes.Buffer{}) {
 		t.Fatal("a non-terminal counts as a terminal")
+	}
+}
+
+func TestTheRegistryIsValid(t *testing.T) {
+	if err := CheckFlags(Flags); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCheckFlagsRefusesABadLine(t *testing.T) {
+	for _, tc := range []struct {
+		flags []Flag
+		want  string
+	}{
+		{[]Flag{{Name: "Gen", Doc: "d", Stage: Preview}}, "not [a-z][a-z0-9_]*"},
+		{[]Flag{{Name: "9x", Doc: "d", Stage: Preview}}, "not [a-z][a-z0-9_]*"},
+		{[]Flag{{Name: "x-y", Doc: "d", Stage: Preview}}, "not [a-z][a-z0-9_]*"},
+		{[]Flag{{Name: "x", Stage: Preview}}, "has no doc"},
+		{[]Flag{{Name: "x", Doc: "d"}}, "not preview or retired"},
+		{[]Flag{{Name: "x", Doc: "d", Stage: Retired}}, "does not say why"},
+		{[]Flag{{Name: "x", Doc: "d", Stage: Preview}, {Name: "x", Doc: "d", Stage: Preview}}, "registered twice"},
+	} {
+		if err := CheckFlags(tc.flags); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("CheckFlags(%+v) = %v, want %q", tc.flags, err, tc.want)
+		}
+	}
+	if err := CheckFlags([]Flag{{Name: "x_2", Doc: "d", Stage: Preview}, {Name: "y", Doc: "d", Stage: Retired, Why: "w"}}); err != nil {
+		t.Errorf("good flags: %v", err)
+	}
+	if got := Env("x_2"); got != "LOOPRAIL_FEATURE_X_2" {
+		t.Errorf("Env = %q", got)
 	}
 }

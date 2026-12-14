@@ -146,7 +146,7 @@ func serveMCPCall(c *call, self []string, wrap frontWrap) int {
 		errs.Error(err.Error())
 		return 2
 	}
-	cfg, ok := loadSettings(home, stderr)
+	cfg, ok := loadSettings(home, env.get, stderr)
 	if !ok {
 		return 2
 	}

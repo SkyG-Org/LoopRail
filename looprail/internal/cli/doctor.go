@@ -1215,11 +1215,15 @@ func decisionReport(d decision) stepReport {
 	return r
 }
 
-// checkConfig checks the person's config file as a command that loads
-// settings would, without moving the older files into it.
+// checkConfig checks the person's config file, and the variables that
+// outrank it, as a command that loads settings would, without moving the
+// older files into it.
 func checkConfig() configCheck {
 	home, _ := os.UserHomeDir()
 	f, err := userconfig.Load(home)
+	if err == nil {
+		err = userconfig.CheckEnvironment(userconfig.Environment{Getenv: os.Getenv})
+	}
 	c := configCheck{Path: f.Path, OK: err == nil, Managed: f.Managed}
 	var cerr *userconfig.Error
 	switch {

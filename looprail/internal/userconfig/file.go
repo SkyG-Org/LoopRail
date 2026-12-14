@@ -78,9 +78,11 @@ func Load(home string) (*File, error) {
 			return f, err
 		}
 		f.Managed = l.managed
-		if f.values, err = decode(f.Shown, f.src); err != nil {
+		var warnings []string
+		if f.values, warnings, err = decode(f.Shown, f.src); err != nil {
 			return f, err
 		}
+		f.Warnings = append(f.Warnings, warnings...)
 	}
 	f.readLegacy()
 	return f, nil
@@ -109,17 +111,19 @@ func readChecked(l *located) ([]byte, error) {
 }
 
 // decode reads src against the schema: an unknown table or key, or a value
-// of the wrong type, is an error at its line and column.
-func decode(shown string, src []byte) (map[string]any, error) {
+// of the wrong type, is an error at its line and column. A retired flag is
+// left out, with a warning that says how to remove it.
+func decode(shown string, src []byte) (map[string]any, []string, error) {
 	var raw map[string]any
 	if _, err := toml.Decode(string(src), &raw); err != nil {
 		var pe toml.ParseError
 		if errors.As(err, &pe) {
-			return nil, &Error{Path: shown, Line: pe.Position.Line, Col: pe.Position.Col, Problem: pe.Message}
+			return nil, nil, &Error{Path: shown, Line: pe.Position.Line, Col: pe.Position.Col, Problem: pe.Message}
 		}
-		return nil, &Error{Path: shown, Problem: err.Error()}
+		return nil, nil, &Error{Path: shown, Problem: err.Error()}
 	}
 	values := map[string]any{}
+	var warnings []string
 	at := func(section, field, problem string) error {
 		line, col := position(src, section, field)
 		return &Error{Path: shown, Line: line, Col: col, Problem: problem}
@@ -133,25 +137,29 @@ func decode(shown string, src []byte) (map[string]any, error) {
 					break
 				}
 			}
-			return nil, at(section, "", problem)
+			return nil, nil, at(section, "", problem)
 		}
 		table, ok := raw[section].(map[string]any)
 		if !ok {
-			return nil, at(section, "", fmt.Sprintf("%s is a table, [%s], not %s", section, section, tomlType(raw[section])))
+			return nil, nil, at(section, "", fmt.Sprintf("%s is a table, [%s], not %s", section, section, tomlType(raw[section])))
 		}
 		for _, field := range slices.Sorted(maps.Keys(table)) {
 			name := section + "." + field
 			k, ok := Lookup(name)
+			if line, retired := Retired(name); !ok && retired {
+				warnings = append(warnings, line)
+				continue
+			}
 			if !ok {
-				return nil, at(section, field, UnknownKey(name).Error())
+				return nil, nil, at(section, field, UnknownKey(name).Error())
 			}
 			if err := k.Check(table[field]); err != nil {
-				return nil, at(section, field, err.Error())
+				return nil, nil, at(section, field, err.Error())
 			}
 			values[name] = table[field]
 		}
 	}
-	return values, nil
+	return values, warnings, nil
 }
 
 // position is the line and column of a table's header, or of a key, in src;

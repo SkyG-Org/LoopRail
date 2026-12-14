@@ -145,10 +145,15 @@ func outranking(k Key, e Environment, fileValue any, inFile bool) (any, Source, 
 			return env(v)
 		}
 	default:
-		if k.Env != "" {
-			if v := get(k.Env); v != "" {
-				return env(v)
-			}
+		v := get(k.Env)
+		switch b, ok := ParseBool(v); {
+		case k.Env == "" || v == "":
+		case k.Type != Bool:
+			return env(v)
+		case ok:
+			// A variable that is no boolean counts as unset here, and
+			// CheckEnvironment refuses it.
+			return env(b)
 		}
 	}
 	return nil, Source{}, false
