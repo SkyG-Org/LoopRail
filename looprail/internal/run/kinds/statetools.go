@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -54,6 +55,10 @@ const stateGet = "get"
 type stateBridge struct {
 	*socketBridge
 	b *binding
+	// mu guards answered, which hears the end of each state call, as
+	// harness.Session.Answered does, nil when nothing does.
+	mu       sync.Mutex
+	answered func(tool, args, msg string)
 }
 
 // startStateBridge listens on a socket of its own, as listenBridge says.
@@ -84,10 +89,46 @@ func (sb *stateBridge) serve(conn net.Conn) {
 		} else {
 			reply = sb.answer(req)
 		}
+		sb.report(req, reply)
 		if err := enc.Encode(reply); err != nil {
 			return
 		}
 	}
+}
+
+// reporting sets what hears the end of each state call: the session's
+// harness.Session.Answered, which counts the same failing call made again
+// on the one count of the session's calls.
+func (sb *stateBridge) reporting(answered func(tool, args, msg string)) {
+	sb.mu.Lock()
+	defer sb.mu.Unlock()
+	sb.answered = answered
+}
+
+// report passes on the end of a state call, with its error, to what
+// reporting set. The bridge sees every state call's error itself, also when
+// the harness shows the failed call as completed, or sends no arguments for
+// it.
+func (sb *stateBridge) report(req stateRequest, reply stateReply) {
+	sb.mu.Lock()
+	answered := sb.answered
+	sb.mu.Unlock()
+	if answered != nil {
+		answered(stateToolName(req.Op), req.Name+"\n"+string(req.Value), reply.Error)
+	}
+}
+
+// stateToolName is the state tool that sends op.
+func stateToolName(op string) string {
+	switch op {
+	case stateGet:
+		return StateGetTool
+	case spec.StateSet:
+		return StateSetTool
+	case spec.StateAppend:
+		return StateAppendTool
+	}
+	return op
 }
 
 func (sb *stateBridge) answer(req stateRequest) stateReply {
@@ -112,7 +153,10 @@ func (sb *stateBridge) answer(req stateRequest) stateReply {
 	}
 	switch req.Op {
 	case spec.StateSet:
-		err = st.Set(req.Name, value)
+		cast, ok := castString(u.t.File.StateDecl(req.Name), value)
+		if !ok || st.Set(req.Name, cast) != nil {
+			err = st.Set(req.Name, value)
+		}
 	case spec.StateAppend:
 		entries, ok := value.([]any)
 		if !ok {
@@ -127,6 +171,32 @@ func (sb *stateBridge) answer(req stateRequest) stateReply {
 	}
 	v, _ := st.Get(req.Name)
 	return stateReply{Value: v}
+}
+
+// castString reads value, a string state_set was given for an entry whose
+// schema names only true or false and numbers, as the JSON it holds: "true"
+// as true and "42" as 42, which a small model sends for a boolean or a
+// number. ok is false for any other value, entry or text, and for text that
+// holds no true, false or number; the set then checks the string as it came,
+// and fails with the error that names the type.
+func castString(d *spec.Declaration, value any) (any, bool) {
+	text, ok := value.(string)
+	if !ok || d == nil {
+		return nil, false
+	}
+	types := d.Schema.Types()
+	if len(types) == 0 || slices.ContainsFunc(types, func(t string) bool { return t != "boolean" && t != "integer" && t != "number" }) {
+		return nil, false
+	}
+	v, err := decodeJSON(text)
+	if err != nil {
+		return nil, false
+	}
+	switch v.(type) {
+	case bool, int64, float64:
+		return v, true
+	}
+	return nil, false
 }
 
 // StateTools is the client side of the bridge: the state tools a
@@ -178,7 +248,7 @@ type stateGetIn struct {
 
 type stateSetIn struct {
 	Name  string `json:"name" jsonschema:"The entry of the state to set."`
-	Value any    `json:"value" jsonschema:"The new value, as the entry's JSON Schema allows: a string, a whole number, a number, true or false, an array or an object."`
+	Value any    `json:"value" jsonschema:"The new value, as the entry's JSON Schema allows: a string, a whole number, a number, true or false, an array or an object. Send true, false and numbers as JSON, without quotes."`
 }
 
 type stateAppendIn struct {

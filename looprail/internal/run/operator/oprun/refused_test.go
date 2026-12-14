@@ -110,6 +110,39 @@ func TestAnInvestigationThatKeepsAskingForRefusedCallsGivesUp(t *testing.T) {
 	}
 }
 
+// TestAnInvestigationThatRepeatsAFailingCallGivesUp has the agent make the
+// same failing read 10 times in a row: its turn ends as one that ran out,
+// with what it journalled before kept, as a give-up that names the call and
+// its error. Its session is not replaced and the turn is not tried again.
+func TestAnInvestigationThatRepeatsAFailingCallGivesUp(t *testing.T) {
+	r := newFakeRun(t)
+	calls := []acptest.PlayCall{r.note("ci", "Read the log.")}
+	for range 12 {
+		calls = append(calls, acptest.PlayCall{Tool: "Read", Kind: "read", Input: map[string]any{"file_path": "/w/ci.log"}, Fail: "File does not exist."})
+	}
+	r.play(acptest.Play{When: "## Failure: ci", Calls: calls})
+	resp := investigate(t, r)
+	const why = "the agent repeated a failing call to Read 10 times: File does not exist."
+	if resp == nil || resp.Verdict != engine.VerdictGiveUp || !strings.Contains(resp.WhatHappened, why) {
+		t.Fatalf("the investigation gave %+v", resp)
+	}
+	var tries []operator.TurnRecord
+	for _, turn := range r.turns() {
+		if turn.Kind == operator.TurnInvestigation {
+			tries = append(tries, turn)
+		}
+	}
+	if len(tries) != 1 || tries[0].Outcome != operator.OutcomeRanOut || !strings.Contains(tries[0].Error, why) {
+		t.Fatalf("investigation turns %+v", tries)
+	}
+	if kinds := journalKinds(r.journalOf(tries[0].N)); !strings.Contains(kinds, string(operator.EntryNote)) {
+		t.Errorf("the turn kept %s", kinds)
+	}
+	if replaced := r.kinds(engine.OperatorReplaced); len(replaced) != 0 {
+		t.Errorf("replaced %+v", replaced)
+	}
+}
+
 func journalKinds(entries []operator.Entry) string {
 	kinds := make([]string, len(entries))
 	for i, e := range entries {

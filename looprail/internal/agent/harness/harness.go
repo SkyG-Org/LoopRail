@@ -94,6 +94,12 @@ type Spec struct {
 	OnFile func(FileEvent)
 	// MCPServers are the stdio MCP servers the session gets.
 	MCPServers []MCPServer
+	// Reports names the servers of MCPServers that report each end of a
+	// call of theirs through Session.Answered. The count of the same failing
+	// call made again counts their calls from there alone, and not as the
+	// harness shows them: a harness can show a failed call as completed, or
+	// send no arguments for it.
+	Reports []string
 	// Load is the id of an earlier session to continue with session/load,
 	// "" for a new one. When the harness does not offer session/load, or
 	// the load fails, the session opens with session/new, and
@@ -364,7 +370,7 @@ func Start(ctx context.Context, spec Spec) (*Session, error) {
 		group.Release()
 		return nil, fmt.Errorf("starting %s: %w", spec.Command[0], err)
 	}
-	c := &client{readOnly: spec.ReadOnly, commands: spec.Commands, serverTools: spec.ServerTools, override: spec.Override, instead: spec.Instead, redact: spec.Redact,
+	c := &client{readOnly: spec.ReadOnly, commands: spec.Commands, serverTools: spec.ServerTools, servers: serverNames(spec.MCPServers), reports: spec.Reports, override: spec.Override, instead: spec.Instead, redact: spec.Redact,
 		explains: IsClaude("", spec.Command), heard: make(chan struct{}), onContext: spec.OnContext, onCompaction: spec.OnCompaction, onThought: spec.OnThought, onMessage: spec.OnMessage, onTool: spec.OnTool, onFile: spec.OnFile, onChange: spec.OnChange, calls: map[acp.ToolCallId]*toolCall{},
 		onWaiting: spec.OnWaiting, onTask: spec.OnTask, allowed: map[string]bool{}, permitted: map[acp.ToolCallId]bool{}, log: stderr, banned: map[acp.ToolCallId]bool{},
 		applied: make(chan struct{}, 1)}
@@ -720,7 +726,9 @@ func isLimitError(err error) bool {
 // Final: then the tasks still live are stopped, forgotten and in Abandoned.
 // A permission the session is refused fails that call and lets the agent go
 // on, and the turn's Refused lists them. An agent that asks for more than
-// gateRefusals refused calls ends the turn with a PermissionError. A usage
+// gateRefusals refused calls ends the turn with a PermissionError, and one
+// that makes the same failing call RepeatLimit times in a row ends it with a
+// RepeatError. A usage
 // limit is a LimitedError, also when the turn ends with end_turn and its last
 // line is a limit notice.
 func (s *Session) Prompt(ctx context.Context, text string) (Turn, error) {
@@ -886,6 +894,12 @@ type client struct {
 	refused []Refusal
 	counted map[acp.ToolCallId]int
 	banned  map[acp.ToolCallId]bool
+	// failing counts the same failing call made again in a row, as repeated
+	// and Answered record it. servers names the session's MCP servers, and
+	// reports those of Spec.Reports.
+	failing Repeats
+	servers []string
+	reports []string
 	// allowed holds the kinds a person allowed for the rest of the session,
 	// and permitted the calls they allowed. A call's announcement can arrive
 	// after its permission was answered, so a permitted call is never banned.
@@ -930,6 +944,7 @@ func (c *client) begin(id acp.SessionId, refuse func(error)) {
 	c.fresh = false
 	c.refused, c.counted, c.banned = nil, map[acp.ToolCallId]int{}, map[acp.ToolCallId]bool{}
 	c.shapes = map[acp.ToolCallId]*callShape{}
+	c.failing.Reset()
 }
 
 func (c *client) end() Turn {

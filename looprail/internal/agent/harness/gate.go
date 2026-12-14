@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -129,24 +130,39 @@ func (c *client) may(s callShape) bool {
 }
 
 // serverTool reports whether the call is of a tool of one of ServerTools'
-// servers. Claude Code names an MCP tool mcp__<server>__<tool>, and its
-// adapter names the server of a permission it asks for in the metadata;
-// codex-acp titles one mcp.<server>.<tool> and marks it an MCP call; grok
-// calls one through its use_tool, titled <server>__<tool>.
+// servers.
 func (c *client) serverTool(s callShape) bool {
-	for _, server := range c.serverTools {
+	server, _ := s.mcpTool(c.serverTools)
+	return server != ""
+}
+
+// mcpTool says which of servers the call's tool is of, and the tool's own
+// name on it, such as state_set; "" and "" when it is of none of them.
+// Claude Code names an MCP tool mcp__<server>__<tool>, and its adapter names
+// the server of a permission it asks for in the metadata; codex-acp titles
+// one mcp.<server>.<tool> and marks it an MCP call; grok calls one through
+// its use_tool, titled <server>__<tool>.
+func (s callShape) mcpTool(servers []string) (server, tool string) {
+	for _, server := range servers {
+		claude := "mcp__" + server + "__"
 		switch {
-		case s.server == server, strings.HasPrefix(s.name, "mcp__"+server+"__"):
-			return true
-		case s.kind == acp.ToolKindOther && strings.HasPrefix(s.title, "mcp__"+server+"__"):
-			return true
+		case strings.HasPrefix(s.name, claude):
+			return server, strings.TrimPrefix(s.name, claude)
+		case s.server == server:
+			return server, cmp.Or(s.name, s.title)
+		case s.kind == acp.ToolKindOther && strings.HasPrefix(s.title, claude):
+			return server, strings.TrimPrefix(s.title, claude)
 		case s.mcp && strings.HasPrefix(s.title, "mcp."+server+"."):
-			return true
-		case s.grok && s.name == "use_tool" && (strings.HasPrefix(s.title, server+"__") || strings.HasPrefix(grokToolName(s.input), server+"__")):
-			return true
+			return server, strings.TrimPrefix(s.title, "mcp."+server+".")
+		case s.grok && s.name == "use_tool":
+			for _, name := range []string{s.title, grokToolName(s.input)} {
+				if strings.HasPrefix(name, server+"__") {
+					return server, strings.TrimPrefix(name, server+"__")
+				}
+			}
 		}
 	}
-	return false
+	return "", ""
 }
 
 func grokToolName(input any) string {

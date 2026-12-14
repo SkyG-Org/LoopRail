@@ -247,10 +247,15 @@ run = ["test -f \"$LOOPRAIL_STATE\" && test ! -s \"$LOOPRAIL_STATE\" && test -f 
 
 // toolRunner runs an agent step by calling the state tools through the
 // bridge its session would have, as an MCP client in the harness would.
+// The bridge reports each call's end to a count of the same failing call
+// made again, as the session's harness.Session.Answered counts it, and ended
+// holds each error that count ended the turn with.
 type toolRunner struct {
-	calls func(c *mcp.ClientSession) []toolResult
-	mu    sync.Mutex
-	got   []toolResult
+	calls   func(c *mcp.ClientSession) []toolResult
+	mu      sync.Mutex
+	got     []toolResult
+	repeats harness.Repeats
+	ended   []error
 }
 
 type toolResult struct {
@@ -266,6 +271,13 @@ func (r *toolRunner) Run(ctx context.Context, t *engine.Task) engine.Result {
 		return engine.Result{Err: err}
 	}
 	defer bridge.close()
+	bridge.reporting(func(tool, args, msg string) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if err := r.repeats.Answered(tool, args, msg); err != nil {
+			r.ended = append(r.ended, err)
+		}
+	})
 	tools, err := DialStateTools(bridge.socket())
 	if err != nil {
 		return engine.Result{Err: err}
@@ -350,6 +362,126 @@ brief = "brief.md"
 	errs := []any{map[string]any{"file": "a.go", "message": "bad"}}
 	if want := map[string]any{"errors": errs, "passes": int64(4)}; !reflect.DeepEqual(st.last(), want) {
 		t.Errorf("state %v, want %v", st.last(), want)
+	}
+}
+
+// state_set reads a string as the true, false or number it holds when the
+// entry takes only those, and sets a string that holds none, or one of
+// another type, as it came: it fails with the error that names the type.
+func TestStateSetReadsAStringAsTheTrueFalseOrNumberItHolds(t *testing.T) {
+	r := &toolRunner{calls: func(c *mcp.ClientSession) []toolResult {
+		return []toolResult{
+			call(c, StateSetTool, map[string]any{"name": "approved", "value": "true"}),
+			call(c, StateSetTool, map[string]any{"name": "approved", "value": "yes"}),
+			call(c, StateSetTool, map[string]any{"name": "passes", "value": "42"}),
+			call(c, StateSetTool, map[string]any{"name": "passes", "value": "1.5"}),
+			call(c, StateSetTool, map[string]any{"name": "ratio", "value": "1.5"}),
+			call(c, StateSetTool, map[string]any{"name": "note", "value": "true"}),
+		}
+	}}
+	code, st, out := runState(t, `
+[state.approved]
+description = "Whether it is approved."
+schema = { type = "boolean" }
+
+[state.passes]
+description = "How many times the check ran."
+schema = { type = "integer" }
+
+[state.ratio]
+description = "A ratio."
+schema = { type = "number" }
+
+[state.note]
+description = "A note."
+schema = { type = "string" }
+
+[[step.fix]]
+kind = "agent"
+description = "Fixes."
+agent = { name = "claude" }
+brief = "brief.md"
+`+claudeAgent, map[string]engine.Runner{spec.KindAgent: r})
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s\n%s", code, out, st.get("fix").Error)
+	}
+	want := []toolResult{
+		{text: `{"value":true}`},
+		{text: `state approved is true or false: "yes" is not true or false`, isErr: true},
+		{text: `{"value":42}`},
+		{text: `state passes is a whole number: "1.5" is not a whole number`, isErr: true},
+		{text: `{"value":1.5}`},
+		{text: `{"value":"true"}`},
+	}
+	if len(r.got) != len(want) {
+		t.Fatalf("got %d results, want %d: %v", len(r.got), len(want), r.got)
+	}
+	for i, w := range want {
+		if r.got[i].isErr != w.isErr || !strings.Contains(r.got[i].text, w.text) {
+			t.Errorf("call %d: %+v, want error %v holding %q", i, r.got[i], w.isErr, w.text)
+		}
+	}
+	if want := map[string]any{"approved": true, "passes": int64(42), "ratio": 1.5, "note": "true"}; !reflect.DeepEqual(st.last(), want) {
+		t.Errorf("state %v, want %v", st.last(), want)
+	}
+}
+
+// The bridge reports each state call's end with its error, whatever status
+// its harness gives the call, so the turn of an agent that makes the same
+// failing state call 10 times in a row ends with the tool's own name, and
+// not one that makes it 9 times, or that makes another call between.
+func TestTheSameFailingStateCallTenTimesInARowEndsTheTurn(t *testing.T) {
+	yes := map[string]any{"name": "approved", "value": "yes"}
+	no := map[string]any{"name": "approved", "value": "no"}
+	repeat := func(n int, args map[string]any) []map[string]any {
+		out := make([]map[string]any, n)
+		for i := range out {
+			out[i] = args
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name  string
+		calls []map[string]any
+		ends  bool
+	}{
+		{"nine", repeat(9, yes), false},
+		{"ten", repeat(10, yes), true},
+		{"another call between", append(append(repeat(9, yes), no), repeat(9, yes)...), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &toolRunner{calls: func(c *mcp.ClientSession) []toolResult {
+				var got []toolResult
+				for _, args := range tc.calls {
+					got = append(got, call(c, StateSetTool, args))
+				}
+				return got
+			}}
+			code, st, out := runState(t, `
+[state.approved]
+description = "Whether it is approved."
+schema = { type = "boolean" }
+
+[[step.fix]]
+kind = "agent"
+description = "Fixes."
+agent = { name = "claude" }
+brief = "brief.md"
+`+claudeAgent, map[string]engine.Runner{spec.KindAgent: r})
+			if code != 0 {
+				t.Fatalf("exit %d:\n%s\n%s", code, out, st.get("fix").Error)
+			}
+			if !tc.ends {
+				if len(r.ended) != 0 {
+					t.Fatalf("the turn ended with %v", r.ended)
+				}
+				return
+			}
+			want := `the agent repeated a failing call to state_set 10 times: state approved is true or false: "yes" is not true or false`
+			if len(r.ended) != 1 || r.ended[0].Error() != want {
+				t.Fatalf("the turn ended with %v, want once with %q", r.ended, want)
+			}
+		})
 	}
 }
 
