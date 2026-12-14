@@ -96,7 +96,7 @@ parity = [
     packages = ["./internal/front/parity"]
   }
 ]
-structure = [{ packages = ["./internal/structure"] }]
+structure = [{ skip = "^TestVocabulary", packages = ["./internal/structure"] }]
 mcp = [{ packages = ["./internal/front/mcpserver"] }]
 acp = [
   {
@@ -114,6 +114,9 @@ web = [
     packages = ["./internal/cli"]
   },
   { packages = ["./sitegen/..."] },
+]
+structure-vocabulary = [
+  { run = "^TestVocabulary", packages = ["./internal/structure"] }
 ]
 
 # Repo files that a package's tests read, besides the package that owns them,
