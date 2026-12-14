@@ -39,7 +39,7 @@ These rules the check does not enforce:
 | `looprail/lrp/` | The proposals, LRPs, in `proposals/`, and the migration guides in `migrations/` | On the site, and by `looprail spec` |
 | `looprail/sitegen/guide/pages/` | The reference's templates: the command line, the MCP server, the stdio protocol and telemetry | On the site |
 | `docs/examples/` | Example looprails, which the guides and Docs show | On the site |
-| `docs/contributing/` | Working on this repo: development, checks, the website and this page | No |
+| `docs/contributing/` | Working on this repo: development, checks, parity and structure, the website and this page | No |
 | `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `.agents/skills/` | The pitch, the way in for human contributors, and the rules for agents | No |
 
 - The site's pages are built from these sources into `site/out/`, which Git ignores. [The website](site.md) says how.
