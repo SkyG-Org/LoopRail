@@ -109,6 +109,21 @@ func TestEveryPageHasTheLayout(t *testing.T) {
 					t.Errorf("the page lacks %s", want)
 				}
 			}
+			url := build.Address + strings.TrimSuffix(name, "index.html")
+			if !strings.Contains(page, `<meta property="og:url" content="`+url+`" />`) {
+				t.Errorf("the page's preview does not link %s", url)
+			}
+			images := regexp.MustCompile(`<meta property="og:image" content="([^"]*)" />`).FindAllStringSubmatch(page, -1)
+			if len(images) != 2 || images[0][1] != build.Address+"og.gif" || images[1][1] != build.Address+"og.png" {
+				t.Errorf("the preview's pictures are %v, want og.gif then og.png", images)
+			}
+			if !strings.Contains(page, `<meta name="twitter:image" content="`+build.Address+`og.png" />`) {
+				t.Error("X's preview is not the still og.png")
+			}
+			description := regexp.MustCompile(`<meta name="description" content="([^"]+)" />`).FindStringSubmatch(page)
+			if description == nil || !strings.Contains(page, `<meta property="og:description" content="`+description[1]+`" />`) {
+				t.Errorf("the page lacks a description, or its preview shows another: %v", description)
+			}
 			if !regexp.MustCompile(`(?s)<div class="tools" role="group"[^>]*>\s*<button\s+class="btn theme-open"\s+id="theme-open"`).MatchString(header.FindString(page)) {
 				t.Error("the header does not end with the group of buttons that holds the Theme button")
 			}

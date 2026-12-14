@@ -2,9 +2,10 @@
 # the looprail package builds its binary, and run on the site folder with the
 # release's YYYY.M.D, which flake.nix sets as version and which each page shows
 # under the wordmark. It writes index.html, docs/index.html,
-# cheatsheet/index.html and guide/index.html; install.sh and the schema, under
-# the name its $id gives, go beside them. The downloads are not here: the
-# landing page and install.sh fetch them from the latest GitHub release.
+# cheatsheet/index.html and guide/index.html; install.sh, the link previews'
+# pictures assets/og.gif and assets/og.png and the schema, under the name its
+# $id gives, go beside them. The downloads are not here: the landing page and install.sh
+# fetch them from the latest GitHub release.
 { pkgs, version, vendorHash }:
 let
   lib = pkgs.lib;
@@ -35,5 +36,7 @@ in
 pkgs.runCommandLocal "looprail-site" { } ''
   ${sitegen}/bin/sitegen --version "${version}" --site ${tree}/site --out "$out"
   cp ${./install.sh} "$out/install.sh"
+  cp ${../../assets/og.gif} "$out/og.gif"
+  cp ${../../assets/og.png} "$out/og.png"
   cp ${schema} "$out/${schemaName}"
 ''
