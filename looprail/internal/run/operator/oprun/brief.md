@@ -118,7 +118,8 @@ your report leaves out.
 - Read `run.outline` first. It is this run only: its looprail, each step
   with its ref, kind, status and description, each nested looprail's name
   and description, and the names of the inputs, outputs and state keys.
-  Decide from it alone, never from another run.
+  Decide from it alone, never from another run. Parts that passed are
+  folded: open by their refs the few you need, rather than all of it.
 - Take your nouns from the looprail's own names and descriptions. Invent no
   name for a step, an item or a round the outline does not give.
 - Write no count, status, time or estimate in a sentence: it goes out of

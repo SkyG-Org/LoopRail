@@ -1514,6 +1514,10 @@
           "type": "boolean",
           "description": "Set on a fix event when a person replaced the proposed command or brief with an answer's text."
         },
+        "plain": {
+          "type": "boolean",
+          "description": "Set on a note the operator wrote by rule, with no turn: a step that passed on its first loop with no retry and no error, or one its when skipped."
+        },
         "headline": {
           "type": "string",
           "description": "For status: the update in one line, at most 300 characters. Absent for any other kind."

@@ -260,6 +260,9 @@ type Operator struct {
 	reportWhys    []string
 	reportTimer   *time.Timer
 	reportedNotes int
+	// reportsOver says the run ended: no report turn is scheduled but the
+	// end's own.
+	reportsOver bool
 	// seq numbers the jobs, for their ids, and sessions the sessions.
 	seq, sessions int
 	// startFails counts the sessions that failed to start in a row, the
@@ -427,8 +430,8 @@ type job struct {
 	done               chan turnResult
 	// halt ends the job once it left the queue, as halted says: a person's
 	// stop, until its turn is current and the turn's own cancel takes over,
-	// or errRunEnded, which ends a status turn, running or not, as the run
-	// ends.
+	// or errRunEnded, which ends a status or report turn, running or not, as
+	// the run ends.
 	halt   context.CancelCauseFunc
 	halted context.Context
 	// turn is the job's turn once it is current. o.mu holds it.
@@ -440,7 +443,7 @@ func (j *job) stopped() bool {
 	return j.halted != nil && j.halted.Err() != nil && !j.runEnded()
 }
 
-// runEnded says End ended j, a status turn, as the run ended.
+// runEnded says End ended j, a status or report turn, as the run ended.
 func (j *job) runEnded() bool {
 	return j.halted != nil && errors.Is(context.Cause(j.halted), errRunEnded)
 }
@@ -474,7 +477,7 @@ var (
 	errStopped = errors.New("the operator stopped")
 	// errStoppedByYou ends a turn a person stopped.
 	errStoppedByYou = errors.New("stopped by you")
-	// errRunEnded ends a status turn as the run ends.
+	// errRunEnded ends a status or report turn as the run ends.
 	errRunEnded = errors.New("the run ended")
 )
 
@@ -765,6 +768,7 @@ func (o *Operator) End(ctx context.Context, code int) {
 	o.endAsks()
 	o.mu.Lock()
 	o.stopTimers()
+	o.reportsOver = true
 	notes := o.lanes[laneNotes]
 	var stuck []*job
 	notes.queue = slices.DeleteFunc(notes.queue, func(j *job) bool {
@@ -775,7 +779,7 @@ func (o *Operator) End(ctx context.Context, code int) {
 		return false
 	})
 	for _, j := range o.running {
-		if j.kind == operator.TurnStatus {
+		if j.kind == operator.TurnStatus || j.kind == operator.TurnReport {
 			j.halt(errRunEnded)
 		}
 	}
@@ -835,8 +839,12 @@ func (o *Operator) close(ctx context.Context, code int, all bool) {
 		o.push(last, false)
 	}
 	o.mu.Unlock()
+	// The end's report runs after the final note in the notes lane, and has
+	// a wait of its own, one report turn, so a final note that takes its
+	// whole turn leaves it all the same: the exit is at most one note turn
+	// and one report turn later.
 	if queued {
-		o.awaitNotes(final)
+		o.awaitNotes(final, time.Now().Add(o.noteLimit))
 	}
 	if reports {
 		o.awaitReport(last)
@@ -973,9 +981,10 @@ func (o *Operator) finishQueue(ctx context.Context) {
 }
 
 // awaitNotes waits for final, and then for the notes lane to run and hold
-// no job, for at most one note turn, or until the operator stops.
-func (o *Operator) awaitNotes(final *job) {
-	wait := time.NewTimer(o.noteLimit)
+// no job, until deadline, one note turn after the end's wait began, or the
+// operator stops.
+func (o *Operator) awaitNotes(final *job, deadline time.Time) {
+	wait := time.NewTimer(time.Until(deadline))
 	defer wait.Stop()
 	got := false
 	for {
@@ -1232,7 +1241,7 @@ func (o *Operator) plainNotes() {
 			if err := o.folder.AppendNote(n); err != nil {
 				continue
 			}
-			o.emit(engine.OperatorEvent{Kind: engine.OperatorNote, Step: n.Step, Text: o.hide(n.Text)})
+			o.emit(engine.OperatorEvent{Kind: engine.OperatorNote, Step: n.Step, Text: o.hide(n.Text), Plain: true})
 		}
 		select {
 		case <-o.plainWake:

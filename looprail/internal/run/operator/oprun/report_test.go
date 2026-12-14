@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -194,14 +195,95 @@ func TestAStepOfANestedLooprailGetsANote(t *testing.T) {
 	o.Changed(engine.Event{Step: "w[0]/probe", Status: engine.Failed, Loops: 1, Started: &now, Finished: &now, Error: "exit 1"}, nil)
 	waitfor.WaitFor(t, "both notes", func() bool { return len(r.kinds(engine.OperatorNote)) >= 3 })
 	o.End(context.Background(), 0)
-	got := map[string]string{}
+	got := map[string]engine.OperatorEvent{}
 	for _, ev := range r.kinds(engine.OperatorNote) {
-		got[ev.Step] = ev.Text
+		got[ev.Step] = ev
 	}
-	if !strings.Contains(got["w/inner"], "passed on its first loop") {
-		t.Errorf("the nested step's plain note: %q", got["w/inner"])
+	if n := got["w/inner"]; !strings.Contains(n.Text, "passed on its first loop") || !n.Plain {
+		t.Errorf("the nested step's plain note: %+v", n)
 	}
-	if got["w[0]/probe"] != "It failed on its first try." {
-		t.Errorf("the nested item step's note: %q", got["w[0]/probe"])
+	if n := got["w[0]/probe"]; n.Text != "It failed on its first try." || n.Plain {
+		t.Errorf("the nested item step's note: %+v", n)
+	}
+}
+
+// A report turn that runs as the run ends is ended with it, and the end's
+// own report runs after it.
+func TestAReportTurnRunningAsTheRunEndsEndsWithIt(t *testing.T) {
+	r := newFakeRun(t)
+	r.reports = true
+	// A new session's first prompt holds the brief, whose "Progress
+	// reports" holds headReport: the plays of the other turns come first.
+	r.play(
+		acptest.Play{When: headRunStarted, Calls: []acptest.PlayCall{r.note("", "The run started.")}},
+		acptest.Play{When: "The run ended. Write its last report", Calls: r.report("Done")},
+		acptest.Play{When: headRunEnded, Calls: []acptest.PlayCall{r.note("", "The run ended.")}},
+		acptest.Play{When: headReport, Hang: true},
+	)
+	o := r.start(Config{ReportFirst: time.Millisecond, ReportLimit: time.Hour})
+	waitfor.WaitFor(t, "the report turn to run", func() bool {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		return slices.ContainsFunc(o.running, func(j *job) bool { return j.kind == operator.TurnReport && j.turn != nil })
+	})
+	o.End(context.Background(), 0)
+	var reports []operator.TurnRecord
+	for _, turn := range r.turns() {
+		if turn.Kind == operator.TurnReport {
+			reports = append(reports, turn)
+		}
+	}
+	if len(reports) != 2 || reports[0].Outcome != operator.OutcomeCancelled || reports[1].Outcome != operator.OutcomeDone {
+		t.Errorf("report turns %+v, want the one running as the run ended, cancelled, and the end's, done", reports)
+	}
+	if got := r.kinds(engine.OperatorReport); len(got) != 1 || got[0].Text != "Done" {
+		t.Errorf("report events %+v, want the end's alone", got)
+	}
+}
+
+// The end's report waits in the notes lane behind the final note and a
+// step's note kept as the run ended, which take both its workers for their
+// whole turn once the notes running then ran out. It has a wait of its own
+// after theirs, so it lands all the same, and the exit is at most one note
+// turn and one report turn later.
+func TestTheEndsReportLandsAfterNotesThatTakeTheirTurn(t *testing.T) {
+	const noteLimit, reportLimit = time.Second, 10 * time.Second
+	r := newFakeRun(t)
+	r.reports = true
+	r.play(
+		acptest.Play{When: headRunStarted, Calls: []acptest.PlayCall{r.note("", "The run started.")}},
+		acptest.Play{When: "The run ended. Write its last report", Calls: r.report("Done")},
+		acptest.Play{When: headRunEnded, Hang: true},
+		acptest.Play{When: headStepEnded, Hang: true},
+	)
+	o := r.start(Config{TurnLimit: noteLimit, ReportFirst: time.Hour, ReportLimit: reportLimit})
+	waitfor.WaitFor(t, "the first note", func() bool { return len(r.kinds(engine.OperatorNote)) == 1 })
+	now := time.Now()
+	// a's and b's notes take both workers, each a turn of its own, and c's
+	// waits for one.
+	for i, step := range []string{"a", "b", "c"} {
+		o.Changed(engine.Event{Step: step, Status: engine.Running, Loops: 1, Started: &now}, nil)
+		o.Changed(engine.Event{Step: step, Status: engine.Failed, Loops: 1, Started: &now, Finished: &now, Error: "exit 1"}, nil)
+		waitfor.WaitFor(t, step+"'s note turn to run or wait", func() bool {
+			o.mu.Lock()
+			defer o.mu.Unlock()
+			running := len(o.running) == min(i+1, noteWorkers) && !slices.ContainsFunc(o.running, func(j *job) bool { return j.turn == nil })
+			return running && len(o.lanes[laneNotes].queue) == max(0, i+1-noteWorkers)
+		})
+	}
+	began := time.Now()
+	o.End(context.Background(), 0)
+	if took := time.Since(began); took > noteLimit+reportLimit {
+		t.Errorf("the end took %v, over one note turn of %v and one report turn of %v", took, noteLimit, reportLimit)
+	}
+	var order []operator.TurnKind
+	for _, turn := range r.turns() {
+		order = append(order, turn.Kind)
+	}
+	if len(order) == 0 || order[len(order)-1] != operator.TurnReport {
+		t.Errorf("turns %v, want the end's report last", order)
+	}
+	if got := r.kinds(engine.OperatorReport); len(got) != 1 || got[0].Text != "Done" {
+		t.Errorf("report events %+v, want the end's", got)
 	}
 }

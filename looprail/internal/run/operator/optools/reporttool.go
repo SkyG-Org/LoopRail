@@ -11,7 +11,7 @@ import (
 
 type outlineIn struct {
 	Open []string `json:"open,omitempty" jsonschema:"The refs of the looprail steps and for_each steps that passed to list whole; each is folded to one line otherwise."`
-	All  bool     `json:"all,omitempty" jsonschema:"List every part of the run whole, nothing folded."`
+	All  bool     `json:"all,omitempty" jsonschema:"List every part of the run whole, nothing folded. On a deep run that can pass the 64 KB a result holds and be cut: open the parts you need instead."`
 }
 
 type reportPostIn struct {

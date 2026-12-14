@@ -654,17 +654,13 @@ func links(loop string) *Links {
 	return &Links{Simple: "simple?pin=" + q, Expert: "expert?node=" + q}
 }
 
-// ruleNote matches the notes the operator writes by rule, with no turn: a
-// clean pass and a skip by when.
-var ruleNote = regexp.MustCompile(`(passed on its first loop(?: in [^,]+)?, with no retry and no error\.|was skipped: its when was false\.)$`)
-
 // noteOf is the latest note on the step of n, nil when it has none.
 func noteOf(n *progress.Node) *OpNote {
 	if n.S == nil || strings.TrimSpace(n.S.Note) == "" {
 		return nil
 	}
 	by := byOperator
-	if ruleNote.MatchString(n.S.Note) {
+	if n.S.NotePlain {
 		by = byRule
 	}
 	return &OpNote{Text: text.Clip(firstPlain(n.S.Note), 200), By: by}

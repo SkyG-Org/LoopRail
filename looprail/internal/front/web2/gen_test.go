@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -374,9 +375,14 @@ func TestSinceThisReportListsWhatFinished(t *testing.T) {
 	if n := g.view().Gen.Blocks[0].OpNote; n == nil || n.Text != "It did what was asked, at the second try." || n.By != byOperator {
 		t.Errorf("the section's note: %+v", n)
 	}
-	g.apply(&events.Operator{Event: "operator", Kind: "note", Step: "work[0]/do", Text: "work[0]/do passed on its first loop in 2s, with no retry and no error."})
+	g.apply(&events.Operator{Event: "operator", Kind: "note", Step: "work[0]/do", Text: "work[0]/do passed on its first loop in 2s, with no retry and no error.", Plain: true})
 	if n := g.view().Gen.Blocks[0].OpNote; n == nil || !strings.Contains(n.Text, "first loop") || n.By != byRule {
 		t.Errorf("the section's newer note: %+v", n)
+	}
+	// Who wrote a note is the event's to say, not its wording's.
+	g.apply(&events.Operator{Event: "operator", Kind: "note", Step: "work[0]/do", Text: "It passed on its first loop in 2s, with no retry and no error."})
+	if n := g.view().Gen.Blocks[0].OpNote; n == nil || n.By != byOperator {
+		t.Errorf("the operator's note in the rule's words: %+v", n)
 	}
 }
 
@@ -432,7 +438,7 @@ func TestTheGenViewOfRecordedRuns(t *testing.T) {
 			{line: 200, want: []string{"Mending what made the checks fail", "round 1", "Verdict", "red", `href="simple?pin=checks%401%5B0%5D%2Fchecks"`, "and 22 more items: 22 passed"}, since: 8},
 		},
 	} {
-		var said []string
+		var said, was []string
 		for i, s := range stops {
 			r := replayRun(t, name, atLine(s.line))
 			if r.run.Operator == nil || r.run.Operator.Report == nil {
@@ -468,10 +474,46 @@ func TestTheGenViewOfRecordedRuns(t *testing.T) {
 			if len(v.Gen.Since) < s.since {
 				t.Errorf("%s at %d: %d lines since, want %d", name, s.line, len(v.Gen.Since), s.since)
 			}
+			// The words stand while the numbers move: each moment draws some
+			// state, count, clock or row anew from the run, in the report's
+			// own components when they name parts of it, else in what the
+			// page draws by rule under a report of words alone.
+			now := liveOf(v.Gen.Blocks)
+			if !slices.ContainsFunc(now, func(l string) bool { return strings.Trim(l, "|") != "" }) {
+				now = liveOf(v.Gen.Rest)
+				for _, row := range v.Gen.Since {
+					now = append(now, "since|"+row.Name+"|"+row.State)
+				}
+			}
+			if i > 0 && slices.Equal(now, was) {
+				t.Errorf("%s at %d: the live values did not change since line %d: %q", name, s.line, stops[i-1].line, now)
+			}
 			if i > 0 && strings.Join(words, "|") != strings.Join(said, "|") {
 				t.Errorf("%s: the report's words changed between moments", name)
 			}
 			said = words
+			was = now
 		}
 	}
+}
+
+// liveOf is what the page drew from the run into blocks, one line each:
+// every state, count, clock, live step and row, none of the report's words.
+func liveOf(blocks []Block) []string {
+	var out []string
+	for _, bl := range blocks {
+		line := strings.Join([]string{bl.State, bl.Words, bl.Count, bl.Time, bl.More}, "|")
+		if bl.Live != nil {
+			line += "|live " + bl.Live.Name + " " + bl.Live.State
+		}
+		out = append(out, line)
+		for _, p := range bl.Phases {
+			out = append(out, strings.Join([]string{"phase", p.State, p.Words, p.Count, p.Time, p.Live}, "|"))
+		}
+		for _, r := range bl.Rows {
+			out = append(out, strings.Join([]string{"row", r.Name, r.State, r.Words, r.Time, r.Sub}, "|"))
+		}
+		out = append(out, liveOf(bl.Body)...)
+	}
+	return out
 }

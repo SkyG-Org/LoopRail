@@ -64,7 +64,7 @@ func (p reportPlan) next(start, last time.Time, taken int, want bool) (time.Time
 // wantReport notes that why happened, which makes a report due, and
 // schedules it. o.mu must be held.
 func (o *Operator) wantReport(why string) {
-	if o.noReports || o.state != live {
+	if o.noReports || o.reportsOver || o.state != live {
 		return
 	}
 	o.reportWhys = append(o.reportWhys, why)
@@ -78,7 +78,7 @@ func (o *Operator) wantReport(why string) {
 // for when it is. None is queued while one is queued or runs: what happens
 // meanwhile is merged into the next. o.mu must be held.
 func (o *Operator) scheduleReport() {
-	if o.noReports || o.state != live || o.ctx == nil || o.reporting() {
+	if o.noReports || o.reportsOver || o.state != live || o.ctx == nil || o.reporting() {
 		return
 	}
 	at, ok := o.reports.next(o.reportStart, o.reportLast, o.reportTurns, len(o.reportWhys) > 0)
@@ -257,8 +257,9 @@ func reportTitle(raw []byte) string {
 	return r.Title
 }
 
-// awaitReport waits for last, the report turn of the run's end, for at
-// most one report turn, or until the operator stops.
+// awaitReport waits for last, the report turn of the run's end, for at most
+// one report turn from the end of the final note's wait, or until the
+// operator stops.
 func (o *Operator) awaitReport(last *job) {
 	wait := time.NewTimer(o.reportLimit)
 	defer wait.Stop()

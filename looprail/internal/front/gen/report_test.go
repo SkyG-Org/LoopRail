@@ -99,12 +99,18 @@ func TestWhatBreaksARuleIsDropped(t *testing.T) {
 		{"a section too deep", deep, "nest at most 3 deep"},
 		{"too many phases", nine, "beyond the first 8"},
 		{"a bad callout kind", `{"el": "callout", "kind": "shout", "md": "x"}`, `"shout" is none of`},
+		{"a section on an input", `{"el": "section", "label": "x", "ref": "input:parts"}`, "input:parts names no step, item or round"},
+		{"a section on a state entry", `{"el": "section", "label": "x", "refs": ["prepare", "state:k"]}`, "state:k names no step, item or round"},
+		{"a callout on an output", `{"el": "callout", "kind": "info", "md": "x", "ref": "output:o"}`, "output:o names no step, item, round or request"},
 	}
 	for _, c := range cases {
 		res := check(t, c.body)
 		if !strings.Contains(strings.Join(res.Drops, "\n"), c.drop) {
 			t.Errorf("%s: drops %q, want %q", c.name, res.Drops, c.drop)
 		}
+	}
+	if res := check(t, `{"el": "section", "label": "x", "ref": "input:parts"}`); len(res.Report.Body) != 1 || !res.Report.Body[0].Missing {
+		t.Errorf("a section on an input is drawn as found: %+v", res.Report.Body)
 	}
 	res, err := Check([]byte(`{"v": 1, "title": "`+long(MaxTitle+1)+`", "body": []}`), testRun())
 	if err != nil || res.Report.Title != "" || len(res.Drops) != 1 {
@@ -129,7 +135,7 @@ func TestAReferenceNotInTheRunIsMarked(t *testing.T) {
 		`{"el": "steps", "of": "prepare", "phases": [{"label": "p", "refs": ["prepare"]}]}`,
 	} {
 		res := check(t, body)
-		if len(res.Report.Body) != 1 || !res.Report.Body[0].Missing {
+		if len(res.Report.Body) != 1 || !res.Report.Body[0].Missing || !strings.Contains(strings.Join(res.Warnings, "\n"), NotInRun) {
 			t.Errorf("%s: kept %+v, drops %q", body, res.Report.Body, res.Drops)
 		}
 	}

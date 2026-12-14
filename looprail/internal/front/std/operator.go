@@ -23,7 +23,7 @@ func (s *Std) Operator(ev engine.OperatorEvent) {
 		s.note(ev.Step, line)
 	}
 	out := events.Operator{Event: "operator", Kind: ev.Kind, Step: ev.Step, Item: ev.Item, Text: line,
-		Tokens: ev.Tokens, Seconds: ev.Seconds, Verdict: ev.Verdict, Edited: ev.Edited}
+		Tokens: ev.Tokens, Seconds: ev.Seconds, Verdict: ev.Verdict, Edited: ev.Edited, Plain: ev.Plain}
 	if ev.Kind == engine.OperatorStatus && ev.Status != nil {
 		statusUpdate(&out, ev.Status)
 	}

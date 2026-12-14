@@ -34,7 +34,7 @@ A report says what the run is doing, in the operator's own words, for a person w
 
 - A report holds at most 40 components and 16 KB. One of more bytes, or of another version, is refused whole.
 - It drops an unknown component or field, `items` on a step with no `for_each` and `rounds` on a step with no `on_fail`. It drops a phase that names a step its looprail does not have, an icon outside the list, a text over its limit, and a label that holds a web address.
-- A reference to a part not in the run keeps its component, drawn as plain text marked `not in this run`.
+- A reference to a part not in the run keeps its component, drawn as plain text marked `not in this run`, and is warned of. A section's `ref` and `refs` name steps, items or rounds, and a callout's `ref` also a request: one of another kind, such as `input:<name>`, is dropped, and its component drawn the same way.
 - It warns of a title or a text that states a count or a status, which goes out of date, of `steps` with no phases, which the page draws as well by itself, and of a step in two phases.
 
 ## When the operator writes one
@@ -42,6 +42,17 @@ A report says what the run is doing, in the operator's own words, for a person w
 A report turn is its own kind of turn, in the notes lane, beside the status turn.
 
 - The first is due one minute into the run. After it, one is due once something other than a clean pass happened: a step, nested ones included, failed, was retried or was sent back, or a request opened or closed.
-- Turns start at least 3 minutes apart, and what happens between is merged into the next. A run has at most 10, plus one as it ends. A report turn still queued as the run ends is dropped for the end's.
+- Turns start at least 3 minutes apart, and what happens between is merged into the next. A run has at most 10, plus one as it ends. A report turn still queued as the run ends is dropped for the end's, and one running is ended. The end's report runs after the final note, and has a wait of its own once the final note's ends, one report turn, so a final note that takes its whole turn leaves it all the same. The run's exit is then at most one note turn and one report turn later.
 - Its prompt names what made it due, and carries the last report, which it revises, and the notes added since, newest last, at most 8 KB with the count of the older ones left out. The operator keeps the count of notes each report was written after, which the report holds as `notes`, so "since the last report" is a place in this run's `operator/notes.md`. It does not wait for note turns still queued: their notes go to the next report.
 - A report turn has a cap of its own, 2 minutes and 100,000 tokens, apart from `[operator.budget]`. `report.post` stays open once the turn nears its cap, as `status.post` does. One that runs out posts nothing more, and the next revises from where it left.
+
+## Its tools
+
+The operator has two tools for its reports, beside those [The operator](operator.md#what-it-can-read-and-write) lists.
+
+| Tool | Kind | Gives |
+| ---- | ---- | ----- |
+| `run.outline` | read | This run as a tree: each step's ref, kind, state, rounds, send-backs and description, item counts and labels, each nested looprail's name and description, and the inputs, outputs and state keys. What passed or has not started is folded, and `open` lists a folded part whole. It reads this run alone. |
+| `report.post` | own | In a report turn: the report to `operator/reports.jsonl`, checked against the run, at most 3 times a turn. It answers with what it dropped and what it warns of. |
+
+Folded, the outline of the deepest recorded run stays under 32 KB, about a ninth of a report turn's tokens. With `all`, which folds nothing, it can pass the 64 KB a tool result holds and be cut.

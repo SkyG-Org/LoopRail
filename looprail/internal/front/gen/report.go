@@ -345,7 +345,7 @@ func (c *checker) component(raw json.RawMessage, at string, depth int) (Componen
 			c.count--
 			return Component{}, false
 		}
-		comp.Missing = c.missing(comp.Ref, comp.Refs)
+		comp.Missing = c.missing(at, comp.Ref, comp.Refs, false)
 	case ElSteps:
 		var of string
 		if m["of"] != nil && json.Unmarshal(m["of"], &of) != nil {
@@ -354,6 +354,7 @@ func (c *checker) component(raw json.RawMessage, at string, depth int) (Componen
 		comp.Of = strings.TrimSpace(of)
 		key, ok := c.shape.frameOf(comp.Of)
 		if !ok {
+			c.warn("%s.of: %s is no step of this run that runs a nested looprail, nor one item of one; the page shows it as plain text, marked %s", at, comp.Of, NotInRun)
 			comp.Missing = true
 		}
 		comp.Phases = c.phases(m["phases"], at, key)
@@ -375,7 +376,7 @@ func (c *checker) component(raw json.RawMessage, at string, depth int) (Componen
 			c.count--
 			return Component{}, false
 		case !ok:
-			comp.Missing = true
+			comp.Missing = c.gone(at, comp.Ref, false)
 		case d.ForEach == "" || strings.HasSuffix(comp.Ref, "]") || strings.Contains(comp.Ref, "@"):
 			c.drop("%s: %s is no step with for_each", at, comp.Ref)
 			c.count--
@@ -393,7 +394,7 @@ func (c *checker) component(raw json.RawMessage, at string, depth int) (Componen
 			c.count--
 			return Component{}, false
 		case !ok:
-			comp.Missing = true
+			comp.Missing = c.gone(at, comp.Ref, false)
 		case d.OnFail == "" || strings.HasSuffix(comp.Ref, "]") || strings.Contains(comp.Ref, "@"):
 			c.drop("%s: %s is no gate that can send the run back", at, comp.Ref)
 			c.count--
@@ -416,7 +417,7 @@ func (c *checker) component(raw json.RawMessage, at string, depth int) (Componen
 		comp.MD = md
 		c.stale(at+".md", md)
 		comp.Ref = c.ref(m["ref"], at+".ref")
-		comp.Missing = c.missing(comp.Ref, nil)
+		comp.Missing = c.missing(at, comp.Ref, nil, true)
 	case ElFacts:
 		var rows []struct {
 			Label json.RawMessage `json:"label"`
@@ -433,7 +434,7 @@ func (c *checker) component(raw json.RawMessage, at string, depth int) (Componen
 				c.drop("%s: a row needs a label and a ref", where)
 				continue
 			}
-			if c.missing(ref, nil) {
+			if !c.shape.has(ref) {
 				c.drop("%s: %s is %s", where, ref, NotInRun)
 				continue
 			}
@@ -495,12 +496,40 @@ func (c *checker) refs(one, many json.RawMessage, at string) (string, []string) 
 	return ref, kept
 }
 
-// missing says a component's references name nothing of the run.
-func (c *checker) missing(ref string, refs []string) bool {
-	if ref != "" && !c.shape.has(ref) {
-		return true
+// missing says a component's references name nothing of the run, and tells
+// the agent why. Each names a step, an item or a round; a callout's may
+// also name a request. A reference of another kind, such as an input, is
+// dropped, and one to nothing in the run warned of: either way the page
+// draws the component as plain text marked NotInRun.
+func (c *checker) missing(at, ref string, refs []string, request bool) bool {
+	out := false
+	for _, r := range append([]string{ref}, refs...) {
+		switch {
+		case r == "":
+		case request && strings.HasPrefix(r, RefRequest):
+			out = c.gone(at, r, c.shape.has(r)) || out
+		case strings.Contains(r, ":"):
+			what := "step, item or round"
+			if request {
+				what = "step, item, round or request"
+			}
+			c.drop("%s: %s names no %s, which is all it points at; the page shows it as %s", at, r, what, NotInRun)
+			out = true
+		default:
+			_, ok := c.shape.design(r)
+			out = c.gone(at, r, ok) || out
+		}
 	}
-	return slices.ContainsFunc(refs, func(r string) bool { return !c.shape.has(r) })
+	return out
+}
+
+// gone warns that ref, at at, is not in the run unless it is there, and
+// says it is gone.
+func (c *checker) gone(at, ref string, there bool) bool {
+	if !there {
+		c.warn("%s: %s is %s; the page shows it as plain text, marked so", at, ref, NotInRun)
+	}
+	return !there
 }
 
 // phases checks the phases at, over the steps of the looprail whose design

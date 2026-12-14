@@ -124,6 +124,8 @@ type OperatorEvent struct {
 	Verdict string
 	// Edited marks a fix step whose command or brief a person replaced.
 	Edited bool
+	// Plain marks a note the operator wrote by rule, with no turn.
+	Plain bool
 	// Status is the update of an OperatorStatus event.
 	Status *StatusUpdate
 	// Report is the report of an OperatorReport event, as front/gen holds

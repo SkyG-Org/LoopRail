@@ -112,18 +112,13 @@ func Kept(dir string) bool {
 	return exists(filepath.Join(dir, KeepFile))
 }
 
-// held probes the lock file name in dir with a shared lock, which an owner's
-// exclusive lock refuses and another probe's does not: a probe holds what it
-// takes until it closes the file, so an exclusive one would show a second
-// probe of the folder, from the same process or another, an owner that is
-// not there.
 func held(dir, name string) bool {
 	f, err := os.Open(filepath.Join(dir, name))
 	if err != nil {
 		return false
 	}
 	defer f.Close()
-	return syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) != nil
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil
 }
 
 // Owned says a live process holds the run folder: the looprail run writing

@@ -111,6 +111,7 @@ func (m *Run) operatorEvent(ev *events.Operator, c *Change) {
 		s := m.named(ev.Step)
 		s.Note = ev.Text
 		s.NoteAfter = Settled(s.Status)
+		s.NotePlain = ev.Plain
 		c.step(s.Name)
 	}
 }

@@ -19,6 +19,7 @@ type Operator struct {
 	Seconds    float64  `json:"seconds,omitempty"`
 	Verdict    string   `json:"verdict,omitempty"`
 	Edited     bool     `json:"edited,omitempty"`
+	Plain      bool     `json:"plain,omitempty"`
 	Headline   string   `json:"headline,omitempty"`
 	Detail     string   `json:"detail,omitempty"`
 	Worries    []string `json:"worries,omitempty"`
@@ -80,6 +81,7 @@ func init() {
 			"seconds":        {Type: "number", What: "How long the turn took. Absent for an event that is not a turn's."},
 			"verdict":        {Type: "string", What: "How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer, stopped when a person stopped it from the web page."},
 			"edited":         {Type: "boolean", What: "Set on a fix event when a person replaced the proposed command or brief with an answer's text."},
+			"plain":          {Type: "boolean", What: "Set on a note the operator wrote by rule, with no turn: a step that passed on its first loop with no retry and no error, or one its when skipped."},
 			"headline":       {Type: "string", What: "For status: the update in one line, at most 300 characters. Absent for any other kind."},
 			"detail":         {Type: "string", What: "For status: a paragraph on where the run stands, at most 1000 characters. Absent when none."},
 			"worries":        {Type: "array", What: "For status: what worries the operator, at most 5 lines of at most 300 characters each. Absent when nothing does."},
