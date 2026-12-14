@@ -63,24 +63,32 @@ agent = { name = "operator" }
 # ===============
 #
 [state.must_fix]
-description = "The must_fix findings the code loop's last review left after the coder's rounds to fix them, each with a title and a body."
+description = "The must_fix findings the code loop's last review left after the coder's rounds to fix them, each with a title, a body and its category, empty when the audit left it unanswered."
 schema = {
   type = "array",
   items = {
     type = "object",
     required = ["title", "body"],
-    properties = { title = { type = "string" }, body = { type = "string" } }
+    properties = {
+      title = { type = "string" },
+      body = { type = "string" },
+      category = { type = "string" }
+    }
   }
 }
 
 [state.optional_fix]
-description = "The findings the code loop's reviews sorted into optional_fix, each with a title and a body."
+description = "The findings the code loop's reviews sorted into optional_fix, each with a title, a body and its category."
 schema = {
   type = "array",
   items = {
     type = "object",
     required = ["title", "body"],
-    properties = { title = { type = "string" }, body = { type = "string" } }
+    properties = {
+      title = { type = "string" },
+      body = { type = "string" },
+      category = { type = "string" }
+    }
   }
 }
 
