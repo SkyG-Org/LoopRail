@@ -23,7 +23,7 @@ Both run the tests of `looprail/internal/structure`. Each gate is a test file th
 | Group | What makes one | What does not count |
 | ----- | -------------- | ------------------- |
 | Function | Function or method declarations whose bodies are equal once printed without comments and with all white space removed. The name, the receiver and the signature do not count | A body under 40 characters once normalized, and a function literal |
-| Struct | Named struct types declared at package level with the same field names, types and tags, compared as printed and in declaration order. An embedded field is a field | A struct of fewer than 3 fields, a type alias (`type A = B`) and a type defined from another named type (`type A B`) |
+| Struct | Named struct types declared at package level with the same field names, types and tags, compared as printed and in declaration order, with the type's parameters first. An embedded field is a field | A struct of fewer than 3 fields, a type alias (`type A = B`) and a type defined from another named type (`type A B`) |
 
 - The census's walk skips the folders named `testdata` or starting with `.` or `_`.
 - A near-copy that differs by a name, a literal, a line, one field or the order of its fields is not a copy, and the census does not look for one.
@@ -91,8 +91,10 @@ The layer map fails on:
 
 - A denied import that no exemption names.
 - An exemption for an edge the tree does not have: the import is gone.
+- An exemption for an edge the rule does not deny.
 - An exemption with both `debt` and `keep`, or neither, and a `debt` that is neither `#<number>` nor `ST-01`.
 - A rule with no `why`.
+- A key of `layers.toml` that no gate reads, such as a misspelt `kep`.
 
 ## The vocabulary owners
 
