@@ -11,12 +11,16 @@ import (
 const runViews = "Views of the run"
 
 // Selector is the one selector of a page's views, in the title row of the
-// run's two pages and in the header of a page looprail render wrote: Simple,
-// when there is a Simple page, then Expert, which shows the Line, Setup and,
+// run's two pages and in the header of a page looprail render wrote: Gen,
+// for a run with an operator, Simple, when there is a Simple page, then
+// Expert, which shows the Line, Setup and,
 // for a looprail that keeps state, State with the count of its changes.
 // Each entry is a link to its view, which page.js and live-header.js mark
 // current with aria-current.
 type Selector struct {
+	// Gen is the address of the Gen view, empty for a run with no operator
+	// and on a page with no run.
+	Gen string
 	// Simple is the address of the Simple page, empty on a page that has
 	// none.
 	Simple string
@@ -32,7 +36,7 @@ type Selector struct {
 	// the changes the run made to it.
 	State   bool
 	Changes int
-	// Here is the entry the template marks current, simple or none.
+	// Here is the entry the template marks current, gen, simple or none.
 	Here string
 }
 

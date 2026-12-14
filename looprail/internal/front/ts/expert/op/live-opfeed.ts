@@ -68,6 +68,8 @@ namespace looprail.op {
         return 'reflecting on the run';
       case 'status':
         return 'writing a status update';
+      case 'report':
+        return 'writing a progress report';
     }
     return 'taking a turn';
   }

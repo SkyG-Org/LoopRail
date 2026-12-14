@@ -98,6 +98,13 @@ type Config struct {
 	StatusLimit time.Duration
 	// StatusGap replaces statusGap when set.
 	StatusGap time.Duration
+	// NoReports takes no report turn, for the Gen view: a run of the
+	// operator's other turns alone. ReportFirst, ReportGap and ReportLimit
+	// replace reportFirst, reportGap and reportTurn when set.
+	NoReports   bool
+	ReportFirst time.Duration
+	ReportGap   time.Duration
+	ReportLimit time.Duration
 	// Ask asks a person whether to finish the turns still queued once the
 	// run ended, or close the run. Nil asks no one, and closes.
 	Ask engine.Attention
@@ -156,7 +163,7 @@ func laneOf(kind operator.TurnKind) laneID {
 	switch kind {
 	case operator.TurnInvestigation, operator.TurnProposal:
 		return laneInvestigations
-	case operator.TurnNote, operator.TurnStuckCheck, operator.TurnStatus:
+	case operator.TurnNote, operator.TurnStuckCheck, operator.TurnStatus, operator.TurnReport:
 		return laneNotes
 	}
 	return laneQuestions
@@ -238,6 +245,21 @@ type Operator struct {
 	waited    map[string]time.Duration
 	openWaits map[string]int
 	waitFrom  map[string]time.Time
+	// The report turns: reports says when they are due, reportStart is
+	// when the operator started, reportLast when the latest report turn
+	// started and reportTurns how many started, the end's left out;
+	// reportWhys are what happened since that makes the next due, and
+	// reportTimer queues it once it may start. reportedNotes is how many
+	// of notes.md's notes the latest report posted was written after.
+	noReports     bool
+	reports       reportPlan
+	reportLimit   time.Duration
+	reportStart   time.Time
+	reportLast    time.Time
+	reportTurns   int
+	reportWhys    []string
+	reportTimer   *time.Timer
+	reportedNotes int
 	// seq numbers the jobs, for their ids, and sessions the sessions.
 	seq, sessions int
 	// startFails counts the sessions that failed to start in a row, the
@@ -293,6 +315,10 @@ func New(cfg Config) (*Operator, error) {
 		o.statusTimer = time.AfterFunc(o.statusEvery, o.statusTick)
 		o.mu.Unlock()
 	}
+	o.mu.Lock()
+	o.reportStart = time.Now()
+	o.scheduleReport()
+	o.mu.Unlock()
 	o.wg.Add(1)
 	go o.plainNotes()
 	return o, nil
@@ -353,6 +379,9 @@ func newOperator(cfg Config) (*Operator, error) {
 	}
 	o.statusLimit = cmp.Or(cfg.StatusLimit, statusTurn)
 	o.statusGap = cmp.Or(cfg.StatusGap, statusGap)
+	o.noReports = cfg.NoReports
+	o.reports = reportPlan{first: cmp.Or(cfg.ReportFirst, reportFirst), gap: cmp.Or(cfg.ReportGap, reportGap), most: mostReports}
+	o.reportLimit = cmp.Or(cfg.ReportLimit, reportTurn)
 	return o, nil
 }
 
@@ -385,10 +414,17 @@ type job struct {
 	// stuck names the running unit a stuck check is for.
 	stuck string
 	// seen is what o.changes was as a status turn started, and whys the
-	// ends of units it was wanted for, which it took as it started.
+	// ends of units it was wanted for, which it took as it started, or
+	// what a report turn is due for.
 	seen int
 	whys []string
-	done chan turnResult
+	// final is the report turn of the run's end, and counted says a report
+	// turn was counted against the most a run takes, as a retry of it is
+	// not; notesFrom and notesTo are the notes of notes.md a report turn's
+	// prompt gives it.
+	final, counted     bool
+	notesFrom, notesTo int
+	done               chan turnResult
 	// halt ends the job once it left the queue, as halted says: a person's
 	// stop, until its turn is current and the turn's own cancel takes over,
 	// or errRunEnded, which ends a status turn, running or not, as the run
@@ -732,7 +768,7 @@ func (o *Operator) End(ctx context.Context, code int) {
 	notes := o.lanes[laneNotes]
 	var stuck []*job
 	notes.queue = slices.DeleteFunc(notes.queue, func(j *job) bool {
-		if j.kind == operator.TurnStuckCheck || j.kind == operator.TurnStatus {
+		if j.kind == operator.TurnStuckCheck || j.kind == operator.TurnStatus || j.kind == operator.TurnReport {
 			stuck = append(stuck, j)
 			return true
 		}
@@ -788,14 +824,22 @@ func (o *Operator) close(ctx context.Context, code int, all bool) {
 		o.dropped(j, operator.OutcomeCancelled)
 	}
 	final := &job{kind: operator.TurnNote, prompt: runEndedPrompt(code, names), limit: o.noteLimit, done: make(chan turnResult, 1)}
+	last := &job{kind: operator.TurnReport, final: true, limit: o.reportLimit, tokens: reportTokens, done: make(chan turnResult, 1)}
 	o.mu.Lock()
 	queued := ctx.Err() == nil && o.state == live
+	reports := queued && !o.noReports
 	if queued {
 		o.push(final, true)
+	}
+	if reports {
+		o.push(last, false)
 	}
 	o.mu.Unlock()
 	if queued {
 		o.awaitNotes(final)
+	}
+	if reports {
+		o.awaitReport(last)
 	}
 	o.mu.Lock()
 	if o.state == live {
@@ -1022,6 +1066,7 @@ func (o *Operator) waitsForPerson(ctx context.Context, step string, item *int) {
 	o.asking[key]++
 	o.changes++
 	o.waitOpens(units, time.Now())
+	o.wantReport("A request opened on " + key + ".")
 	o.mu.Unlock()
 	context.AfterFunc(ctx, func() {
 		o.mu.Lock()
@@ -1031,6 +1076,7 @@ func (o *Operator) waitsForPerson(ctx context.Context, step string, item *int) {
 		}
 		o.waitCloses(units, time.Now())
 		o.queueRevision()
+		o.wantReport("A request on " + key + " closed.")
 		if o.state == live && o.status[key] == engine.Running {
 			o.arm(key, step)
 		}
@@ -1100,8 +1146,12 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 		return
 	}
 	prev := o.status[key]
-	if prev != ev.Status || o.loops[key] != ev.Loops || o.retries[key] != ev.Retry {
+	moved := prev != ev.Status || o.loops[key] != ev.Loops || o.retries[key] != ev.Retry
+	if moved {
 		o.changes++
+	}
+	if moved && unclean(ev) {
+		o.wantReport(uncleanWhy(ev))
 	}
 	o.loops[key], o.retries[key] = ev.Loops, ev.Retry
 	// A wait step is quiet by design while it waits on its condition, for
@@ -1245,6 +1295,10 @@ func (o *Operator) stopTimers() {
 	if o.reviseTimer != nil {
 		o.reviseTimer.Stop()
 		o.reviseTimer = nil
+	}
+	if o.reportTimer != nil {
+		o.reportTimer.Stop()
+		o.reportTimer = nil
 	}
 }
 

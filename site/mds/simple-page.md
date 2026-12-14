@@ -1,13 +1,13 @@
 # The Simple page
 
-This page covers the Simple page that `run --web`, `runs status --web` and `runs resume --web` serve beside the [Expert page](glossary.md#expert-page): its header, the Now strip, the cards, the open requests, the operator, the Steps panel, the Run details card and the time line. The Expert page and how to run either are in [In a browser](running.md#in-a-browser), and the routes of their server in [The `--web` server](web-server.md).
+This page covers the Simple page that `run --web`, `runs status --web` and `runs resume --web` serve beside the [Expert page](glossary.md#expert-page): its header, the Now strip, the cards, the open requests, the operator, the Gen view, the Steps panel, the Run details card and the time line. The Expert page and how to run either are in [In a browser](running.md#in-a-browser), and the routes of their server in [The `--web` server](web-server.md).
 
 ## What it is
 
 The Simple page is for a person who wants to know what the run does now and how long it will take. It shares its server with the Expert page: its address and token, `--addr`, `--yes`, the confirmation, the inputs, the offer to update, the replies, the exit codes and the five seconds for open pages at the end.
 
 - The page's address serves the page [`web.first_page`](configuration.md#every-setting) names, the Simple page by default. `<address>simple` and `<address>expert` serve each page whatever the setting. If you ran `--web` before and want the Expert page first, run `looprail config set web.first_page expert`.
-- Each page's header has the same selector of the views: Simple, Expert, Setup and, for a run that keeps [run state](glossary.md#run-state), State, as [The header, live](looprail-page.md#the-header-live) says. From this page, Expert opens the Expert page's Line, and Setup and State its Setup and State views, in one press. Simple leaves out the step `?node=` opened. Every entry keeps the open header sections, `?open=`.
+- Each page's header has the same selector of the views: Gen, for a run with an [operator](glossary.md#operator), as [The Gen view](#the-gen-view) says, Simple, Expert, Setup and, for a run that keeps [run state](glossary.md#run-state), State, as [The header, live](looprail-page.md#the-header-live) says. From this page, Expert opens the Expert page's Line, and Setup and State its Setup and State views, in one press. Simple leaves out the step `?node=` opened. Every entry keeps the open header sections, `?open=`.
 - The address still picks the page shown, and the browser opens no page from a choice. It does keep the mode last used, Simple or Expert, which only Close Operator reads, as [The operator](#the-operator) describes.
 - Both pages share one header, as [The header, live](looprail-page.md#the-header-live) says, and the run's [title](operator.md#the-runs-title) shows in the tab too. Each path chip shows once the run has that path. A change of the header waits while a chip says it copied, and swaps in once the flash ends, so the chip and what a screen reader hears stay.
 - The looprail's description under its name keeps to one line. A press opens it in place, whole and wrapped, at a phone's width as at a desktop's, and it scrolls when it is longer than the window holds. It stays open or closed as you left it while the run's changes swap in.
@@ -50,6 +50,18 @@ When the run has an operator, the page shows it as one control in the header's t
 - While the view shows, the control reads Close Operator, and the selector of the views marks no entry. Close Operator returns to the page the view was opened from, at the view it showed.
 - When the page opened at the view, as from a link, Close Operator returns to the page this browser last showed, Simple or Expert, else to the run on this page.
 - From the view, the selector's Simple shows the run on this page, and its Expert, Setup and State open the Expert page at those views.
+
+## The Gen view
+
+For a run with an operator, the selector reads Gen, Simple, Expert on every page, and Gen, at `<address>simple?view=gen`, shows the operator's progress report of the run in place of the cards and the Steps panel. It is a view of the Simple page, drawn by its server and updated as it is, so the header, the run's state, the requests and Pause and Stop… are the same. A run with no operator has no Gen entry, and its Gen address sends the browser to the Simple page. A page `looprail render` wrote has no run and no Gen.
+
+- The operator writes the report in its own words from seven components, as [Progress reports](progress-reports.md) says. The page draws each with its own templates, and every status, count, time spent, icon, item row and round row from the run as it stands when the page is drawn, so the report's sentences stay while its values move. Each part a component names links to its place on the Simple page, `simple?pin=`, and on the Expert page's Line, `expert?node=`.
+- Above the report, and whatever it says, the page shows every open request with its button, and the operator's latest status headline. A report cannot hide, move or restyle them, the header or the controls.
+- The report says `Report by the operator · written n min ago`. A later report replaces it.
+- Under it, `Not covered by this report` draws by rule each part of the run no reference of the report covers. The run's steps it leaves out show in a row, each `for_each` step of two items or more as its items, and each step that sent the run back as its rounds. A step that asks or failed shows there, or in the section that covers it, whatever the report leaves out. Before the first report, and for a report with an empty body, it draws the whole run.
+- `Since this report` lists what finished after the report, newest first, at most 8, then `and n more`. Each step and item that ended shows with its kind's icon, its state and a link, as does each request opened and the run's end. A step's line is its note once the note came, marked as the operator's or as written by rule, and a line by rule from its event until then. Before the first report it is `Latest step updates`.
+- A section or a callout about one step shows that step's latest note under it, marked the same way.
+- No text of a report reaches the page as markup: raw HTML shows as text, a link only as its words, and a web address shows only as a fact's value from the run's own inputs, outputs or state.
 
 ## The Steps panel
 

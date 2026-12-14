@@ -216,3 +216,39 @@ func TestTheViewStreamSendsOnlyThePartsNamed(t *testing.T) {
 	}
 	t.Fatalf("the stream sent nothing: %v", sc.Err())
 }
+
+// The Gen view, simple?view=gen, is offered and served only for a run
+// with an operator, live and once it ended, as runs status --web opens it;
+// for a run with none, no page names it, and its address sends the
+// browser to the Simple page.
+func TestGenIsServedOnlyForARunWithAnOperator(t *testing.T) {
+	for _, op := range []bool{true, false} {
+		for _, ended := range []bool{false, true} {
+			a := attachTo(t, t.TempDir())
+			started := time.Now()
+			a.feed(t, events.Run{Event: "run", State: events.RunRunning, Controls: true, Operator: op},
+				events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "build", Kind: "shell"}}},
+				events.Step{Event: "step", Step: "build", Status: "running", Loops: 1, Started: &started})
+			if ended {
+				a.feed(t, events.Step{Event: "step", Step: "build", Status: "passed", Loops: 1, Started: &started, Finished: &started},
+					events.Run{Event: "run", State: events.RunDone}, events.Done{Event: "done", Exit: 0})
+			}
+			if err := a.w.Begin(Page{}); err != nil {
+				t.Fatal(err)
+			}
+			gen := getPath(a.w, web2.GenURL)
+			simple := getPath(a.w, "simple").Body.String()
+			offered := strings.Contains(simple, `data-to="gen"`)
+			switch {
+			case op && (gen.Code != http.StatusOK || !strings.Contains(gen.Body.String(), `data-view="gen"`) || !strings.Contains(gen.Body.String(), `aria-current="page" title="The operator's progress report on this run">Gen</a>`)):
+				t.Errorf("operator, ended %v: the Gen view answers %d %.300s", ended, gen.Code, gen.Body.String())
+			case op && !offered:
+				t.Errorf("operator, ended %v: the Simple page offers no Gen", ended)
+			case !op && (gen.Code != http.StatusFound || !strings.HasSuffix(gen.Header().Get("Location"), "/simple")):
+				t.Errorf("no operator, ended %v: the Gen view answers %d to %q", ended, gen.Code, gen.Header().Get("Location"))
+			case !op && offered:
+				t.Errorf("no operator, ended %v: the Simple page offers Gen", ended)
+			}
+		}
+	}
+}

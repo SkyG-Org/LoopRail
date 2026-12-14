@@ -163,7 +163,7 @@ A run with an operator gives it `operator/`, the only place it writes, as [The o
 operator/
   notes.md               a short note after each step, with the issues it saw
   title.txt              the run's title it set, one line, replaced each time it is set
-  status.jsonl           its status updates, one JSON line each, oldest first
+  status.jsonl           its status updates, one JSON line each, oldest first, and reports.jsonl its progress reports
   reflection.md          the reflection on the run, once asked for
   answers/<n>.md         its answer to a person's question
   proposals/<n>.toml     a fix step it proposed

@@ -262,3 +262,38 @@ a.hlink[aria-current] .hlab { color: var(--fg); font-weight: 700 }
 }
 
 .conf.op { color: var(--k-agent); border-color: color-mix(in srgb, var(--k-agent) 45%, var(--line)) }
+
+/* The Gen view: the operator's report, drawn with the page's own parts. */
+.st-partly { --st: var(--st-running) }
+.gen { display: grid; gap: .8rem }
+.gen h2 { margin: 0 0 .4rem; font-size: 1rem }
+.gn-needs { padding: .6rem .75rem; border: 1px solid var(--st-asking); border-left-width: 4px; border-radius: 3px }
+.gn-needs ul, .gn-rows, .gn-lines { margin: 0; padding: 0; list-style: none; display: grid; gap: .3rem }
+.gn-need { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem }
+.gn-need.fail { color: var(--fail) }
+.gn-headline { margin: 0; font-size: .92rem }
+.gn-by { margin: 0; color: var(--muted); font-size: .8rem }
+.gn-title { font-size: 1.15rem }
+.gn-block { margin: .45rem 0 }
+.gn-section { padding: .4rem .6rem; border: 1px solid var(--line); border-left: 3px solid var(--st, var(--line)); border-radius: 3px }
+.gn-section > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
+.gn-section > .gn-block { margin-left: .4rem }
+.gn-note { margin: .3rem 0 0 }
+.gn-opnote { margin: .25rem 0 0 }
+.gn-live { margin: .25rem 0 0; font-size: .88rem }
+.gn-phase { padding: .3rem 0 .3rem .6rem; border-left: 3px solid var(--st, var(--line)) }
+.gn-phase-h { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0 0 .25rem }
+.gn-rows li, .gn-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem }
+.gn-count, .gn-time, .gn-mark, .gn-links a { color: var(--muted); font-size: .8rem }
+.gn-mark { font-style: italic }
+.gn-dot { padding: 0 .35rem; border-radius: 3px; font-size: .72rem; border: 1px solid var(--st, var(--line)); background: color-mix(in srgb, var(--st, var(--line)) 14%, transparent) }
+.gn-bar { display: flex; flex-wrap: wrap; gap: 3px; margin: .3rem 0 }
+.gn-bar .c { width: 14px; height: 14px; border-radius: 2px; background: var(--st, var(--line)) }
+.gn-callout { padding: .5rem .7rem; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 3px }
+.gn-callout.gn-needs-you, .gn-callout.gn-blocked { border-left-color: var(--st-asking) }
+.gn-callout.gn-risk { border-left-color: var(--fail) }
+.gn-facts { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .8rem }
+.gn-facts dt { font-weight: 650 }
+.gn-facts dd { margin: 0; overflow-wrap: anywhere }
+.gn-missing { color: var(--muted) }
+.gn-rest, .gn-since { padding-top: .6rem; border-top: 1px solid var(--line) }

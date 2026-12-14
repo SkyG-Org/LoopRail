@@ -34,6 +34,9 @@ type fakeRun struct {
 	// agent, when set, is the operator's command in place of the fake's
 	// for start.
 	agent []string
+	// reports, when set, lets the operator take its report turns, which
+	// the tests of its other turns leave out.
+	reports bool
 
 	mu     sync.Mutex
 	events []engine.OperatorEvent
@@ -101,6 +104,7 @@ func (r *fakeRun) startArgv(cfg Config, argv []string) *Operator {
 		r.t.Fatal(err)
 	}
 	cfg.Dir, cfg.File, cfg.Self = r.dir, f, []string{"/bin/true"}
+	cfg.NoReports = cfg.NoReports || !r.reports
 	cfg.Emit = func(ev engine.OperatorEvent) {
 		r.mu.Lock()
 		defer r.mu.Unlock()

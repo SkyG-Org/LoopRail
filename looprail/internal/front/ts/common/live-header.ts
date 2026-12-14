@@ -66,22 +66,24 @@ namespace looprail.header {
 
   // switchTo is the href of an entry of the selector with open naming the
   // sections open, so the page it leads to opens the same ones, and its
-  // #… as it was. An href that is only a #… names a view of this page, and
-  // stays as it is.
+  // #… as it was, and its view, as Gen's simple?view=gen. An href that is
+  // only a #… names a view of this page, and stays as it is.
   export function switchTo(href: string, open: string[]): string {
     const at = href.indexOf('#');
-    const page = (at < 0 ? href : href.slice(0, at)).split('?')[0];
+    const [page, query] = (at < 0 ? href : href.slice(0, at)).split('?');
     if (!page) return href;
-    return page + withOpen('', open) + (at < 0 ? '' : href.slice(at));
+    const view = new URLSearchParams(query || '').get('view');
+    return page + withOpen(view ? 'view=' + encodeURIComponent(view) : '', open) + (at < 0 ? '' : href.slice(at));
   }
 
-  // current is the entry of the selector that is current on page, simple
-  // or expert, showing mode: Simple on the Simple page, and on the Expert
+  // current is the entry of the selector that is current on page, gen,
+  // simple or expert, showing mode: Gen on its view of the Simple page,
+  // Simple on the Simple page, and on the Expert
   // page Expert for the Line and a step's detail, Setup and State for
   // theirs; none while the Operator view shows.
   export function current(page: string, mode: string): string {
     if (mode === 'operator') return '';
-    if (page === 'simple') return 'simple';
+    if (page === 'simple' || page === 'gen') return page;
     if (mode === 'line' || mode === 'detail') return 'expert';
     return mode === 'setup' || mode === 'state' ? mode : '';
   }
@@ -90,9 +92,11 @@ namespace looprail.header {
     return document.querySelector<HTMLElement>('header.top.blend');
   }
 
-  // here is the page shown: simple, or else expert, whatever its address.
+  // here is the page shown: gen, the Simple page's view of that name,
+  // simple, or else expert, whatever its address.
   function here(): string {
-    return document.body.dataset.page === 'simple' ? 'simple' : 'expert';
+    if (document.body.dataset.page !== 'simple') return 'expert';
+    return document.body.dataset.view === 'gen' ? 'gen' : 'simple';
   }
 
   // mark makes the entry of the selector current that current says.
@@ -132,7 +136,7 @@ namespace looprail.header {
   // stay changes the Expert page's view in place, for a plain click on an
   // entry of its selector but Simple: to the view the entry's #… names.
   function stay(e: MouseEvent, a: HTMLAnchorElement): void {
-    if (here() === 'simple' || a.dataset.to === 'simple' || !a.hash || !plain(e)) return;
+    if (here() !== 'expert' || a.dataset.to === 'simple' || a.dataset.to === 'gen' || !a.hash || !plain(e)) return;
     e.preventDefault();
     if (location.hash !== a.hash) location.hash = a.hash;
   }

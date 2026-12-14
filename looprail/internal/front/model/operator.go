@@ -25,6 +25,7 @@ const (
 	operatorReflect = "reflect"
 	operatorFailed  = "failed"
 	operatorStatus  = "status"
+	operatorReport  = "report"
 )
 
 // Operator is the run's operator, as its events tell it.
@@ -53,6 +54,9 @@ type Operator struct {
 	Status   *events.Operator
 	Statuses []events.Operator
 	Posted   int
+	// Report is its latest progress report, nil before the first: a later
+	// report replaces an earlier one.
+	Report *events.Operator
 }
 
 // operator is the run's operator, made on first use.
@@ -87,6 +91,11 @@ func (m *Run) operatorEvent(ev *events.Operator, c *Change) {
 		latest := *ev
 		op.Status = &latest
 		op.Posted++
+	case operatorReport:
+		if len(ev.Report) > 0 {
+			latest := *ev
+			op.Report = &latest
+		}
 	case operatorTitle:
 		// A run that sends run events sends the title on one first, and
 		// a person's title stands over the operator's.
@@ -101,6 +110,7 @@ func (m *Run) operatorEvent(ev *events.Operator, c *Change) {
 		}
 		s := m.named(ev.Step)
 		s.Note = ev.Text
+		s.NoteAfter = Settled(s.Status)
 		c.step(s.Name)
 	}
 }

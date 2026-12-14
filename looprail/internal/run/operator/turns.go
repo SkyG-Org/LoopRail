@@ -30,9 +30,11 @@ const (
 	TurnProposal TurnKind = "proposal"
 	// TurnStatus posts a routine status update on the run.
 	TurnStatus TurnKind = "status"
+	// TurnReport writes the progress report of the web page's Gen view.
+	TurnReport TurnKind = "report"
 )
 
-var turnKinds = []TurnKind{TurnNote, TurnInvestigation, TurnAnswer, TurnReflection, TurnStuckCheck, TurnProposal, TurnStatus}
+var turnKinds = []TurnKind{TurnNote, TurnInvestigation, TurnAnswer, TurnReflection, TurnStuckCheck, TurnProposal, TurnStatus, TurnReport}
 
 func (k TurnKind) check() error {
 	if slices.Contains(turnKinds, k) {

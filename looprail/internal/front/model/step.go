@@ -89,6 +89,9 @@ type Step struct {
 	Tools      int
 	// Note is the operator's latest note on the step, cut.
 	Note string
+	// NoteAfter says Note came once the step settled, after the run it is
+	// on now started: it is that run's note.
+	NoteAfter bool
 	// Decision is what the run last decided about the step's run: a gate's
 	// verdict, a skip, a failure, a person's retry or a loop going round.
 	Decision string
@@ -257,6 +260,9 @@ func (s *Step) apply(ev *events.Step, session int) {
 		s.Outputs, s.Items, s.Tokens = nil, nil, nil
 	}
 	was, loops, retry := s.Status, s.Loops, s.Retry
+	if ev.Status != was && !Settled(ev.Status) {
+		s.NoteAfter = false
+	}
 	s.Status, s.Loops, s.Accepted, s.Error, s.Outcome = ev.Status, ev.Loops, ev.Accepted, ev.Error, ev.Outcome
 	s.Retry, s.Feedback = ev.Retry, ev.Feedback
 	s.Started, s.Finished = ev.Started, ev.Finished

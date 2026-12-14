@@ -105,7 +105,7 @@ func (s *Server) Git() bool { return s.git }
 var (
 	readTools = []string{
 		"run.status", "run.events", "run.question", "run.capacity", "run.inputs", "run.outputs", "run.file", "run.brief",
-		"run.progress", "run.timing", "run.eta", "step.activity", "run.limits",
+		"run.progress", "run.timing", "run.eta", "step.activity", "run.limits", "run.outline",
 		"log.read", "log.search", "log.summary", "log.fix",
 		"fs.glob", "fs.grep", "fs.tree", "fs.stat", "fs.read",
 		"os.processes", "os.resources", "os.which", "os.env_names",
@@ -115,7 +115,7 @@ var (
 	}
 	afterTools = []string{
 		"session.transcript",
-		"notes.read", "notes.write", "notes.title", "status.post",
+		"notes.read", "notes.write", "notes.title", "status.post", "report.post",
 		"script.write", "script.run", "script.list",
 		"propose.answer", "propose.value", "propose.fix_step", "propose.loop_change",
 		"request_access", "give_up", "respond",
@@ -180,7 +180,7 @@ const cutResult = "\n(the result passed 64 KB and was cut: ask for a smaller pag
 // wrapUpTools are the tools that stay open once the turn passed 3/4 of its
 // time or token budget: those that end it, propose, note or post a status update.
 // Every other tool answers wrapUpText.
-var wrapUpTools = []string{"respond", "give_up", "propose.value", "propose.answer", "propose.fix_step", "request_access", "notes.write", "status.post"}
+var wrapUpTools = []string{"respond", "give_up", "propose.value", "propose.answer", "propose.fix_step", "request_access", "notes.write", "status.post", "report.post"}
 
 // wrapUpText is the error of a closed tool once the turn passed 3/4 of its
 // time or token budget.
@@ -320,6 +320,7 @@ func (s *Server) Register(m *mcp.Server) {
 	all = append(all, s.sessionTools()...)
 	all = append(all, s.ownTools()...)
 	all = append(all, s.statusTools()...)
+	all = append(all, s.reportTools()...)
 	all = append(all, s.proposeTools()...)
 	all = append(all, s.commandTools()...)
 	for _, t := range all {

@@ -1462,7 +1462,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued, queue_answer, command or status."
+          "description": "What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued, queue_answer, command, status or report."
         },
         "step": {
           "type": "string",
@@ -1564,6 +1564,10 @@
         "confidence": {
           "type": "string",
           "description": "For status: how sure the operator is of the update: high, medium or low."
+        },
+        "report": {
+          "type": "object",
+          "description": "For report: the report as report.post kept it: v, title, body, its components, posted and notes. The page draws every value of it from the run. Absent for any other kind."
         }
       },
       "description": "The run's operator did something, as kind says, or a person ran the fix step it proposed.",
@@ -1632,7 +1636,7 @@
             },
             "kind": {
               "type": "string",
-              "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection or status for a status update."
+              "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection, status for a status update or report for a progress report."
             },
             "step": {
               "type": "string",
@@ -1719,7 +1723,7 @@
             },
             "kind": {
               "type": "string",
-              "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection or status for a status update."
+              "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection, status for a status update or report for a progress report."
             },
             "step": {
               "type": "string",
@@ -1793,7 +1797,7 @@
               },
               "kind": {
                 "type": "string",
-                "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection or status for a status update."
+                "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection, status for a status update or report for a progress report."
               },
               "step": {
                 "type": "string",
@@ -1868,7 +1872,7 @@
               },
               "kind": {
                 "type": "string",
-                "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection or status for a status update."
+                "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection, status for a status update or report for a progress report."
               },
               "step": {
                 "type": "string",

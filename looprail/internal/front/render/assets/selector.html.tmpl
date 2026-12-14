@@ -1,5 +1,6 @@
 {{- define "selector" -}}
 <nav class="pageswitch{{ if not .Expert }} js-only{{ end }}" data-el="view-selector" aria-label="{{ .Label }}" data-view="{{ .View }}">
+{{- with .Gen }}<a href="{{ . }}" data-to="gen"{{ if eq $.Here "gen" }} aria-current="page"{{ end }} title="The operator's progress report on this run">Gen</a>{{ end -}}
 {{- with .Simple }}<a href="{{ . }}" data-to="simple"{{ if eq $.Here "simple" }} aria-current="page"{{ end }} title="The Simple page of this run">Simple</a>{{ end -}}
 <a href="{{ .Expert }}#{{ .View }}~line" data-to="expert" title="{{ if .Simple }}The Expert page of this run, at the Line of its steps{{ else }}The Line of the looprail's steps{{ end }}">Expert</a>
 {{- /**/ -}}

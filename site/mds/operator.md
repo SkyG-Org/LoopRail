@@ -44,10 +44,11 @@ agent = { name = "watcher" }
 | A step's outcome is `limited` | Writes a note that says whether a usage limit or a 4xx or 5xx API error stopped it. For a limit, it gives the reset time and recommends a [resume](glossary.md#resume) once it has passed. For an API error, it recommends a resume once the provider recovers, or a fix to the request. |
 | A running step has no event for `stuck_after` | Checks the slots and the end of the log, and writes a note if the step is stuck. It never cancels. |
 | Every `status_every`, as the run's first step or item passes, and as one that ran 2 minutes or more passes | Posts a status update of the run, unless nothing changed since the last one, the run waits only for a person, or the run ended: see [Status updates and estimates](#status-updates-and-estimates). |
+| One minute into the run, then as a step, nested ones included, fails, is retried or sent back, or a request opens or closes | Writes the progress report of the web page's Gen view, at most one turn each 3 minutes and 10 a run: see [Progress reports](progress-reports.md). |
 | A person asks a question | Answers from the status, its notes and the logs. |
-| The run ends | Writes a final note. A reflection becomes available. |
+| The run ends | Writes a final note and its last progress report. A reflection becomes available. |
 
-The spec's [event table](../../docs/LRPS/operator.md#what-it-does-on-each-event) is the source of this one. The run's title is run behaviour beyond it, and changes no file.
+The spec's [event table](../../docs/LRPS/operator.md#what-it-does-on-each-event) is the source of this one. The run's title and the progress reports are run behaviour beyond it, and change no file.
 
 ## The run's title
 
@@ -57,8 +58,7 @@ A run's title is a few words that say what this run is doing, such as "Fix flaky
 - A person sets it on either page of `run --web` or `runs status --web`: a click on the title, or on the pencil beside it, opens a one-line field, where Enter saves it, Escape cancels, and a refusal shows beside the field. A front end sets it with the `--std` reply [`title`](../../docs/reference/protocol/replies/title.md), which the runner takes while the run goes. A run whose file has no `[operator]` takes one too.
 - A person's title is kept in the run folder's `title.txt`, beside `state.json`, and wins wherever a title is shown. While it stands, `notes.title` writes nothing and answers that a person set the title, with it, the "run started" turn sets none, and the digest says who set it.
 - An empty title clears a person's: the operator's last title shows again, and `notes.title` sets one again. With no title, every front shows the run as it does without one.
-- Every title is one line of at most 80 characters, with its control characters, such as a terminal's escape codes, dropped, and `{{ env.<NAME> }}` values hidden before it is cut.
-- A [resumed](glossary.md#resume) run keeps a person's title. Without one, it shows the operator's title its folder holds until the operator sets a new one.
+- Every title is one line of at most 80 characters, with its control characters, such as a terminal's escape codes, dropped, and `{{ env.<NAME> }}` values hidden before it is cut. A [resumed](glossary.md#resume) run keeps a person's title. Without one, it shows the operator's title its folder holds until the operator sets a new one.
 - A run that ended has no runner, so `runs status --web` writes a person's title to the run folder itself, as it opens the operator for an ask, and appends a `run` event with it to `events.jsonl`, so a front that attaches later shows it too. When the run's looprail no longer loads, its secrets cannot be hidden, so the title is refused with an error and nothing is saved.
 
 ## A failure, from question to fix to retry
@@ -121,8 +121,7 @@ A status update tells a person, unasked, where the run is. The operator posts on
 - A step of the run, or an item of a `for_each` step, wants a status turn as it passes: the first to pass in the operator's process, so a run of short steps gets an estimate early, and any that ran 2 minutes or more. Its waits for a person, and those of the units under it, do not count. A step of a child run wants none, since its looprail step's own end does, nor a failed one, whose retry's end revises the estimate.
 - A wanted turn is queued at once, unless one is queued, which then names it, one is running, or the latest started less than 5 minutes ago: it then waits for the running one to end and 5 minutes from its start, and names the latest five ends. None is queued while the run waits only for a person; the next tick, or the question's close, queues it.
 - A timer ticks every `status_every` from the operator's start, but queues no status turn while the run waits only for a person, or a status turn is queued or running. After the first update, a tick also queues none when no step changed its state, loops or retries, no question opened, and the estimate did not move. looprail's moves by a tenth of the time left the last update gave, or a minute when it gave none; the operator's own once its latest end passed.
-- A status turn goes in the notes lane, after its stuck checks, and posts at most once. It has a cap of its own, 60 seconds and 50,000 tokens, apart from `[operator.budget]`. One that runs out posts nothing, and the next tick goes on as before.
-- Once the run ended no update is posted: a queued status turn is dropped, and a running one is cancelled. An update a turn saved just before the end is in `operator/status.jsonl`, and the front ends hear it too. A status turn, as any turn, cannot answer a question, cancel a run or resume one.
+- A status turn goes in the notes lane, after its stuck checks, and posts at most once. It has a cap of its own, 60 seconds and 50,000 tokens, apart from `[operator.budget]`. One that runs out posts nothing, and the next tick goes on as before. Once the run ended no update is posted: a queued status turn is dropped, and a running one is cancelled. An update a turn saved just before the end is in `operator/status.jsonl`, and the front ends hear it too. A status turn, as any turn, cannot answer a question, cancel a run or resume one.
 
 ## Asking it a question
 
@@ -184,8 +183,7 @@ Each turn of the operator takes a slot of its own limit key, `operator`, which a
 - Beyond them it makes one investigation per failure, and one more once a fix step for it failed, one proposal per question a step's agent asks, one short turn for the notes of up to ten steps, and one fix step per investigation. It also makes at most one status turn in progress, one per `status_every` tick, one as the run's first step or item passes, and one more as a step or item that ran 2 minutes or more passes, at most one such each 5 minutes, times no setting changes. A step that fails again after a person's retry has a new failure.
 - A turn that runs out of budget is ended with a give-up that holds what it has so far and the last 2000 bytes of its thoughts and messages. A status turn's cap is its own, 60 seconds and 50,000 tokens, which neither the file nor `[operator.budget]` sets. One that runs out posts nothing, gives nothing up and raises no `operator.failed`, and the next one follows. A turn cut off at either cap, or stopped, records its tokens as unknown, because no harness reports what a cancelled turn spent: its events carry `"unknown": true`, and it shows `unknown (cut off)` where tokens show.
 - A turn whose agent asks for more than 5 calls its session may not make, such as a write, is ended the same way, as a `ran_out` turn, with a give-up that holds what it has so far and lists the refused calls. A status turn gets the same exception: it posts nothing and the next one follows. See [Its sessions](#its-sessions).
-- The token cap counts the context in use of the turn's own session, as its harness reports it, the brief, the digest and the prompt included. That session starts with the turn, so an investigation late in a long run has the whole cap. A status turn is the exception: it runs in the notes lane's session, and its cap counts only what the turn itself spends, past the context that session already held.
-- When the harness reports its window, the cap is at most 3/4 of it, since a harness compacts near the end of its window. A harness that reports no context size, as grok, has only the time cap.
+- The token cap counts the context in use of the turn's own session, as its harness reports it, the brief, the digest and the prompt included. That session starts with the turn, so an investigation late in a long run has the whole cap. A status turn is the exception: it runs in the notes lane's session, and its cap counts only what the turn itself spends, past the context that session already held. When the harness reports its window, the cap is at most 3/4 of it, since a harness compacts near the end of its window. A harness that reports no context size, as grok, has only the time cap.
 - Once the context reaches 3/4 of the token cap, or the turn has run for 3/4 of `max_turn_seconds`, it is warned. For the rest of the turn, every tool but `respond`, `give_up`, `propose.answer`, `propose.value`, `propose.fix_step`, `request_access`, `notes.write` and `status.post` answers that the turn is nearly out of its time or token budget, and asks it to respond. Its transcript says which budget. A turn that already responded keeps its response, whatever cap it passes after, and gets no warning. A turn that responds after the warning ends by itself, and its harness reports its tokens.
 
 ## Its sessions
@@ -235,6 +233,7 @@ It gets every tool below, and a file cannot narrow the list. Every result is at 
 | ---- | ---- | ------- |
 | `run.status`, `run.events`, `run.question`, `run.capacity`, `run.inputs`, `run.outputs`, `run.file`, `run.brief` | read | The run's state and steps, its events, the open question, slots in use, inputs as recorded, a step's outputs, the file as loaded, a step's brief. |
 | `run.progress`, `run.timing`, `run.eta`, `step.activity`, `run.limits` | read | Step n of m, items, loops, send-backs. How long finished work took, waits for a person apart. Time left to the run and its step, as on the page, or why unknown. What a running step does now. Each limit's use and cap. Each step a provider refused, for a limit with its reset or a 4xx or 5xx API error. |
+| `run.outline` | read | This run as a tree, for a [progress report](progress-reports.md): each step's ref, kind, state, rounds, send-backs and description, item counts and labels, each nested looprail's name and description, and the inputs, outputs and state keys. What passed or has not started is folded. |
 | `log.read`, `log.search`, `log.summary`, `log.fix` | read | Log lines by range (at most 500 a call), matching lines, the failure summary, a fix step's log. |
 | `fs.glob` | read | Files that match a glob, with `**` for any folders, newest first. |
 | `fs.grep` | read | Lines that match a regular expression, with lines around them. It passes over binary files, `.git` and, in a git repo, the files git ignores. |
@@ -248,6 +247,7 @@ It gets every tool below, and a file cannot narrow the list. Every result is at 
 | `session.transcript` | read | What a step's agent said and did, from the harness's transcript. |
 | `notes.read`, `notes.write`, `notes.title` | own | The notes so far; append a note for a step; set the [run's title](#the-runs-title), unless a person's stands. |
 | `status.post` | own | In a status turn, once: a status update to `operator/status.jsonl`, with the operator's own estimate and its basis. Without one it saves the run's estimate as `run.eta` gives it then, or unknown. |
+| `report.post` | own | In a report turn: the [progress report](progress-reports.md) to `operator/reports.jsonl`, checked against the run, at most 3 times a turn. It answers with what it dropped and what it warns of. |
 | `script.write`, `script.run`, `script.list` | own | Validate and save a script to `operator/scripts/<name>.star`; run it with a JSON input; list scripts and their past runs. |
 | `propose.answer` | propose | Marks one of the question's choices as recommended, with feedback text and evidence. |
 | `propose.value` | propose | In a proposal turn: the answer to an agent's question, a value in its kind, with a note and evidence. A value that does not fit the question is the tool's error. Ends the turn. |
@@ -259,7 +259,7 @@ It gets every tool below, and a file cannot narrow the list. Every result is at 
 | `operator.request_command` | propose | Asks you to run a command, as [Asking you to run a command](#asking-you-to-run-a-command) says. It returns at once. |
 | `operator.command_result` | read | What came of a command it asked for, and its output by range. |
 
-- It has no shell, and nothing it can call changes the repo. A command it needs, it asks you to run. It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers, status updates and reflection.
+- It has no shell, and nothing it can call changes the repo. A command it needs, it asks you to run. It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers, status updates, progress reports and reflection.
 - The `git` tools are there only when the working folder is a git repo, and the brief says so. Each runs only a git command that changes nothing. To compare files with the index, as `git.status`, `git.diff` of the working files, `git.ls_files` with `modified` and `git.blame` with no `rev` do, git runs the clean filters the repository's own config names, such as `git-lfs`.
 - The `fs` tools take a relative path from the working folder and an absolute path as it is, so they reach every file the user running looprail can read. Each read is bounded: at most 16 MB of a file, and a search stops after 100,000 entries or 30 seconds and says so.
 - The `fs` and `git` tools read a worktree of the working folder's git repository when given `worktree`, by its path as `git worktree list` gives it or by one relative to the working folder, so a step that ran in one is read there. `worktree` may also name any other git work tree. There the `git` tools refuse the calls that compare files with the index, so no filter that repository names runs, and say what to call instead.
@@ -276,7 +276,7 @@ For analysis of what it collected, the operator writes Starlark scripts and runs
 
 ### What it records
 
-Everything the operator does is an `operator` record in the run's log. It started, replaced a session (with why), wrote a note, ended an investigation (with tokens, time and verdict), ran a script, proposed a fix or an answer to an agent's question, asked you to run a command, posted a status update, gave up, reflected or failed. [The `operator` event](../../docs/reference/protocol/events/operator.md) lists them. Its transcripts are under `operator/turns/<n>/`, and every front marks text the operator wrote.
+Everything the operator does is an `operator` record in the run's log. It started, replaced a session (with why), wrote a note, ended an investigation (with tokens, time and verdict), ran a script, proposed a fix or an answer to an agent's question, asked you to run a command, posted a status update or a progress report, gave up, reflected or failed. [The `operator` event](../../docs/reference/protocol/events/operator.md) lists them. Its transcripts are under `operator/turns/<n>/`, and every front marks text the operator wrote.
 
 ## Measuring time to resolution
 

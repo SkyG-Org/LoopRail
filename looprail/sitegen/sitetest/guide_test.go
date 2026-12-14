@@ -16,7 +16,7 @@ var guideSections = []string{
 	"format-proposals", "format-lrp-0000-spec-proposals", "format-migrating-to-100", "format-changelog",
 	"mcp", "mcp-tools", "protocol", "protocol-events", "cli", "command-run", "telemetry", "glossary",
 	"what-the-operator-is", "the-runs-folder", "routes", "state-view", "notifications", "agent-setup",
-	"agent-questions", "configuration", "examples", "run-from-list", "looprail-page", "simple-page",
+	"agent-questions", "configuration", "examples", "run-from-list", "looprail-page", "simple-page", "progress-reports",
 	"nix-shell", "answering-a-failure", "ways-to-run-one",
 }
 

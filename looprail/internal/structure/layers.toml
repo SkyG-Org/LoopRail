@@ -38,6 +38,11 @@ exempt = [
     keep = "the operator's progress tools read the model"
   },
   {
+    from = "internal/run/operator/optools",
+    to = "internal/front/gen",
+    keep = "report.post validates a report with the code the Gen view draws it with, and run.outline is its outline"
+  },
+  {
     from = "internal/run/supervisor",
     to = "internal/front/mcpserver",
     keep = "supervisor.Run is the MCP server's Facts, declared there so the server reaches no run package"

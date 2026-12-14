@@ -159,6 +159,7 @@ var wholeGuides = []struct{ file, id, title string }{
 	{"looprail-page.md", "looprail-page", "The looprail page"},
 	{"simple-page.md", "simple-page", "The simple page"},
 	{"state-view.md", "state-view", "The State view"},
+	{"progress-reports.md", "progress-reports", "Progress reports"},
 }
 
 // onDocs are the guides the docs page shows, not this one, by file name. A
@@ -183,6 +184,7 @@ var groups = []nav{
 	{label: "The operator", sub: []nav{
 		{id: "what-the-operator-is"}, {id: "turning-it-on"}, {id: "what-it-does-on-each-event"}, {id: "the-runs-title"},
 		{id: "a-failure-from-question-to-fix-to-retry"}, {id: "asking-you-to-run-a-command"}, {id: "notes-and-stuck-checks"}, {id: "status-updates-and-estimates"}, {id: "asking-it-a-question"},
+		{id: "progress-reports"},
 		{id: "self-reflect"}, {id: "where-each-run-mode-shows-it"}, {id: "its-budget-and-its-slot"}, {id: "its-sessions"},
 		{id: "what-it-can-read-and-write"}, {id: "measuring-time-to-resolution"},
 	}},
