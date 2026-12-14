@@ -67,16 +67,10 @@ func TestTheLookIsSavedUnderWeb(t *testing.T) {
 		t.Error("an unknown style wrote the mode")
 	}
 
-	// checkFile counts a 0644 file its owner can write and others can only read as
-	// managed when its owner is root, so root loads it and it is not refused. The
-	// root rows of TestCheckFile hold that rule; this file's refusal cannot be shown
-	// as root, which every shell in this container runs as.
-	if os.Getuid() == 0 {
-		t.Skip("a 0644 file is root's own managed file, so it is not refused as root")
-	}
-
+	// Others can read the file, and its group can write it, which root
+	// refuses too: root's own file nobody else can write is managed.
 	open := t.TempDir()
-	path := writeConfig(t, open, "[web]\nfirst_page = \"simple\"\n", 0o644)
+	path := writeConfig(t, open, "[web]\nfirst_page = \"simple\"\n", 0o664)
 	if err := SaveTheme(open, want); err == nil {
 		t.Error("a file others can read was written")
 	}

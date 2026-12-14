@@ -28,6 +28,7 @@ const (
 	headRunEnded      = "## Run ended"
 	headReflection    = "## Reflection"
 	headStatus        = "## Status update"
+	headReport        = "## Progress report"
 )
 
 // brief is what the first prompt of every session starts with: the default

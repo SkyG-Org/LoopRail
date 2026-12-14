@@ -1,6 +1,6 @@
 ---
 name: code-persona
-description: Use when you run as a step of a looprail that changes a checkout of the Looprail repo, such as the coder, a fixer, the merge resolver or the docs updater. Your brief names this skill. It holds the rules every such step follows.
+description: Use when you run as a step of a looprail that changes a checkout of the Looprail repo, such as the coder, a fixer or the merge resolver. Your brief names this skill. It holds the rules every such step follows.
 ---
 
 # A looprail step that changes a checkout

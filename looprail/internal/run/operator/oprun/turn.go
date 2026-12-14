@@ -128,6 +128,10 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 		j.whys = append(j.whys, o.startStatus()...)
 		j.prompt = statusPrompt(j.whys...)
 	}
+	if j.kind == operator.TurnReport {
+		o.startReport(j)
+		j.prompt = o.reportPrompt(j)
+	}
 	turn, err := o.folder.NewTurn(j.kind)
 	if err != nil {
 		return turnResult{err: err}
@@ -185,9 +189,9 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	tctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	t := &turnState{o: o, j: j, rec: rec, journal: journal, tr: tr, cancel: cancel, tokens: j.tokens, hide: s.out.Hide, session: s.id, turn: turn}
-	if j.kind == operator.TurnStatus {
-		// A status turn's cap is what it spends, apart from the context its
-		// session, kept by the notes lane, already holds.
+	if j.kind == operator.TurnStatus || j.kind == operator.TurnReport {
+		// A status or report turn's cap is what it spends, apart from the
+		// context its session, kept by the notes lane, already holds.
 		t.base = s.contextUsed()
 	}
 	o.setCurrent(s, j, t)
@@ -267,7 +271,7 @@ func refusedText(calls []harness.Refusal) string {
 func concluded(entries []operator.Entry) bool {
 	return slices.ContainsFunc(entries, func(e operator.Entry) bool {
 		switch e.Kind {
-		case operator.EntryResponse, operator.EntryGiveUp, operator.EntryProposedAnswer, operator.EntryStatus:
+		case operator.EntryResponse, operator.EntryGiveUp, operator.EntryProposedAnswer, operator.EntryStatus, operator.EntryReport:
 			return true
 		}
 		return false
@@ -291,6 +295,10 @@ func (o *Operator) settle(j *job, res turnResult) turnResult {
 		// A status turn is routine: one that ran out posts nothing and gives
 		// nothing up, and the next one follows.
 		res.result = statusResult(res)
+		return res
+	}
+	if j.kind == operator.TurnReport {
+		res.result = reportResult(res)
 		return res
 	}
 	if res.ranOut != nil && !gaveUp {
@@ -344,6 +352,9 @@ func (o *Operator) closeTurn(j *job, res turnResult) {
 	o.unrun(j)
 	if j.kind == operator.TurnStatus {
 		o.queueRevision()
+	}
+	if j.kind == operator.TurnReport {
+		o.scheduleReport()
 	}
 }
 
@@ -693,6 +704,9 @@ func (t *turnState) read() {
 		if e.Kind == operator.EntryStatus && t.j.kind == operator.TurnStatus && !t.j.runEnded() {
 			t.o.postedBy(t.j)
 		}
+		if e.Kind == operator.EntryReport && t.j.kind == operator.TurnReport {
+			t.o.reported(t.j)
+		}
 		if ev, ok := t.event(e); ok {
 			t.o.emit(ev)
 		}
@@ -722,6 +736,8 @@ func (t *turnState) event(e operator.Entry) (engine.OperatorEvent, bool) {
 		// read hid the entry's secrets already.
 		u := statusUpdate(*e.Status)
 		return engine.OperatorEvent{Kind: engine.OperatorStatus, Text: u.Headline, Status: u}, true
+	case operator.EntryReport:
+		return engine.OperatorEvent{Kind: engine.OperatorReport, Text: reportTitle(e.Report), Report: e.Report}, true
 	case operator.EntryScriptWritten:
 		return engine.OperatorEvent{Kind: engine.OperatorScript, Step: t.j.step, Item: t.j.item, Text: "wrote script " + e.Script.Name}, true
 	case operator.EntryScriptRun:

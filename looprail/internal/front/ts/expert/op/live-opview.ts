@@ -408,6 +408,8 @@ namespace looprail.opView {
         return 'reflection on the run';
       case 'status':
         return 'status update';
+      case 'report':
+        return 'progress report';
     }
     return t.kind;
   }

@@ -65,18 +65,6 @@ def "test the audit question and audit_routes hold the same categories" [] {
   assert equal $criteria ($audit_routes | columns | sort) "every category of the audit question has a route, and every route a category"
 }
 
-# The engine side, that the audit's output replaces the slice's field and a
-# skipped failure keeps it, is TestASkippedItemKeepsTheFieldItsOutputWouldReplace
-# in looprail/internal/run/engine.
-def "test the review sort and unanswered steps gate on the confidence audit-slice gives" [] {
-  let review = open ($looprail_dev | path join .. .. .. .agents looprails review.toml | path expand)
-  let gate = {|name| $review.step | get $name | get 0.when }
-  assert equal (do $gate sort) $"{{ each.audit_confidence != ($unanswered_confidence) }}" "sort takes every finding the audit answered"
-  assert equal (do $gate unanswered) $"{{ steps.review.outputs.clean == false && each.audit_confidence == ($unanswered_confidence) }}" "unanswered takes every other"
-  assert ($review.step.slice.0.outputs | columns | any {|c| $c == audit_confidence }) "the slice declares the field the gates read"
-  assert ($unanswered_confidence < 0) "no confidence the audit gives, from 0 to 1, is the sentinel"
-}
-
 def "test decide audit prints one finding in must_fix, optional_fix or neither" [] {
   let finding = { title: "--flag-like title", body: "-b \"quoted\"\nand a newline." }
   let item = {|category| [($finding | insert category $category)] }
@@ -190,7 +178,7 @@ def "test decide diff, review-diff and audit-slice read the patch file" [] {
   let a = section "nix/a.nu" "a"
   (section "looprail/looprail-std.schema.json" "g") + $a + (section "-dash.go" "d") | save --raw --force $patch
   with-env { FINDING_TITLE: "-t", FINDING_BODY: "-b", AUDIT_TASK: "the task", AUDIT_DECISIONS: "" } {
-    assert equal (main decide audit-slice $patch nix/a.nu looprail/looprail-std.schema.json | from json) { audit_diff: $a, audit_confidence: $unanswered_confidence } "the sentinel marks the finding unanswered until the audit's confidence replaces it"
+    assert equal (main decide audit-slice $patch nix/a.nu looprail/looprail-std.schema.json | from json) { audit_diff: $a }
     assert equal (main decide audit-slice $patch "-dash.go" | from json | get audit_diff) (section "-dash.go" "d")
     assert equal (main decide audit-slice $patch | from json | get audit_diff) ($a + (section "-dash.go" "d")) "no files listed: the whole diff without generated files"
     let room = $diff_limit - $audit_state_overhead
@@ -210,7 +198,6 @@ def main [] {
     { name: "an empty or unknown answer is must_fix whatever its confidence", run: { test an empty or unknown answer is must_fix whatever its confidence } }
     { name: "the three lists partition the findings and keep each category", run: { test the three lists partition the findings and keep each category } }
     { name: "the audit question and audit_routes hold the same categories", run: { test the audit question and audit_routes hold the same categories } }
-    { name: "the review sort and unanswered steps gate on the confidence audit-slice gives", run: { test the review sort and unanswered steps gate on the confidence audit-slice gives } }
     { name: "decide audit prints one finding in must_fix, optional_fix or neither", run: { test decide audit prints one finding in must_fix, optional_fix or neither } }
     { name: "the limit is 80 KB and a diff at it fits", run: { test the limit is 80 KB and a diff at it fits } }
     { name: "the audit slice holds only the listed files and never a generated one", run: { test the audit slice holds only the listed files and never a generated one } }

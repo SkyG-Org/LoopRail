@@ -190,7 +190,7 @@ outputs = {
 
 [[step.slice]]
 kind = "shell"
-description = "Cuts the diff the audit sees for each finding: the parts of the files it lists, without generated files, or the whole diff without them when it lists none the diff changes or its part is too big, or a line saying the diff is left out when the audit's state would be over the decision model's size limit, and marks each finding unanswered until the audit answers it; skipped when the review is clean."
+description = "Cuts the diff the audit sees for each finding: the parts of the files it lists, without generated files, or the whole diff without them when it lists none the diff changes or its part is too big, or a line saying the diff is left out when the audit's state would be over the decision model's size limit; skipped when the review is clean."
 needs = ["diff", "review"]
 when = "{{ steps.review.outputs.clean == false }}"
 for_each = "{{ steps.review.outputs.findings }}"
@@ -202,10 +202,6 @@ outputs = {
   audit_diff = {
     description = "The diff the audit sees for the finding, or a line saying it is left out.",
     schema = { type = "string" }
-  },
-  audit_confidence = {
-    description = "Always -1, which no confidence is: the audit's own audit_confidence, from 0 to 1, replaces it on each finding the decision model answers, so a finding that keeps -1 went unanswered, as when a person skipped the audit's failure.",
-    schema = { type = "number" }
   }
 }
 
@@ -272,23 +268,30 @@ criteria = {
   ignore = "Not a real issue with this change: the diff shows the finding is wrong, it reopens a question a person decided, it is a general code preference, or it is so cautious it would not be seen in real use."
 }
 
-# sort and unanswered gate on the slice's audit_confidence of -1, which the
-# audit's own replaces on each finding it answers and a skipped failure keeps,
-# and not on the answer, for three reasons. The answer is a choice, so a when
-# may compare it only with a category, and `each.audit != ''` fails to load;
-# naming all 14 would need an edit for each one added; and a missing answer
-# equals another missing one, so no comparison of each.audit alone tells it
-# apart. A choice question always sets audit_confidence with the answer, so an
-# answered finding never keeps -1. That the audit's output replaces the
-# slice's field of the same name is the engine's, which the spec does not
-# state: TestASkippedItemKeepsTheFieldItsOutputWouldReplace in
-# looprail/internal/run/engine/failure_test.go pins it.
+# sort and unanswered gate on the audit's answer. It is a choice, so a when
+# may compare it only with a category, and `each.audit != ''` fails to load:
+# sort names every category, and unanswered takes the findings that answer
+# none of them. A finding whose audit a person skipped has no answer, which
+# equals no category, so it goes to unanswered. Add a category to the audit's
+# criteria, to both whens and to audit_routes in looprail-dev's decide.nu.
+# decide_test.nu checks that the criteria and audit_routes agree, and
+# TestReviewSortAndUnansweredSplitTheAuditsFindings in
+# looprail/internal/run/engine runs both whens on a finding of every category
+# and on a skipped one.
 [[step.sort]]
 kind = "shell"
-description = "Puts each finding the decision model answered in must_fix or optional_fix, by the route audit_routes in looprail-dev's decide.nu gives its category, with an ignore below the confidence cutoff in optional_fix and an answer the table does not hold in must_fix, and logs the ignored and unknown ones; skipped with the audit, as on a clean review."
+description = "Puts each finding the decision model answered in must_fix or optional_fix, by the route audit_routes in looprail-dev's decide.nu gives its category, with an ignore below the confidence cutoff in optional_fix, and logs the ignored ones; skipped with the audit, as on a clean review."
 needs = ["audit"]
 for_each = "{{ steps.audit.outputs }}"
-when = "{{ each.audit_confidence != -1 }}"
+when = """{{ \
+  each.audit == 'security' || each.audit == 'contract_break' \
+  || each.audit == 'acceptance_criteria_violation' || each.audit == 'bug' \
+  || each.audit == 'parity_drift' || each.audit == 'ux_regression' \
+  || each.audit == 'duplicate_code' || each.audit == 'scope_creep' \
+  || each.audit == 'docs_drift' || each.audit == 'missing_test' \
+  || each.audit == 'unlikely_edge' || each.audit == 'design' \
+  || each.audit == 'nit' || each.audit == 'ignore' \
+}}"""
 run = [
   "FINDING_TITLE={{ each.title }} FINDING_BODY={{ each.body }} looprail-dev decide audit --answer {{ each.audit }} --confidence {{ each.audit_confidence }} > \"$LOOPRAIL_OUTPUTS\""
 ]
@@ -336,7 +339,15 @@ kind = "shell"
 description = "Puts each finding the decision model left unanswered, as when a person skipped the audit's failure, in must_fix and logs it, so no finding is lost; skipped on a clean review."
 needs = ["audit"]
 for_each = "{{ steps.audit.outputs }}"
-when = "{{ steps.review.outputs.clean == false && each.audit_confidence == -1 }}"
+when = """{{ steps.review.outputs.clean == false && !( \
+  each.audit == 'security' || each.audit == 'contract_break' \
+  || each.audit == 'acceptance_criteria_violation' || each.audit == 'bug' \
+  || each.audit == 'parity_drift' || each.audit == 'ux_regression' \
+  || each.audit == 'duplicate_code' || each.audit == 'scope_creep' \
+  || each.audit == 'docs_drift' || each.audit == 'missing_test' \
+  || each.audit == 'unlikely_edge' || each.audit == 'design' \
+  || each.audit == 'nit' || each.audit == 'ignore' \
+) }}"""
 run = [
   "FINDING_TITLE={{ each.title }} FINDING_BODY={{ each.body }} looprail-dev decide audit > \"$LOOPRAIL_OUTPUTS\""
 ]
@@ -364,7 +375,7 @@ outputs = {
 state_update = { append = [{ must_fix = "{{ outputs.must_fix }}" }] }
 
 [outputs.must_fix]
-description = "The findings the audit sorted into must_fix, and those it left unanswered, each with a title, a body and its category, empty when unanswered; empty when there are none."
+description = "The findings the audit sorted into must_fix, and those it left unanswered, each with a title, a body and its category, which is empty for an unanswered one; empty when there are none."
 from = "{{ state.must_fix }}"
 
 [outputs.optional_fix]

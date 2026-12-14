@@ -35,6 +35,9 @@ const (
 	// EntryStatus posts a status update on the run, which status.jsonl
 	// also holds.
 	EntryStatus EntryKind = "status"
+	// EntryReport posts a progress report on the run, which reports.jsonl
+	// also holds.
+	EntryReport EntryKind = "report"
 )
 
 // Title is the run's title the operator set, as title.txt holds it.
@@ -119,6 +122,7 @@ type Entry struct {
 	Proposed   *ProposedAnswer `json:"proposed,omitempty"`
 	Command    *CommandRequest `json:"command,omitempty"`
 	Status     *Status         `json:"status,omitempty"`
+	Report     json.RawMessage `json:"report,omitempty"`
 }
 
 func (e Entry) check() error {
@@ -136,6 +140,7 @@ func (e Entry) check() error {
 		EntryProposedAnswer: e.Proposed != nil,
 		EntryCommandRequest: e.Command != nil,
 		EntryStatus:         e.Status != nil,
+		EntryReport:         len(e.Report) > 0,
 	}
 	has, known := set[e.Kind]
 	if !known {
@@ -159,6 +164,11 @@ func (e Entry) Hidden(hide func(string) string) Entry {
 	if e.Status != nil {
 		s := e.Status.Hidden(hide)
 		e.Status = &s
+	}
+	if len(e.Report) > 0 {
+		if r, err := hideReport(hide, e.Report); err == nil {
+			e.Report = r
+		}
 	}
 	if e.Title != nil {
 		e.Title = &Title{Text: hide(e.Title.Text)}

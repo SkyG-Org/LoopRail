@@ -51,6 +51,9 @@ type Input struct {
 	// Open is the header's sections the page's address opens, as its
 	// open names them: slots, inputs and now, comma-separated.
 	Open string
+	// View is the view of the page: ViewGen draws the Gen view of a run
+	// with an operator, in place of the stack and the Steps panel.
+	View string
 }
 
 // View is the page, as the templates draw it.
@@ -83,6 +86,9 @@ type View struct {
 	Steps *StepDetail
 	// Operator is the run's operator, nil when the run has none.
 	Operator *Presence
+	// Gen is the Gen view, nil on the Simple page and for a run with no
+	// operator.
+	Gen *Gen
 	// KeepsState says the run's looprail, or one it runs, declares state,
 	// and Changes counts the changes the run made to it: the selector of
 	// the views offers State then, with the count.
@@ -275,9 +281,14 @@ func Build(in Input) View {
 	v.Operator = b.presence(&v)
 	v.KeepsState, v.Changes = b.keepsState(), b.changes()
 	v.Bar = b.bar()
-	v.Layers = b.layers()
+	if in.View == ViewGen {
+		v.Gen = b.genOf(&v)
+	}
+	if v.Gen == nil {
+		v.Layers = b.layers()
+		v.Steps = b.steps()
+	}
 	v.Details = b.details()
-	v.Steps = b.steps()
 	if in.Pin != "" && b.focus != nil && b.focus.Pinned {
 		v.Auto = b.href("")
 	}

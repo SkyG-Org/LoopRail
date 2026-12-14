@@ -8,7 +8,11 @@
 // of the open requests, and, when the run has an operator, the Ask
 // Operator control of the title row, which shows the Expert page's Ask
 // Operator view in place of the run, for a person who wants to know what
-// is happening and how long it will take. The server renders the page from
+// is happening and how long it will take. For a run with an operator, its
+// Gen view, simple?view=gen, draws the operator's progress report in place
+// of the stack and the Steps panel, with front/gen's components, every
+// value of it the run's, under the open requests and the operator's latest
+// headline, which no report hides (gen.go). The server renders the page from
 // the run's model, and each change as the HTML of the parts it changed,
 // which the page's script swaps in. Its script is TypeScript, in
 // ../ts/simple/, compiled to builtDir.
@@ -49,7 +53,8 @@
 //	done     exit, end
 //	run      operator (whether the run has one)
 //	operator kind (failed, note on the run, status), and a status's
-//	         headline, eta.{from, to}
+//	         headline, eta.{from, to}; for the Gen view, report and a
+//	         note on a step
 //	operator_work running[]
 //	question about (operator_command)
 //
@@ -175,15 +180,23 @@ func Page(v View) ([]byte, error) {
 // Selector is the selector of the run's views, the views part, which the
 // Expert page draws from the Simple page's changes too: Simple, marked
 // current, Expert, Setup, and State with its count once the run's design
-// says it keeps state. Its addresses are relative to the one token both
+// says it keeps state; and first, for a run with an operator, Gen, marked
+// current on the Gen view. Its addresses are relative to the one token both
 // pages are served under.
 func (v View) Selector() render.Selector {
-	return render.Selector{Simple: "simple", Expert: "expert", View: "overview", Label: "Views of the run", State: v.KeepsState, Changes: v.Changes, Here: "simple"}
+	s := render.Selector{Simple: "simple", Expert: "expert", View: "overview", Label: "Views of the run", State: v.KeepsState, Changes: v.Changes, Here: "simple"}
+	if v.Operator != nil {
+		s.Gen = GenURL
+	}
+	if v.Gen != nil {
+		s.Here = ViewGen
+	}
+	return s
 }
 
 // Parts are the parts of the page a change redraws, by the data-part that
 // holds each.
-var Parts = []string{"head", "ident", "state", "slots", "runclock", "inputs", "now", "op", "views", "time", "stack", "detail", "details", "end"}
+var Parts = []string{"head", "ident", "state", "slots", "runclock", "inputs", "now", "op", "views", "time", "gen", "stack", "detail", "details", "end"}
 
 // Update is one change of the page, as the server sends it to the page's
 // script: the HTML of each part, and what the page shows beside them.

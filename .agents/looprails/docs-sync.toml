@@ -4,7 +4,7 @@
 #
 [metadata]
 name = "Docs Sync"
-description = "Checks a checkout's change since it left main against the docs, updates the ones it makes out of date and regenerates the generated ones."
+description = "Checks a checkout's change since it left main against the docs, and has implement update the ones it makes out of date, so every check and the tests run on the edits."
 spec_version = "1.1.0"
 
 [config]
@@ -59,27 +59,6 @@ llm = [
   },
 ]
 
-[agents.updater]
-lifetime = "step"
-llm = [
-  { command = ["cmd", "acp"], model = "z-ai/glm-5.3-flash" },
-  {
-    provider = "claude",
-    model = "claude-sonnet-5-5",
-    config = { effort = "low" }
-  },
-  {
-    provider = "codex",
-    model = "gpt-6.2-sol",
-    config = { reasoning_effort = "low", fast-mode = "on" }
-  },
-  {
-    provider = "grok",
-    model = "grok-4.6",
-    config = { reasoning_effort = "low" }
-  },
-]
-
 [agents.operator]
 lifetime = "run"
 
@@ -117,8 +96,8 @@ schema = {
   }
 }
 
-[state.done]
-description = "What each updater changed in the docs, one entry per doc change."
+[state.summary]
+description = "What implement's coder changed in the docs and why, one entry for the one implement run; empty when the docs were current."
 schema = { type = "array", items = { type = "string" } }
 
 [state.stale]
@@ -219,28 +198,55 @@ outputs = {
 }
 state_update = { set = { changes = "{{ outputs.changes }}" } }
 
-[[step.update]]
-kind = "agent"
-description = "An updater makes one doc change, all of them at once."
+[[step.implement-round]]
+kind = "shell"
+description = "Hands implement the docs task, the checkout and the investigator's doc changes as its feedback; hands it nothing when the docs are current."
 needs = ["investigate"]
-for_each = "{{ state.changes }}"
-cwd = "{{ inputs.worktree }}"
-agent = { name = "updater" }
-brief = "briefs/docs-update.md"
+run = [
+  '''jq --arg remote {{ inputs.remote }} --arg since {{ inputs.since }} --arg worktree {{ inputs.worktree }} '(if $since == "" then "since the checkout left \($remote)" else "since \($since)" end) as $from | ("looprail-dev diff \($remote)" + (if $since == "" then "" else " --base \($since)" end)) as $diff | {items: (if (.changes | length) == 0 then [] else [{task: ([
+    "You are the docs task for this checkout. Bring its docs up to date with its change \($from). The feedback lists the doc changes that change needs, one per item: make each of them.",
+    "Load `.agents/skills/looprail-docs/SKILL.md` and follow it.",
+    "Edit the source of a generated file, never the generated file: it is regenerated after you. Keep the docs minimal, with tables and short bullets.",
+    "Do not touch code. A looprail file under `.agents/looprails/` or `docs/examples/` counts as code, except for its descriptions.",
+    "`\($diff)` prints the change the docs must match."
+  ] | join("\n\n")), worktree: $worktree, feedback: .changes}] end)}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+]
 outputs = {
-  done = {
-    description = "What the updater changed in the docs.",
-    schema = { type = "string", minLength = 1 }
+  items = {
+    description = "One item with the docs task, the checkout and the doc changes as feedback, which implement takes as inputs; empty when the docs are current.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["task", "worktree", "feedback"],
+        properties = {
+          task = { type = "string" },
+          worktree = { type = "string" },
+          feedback = {
+            type = "array",
+            items = {
+              type = "object",
+              required = ["title", "body"],
+              properties = {
+                title = { type = "string" },
+                body = { type = "string" }
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }
-state_update = { append = [{ done = "{{ outputs.done }}" }] }
 
-[[step.auto-fixes]]
+[[step.implement]]
 kind = "looprail"
-description = "Formats and regenerates the generated docs from the sources the updaters changed."
-needs = ["update"]
-looprail = ".agents/looprails/auto-fix.toml"
+description = "The coder makes the doc changes, and implement formats, regenerates and runs every check and the tests on them until they pass; a failure when its gate runs out fails docs-sync."
+needs = ["implement-round"]
+for_each = "{{ steps.implement-round.outputs.items }}"
+looprail = ".agents/looprails/implement.toml"
+state_update = { append = [{ summary = "{{ outputs.summary }}" }] }
 
-[outputs.done]
-description = "What the updaters changed in the docs, one entry per doc change; empty when the docs were current."
-from = "{{ state.done }}"
+[outputs.summary]
+description = "What implement's coder changed in the docs and why, as one entry; empty when the docs were current."
+from = "{{ state.summary }}"

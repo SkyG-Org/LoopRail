@@ -91,9 +91,9 @@ func (h *handlers) design(_ context.Context, _ *mcp.CallToolRequest, in designIn
 type stepsIn struct {
 	RunID string `json:"run_id" jsonschema:"the run's id, as start_looprail or get_looprail_status gave it"`
 	Step  string `json:"step,omitempty" jsonschema:"one step, by its name as single[0]/review or loop path as w@1[0]/probe, or an item as rollout[1], with its attempts and files; every step when left out"`
-	Since *int   `json:"since,omitempty" jsonschema:"the cursor a status or an earlier answer gave: only the steps that changed since, with the new cursor; a cursor the server does not know, as one from before it restarted, gives every step"`
+	Since *int   `json:"since,omitempty" jsonschema:"the cursor a status or an earlier answer gave: only the steps that changed since, with the new cursor; one the server does not know, as from before a restart, gives every step from the first"`
 	Under string `json:"under,omitempty" jsonschema:"only the step or item of this path, as batch[0]/run-waves[0]/single-ticket[2], and the steps below it; not with step"`
-	Page  string `json:"page,omitempty" jsonschema:"the next_page an answer gave: the page after it, called with the same other arguments"`
+	Page  string `json:"page,omitempty" jsonschema:"the next_page an answer gave: the page after it, called with the same other arguments, as the same since or step; one of another answer is an error that names it"`
 	Limit int    `json:"limit,omitempty" jsonschema:"how many steps, or with step its outputs, items and attempts, a page holds: 50 by default, at most 500; a page also stops before 16 KiB, and holds one at least"`
 }
 

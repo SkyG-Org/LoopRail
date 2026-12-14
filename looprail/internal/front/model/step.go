@@ -89,6 +89,11 @@ type Step struct {
 	Tools      int
 	// Note is the operator's latest note on the step, cut.
 	Note string
+	// NoteAfter says Note came once the step settled, after the run it is
+	// on now started: it is that run's note.
+	NoteAfter bool
+	// NotePlain says the operator wrote Note by rule, with no turn.
+	NotePlain bool
 	// Decision is what the run last decided about the step's run: a gate's
 	// verdict, a skip, a failure, a person's retry or a loop going round.
 	Decision string
@@ -246,7 +251,7 @@ func (s *Step) apply(ev *events.Step, session int) {
 			s.Outputs = ev.Outputs
 		}
 		s.Failover = cmpStr(ev.Failover, s.Failover)
-		s.Note = cmpStr(ev.Note, s.Note)
+		s.takeNote(ev.Note)
 		return
 	}
 	if kind != "" {
@@ -257,6 +262,9 @@ func (s *Step) apply(ev *events.Step, session int) {
 		s.Outputs, s.Items, s.Tokens = nil, nil, nil
 	}
 	was, loops, retry := s.Status, s.Loops, s.Retry
+	if ev.Status != was && !Settled(ev.Status) {
+		s.NoteAfter = false
+	}
 	s.Status, s.Loops, s.Accepted, s.Error, s.Outcome = ev.Status, ev.Loops, ev.Accepted, ev.Error, ev.Outcome
 	s.Retry, s.Feedback = ev.Retry, ev.Feedback
 	s.Started, s.Finished = ev.Started, ev.Finished
@@ -278,7 +286,7 @@ func (s *Step) apply(ev *events.Step, session int) {
 	}
 	s.Waiting = ev.Waiting
 	s.Tools = max(s.Tools, ev.Tools)
-	s.Note = cmpStr(ev.Note, s.Note)
+	s.takeNote(ev.Note)
 	if d := decision(s, was, loops, retry); d != "" {
 		s.Decision = d
 	}
@@ -765,4 +773,13 @@ func cloneAttempts(attempts []Attempt) []Attempt {
 		out[i].Items = cloneItems(out[i].Items)
 	}
 	return out
+}
+
+// takeNote takes the note a step event carries, when it has one: a note
+// that differs from the one the step holds came with no operator event, so
+// who wrote it is not known, and it counts as the operator's.
+func (s *Step) takeNote(note string) {
+	if note != "" && note != s.Note {
+		s.Note, s.NotePlain = note, false
+	}
 }

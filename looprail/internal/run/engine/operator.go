@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -88,9 +89,11 @@ type OperatorRecorder interface {
 // ended with turns queued, in Text, and OperatorQueueAnswer its answer,
 // finish or close, and who or what gave it, in Text. OperatorCommand is a
 // command the operator asked a person to run, and then what came of it.
-// OperatorStatus is a status update the operator posted, in Status.
+// OperatorStatus is a status update the operator posted, in Status, and
+// OperatorReport a progress report, in Report, with its title in Text.
 const (
 	OperatorStatus        = "status"
+	OperatorReport        = "report"
 	OperatorCommand       = "command"
 	OperatorQueued        = "queued"
 	OperatorQueueAnswer   = "queue_answer"
@@ -121,8 +124,13 @@ type OperatorEvent struct {
 	Verdict string
 	// Edited marks a fix step whose command or brief a person replaced.
 	Edited bool
+	// Plain marks a note the operator wrote by rule, with no turn.
+	Plain bool
 	// Status is the update of an OperatorStatus event.
 	Status *StatusUpdate
+	// Report is the report of an OperatorReport event, as front/gen holds
+	// it once validated.
+	Report json.RawMessage
 }
 
 // StatusUpdate is what the operator tells a person, unprompted, about the

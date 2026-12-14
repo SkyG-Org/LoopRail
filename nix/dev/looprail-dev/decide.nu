@@ -1,9 +1,8 @@
-# The cutoffs that turn the Jev decision model's answers into what
-# .agents/looprails/review.toml and docs-sync.toml act on, the table that
-# routes each category of review's audit to must_fix, optional_fix or
-# ignore, the size limit
-# above which a state is not sent to it, and the slice of the diff each of
-# review's findings is audited with.
+# What turns the Jev decision model's answers into what
+# .agents/looprails/review.toml and docs-sync.toml act on: the cutoffs, the
+# table that routes each category of review's audit to must_fix, optional_fix
+# or ignore, the size limit above which a state is not sent to the model, and
+# the slice of the diff each of review's findings is audited with.
 use cli.nu [no-command]
 use looprail_state_handlers.nu [lr-get-state]
 use scope.nu [generated-files]
@@ -49,11 +48,6 @@ export const diff_limit = 80000
 # The bytes of the audit's state in review.toml outside its references, the
 # text around the task, the decisions, the finding and the diff, rounded up.
 export const audit_state_overhead = 1000
-# The audit_confidence audit-slice gives every finding, which no confidence
-# is. The audit's own, from 0 to 1, replaces it on each finding it answers, so
-# review.toml's sort and unanswered steps gate on it: a when cannot test the
-# audit's answer for a value without naming every category.
-export const unanswered_confidence = -1
 
 # The size of TEXT in bytes.
 def size-of [text: string] {
@@ -198,13 +192,12 @@ export def "main decide review-diff" [
 # Review.toml runs this once per finding. Its title and body come in
 # FINDING_TITLE and FINDING_BODY, and the task and the decisions the audit's
 # state holds in AUDIT_TASK and AUDIT_DECISIONS. Prints {"audit_diff": <the
-# diff>, "audit_confidence": <unanswered_confidence>}. The diff is the
-# sections of the FILES the finding lists, without generated files, when the
-# audit's whole state then fits the size limit; failing that, or when it lists
-# no file the diff changes, the whole diff without generated files, when the
-# state then fits; else a line saying the diff is left out. The generated
-# files are those nix/dev/generated-files.toml lists. Logs which it chose to
-# stderr.
+# diff>}. The diff is the sections of the FILES the finding lists, without
+# generated files, when the audit's whole state then fits the size limit;
+# failing that, or when it lists no file the diff changes, the whole diff
+# without generated files, when the state then fits; else a line saying the
+# diff is left out. The generated files are those
+# nix/dev/generated-files.toml lists. Logs which it chose to stderr.
 export def "main decide audit-slice" [
   patch: path # the file that holds the review's diff, from review-diff
   ...files: string # the repo-relative paths the finding lists, after --
@@ -224,7 +217,7 @@ export def "main decide audit-slice" [
     _ => "no diff, which is too big"
   }
   print --stderr $"Audits with ($what), (size-of $slice.diff) bytes: ($title)"
-  { audit_diff: $slice.diff, audit_confidence: $unanswered_confidence } | to json --raw
+  { audit_diff: $slice.diff } | to json --raw
 }
 
 # Sort one finding into must_fix or optional_fix by the route audit_routes
