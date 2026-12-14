@@ -61,8 +61,8 @@ func options(site, out, version string) build.Options {
 }
 
 // served are the files the Nix package adds beside the pages: install.sh, the
-// link previews' pictures og.gif and og.png and the JSON Schema, named as its
+// link previews' picture og.png and the JSON Schema, named as its
 // $id names it.
 func served() []string {
-	return []string{"install.sh", "og.gif", "og.png", fmt.Sprintf("looprail-%d.schema.json", spec.Current().Major)}
+	return []string{"install.sh", "og.png", fmt.Sprintf("looprail-%d.schema.json", spec.Current().Major)}
 }

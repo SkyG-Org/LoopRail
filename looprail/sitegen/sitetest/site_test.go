@@ -114,11 +114,11 @@ func TestEveryPageHasTheLayout(t *testing.T) {
 				t.Errorf("the page's preview does not link %s", url)
 			}
 			images := regexp.MustCompile(`<meta property="og:image" content="([^"]*)" />`).FindAllStringSubmatch(page, -1)
-			if len(images) != 2 || images[0][1] != build.Address+"og.gif" || images[1][1] != build.Address+"og.png" {
-				t.Errorf("the preview's pictures are %v, want og.gif then og.png", images)
+			if len(images) != 1 || images[0][1] != build.Address+"og.png" {
+				t.Errorf("the preview's pictures are %v, want og.png alone", images)
 			}
 			if !strings.Contains(page, `<meta name="twitter:image" content="`+build.Address+`og.png" />`) {
-				t.Error("X's preview is not the still og.png")
+				t.Error("X's preview is not og.png")
 			}
 			description := regexp.MustCompile(`<meta name="description" content="([^"]+)" />`).FindStringSubmatch(page)
 			if description == nil || !strings.Contains(page, `<meta property="og:description" content="`+description[1]+`" />`) {

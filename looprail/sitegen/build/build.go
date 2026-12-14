@@ -84,10 +84,8 @@ type Data struct {
 	Description string
 	// URL is the page's address on the site, at Address.
 	URL string
-	// Animation is the link previews' first picture, og.gif beside the
-	// pages, and Image the still one, og.png, for those that take no GIF.
-	Animation string
-	Image     string
+	// Image is the link previews' picture, og.png beside the pages.
+	Image string
 	// Root is the relative path from the page to the site's root: "" on
 	// Home, "../" on the others.
 	Root string
@@ -205,7 +203,6 @@ func render(o Options, p page, layout *template.Template, funcs template.FuncMap
 		Title:       p.title,
 		Description: p.description,
 		URL:         Address + strings.TrimSuffix(p.file, "index.html"),
-		Animation:   Address + "og.gif",
 		Image:       Address + "og.png",
 		Version:     o.Version,
 		Release:     o.Version != "",
