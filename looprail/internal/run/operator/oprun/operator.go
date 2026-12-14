@@ -98,10 +98,11 @@ type Config struct {
 	StatusLimit time.Duration
 	// StatusGap replaces statusGap when set.
 	StatusGap time.Duration
-	// NoReports takes no report turn, for the Gen view: a run of the
-	// operator's other turns alone. ReportFirst, ReportGap and ReportLimit
-	// replace reportFirst, reportGap and reportTurn when set.
-	NoReports   bool
+	// Reports takes the report turns of the Gen view, which a run does only
+	// with the flag features.gen on. Off, the zero value, the operator takes
+	// its other turns alone. ReportFirst, ReportGap and ReportLimit replace
+	// reportFirst, reportGap and reportTurn when set.
+	Reports     bool
 	ReportFirst time.Duration
 	ReportGap   time.Duration
 	ReportLimit time.Duration
@@ -382,7 +383,7 @@ func newOperator(cfg Config) (*Operator, error) {
 	}
 	o.statusLimit = cmp.Or(cfg.StatusLimit, statusTurn)
 	o.statusGap = cmp.Or(cfg.StatusGap, statusGap)
-	o.noReports = cfg.NoReports
+	o.noReports = !cfg.Reports
 	o.reports = reportPlan{first: cmp.Or(cfg.ReportFirst, reportFirst), gap: cmp.Or(cfg.ReportGap, reportGap), most: mostReports}
 	o.reportLimit = cmp.Or(cfg.ReportLimit, reportTurn)
 	return o, nil

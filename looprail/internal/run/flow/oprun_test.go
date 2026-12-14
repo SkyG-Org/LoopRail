@@ -203,6 +203,62 @@ run = ["true"]
 	}
 }
 
+// The operator a run makes takes report turns only with Config.Reports,
+// the flag features.gen: off, it writes no report, and on, its run's end
+// takes the last one.
+func TestTheOperatorReportsOnlyWithTheGenFlag(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		t.Run(fmt.Sprintf("gen=%v", on), func(t *testing.T) {
+			r := newOpRun(t)
+			line := `{"v":1,"title":"Done","body":[]}`
+			report, err := json.Marshal(operator.Entry{Kind: operator.EntryReport, Report: []byte(line)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.play(
+				acptest.Play{When: "## Run started", Calls: []acptest.PlayCall{r.note("", "The run started.")}},
+				acptest.Play{When: "## Progress report", Calls: []acptest.PlayCall{
+					{Tool: "mcp__" + operator.ToolsServerName + "__report_post", Append: filepath.Join(r.dir, operator.Dir, "turns", "{turn}", "journal.jsonl"), Line: string(report)},
+					{Tool: "mcp__" + operator.ToolsServerName + "__report_post", Append: filepath.Join(r.dir, operator.Dir, "reports.jsonl"), Line: line},
+				}},
+			)
+			f := r.file(`
+[operator]
+agent = { name = "ops" }
+
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+`)
+			code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: newOperatorFront(), Output: io.Discard, Reports: on})
+			if err != nil || code != 0 {
+				t.Fatalf("exit %d, %v", code, err)
+			}
+			if got := len(events(operatorRecords(t, r.dir), engine.OperatorReport)); (got > 0) != on {
+				t.Errorf("%d report events with gen %v", got, on)
+			}
+			folder, err := operator.Open(r.dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			turns, err := folder.Turns()
+			if err != nil {
+				t.Fatal(err)
+			}
+			reports := 0
+			for _, turn := range turns {
+				if turn.Kind == operator.TurnReport {
+					reports++
+				}
+			}
+			if (reports > 0) != on {
+				t.Errorf("%d report turns with gen %v: %+v", reports, on, turns)
+			}
+		})
+	}
+}
+
 // investigating is a step that asks a failure question, has the operator
 // investigate it and puts the response on it, as the engine does, then
 // tries the investigations the operator must refuse.

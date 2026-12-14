@@ -19,8 +19,10 @@ import (
 // detaches, and the run goes on. The page draws the looprail from the
 // run's design event, so a looprail file changed or gone since the run
 // started changes nothing it shows. The page's address serves first, the
-// Simple or the Expert page, as web.first_page says.
-func statusWeb(ctx context.Context, dir, addr, first string, errs *ui.Out, h webHooks) int {
+// Simple or the Expert page, as web.first_page says. gen offers the Gen
+// view, as the flag features.gen says in this process, whichever process
+// runs the run.
+func statusWeb(ctx context.Context, dir, addr, first string, gen bool, errs *ui.Out, h webHooks) int {
 	if _, err := webAddr(addr); err != nil {
 		errs.Error(err.Error())
 		return 2
@@ -61,7 +63,7 @@ func statusWeb(ctx context.Context, dir, addr, first string, errs *ui.Out, h web
 			}
 			w.Sync()
 		}
-		if err := w.Begin(web.Page{UpdateURL: updateURL(), ExpertFirst: first == userconfig.FirstPageExpert, Themes: webThemes(processEnviron())}); err != nil {
+		if err := w.Begin(web.Page{UpdateURL: updateURL(), ExpertFirst: first == userconfig.FirstPageExpert, Gen: gen, Themes: webThemes(processEnviron())}); err != nil {
 			errs.Error(err.Error())
 			return 2
 		}

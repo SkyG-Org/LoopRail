@@ -38,7 +38,15 @@ type Flag struct {
 // Flags are every flag, live and retired. Adding a flag is one line here
 // plus its feature's own gate, which asks userconfig.Feature; when it
 // graduates, mark it Retired in the change that removes the gate.
-var Flags = []Flag{}
+var Flags = []Flag{
+	{Name: Gen, Stage: Preview, Doc: "The Gen view: the operator writes a progress report on the run, drawn as a third page beside Simple and Expert."},
+}
+
+// The names of the live flags, which their gates ask userconfig.Feature.
+const (
+	// Gen turns on the operator's report turns and the page's Gen view.
+	Gen = "gen"
+)
 
 // EnvPrefix starts the variable of every flag.
 const EnvPrefix = "LOOPRAIL_FEATURE_"

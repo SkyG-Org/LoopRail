@@ -80,6 +80,9 @@ type runOptions struct {
 	// if it has not stopped this long after. 0, without the flag, leaves it
 	// off.
 	stopWithParent time.Duration
+	// gen is the flag features.gen, which applySettings reads: the run's
+	// operator writes reports, and the page offers the Gen view.
+	gen bool
 	// planned is the plan that updates the looprail, made at most once in
 	// the process: every copy of the options shares it.
 	planned *runPlan
@@ -91,7 +94,7 @@ func (o runOptions) run() runner.Options {
 		Path: o.path, Inputs: o.inputs, Dir: o.dir, Mode: o.mode, Force: o.force, Redo: o.redo,
 		Limits: o.limits, Kinds: o.kinds, Sets: o.sets, Via: o.via(), Loaded: o.loaded, Confirm: o.confirm,
 		Unattended: o.unattended, Migrate: o.migrateMode(),
-		Notify: o.notifySettings(), KillAfter: o.stopWithParent,
+		Notify: o.notifySettings(), KillAfter: o.stopWithParent, Gen: o.gen,
 	}
 }
 
@@ -461,7 +464,7 @@ func runCall(c *call) int {
 		recordError(telemetry.ClassInvalidInvocation, whereRun)
 		return 2
 	}
-	if err := opts.applySettings(cfg); err != nil {
+	if err := opts.applySettings(cfg, os.Getenv); err != nil {
 		recordError(telemetry.ClassInvalidInvocation, whereRun)
 		drawOn(stderr).Error(err.Error())
 		return 2

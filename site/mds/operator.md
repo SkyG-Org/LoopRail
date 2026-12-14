@@ -45,9 +45,9 @@ agent = { name = "watcher" }
 | A running step has no event for `stuck_after` | Checks the slots and the end of the log, and writes a note if the step is stuck. It never cancels. |
 | Every `status_every`, as the run's first step or item passes, and as one that ran 2 minutes or more passes | Posts a status update of the run, unless nothing changed since the last one, the run waits only for a person, or the run ended: see [Status updates and estimates](#status-updates-and-estimates). |
 | A person asks a question | Answers from the status, its notes and the logs. |
-| The run ends | Writes a final note and its last progress report. A reflection becomes available. |
+| The run ends | Writes a final note and, with `features.gen` on, its last progress report. A reflection becomes available. |
 
-The spec's [event table](../../docs/LRPS/operator.md#what-it-does-on-each-event) is the source of this one. The run's title and the progress reports are run behaviour beyond it, and change no file. The operator writes a progress report one minute into the run, then as a step, nested ones included, fails, is retried or sent back, or a request opens or closes, at most one turn each 3 minutes and 10 a run: see [Progress reports](progress-reports.md#when-the-operator-writes-one).
+The spec's [event table](../../docs/LRPS/operator.md#what-it-does-on-each-event) is the source of this one. The run's title and the progress reports are run behaviour beyond it, and change no file. With the [flag](configuration.md#feature-flags) `features.gen` on, off by default, the operator writes a progress report one minute into the run, then as a step, nested ones included, fails, is retried or sent back, or a request opens or closes. See [Progress reports](progress-reports.md#when-the-operator-writes-one).
 
 ## The run's title
 
@@ -211,7 +211,7 @@ The operator keeps no long session. Each of its sessions is short and read-only,
 - A session that fails to start is tried again after a short wait, which grows with each failed try in a row. Sessions that fail to start while a wait stands share it and count as one failed try. The operator fails for the run, with `operator.failed`, only when a new session fails to start three times in a row.
 - A session whose harness compacts its conversation goes on through it. The compaction shows as a `looprail` line of the turn it happened in, or of the session's next turn when it happened between turns. [When a harness compacts](agent-setup.md#when-a-harness-compacts) has each harness's settings.
 - Each session it replaces is an `operator` event of kind `replaced`, which says why: its turn count, its context size or the error.
-- When the run ends, its stuck checks are dropped, and a queued status turn with them; a running one is cancelled and posts nothing more. With no other turn queued, the final note is written, then the end's [progress report](progress-reports.md), which has a wait of its own of one report turn after the note's, and the operator stops. With turns queued, a person is asked, as [When the run ends with turns queued](#when-the-run-ends-with-turns-queued) says.
+- When the run ends, its stuck checks are dropped, and a queued status turn with them; a running one is cancelled and posts nothing more. With no other turn queued, the final note is written, then, with `features.gen` on, the end's [progress report](progress-reports.md), which has a wait of its own of one report turn after the note's, and the operator stops. With turns queued, a person is asked, as [When the run ends with turns queued](#when-the-run-ends-with-turns-queued) says.
 - Two notes sessions may write notes out of step order. Each note names its step, and the status shows it on its step's line. No session forks, loads or resumes an ACP session, so every harness behaves the same.
 
 ### When the run ends with turns queued
@@ -229,7 +229,7 @@ A run that ends on its own while the operator still has turns queued asks a pers
 
 ## What it can read and write
 
-It gets every tool below. [Progress reports](progress-reports.md#its-tools) details `run.outline` and `report.post`, the two for the Gen view. A file cannot narrow the list. Every result is at most 64 KB of JSON; a list stops early and says how to get the rest. `read` tools read anything the user running looprail can read and change nothing, `own` tools write only inside `operator/`, and `propose` tools attach something to the run for a person to see.
+It gets every tool below. [Progress reports](progress-reports.md#its-tools) details `run.outline` and `report.post`, the two for the Gen view, which `report.post` serves only in a report turn, and so only with `features.gen` on. A file cannot narrow the list. Every result is at most 64 KB of JSON; a list stops early and says how to get the rest. `read` tools read anything the user running looprail can read and change nothing, `own` tools write only inside `operator/`, and `propose` tools attach something to the run for a person to see.
 
 | Tool | Kind | Returns |
 | ---- | ---- | ------- |

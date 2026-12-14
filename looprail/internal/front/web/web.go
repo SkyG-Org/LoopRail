@@ -72,6 +72,11 @@ type Page struct {
 	// web.first_page = "expert" asks, and the Simple page otherwise. Each
 	// page has its own address too, simple and expert, whatever it says.
 	ExpertFirst bool
+	// Gen offers the Gen view of a run with an operator, as the flag
+	// features.gen says in the process that serves the page. Off, the
+	// selector has no Gen entry, and simple?view=gen sends the page to
+	// the Simple page, even for a run that recorded reports.
+	Gen bool
 	// Themes reads and saves the look the pages show, which their Theme
 	// dialog picks.
 	Themes Themes
@@ -201,6 +206,8 @@ type Web struct {
 	// changed, so each simple page draws it again.
 	expertFirst bool
 	updateURL   string
+	// gen offers the Gen view, as Page.Gen says.
+	gen bool
 	// themes reads and saves the pages' look.
 	themes  Themes
 	waits   *simple.Waits
@@ -242,6 +249,7 @@ func (w *Web) Begin(p Page) error {
 	w.mu.Lock()
 	w.page, w.kinds, w.given = page, p.Kinds, p.Given
 	w.expertFirst, w.updateURL, w.themes = p.ExpertFirst, p.UpdateURL, p.Themes
+	w.gen = p.Gen
 	w.refreshRun()
 	w.mu.Unlock()
 	if w.ready != nil {

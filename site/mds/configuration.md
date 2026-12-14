@@ -76,10 +76,11 @@ A feature flag lets a new feature of looprail ship switched off, so you can turn
 - A name that is no flag is an error at its line and column, as any unknown key is, with the nearest flag when one is close.
 - A flag is retired when its feature is now always on or was taken out. A file that still sets it loads: the key is ignored, and one warning on stderr says why and how to remove it, such as `features.<name> is no longer a flag (...); remove it with: looprail config unset features.<name>`. `config unset` removes it, `config set` refuses it with the same line, and `config list` no longer shows it.
 
-The table lists every flag looprail knows, live or retired, and a test keeps it and looprail the same. Each flag's feature page names it too. There are no flags yet, so the table has no row.
+The table lists every flag looprail knows, live or retired, and a test keeps it and looprail the same. Each flag's feature page names it too.
 
 | Flag | Stage | What it turns on |
 | ---- | ----- | ---------------- |
+| `features.gen` | preview | The [Gen view](progress-reports.md): the operator writes a progress report on the run, drawn as a third page beside Simple and Expert. Off, the operator takes no report turn, and the pages offer no Gen. |
 
 A live flag's row gives its key, such as `features.<name>` in backticks, the stage `preview`, and what it turns on, with a link to its feature's page. When the flag is retired, its row stays, with the stage `retired` and what became of the feature in its last cell.
 

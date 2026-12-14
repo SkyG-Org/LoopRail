@@ -37,7 +37,7 @@ func (w *Web) isExpertFirst() bool {
 // open.
 func (w *Web) simpleView(view, pin, open string) simple.View {
 	w.mu.Lock()
-	in := simple.Input{View: view, Pin: pin, Open: open, Retitle: w.mayRetitle(), Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
+	in := simple.Input{View: view, Gen: w.gen, Pin: pin, Open: open, Retitle: w.mayRetitle(), Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
 		Version: render.Version, UpdateURL: w.updateURL, Root: w.recorded}
 	if pin != "" {
 		in.Lines = w.simpleLines()
@@ -82,17 +82,23 @@ func (w *Web) simpleLines() map[string][]simple.Line {
 	return out
 }
 
-// hasOperator says the run has an operator, so the Simple page offers its
-// Gen view.
-func (w *Web) hasOperator() bool {
+// offersGen says the Simple page offers its Gen view: the flag
+// features.gen is on, and the run has an operator.
+func (w *Web) offersGen() bool {
+	w.mu.Lock()
+	gen := w.gen
+	w.mu.Unlock()
+	if !gen {
+		return false
+	}
 	has := false
 	w.model.Read(func(run *model.Run) { has = run.Operator != nil })
 	return has
 }
 
 // serveSimple serves the simple page, drawn whole as the run stands now.
-// Its Gen view, simple?view=gen, sends a run with no operator to the
-// Simple page.
+// Its Gen view, simple?view=gen, sends the page to the Simple page, keeping
+// open, while the flag features.gen is off or the run has no operator.
 // It needs no script to show the run's progress, but its requests, its
 // controls, its outputs and its operator are the Expert page's, which its
 // scripts draw from the run's events.
@@ -106,7 +112,7 @@ func (w *Web) serveSimple(rw http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	view := q.Get("view")
-	if view == simple.ViewGen && !w.hasOperator() {
+	if view == simple.ViewGen && !w.offersGen() {
 		to := "simple"
 		if open := q.Get("open"); open != "" {
 			to += "?open=" + url.QueryEscape(open)

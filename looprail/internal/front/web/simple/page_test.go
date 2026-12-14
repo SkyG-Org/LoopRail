@@ -162,7 +162,7 @@ func TestTheHeaderAtAPhonesWidthAndADesktops(t *testing.T) {
 	d := *r.run.Design
 	d.State = []events.DesignState{{Name: "phase", Default: "plan"}}
 	r.run.Apply(&d)
-	v := r.view(Input{Root: "/home/a/proj"})
+	v := r.view(Input{Root: "/home/a/proj", Gen: true})
 	v.Changes = 123
 	page, err := Page(v)
 	if err != nil {

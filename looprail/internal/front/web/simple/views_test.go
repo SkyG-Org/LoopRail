@@ -77,7 +77,7 @@ func TestSetupAndStateFromTheSimplePageOpenTheExpertPage(t *testing.T) {
 	d := *r.run.Design
 	d.State = []events.DesignState{{Name: "phase", Default: "plan"}}
 	r.run.Apply(&d)
-	v := r.view(Input{})
+	v := r.view(Input{Gen: true})
 	simple, err := Page(v)
 	if err != nil {
 		t.Fatal(err)
