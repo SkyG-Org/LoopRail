@@ -17,4 +17,5 @@ type (
 	Recommendation   = protocol.Recommendation
 	FixProposal      = protocol.FixProposal
 	AccessRequest    = protocol.AccessRequest
+	ETA              = protocol.ETA
 )

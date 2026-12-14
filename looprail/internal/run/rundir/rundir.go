@@ -339,36 +339,15 @@ func (r *Record) writeQuestion(id string, q engine.Question, revised bool) {
 // questionData is the data of the question record of q under id, but its
 // failure. engineQuestion reads it back.
 func questionData(id string, q engine.Question) logs.QuestionData {
-	d := logs.QuestionData{ID: id, Choices: q.Choices, About: q.About, Source: q.Source, Prompt: q.Prompt, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
-	for _, o := range q.Options {
-		d.Options = append(d.Options, logs.QuestionOption(o))
-	}
-	for _, a := range q.Attachments {
-		d.Attachments = append(d.Attachments, logs.QuestionAttachment(a))
-	}
-	if q.Proposal != nil {
-		p := logs.QuestionProposal(*q.Proposal)
-		d.Proposal = &p
-	}
-	return d
+	return logs.QuestionData{ID: id, Choices: q.Choices, About: q.About, Source: q.Source, Prompt: q.Prompt, Kind: q.Kind, Options: q.Options,
+		Schema: q.Schema, Default: q.Default, Attachments: q.Attachments, Proposal: q.Proposal}
 }
 
 // engineQuestion is the question the record r with its data d asked, but
 // its failure: questionData the other way.
 func engineQuestion(r logs.Record, d logs.QuestionData) engine.Question {
-	q := engine.Question{Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices, About: d.About, Source: d.Source, Prompt: d.Prompt, Kind: d.Kind,
-		Schema: d.Schema, Default: d.Default}
-	for _, o := range d.Options {
-		q.Options = append(q.Options, engine.Option(o))
-	}
-	for _, a := range d.Attachments {
-		q.Attachments = append(q.Attachments, engine.Attachment(a))
-	}
-	if d.Proposal != nil {
-		p := engine.Proposal(*d.Proposal)
-		q.Proposal = &p
-	}
-	return q
+	return engine.Question{Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices, About: d.About, Source: d.Source, Prompt: d.Prompt, Kind: d.Kind,
+		Options: d.Options, Schema: d.Schema, Default: d.Default, Attachments: d.Attachments, Proposal: d.Proposal}
 }
 
 // NeededPerson records q as the question the unattended run stopped at,
@@ -670,7 +649,7 @@ func (r *Record) writeWait(id string, w engine.Wait) {
 	d := logs.WaitData{ID: id, Until: w.Until, Since: w.Since, Attempt: w.Attempt, Attempts: w.Attempts, Timeout: w.Timeout,
 		TimeoutAt: w.TimeoutAt, RetryAt: w.RetryAt, Signal: w.Signal, Command: w.Command}
 	if w.API != nil {
-		api := logs.WaitAPIData(*w.API)
+		api := events.WaitAPI(*w.API)
 		d.API = &api
 	}
 	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindWait, Step: w.Step, Item: w.Item, Text: w.Description, Data: d})

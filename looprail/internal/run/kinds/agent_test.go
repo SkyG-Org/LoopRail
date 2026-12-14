@@ -712,7 +712,7 @@ func TestAnAgentStepGetsTheQuestionsAlreadyAnswered(t *testing.T) {
 	}
 
 	answered := t.TempDir()
-	q := agentQ("1-1", "choice", logs.QuestionOption{ID: "main"}, logs.QuestionOption{ID: "dev"})
+	q := agentQ("1-1", "choice", engine.Option{ID: "main"}, engine.Option{ID: "dev"})
 	q.Prompt = "Which base?"
 	writeSession(t, answered, askRecord{step: "code", text: "Which base?\n\nAnswer with one option's id.\n\n- `main`\n- `dev`",
 		q: q, answer: &logs.AnswerData{ID: "1-1", Choice: "dev"}, answerText: "dev"})

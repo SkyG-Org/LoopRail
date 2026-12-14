@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/anchor"
 )
 
 func TestAnSVGImageIsDrawnInThePage(t *testing.T) {
@@ -243,8 +245,9 @@ func TestInlineHasNoBlocks(t *testing.T) {
 }
 
 var (
-	hrefRE = regexp.MustCompile(`href="([^"]+)"`)
-	idRE   = regexp.MustCompile(`\sid="([^"]+)"`)
+	hrefRE    = regexp.MustCompile(`href="([^"]+)"`)
+	idRE      = regexp.MustCompile(`\sid="([^"]+)"`)
+	headingRE = regexp.MustCompile(`^#{1,6} +(.+?)[ \t]*$`)
 )
 
 func idsOf(html string) map[string]bool {
@@ -255,9 +258,49 @@ func idsOf(html string) map[string]bool {
 	return ids
 }
 
+// headingsOf is the text of each heading of md outside a code fence, as
+// written.
+func headingsOf(md string) []string {
+	var out []string
+	fence := ""
+	for line := range strings.SplitSeq(md, "\n") {
+		trimmed := strings.TrimLeft(line, " ")
+		if fence != "" {
+			if strings.HasPrefix(trimmed, fence) {
+				fence = ""
+			}
+			continue
+		}
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			fence = trimmed[:3]
+			continue
+		}
+		if m := headingRE.FindStringSubmatch(line); m != nil {
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
+
+// headingIDs fails for each heading of md, as written, whose slug is no id
+// of have, so a link written with the slug reaches every heading.
+func headingIDs(t *testing.T, name, md string, have map[string]bool) {
+	t.Helper()
+	headings := headingsOf(md)
+	if len(headings) == 0 {
+		t.Errorf("%s has no heading", name)
+	}
+	for _, h := range headings {
+		if id := anchor.Slug(h); !have[id] {
+			t.Errorf("%s has the heading %q, and no id %q", name, h, id)
+		}
+	}
+}
+
 // The spec writes its links with the slug MD names each heading with, so
-// every link of every page, LRP and migration guide, and of the document of
-// them all, goes to an id the rendered page has, whatever its heading holds.
+// every heading of every page, LRP and migration guide, and of the document
+// of them all, has the id anchor.Slug makes of it as written, and every link
+// goes to an id the rendered page has, whatever its heading holds.
 func TestEverySpecLinkGoesToAnIDTheRenderedPageHas(t *testing.T) {
 	html, ids := map[string]string{}, map[string]map[string]bool{}
 	for _, p := range SpecPages() {
@@ -267,6 +310,7 @@ func TestEverySpecLinkGoesToAnIDTheRenderedPageHas(t *testing.T) {
 		}
 		html[p.Path], _ = MD{Relative: true}.HTML(string(text))
 		ids[p.Path] = idsOf(html[p.Path])
+		headingIDs(t, p.Path, string(text), ids[p.Path])
 	}
 	for from, body := range html {
 		for _, m := range hrefRE.FindAllStringSubmatch(body, -1) {
@@ -289,6 +333,7 @@ func TestEverySpecLinkGoesToAnIDTheRenderedPageHas(t *testing.T) {
 	}
 	body, _ := MD{}.HTML(string(all))
 	have := idsOf(body)
+	headingIDs(t, "the whole spec", string(all), have)
 	for _, m := range hrefRE.FindAllStringSubmatch(body, -1) {
 		if frag, ok := strings.CutPrefix(m[1], "#"); ok && !have[frag] {
 			t.Errorf("the whole spec links %s, and has no id %q", m[1], frag)

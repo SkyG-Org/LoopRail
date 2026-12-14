@@ -149,7 +149,6 @@ debt = "#1561"
 places = [
   "internal/askhuman/request.go Attachment",
   "internal/protocol/events/question.go Attachment",
-  "internal/run/logs/record.go QuestionAttachment",
 ]
 debt = "#1561"
 
@@ -157,7 +156,6 @@ debt = "#1561"
 places = [
   "internal/askhuman/request.go Option",
   "internal/protocol/events/question.go Option",
-  "internal/run/logs/record.go QuestionOption",
 ]
 debt = "#1561"
 
@@ -175,32 +173,3 @@ places = [
   "internal/run/engine/slots.go Usage",
 ]
 keep = "a front end's own view of the engine's usage; the review dismissed it by design"
-
-[[struct]]
-places = [
-  "internal/protocol/events/operator.go ETA",
-  "internal/run/engine/operator.go ETA",
-  "internal/run/operator/status.go Estimate",
-]
-debt = "#1561"
-
-[[struct]]
-places = [
-  "internal/protocol/events/question.go Proposal",
-  "internal/run/logs/record.go QuestionProposal",
-]
-debt = "#1561"
-
-[[struct]]
-places = [
-  "internal/protocol/events/question.go WaitAPI",
-  "internal/run/logs/record.go WaitAPIData",
-]
-debt = "#1561"
-
-[[struct]]
-places = [
-  "internal/spec/version.go SpecVersion",
-  "lrp/lrp.go Version",
-]
-debt = "#1561"

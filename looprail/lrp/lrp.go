@@ -580,6 +580,12 @@ func (v Version) String() string {
 	return fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Patch)
 }
 
+// SupportedBy tells whether a looprail that reads spec r loads a file of
+// spec v: the same major, and no higher.
+func (v Version) SupportedBy(r Version) bool {
+	return v.Major == r.Major && v.Compare(r) <= 0
+}
+
 // CompareVersionStrings is the one order of versions as strings. A version
 // that does not parse sorts after every one that does, and two that do not
 // parse compare as strings, so sorting never fails.
