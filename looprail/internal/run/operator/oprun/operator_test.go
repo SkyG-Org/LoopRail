@@ -2,6 +2,7 @@ package oprun
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -15,6 +16,8 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -370,5 +373,52 @@ func TestATranscriptHidesALongBlockByItsEnd(t *testing.T) {
 	}
 	if most := len(text) * (liveText + 2*len("s3cret")); hidden > most {
 		t.Errorf("hiding %d bytes of block took %d bytes of hiding, more than %d", len(text), hidden, most)
+	}
+}
+
+// The brief asks the operator to title each looprail step's item's run
+// from its inputs, and again when what it is on changes, as the wave of a
+// ticket-waves run. A note turn's prompt names the item runs that run with
+// no title, with their inputs, and those that run titled, to title again;
+// a title the journal records for one is an event on its step and item.
+func TestTheOperatorTitlesALooprailStepsItemRunsAndTitlesThemAgain(t *testing.T) {
+	for _, want := range []string{"`step`", "`#1563`", "`wave 3`", "title it again"} {
+		if !strings.Contains(defaultBrief, want) {
+			t.Errorf("the default brief does not say %s", want)
+		}
+	}
+	dir := t.TempDir()
+	waves := filepath.Join(dir, "steps", "run-waves", "1", "items", "0", "run")
+	write := func(dir string, st rundir.State) {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(st)
+		if err := os.WriteFile(filepath.Join(dir, rundir.StateFile), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(dir, rundir.State{Looprail: "ticket-batch", Steps: []engine.StepState{{Name: "run-waves", Kind: spec.KindLooprail, Status: engine.Running, Loops: 1,
+		Items: []engine.ItemState{{Index: 0, Status: engine.Running}}}}})
+	write(waves, rundir.State{Looprail: "ticket-waves", Inputs: map[string]any{"waves": []any{[]any{1561}, []any{1563}}}})
+	o := blank(Config{})
+	o.dir = dir
+	if p := o.runTitlesText(); !strings.Contains(p, `- run-waves[0], with the inputs {"waves":[[1561],[1563]]}`) || !strings.Contains(p, "notes.title") {
+		t.Errorf("the prompt with an untitled item run:\n%s", p)
+	}
+	if err := os.MkdirAll(rundir.Operator(waves).Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rundir.Operator(waves).Title(), []byte("wave 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if p := o.runTitlesText(); !strings.Contains(p, `- run-waves[0]: "wave 1"`) || !strings.Contains(p, "title it again") || strings.Contains(p, "with the inputs") {
+		t.Errorf("the prompt with a titled item run:\n%s", p)
+	}
+	ts := &turnState{hide: func(s string) string { return s }}
+	ev, ok := ts.event(operator.Entry{Kind: operator.EntryTitle, Title: &operator.Title{Text: "wave 2", Run: "run-waves[0]"}})
+	if !ok || ev.Kind != engine.OperatorTitle || ev.Step != "run-waves" || ev.Item == nil || *ev.Item != 0 || ev.Text != "wave 2" {
+		t.Errorf("the event of an item run's title = %+v", ev)
 	}
 }

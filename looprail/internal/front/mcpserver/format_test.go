@@ -472,3 +472,37 @@ func TestTheRunStateComesFromItsEventsAndItsProcess(t *testing.T) {
 		t.Errorf("a run whose done event says interrupted is %s", got)
 	}
 }
+
+// The status names a ticket's item by the title the operator gave its run,
+// and each step inside it by that title in place of the item's index; an
+// item with no title keeps its index, and the run keeps its own title.
+func TestStatusNamesATicketStepByItsTitle(t *testing.T) {
+	m := model.New()
+	zero, one := 0, 1
+	for _, ev := range []any{
+		&events.Step{Event: "step", Step: "single-ticket", Status: "running", Loops: 1},
+		&events.Step{Event: "step", Step: "single-ticket", Item: &zero, Status: "running", Loops: 1},
+		&events.Step{Event: "step", Step: "single-ticket", Item: &one, Status: "running", Loops: 1},
+		&events.Step{Event: "step", Step: "single-ticket[0]/code", Status: "running", Loops: 1},
+		&events.Step{Event: "step", Step: "single-ticket[1]/code", Status: "running", Loops: 1},
+		&events.Operator{Event: "operator", Kind: "title", Step: "single-ticket", Item: &zero, Text: "#1563"},
+	} {
+		m.Apply(ev)
+	}
+	out := runOutput(fixture(runRunning, Facts{}, m), view{}, time.Now())
+	if out.Title != "" {
+		t.Errorf("an item run's title titled the run: %q", out.Title)
+	}
+	shown := map[string]string{}
+	for _, s := range out.Steps {
+		shown[s.Name] = s.Shown
+		if s.Name == "single-ticket" {
+			if len(s.Items) != 2 || s.Items[0].Title != "#1563" || s.Items[1].Title != "" {
+				t.Errorf("the items %+v", s.Items)
+			}
+		}
+	}
+	if shown["single-ticket[0]/code"] != "single-ticket[#1563]/code" || shown["single-ticket[1]/code"] != "" || shown["single-ticket"] != "" {
+		t.Errorf("the steps show as %q", shown)
+	}
+}

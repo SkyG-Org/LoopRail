@@ -229,6 +229,9 @@ func (t *Tree) fill(f *Frame, n *Node) {
 		}
 		raw, cut := model.ItemValue(list, i, it.It)
 		it.Label, it.Name, it.Raw, it.Cut = model.Label(raw, i+1), model.Name(raw, i+1, of), raw, cut
+		if it.It != nil && it.It.Title != "" {
+			it.Label, it.Name = it.It.Title, model.Name("", i+1, of)+" · "+it.It.Title
+		}
 		if rail && n.S != nil {
 			it.Frame = t.frame(n.D.Step, n.Key+"["+strconv.Itoa(i)+"]", it.Loop)
 		}

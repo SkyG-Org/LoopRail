@@ -481,6 +481,54 @@ func TestAPersonsTitleStandsOverTheOperators(t *testing.T) {
 	}
 }
 
+// The title of a looprail step's item's run names the item in the step's
+// shown name, from the item's step events or from the operator's title
+// event, and a new title, as the next wave, names it anew. A title that
+// comes before its step makes no step, and the title of one loop's item
+// never names the next loop's.
+func TestAnItemRunsTitleNamesItsItem(t *testing.T) {
+	m, c := replay(t,
+		`{"event":"operator","kind":"title","step":"run-waves","item":0,"text":"wave 1"}`,
+	)
+	if len(m.Steps) != 0 || len(c.Steps) != 0 {
+		t.Fatalf("a title before its step made the steps %+v, changed %v", m.Steps, c.Steps)
+	}
+	apply := func(l string) Change {
+		t.Helper()
+		line, err := events.Decode([]byte(l))
+		if err != nil {
+			t.Fatalf("%s: %v", l, err)
+		}
+		return m.Apply(line)
+	}
+	shown := func(want, when string) {
+		t.Helper()
+		if got := m.ShownName("run-waves[0]/code"); got != want {
+			t.Errorf("the shown name %s = %q, not %q", when, got, want)
+		}
+	}
+	apply(`{"event":"step","step":"run-waves","status":"running","loops":1,"started_at":` + at(1) + `}`)
+	apply(`{"event":"step","step":"run-waves","item":0,"status":"running","loops":1,"started_at":` + at(1) + `}`)
+	apply(`{"event":"step","step":"run-waves[0]/code","status":"running","loops":1,"started_at":` + at(2) + `}`)
+	shown("run-waves[0]/code", "before a title")
+	c = apply(`{"event":"operator","kind":"title","step":"run-waves","item":0,"text":"wave 1"}`)
+	shown("run-waves[wave 1]/code", "once the operator titled it")
+	if !slices.Contains(c.Steps, "run-waves") || !slices.Contains(c.Steps, "run-waves[0]/code") {
+		t.Errorf("a title changed %v, not its step and the steps it names", c.Steps)
+	}
+	apply(`{"event":"step","step":"run-waves","item":0,"status":"running","loops":1,"started_at":` + at(1) + `,"title":"wave 2"}`)
+	shown("run-waves[wave 2]/code", "once its step event carried the next wave")
+	apply(`{"event":"step","step":"run-waves","item":0,"status":"passed","loops":1,"started_at":` + at(1) + `,"finished_at":` + at(3) + `}`)
+	shown("run-waves[wave 2]/code", "once it passed, with no title on the event")
+	apply(`{"event":"step","step":"run-waves","status":"passed","loops":1,"started_at":` + at(1) + `,"finished_at":` + at(3) + `}`)
+	apply(`{"event":"operator","kind":"title","step":"run-waves","item":0,"text":"wave 3"}`)
+	apply(`{"event":"step","step":"run-waves","status":"running","loops":2,"started_at":` + at(4) + `}`)
+	apply(`{"event":"step","step":"run-waves","item":0,"status":"running","loops":2,"started_at":` + at(4) + `}`)
+	shown("run-waves[0]/code", "in the next loop, whose run has no title yet")
+	apply(`{"event":"step","step":"run-waves","item":0,"status":"running","loops":2,"started_at":` + at(4) + `,"title":"wave 4"}`)
+	shown("run-waves[wave 4]/code", "in the next loop, once titled")
+}
+
 // Every turn the operator runs at once is kept, a batched note's steps
 // with it, and a run that starts again clears them.
 func TestTheOperatorsRunningTurns(t *testing.T) {

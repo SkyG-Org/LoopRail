@@ -40,9 +40,12 @@ const (
 	EntryReport EntryKind = "report"
 )
 
-// Title is the run's title the operator set, as title.txt holds it.
+// Title is the run's title the operator set, as title.txt holds it. Run
+// names the for_each item's run of a looprail step it titles instead, as
+// run-waves[0]/single-ticket[2], whose own operator/title.txt holds it.
 type Title struct {
 	Text string `json:"text"`
+	Run  string `json:"run,omitempty"`
 }
 
 // ScriptEffect names a script written, or the run of one.
@@ -171,7 +174,7 @@ func (e Entry) Hidden(hide func(string) string) Entry {
 		}
 	}
 	if e.Title != nil {
-		e.Title = &Title{Text: hide(e.Title.Text)}
+		e.Title = &Title{Text: hide(e.Title.Text), Run: e.Title.Run}
 	}
 	if e.Answer != nil {
 		a := *e.Answer

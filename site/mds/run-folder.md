@@ -157,12 +157,12 @@ Every run is run by a second looprail process, the [runner](glossary.md#runner).
 
 ## The operator folder
 
-A run with an operator gives it `operator/`, the only place it writes, as [The operator](operator.md#what-it-records) records it. [The operator](operator.md) says what each file is for.
+A run with an operator gives it `operator/`, the only place it writes but the `operator/title.txt` of a looprail step's item's run, as [The operator](operator.md#what-it-records) records it. [The operator](operator.md) says what each file is for.
 
 ```text
 operator/
   notes.md               a short note after each step, with the issues it saw
-  title.txt              the run's title it set, one line, replaced each time it is set
+  title.txt              the run's title it set, one line, replaced each time it is set; in a looprail step's item's run, which has no operator, the title the operator of the run above set for it
   status.jsonl           its status updates, one JSON line each, oldest first, and reports.jsonl its progress reports
   reflection.md          the reflection on the run, once asked for
   answers/<n>.md         its answer to a person's question

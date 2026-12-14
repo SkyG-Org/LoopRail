@@ -131,6 +131,9 @@ type Item struct {
 	OutputLog  string
 	StartState string
 	Tools      int
+	// Title is the title the operator gave the run of a looprail step's
+	// item, which the fronts show in place of its index, "" until then.
+	Title string
 	// Attempts are the item's tries before, the first and the latest;
 	// Dropped counts the others.
 	Attempts []Attempt
@@ -210,7 +213,11 @@ func (m *Run) step(ev *events.Step, c *Change) {
 		s.LoopPath = ev.LoopPath
 	}
 	m.ownLoop(s, ev, c)
+	title := s.itemTitle(ev.Item)
 	m.applyTo(s, ev)
+	if t := s.itemTitle(ev.Item); t != title {
+		m.retitled(s, *ev.Item, c)
+	}
 	m.heard(ev)
 	m.settleQuestions(ev, c)
 	m.settleWaits(ev, c)
@@ -299,6 +306,10 @@ func (s *Step) applyItem(ev *events.Step) {
 		it.Attempts = keepAttempt(it.Attempts, &it.Dropped, Attempt{Kind: kind, Status: it.Status, Started: it.Started, Finished: it.Finished,
 			Output: it.Output, Error: it.Error, Outcome: it.Outcome, Outputs: it.Outputs, Log: it.Log, OutputLog: it.OutputLog, StartState: it.StartState})
 		it.Output, it.Outputs, it.Log, it.OutputLog, it.StartState = "", nil, "", "", ""
+		it.Title = ""
+	}
+	if ev.Title != "" {
+		it.Title = ev.Title
 	}
 	it.Status, it.Error, it.Outcome = ev.Status, ev.Error, ev.Outcome
 	it.Started, it.Finished = ev.Started, ev.Finished
@@ -680,18 +691,35 @@ func ItemValue(list []any, i int, it *Item) (raw string, cut bool) {
 }
 
 // ItemName is the whole name of the item i, counted from 0, of the
-// for_each step s, as Name gives it, from its list when it is known.
+// for_each step s, as Name gives it, from its list when it is known, or
+// with the title of its run in place of its value.
 func (m *Run) ItemName(s *Step, i int) string {
 	raw, of := m.itemValue(s, i)
+	if t := runTitle(s, i); t != "" {
+		return Name("", i+1, of) + " · " + t
+	}
 	return Name(raw, i+1, of)
 }
 
 // ItemLabel is the label of the item i, counted from 0, of the for_each
-// step s, as Label gives it, from its list when it is known: what a row
-// of the item shows, as the Expert page's does from ItemLabels.
+// step s, as Label gives it, from its list when it is known, or the title
+// of its run: what a row of the item shows, as the Expert page's does from
+// ItemLabels and its title.
 func (m *Run) ItemLabel(s *Step, i int) string {
+	if t := runTitle(s, i); t != "" {
+		return t
+	}
 	raw, _ := m.itemValue(s, i)
 	return Label(raw, i+1)
+}
+
+// runTitle is the title the operator gave the run of the item i of the
+// looprail step s, which names it in place of its value, "" for none.
+func runTitle(s *Step, i int) string {
+	if it := s.Item(i); it != nil {
+		return it.Title
+	}
+	return ""
 }
 
 // ItemLabels is labels, the labels of the items of the for_each step s

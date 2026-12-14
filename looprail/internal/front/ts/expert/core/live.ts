@@ -1271,8 +1271,8 @@ namespace looprail.live {
     const said = (w: LooprailWaitView) => waitWords(w) + (w.left ? ', ' + w.left + ' left' : '');
     store.steps.forEach((v) => {
       if (v.earlier) return;
-      if (v.wait) out.push(v.name + ' ' + said(v.wait));
-      for (const it of v.items || []) if (it.wait) out.push(v.name + ' item ' + (it.index + 1) + ' ' + said(it.wait));
+      if (v.wait) out.push((v.shown || v.name) + ' ' + said(v.wait));
+      for (const it of v.items || []) if (it.wait) out.push((v.shown || v.name) + ' item ' + (it.index + 1) + ' ' + said(it.wait));
     });
     return out;
   }
@@ -1282,7 +1282,7 @@ namespace looprail.live {
   function named(status: string): string {
     const ns: string[] = [];
     store.steps.forEach((v) => {
-      if (!v.earlier && v.status === status) ns.push(v.name ?? '');
+      if (!v.earlier && v.status === status) ns.push(v.shown || v.name || '');
     });
     if (!ns.length) return '';
     if (ns.length === 1) return 'step ' + ns[0];

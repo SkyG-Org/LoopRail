@@ -47,6 +47,15 @@ or change anything on your own.
   run starts; the fronts show it above the looprail's name. Setting it again
   replaces it. A title a person set wins: while it stands, `notes.title`
   changes nothing and says so, so leave the title alone.
+- Each for_each item's run of a looprail step gets a title too, which the
+  fronts show in place of its index, as `single-ticket[#1563]` for
+  `single-ticket[2]`. Set it with `notes.title` and its `step`, as
+  `run-waves[0]/single-ticket[2]`, once the run starts: a few words from
+  its inputs that tell it from the runs beside it, as `#1563` for a
+  ticket's issue or `wave 3` for a wave. One run can cover several things
+  in turn, as one ticket-waves run covers every wave: title it again when
+  what it is on changes, which its steps' outputs say. A note turn's
+  prompt lists the runs that need one.
 - A note is one short paragraph and a list of the issues you saw. Write it
   with `notes.write`, naming the step, or no step for the run as a whole.
 - Read how far the run is with `run.progress`, how long its finished work

@@ -342,7 +342,7 @@ namespace looprail.detail {
     const st = state(v);
     const x = el('div', 'lv-x st-' + st);
     x.dataset.name = v.name;
-    x.append(head(v, st, named ? v.name : ''));
+    x.append(head(v, st, named ? v.shown || v.name : ''));
     const r = requestFor(v);
     if (r) x.append(ask(r, path));
     if (st === 'waiting' && v.wait) x.append(waitPart(v.wait, true));
@@ -440,7 +440,7 @@ namespace looprail.detail {
     s.append(el('p', 'lv-sub', runs.length + ' executions'));
     runs.forEach((v, i) => {
       const vs = state(v);
-      const d = details('lv-exec st-' + vs, v.name + '|exec', [stateWords(vs, live.until(v)), el('strong', 'lv-name', v.name), time(v.started, v.finished)], i === runs.length - 1);
+      const d = details('lv-exec st-' + vs, v.name + '|exec', [stateWords(vs, live.until(v)), el('strong', 'lv-name', v.shown || v.name), time(v.started, v.finished)], i === runs.length - 1);
       d.append(execution(v, path, false));
       s.append(d);
     });

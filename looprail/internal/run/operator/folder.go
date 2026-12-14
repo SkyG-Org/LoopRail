@@ -72,6 +72,18 @@ func Open(runDir string) (*Folder, error) {
 	return &Folder{root: filepath.Join(abs, Dir)}, nil
 }
 
+// Nested opens the operator folder of runDir, the run folder of a looprail
+// step's run inside this folder's run, hiding what it writes as this folder
+// does. The run's operator writes only its title there.
+func (f *Folder) Nested(runDir string) (*Folder, error) {
+	n, err := Open(runDir)
+	if err != nil {
+		return nil, err
+	}
+	n.hide = f.hide
+	return n, nil
+}
+
 // Root is the operator folder's absolute path.
 func (f *Folder) Root() string { return f.root }
 

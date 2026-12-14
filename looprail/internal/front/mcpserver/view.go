@@ -382,6 +382,7 @@ type SessionOutput struct {
 // StepOutput is one step of a RunOutput.
 type StepOutput struct {
 	Name     string     `json:"name" std:"step.step"`
+	Shown    string     `json:"shown,omitempty" std:"step.step,operator.kind,operator.step,operator.item,operator.text" jsonschema:"its name with each looprail step's item in it named by the title the operator gave its run, as run-waves[wave 3]/single-ticket[#1563]/code; absent when no such item has a title"`
 	LoopPath string     `json:"loop_path,omitempty" std:"step.loop_path" jsonschema:"on a step of a looprail step's run, its name with the loop of each looprail step above it, as w@3[0]/ci"`
 	Kind     string     `json:"kind,omitempty" std:"design.steps.kind"`
 	Status   string     `json:"status" std:"step.status"`
@@ -421,6 +422,7 @@ type StepOutput struct {
 type ItemOutput struct {
 	Index      int            `json:"index" std:"step.item"`
 	Label      string         `json:"label,omitempty" std:"step.label" jsonschema:"the item's value as JSON, cut"`
+	Title      string         `json:"title,omitempty" std:"operator.kind,operator.step,operator.item,operator.text" jsonschema:"the title the operator gave the run of a looprail step's item, which names it in place of its index, as #1563"`
 	Status     string         `json:"status" std:"step.status"`
 	Error      string         `json:"error,omitempty" std:"step.error" jsonschema:"the first line of the item's error"`
 	Outcome    string         `json:"outcome,omitempty" std:"step.outcome"`
@@ -741,6 +743,9 @@ func waitOutput(w *model.Wait, now time.Time) WaitOutput {
 // what its wait waits for while the step shows no other wait.
 func runStepOutput(m *model.Run, s *model.Step, now time.Time, files bool) StepOutput {
 	so := stepOutput(s, now, files)
+	if shown := m.ShownName(s.Name); shown != s.Name {
+		so.Shown = shown
+	}
 	if w := m.WaitOf(s.Name, nil); w != nil && so.Waiting == "" {
 		so.Waiting = w.Description
 	}
@@ -797,7 +802,7 @@ func shortItems(so *StepOutput) {
 // itemOutput is the item it of a for_each step.
 func itemOutput(it *model.Item) ItemOutput {
 	ie, _, _ := strings.Cut(it.Error, "\n")
-	return ItemOutput{Index: it.Index, Label: it.Label, Status: it.Status, Error: ie, Outcome: it.Outcome, Started: it.Started,
+	return ItemOutput{Index: it.Index, Label: it.Label, Title: it.Title, Status: it.Status, Error: ie, Outcome: it.Outcome, Started: it.Started,
 		Finished: it.Finished, Model: it.Model, Output: it.Output, Tokens: it.Tokens, Outputs: it.Outputs, Tools: it.Tools, Log: it.Log,
 		OutputLog: it.OutputLog, StartState: it.StartState, Tries: len(it.Attempts) + it.Dropped}
 }

@@ -144,6 +144,9 @@ interface LooprailItemView {
   dropped?: number;
   index: number;
   label?: string;
+  // title is the title the operator gave the run of a looprail step's item,
+  // which names it in place of its label.
+  title?: string;
   status: string;
   error?: string;
   outcome?: string;
@@ -208,6 +211,9 @@ interface LooprailStepView {
   dropped?: number;
   cut?: number[];
   name?: string;
+  // shown is name with each looprail step's item in it named by its
+  // run's title, as run-waves[wave 3]/code; absent when none has one.
+  shown?: string;
   path?: string;
   loop_path?: string;
   earlier?: boolean;

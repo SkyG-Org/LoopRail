@@ -743,7 +743,7 @@ func (t *turnState) event(e operator.Entry) (engine.OperatorEvent, bool) {
 		}
 		return engine.OperatorEvent{Kind: engine.OperatorNote, Step: e.Note.Step, Text: hide(text)}, true
 	case operator.EntryTitle:
-		return engine.OperatorEvent{Kind: engine.OperatorTitle, Text: operator.CleanTitle(hide(e.Title.Text))}, true
+		return titleEvent(e.Title.Run, operator.CleanTitle(hide(e.Title.Text))), true
 	case operator.EntryStatus:
 		// read hid the entry's secrets already.
 		u := statusUpdate(*e.Status)

@@ -487,6 +487,7 @@ namespace looprail.items {
     let n = loopback.named(raw, i);
     const b = !given(raw) || raw === '' || n.bare ? borrow(kids) : null;
     if (b) n = { text: b.text, full: 'item ' + (i + 1) + ' · ' + b.full, title: true };
+    if (it && it.title) n = { text: it.title, full: 'item ' + (i + 1) + ' · ' + it.title, title: true };
     return {
       index: i,
       raw,

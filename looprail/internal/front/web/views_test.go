@@ -409,3 +409,31 @@ func TestTheEndCarriesTheRunsOutputs(t *testing.T) {
 		t.Errorf("the server's outputs %v", got)
 	}
 }
+
+// The page names a step of a looprail step's item's run by the item's
+// title, from the item's step event, and keys it on its name; a step of an
+// item with no title, or of none, shows no other name.
+func TestTheStepListNamesANestedStepByItsItemsTitle(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	now := time.Now().UTC()
+	zero, one := 0, 1
+	a.feed(t,
+		events.Run{Event: "run", State: events.RunRunning, Dir: dir},
+		events.Step{Event: "step", Step: "single-ticket", Status: "running", Loops: 1, Started: &now},
+		events.Step{Event: "step", Step: "single-ticket", Item: &zero, Status: "running", Loops: 1, Started: &now, Title: "#1563"},
+		events.Step{Event: "step", Step: "single-ticket", Item: &one, Status: "running", Loops: 1, Started: &now},
+		events.Step{Event: "step", Step: "single-ticket[0]/code", Status: "running", Loops: 1, Started: &now},
+		events.Step{Event: "step", Step: "single-ticket[1]/code", Status: "running", Loops: 1, Started: &now},
+	)
+	s := steps(a.snapshot(t))
+	if s["single-ticket[0]/code"]["shown"] != "single-ticket[#1563]/code" {
+		t.Errorf("the titled item's step %v", s["single-ticket[0]/code"])
+	}
+	if _, ok := s["single-ticket[1]/code"]["shown"]; ok {
+		t.Errorf("the untitled item's step %v", s["single-ticket[1]/code"])
+	}
+	if _, ok := s["single-ticket"]["shown"]; ok {
+		t.Errorf("the looprail step %v", s["single-ticket"])
+	}
+}

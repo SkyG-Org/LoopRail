@@ -161,7 +161,11 @@ type stepView struct {
 	// that a send-back cut short, which no attempt keeps.
 	Cut  []int  `json:"cut,omitempty"`
 	Name string `json:"name"`
-	Path string `json:"path"`
+	// Shown is Name with each looprail step's item in it named by its
+	// run's title, as run-waves[wave 3]/single-ticket[#1563]/code; absent
+	// when no such item has a title. The page shows it, and keys on Name.
+	Shown string `json:"shown,omitempty"`
+	Path  string `json:"path"`
 	// LoopPath is the name with the loop of each looprail step above it,
 	// and Earlier marks a step of an earlier loop of one of them, named by
 	// its loop path, which no page path draws.
@@ -225,10 +229,13 @@ type roundView struct {
 }
 
 type itemView struct {
-	Attempts []attemptView  `json:"attempts,omitempty"`
-	Dropped  int            `json:"dropped,omitempty"`
-	Index    int            `json:"index"`
-	Label    string         `json:"label,omitempty"`
+	Attempts []attemptView `json:"attempts,omitempty"`
+	Dropped  int           `json:"dropped,omitempty"`
+	Index    int           `json:"index"`
+	Label    string        `json:"label,omitempty"`
+	// Title is the title the operator gave the run of a looprail step's
+	// item, which names it in place of its label.
+	Title    string         `json:"title,omitempty"`
 	Status   string         `json:"status"`
 	Error    string         `json:"error,omitempty"`
 	Outcome  string         `json:"outcome,omitempty"`
@@ -650,6 +657,9 @@ func stepOf(s *model.Step, run *model.Run) *stepView {
 		Files: s.Files, Waiting: s.Waiting, Outputs: s.Outputs, Retry: s.Retry, Feedback: s.Feedback, Tools: s.Tools, Note: s.Note,
 		OutputLog: s.OutputLog, StartState: s.StartState}
 	v.LoopPath, v.Earlier = s.LoopPath, s.Earlier
+	if shown := run.ShownName(s.Name); shown != s.Name {
+		v.Shown = shown
+	}
 	for _, r := range s.Rounds {
 		v.Rounds = append(v.Rounds, roundView{N: r.N, Name: model.LoopName(r.N), Status: r.Status, Started: r.Started, Finished: r.Finished, Items: r.Items})
 	}
@@ -685,7 +695,7 @@ func itemsOf(items []*model.Item) []*itemView {
 	}
 	out := make([]*itemView, 0, len(items))
 	for _, it := range items {
-		v := &itemView{Dropped: it.Dropped, Index: it.Index, Label: it.Label, Status: it.Status, Error: it.Error, Outcome: it.Outcome,
+		v := &itemView{Dropped: it.Dropped, Index: it.Index, Label: it.Label, Title: it.Title, Status: it.Status, Error: it.Error, Outcome: it.Outcome,
 			Started: it.Started, Finished: it.Finished, Model: it.Model, Output: it.Output, Tokens: it.Tokens, Outputs: it.Outputs,
 			StartState: it.StartState}
 		for _, a := range it.Attempts {

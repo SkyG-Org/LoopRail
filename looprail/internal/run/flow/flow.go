@@ -476,7 +476,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Within:    cfg.Within,
 		Attention: attention,
 		Limits:    cfg.Limits,
-		Observer:  obs,
+		Observer:  titled{observers: obs, dir: cfg.Dir},
 		RunDir:    cfg.Dir,
 		Log:       rec.Log(),
 		Tmpdirs:   tmp,
@@ -766,4 +766,20 @@ func openSignals(cfg Config, cont bool) *engine.Signals {
 	}
 	signals.Open(cfg.File, func(sig engine.Signal) engine.SignalAnswer { return rundir.KeepSignal(cfg.Dir, sig) })
 	return signals
+}
+
+// titled gives each item's event of a looprail step the title of the
+// item's run, which its run folder under dir, the run's folder, keeps,
+// before the observers hear it: the fronts name the item by it in place of
+// its index. The run's operator sets it, and a person's wins.
+type titled struct {
+	observers
+	dir string
+}
+
+func (t titled) Changed(ev engine.Event, steps []engine.StepState) {
+	if ev.Item != nil && ev.Kind == spec.KindLooprail && ev.Loops > 0 {
+		ev.Title = rundir.RunTitle(rundir.ItemRunDir(t.dir, ev.Step, ev.Loops, *ev.Item))
+	}
+	t.observers.Changed(ev, steps)
 }
