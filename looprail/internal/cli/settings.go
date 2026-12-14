@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/feature"
 	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/update"
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
@@ -66,15 +67,24 @@ func settingsExit(err error) int {
 }
 
 // applySettings resolves the run's notifications over the config file,
-// and merges --kind-limit over its global caps, kind by kind.
-func (o *runOptions) applySettings(f *userconfig.File) error {
+// merges --kind-limit over its global caps, kind by kind, and reads the
+// flag features.gen, with getenv's LOOPRAIL_FEATURE_GEN over it.
+func (o *runOptions) applySettings(f *userconfig.File, getenv func(string) string) error {
 	r, err := notify.Resolve(o.notifyFlags, nil, f.Notify())
 	if err != nil {
 		return err
 	}
 	o.notify = r
 	o.kinds = withKindLimits(f.KindLimits(), o.kinds)
+	o.gen = genOn(f, getenv)
 	return nil
+}
+
+// genOn says whether the flag features.gen is on in f, with getenv's
+// LOOPRAIL_FEATURE_GEN over it: the run's operator then writes reports,
+// and the page offers the Gen view.
+func genOn(f *userconfig.File, getenv func(string) string) bool {
+	return userconfig.Feature(f, userconfig.Environment{Getenv: getenv}, feature.Gen)
 }
 
 // withKindLimits is the config file's global caps with the --kind-limit

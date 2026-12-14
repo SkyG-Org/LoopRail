@@ -104,7 +104,7 @@ func (r *fakeRun) startArgv(cfg Config, argv []string) *Operator {
 		r.t.Fatal(err)
 	}
 	cfg.Dir, cfg.File, cfg.Self = r.dir, f, []string{"/bin/true"}
-	cfg.NoReports = cfg.NoReports || !r.reports
+	cfg.Reports = cfg.Reports || r.reports
 	cfg.Emit = func(ev engine.OperatorEvent) {
 		r.mu.Lock()
 		defer r.mu.Unlock()

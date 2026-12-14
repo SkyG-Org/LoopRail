@@ -1,6 +1,14 @@
 # Progress reports
 
-This page covers the progress report the [operator](operator.md#what-the-operator-is) writes for the [Gen view](simple-page.md#the-gen-view) of the web page: its format, its limits, how it is checked and when the operator writes one. The operator's other turns are in [The operator](operator.md#what-it-does-on-each-event).
+This page covers the progress report the [operator](operator.md#what-the-operator-is) writes for the [Gen view](simple-page.md#the-gen-view) of the web page: how to turn it on, its format, its limits, how it is checked and when the operator writes one. The operator's other turns are in [The operator](operator.md#what-it-does-on-each-event).
+
+## Turning it on
+
+The Gen view is a preview behind the [feature flag](configuration.md#feature-flags) `features.gen`, which is off by default. Turn it on with `looprail config set features.gen true`, or for one shell with `LOOPRAIL_FEATURE_GEN=on`.
+
+- Off, a run's operator takes no report turn, so no model spend goes to one, and the pages offer Simple and Expert alone. Its other turns are the same.
+- A run reads the flag once, as it starts: `run`, `runs resume`, or `looprail mcp` from its own config file and environment, read again for each run. Turning it on or off later starts or stops no report turn in a run that is going.
+- The page reads the flag of the process that serves it, `run --web` or `runs status --web`, whichever process runs the run. Off, a run that recorded reports shows no Gen entry, and its `report` events stay in the run folder. On, a run that wrote no report shows the Gen view with the run drawn by rule.
 
 ## What a report is
 

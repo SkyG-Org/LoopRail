@@ -79,6 +79,10 @@ type Options struct {
 	// the process that starts the runner resolved it: the runner reads no
 	// configuration of its own.
 	Notify notify.Settings `json:"notify"`
+	// Gen is the flag features.gen as the process that starts the runner
+	// read it: on, the run's operator takes the report turns of the Gen
+	// view; off, it writes no report.
+	Gen bool `json:"gen,omitempty"`
 	// KillAfter, when set, has the runner stop the run when the process
 	// that started it goes away, or when its stdin ends, and kill its own
 	// process group if the run has not stopped that long after, as
@@ -364,7 +368,7 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 	}
 	code, err := flow.Run(ctx, flow.Config{
 		File: f, Static: static, Sets: opts.Sets, Dir: dir, Mode: opts.Mode, Force: opts.Force, Redo: opts.Redo,
-		Unattended: opts.Unattended, Resume: resume,
+		Unattended: opts.Unattended, Resume: resume, Reports: opts.Gen,
 		Limits:    spec.ResolveLimits(f.Limits, f.ChildLimits(), opts.Limits),
 		KindSlots: KindSlots(opts.Kinds),
 		Gate:      ctl.gate,

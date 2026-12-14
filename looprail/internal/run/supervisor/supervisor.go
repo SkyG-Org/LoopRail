@@ -27,6 +27,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/feature"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/nixshell"
 	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
@@ -467,7 +468,8 @@ func (s *Supervisor) spawn(r *run, mode Mode, inputs string, unattended bool) er
 		Env:  slices.Concat(s.env(), []string{EnvKillAfter + "=" + s.cfg.KillAfter.String(), telemetry.EnvVia + "=" + string(telemetry.ViaMCP)}),
 		Attr: childAttr(), Wait: p.wait, Stderr: errW,
 	}
-	rp, err := start.Start(runner.Options{Path: r.file, Inputs: inputs, Dir: r.dir, Mode: flowMode, Kinds: s.cfg.KindLimits, Via: telemetry.ViaMCP, Command: "run", Unattended: unattended, Notify: s.notifySettings(r)})
+	settings, gen := s.runSettings(r)
+	rp, err := start.Start(runner.Options{Path: r.file, Inputs: inputs, Dir: r.dir, Mode: flowMode, Kinds: s.cfg.KindLimits, Via: telemetry.ViaMCP, Command: "run", Unattended: unattended, Notify: settings, Gen: gen})
 	if err != nil {
 		errW.Close()
 		lock.Close()
@@ -714,31 +716,40 @@ func (s *Supervisor) Watching() bool {
 	return s.watching()
 }
 
-// notifySettings are the notifications of r's run, resolved as run resolves
-// them with no flag: a run the MCP server starts notifies as one a person
-// starts, and says it was started with --std, as the server drives it over
-// the event stream. Its notify command is the server's, from Env or the
-// config file under Env's home, read again for each run, and never a tool
-// call's. A config file that cannot be used means no notifications.
-func (s *Supervisor) notifySettings(r *run) notify.Settings {
+// runSettings are what r's run takes from the server's settings: Env, and
+// the config file under Env's home, read again for each run and never from
+// a tool call. A config file that cannot be used means no notifications
+// and every feature flag off.
+//
+// The notifications are resolved as run resolves them with no flag: a run
+// the MCP server starts notifies as one a person starts, and says it was
+// started with --std, as the server drives it over the event stream. gen
+// is the flag features.gen, with LOOPRAIL_FEATURE_GEN in Env over it, as
+// run reads it: on, the run's operator writes reports.
+func (s *Supervisor) runSettings(r *run) (settings notify.Settings, gen bool) {
 	f, err := userconfig.Load(lookupEnv(s.cfg.Env, "HOME"))
 	if err != nil {
-		s.logf("run %s: no notifications: %v", r.id, err)
-		return notify.Settings{}
+		s.logf("run %s: no notifications and no feature flags: %v", r.id, err)
+		return notify.Settings{}, false
 	}
 	for _, w := range f.Warnings {
 		s.logf("run %s: %s", r.id, w)
 	}
+	env := userconfig.Environment{Getenv: func(key string) string { return lookupEnv(s.cfg.Env, key) }}
+	if err := userconfig.CheckEnvironment(env); err != nil {
+		s.logf("run %s: %v", r.id, err)
+	}
+	gen = userconfig.Feature(f, env, feature.Gen)
 	res, err := notify.Resolve(notify.Flags{}, s.cfg.Env, f.Notify())
 	if err != nil {
 		s.logf("run %s: no notifications: %v", r.id, err)
-		return notify.Settings{}
+		return notify.Settings{}, gen
 	}
 	res.Started = notify.StartedStd
 	if !res.On() {
 		res.Command = ""
 	}
-	return res.Settings
+	return res.Settings, gen
 }
 
 // lookupEnv is key's value in env, KEY=value with the last one winning, or

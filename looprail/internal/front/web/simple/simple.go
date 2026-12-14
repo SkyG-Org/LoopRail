@@ -180,12 +180,12 @@ func Page(v View) ([]byte, error) {
 // Selector is the selector of the run's views, the views part, which the
 // Expert page draws from the Simple page's changes too: Simple, marked
 // current, Expert, Setup, and State with its count once the run's design
-// says it keeps state; and first, for a run with an operator, Gen, marked
-// current on the Gen view. Its addresses are relative to the one token both
-// pages are served under.
+// says it keeps state; and first, for a run with an operator while the flag
+// features.gen is on, Gen, marked current on the Gen view. Its addresses
+// are relative to the one token both pages are served under.
 func (v View) Selector() render.Selector {
 	s := render.Selector{Simple: "simple", Expert: "expert", View: "overview", Label: "Views of the run", State: v.KeepsState, Changes: v.Changes, Here: "simple"}
-	if v.Operator != nil {
+	if v.OffersGen {
 		s.Gen = GenURL
 	}
 	if v.Gen != nil {

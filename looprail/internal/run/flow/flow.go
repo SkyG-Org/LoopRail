@@ -178,6 +178,10 @@ type Config struct {
 	// Resume is the command that continues the run, attended, which an
 	// unattended run records with the question it stopped at.
 	Resume string
+	// Reports has the run's operator take the report turns of the Gen
+	// view, as the flag features.gen says when the run starts. Off, it
+	// writes no report.
+	Reports bool
 	// Signals is the entry point by which a signal from outside the run
 	// reaches its wait steps on until.signal (LRP-0044), which the caller
 	// hands its front ends. Nil makes one. A looprail step's run takes none,
@@ -429,7 +433,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		if cfg.Front != nil && !cfg.Unattended {
 			ask = &recorded{a: cfg.Front, rec: rec, track: &tracker{}}
 		}
-		op = makeOperator(OperatorSeat{Dir: cfg.Dir, File: f, Slots: slots, Emit: operatorSink(cfg.Dir, rec, cfg.Front), Watch: watch, Ask: ask})
+		op = makeOperator(OperatorSeat{Dir: cfg.Dir, File: f, Slots: slots, Emit: operatorSink(cfg.Dir, rec, cfg.Front), Watch: watch, Ask: ask, Reports: cfg.Reports})
 	}
 	if h, ok := op.(operator.Handle); ok {
 		if of, ok := cfg.Front.(OperatorFront); ok {

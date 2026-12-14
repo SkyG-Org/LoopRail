@@ -77,7 +77,7 @@ func (g *genRun) report(body string) gen.Result {
 }
 
 func (g *genRun) view() View {
-	return Build(Input{Run: g.run, Now: g.at, Waits: g.w, View: ViewGen})
+	return Build(Input{Run: g.run, Now: g.at, Waits: g.w, View: ViewGen, Gen: true})
 }
 
 func (g *genRun) page() string {
@@ -401,11 +401,11 @@ func TestGenIsOfferedOnlyWithAnOperator(t *testing.T) {
 	if s := g.view().Selector(); s.Gen != GenURL || s.Here != ViewGen {
 		t.Errorf("on the Gen view the selector is %+v", s)
 	}
-	if s := Build(Input{Run: g.run, Now: g.at, Waits: g.w}).Selector(); s.Gen != GenURL || s.Here != "simple" {
+	if s := Build(Input{Run: g.run, Now: g.at, Waits: g.w, Gen: true}).Selector(); s.Gen != GenURL || s.Here != "simple" {
 		t.Errorf("on the Simple page the selector is %+v", s)
 	}
 	run, w := runOf(genDesign(), &events.Run{Event: "run", State: events.RunRunning})
-	v := Build(Input{Run: run, Now: g.at, Waits: w, View: ViewGen})
+	v := Build(Input{Run: run, Now: g.at, Waits: w, View: ViewGen, Gen: true})
 	if v.Gen != nil || v.Selector().Gen != "" || v.Selector().Here != "simple" {
 		t.Errorf("with no operator: gen %v, selector %+v", v.Gen, v.Selector())
 	}
@@ -415,6 +415,13 @@ func TestGenIsOfferedOnlyWithAnOperator(t *testing.T) {
 	}
 	if strings.Contains(string(page), `data-to="gen"`) || strings.Contains(string(page), `data-part="gen"`) {
 		t.Errorf("a run with no operator offers Gen")
+	}
+	// With the flag features.gen off, a run with an operator, even one that
+	// recorded a report, offers no Gen, and the Gen view is the Simple page.
+	g.report(`{"v":1,"title":"Working","body":[]}`)
+	off := Build(Input{Run: g.run, Now: g.at, Waits: g.w, View: ViewGen})
+	if off.Gen != nil || off.OffersGen || off.Selector().Gen != "" || off.Selector().Here != "simple" || off.Layers == nil {
+		t.Errorf("with the flag off: gen %v, selector %+v", off.Gen, off.Selector())
 	}
 }
 
@@ -459,7 +466,7 @@ func TestTheGenViewOfRecordedRuns(t *testing.T) {
 			if err != nil || len(res.Drops) > 0 {
 				t.Errorf("%s: the report drops %q, %v", name, res.Drops, err)
 			}
-			v := r.view(Input{View: ViewGen})
+			v := r.view(Input{View: ViewGen, Gen: true})
 			if v.Gen == nil || !v.Gen.Report {
 				t.Fatalf("%s at %d: no Gen view", name, s.line)
 			}

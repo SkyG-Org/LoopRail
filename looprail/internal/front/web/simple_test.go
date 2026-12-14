@@ -218,36 +218,44 @@ func TestTheViewStreamSendsOnlyThePartsNamed(t *testing.T) {
 }
 
 // The Gen view, simple?view=gen, is offered and served only for a run
-// with an operator, live and once it ended, as runs status --web opens it;
-// for a run with none, no page names it, and its address sends the
-// browser to the Simple page.
-func TestGenIsServedOnlyForARunWithAnOperator(t *testing.T) {
-	for _, op := range []bool{true, false} {
-		for _, ended := range []bool{false, true} {
-			a := attachTo(t, t.TempDir())
-			started := time.Now()
-			a.feed(t, events.Run{Event: "run", State: events.RunRunning, Controls: true, Operator: op},
-				events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "build", Kind: "shell"}}},
-				events.Step{Event: "step", Step: "build", Status: "running", Loops: 1, Started: &started})
-			if ended {
-				a.feed(t, events.Step{Event: "step", Step: "build", Status: "passed", Loops: 1, Started: &started, Finished: &started},
-					events.Run{Event: "run", State: events.RunDone}, events.Done{Event: "done", Exit: 0})
-			}
-			if err := a.w.Begin(Page{}); err != nil {
-				t.Fatal(err)
-			}
-			gen := getPath(a.w, simple.GenURL)
-			body := getPath(a.w, "simple").Body.String()
-			offered := strings.Contains(body, `data-to="gen"`)
-			switch {
-			case op && (gen.Code != http.StatusOK || !strings.Contains(gen.Body.String(), `data-view="gen"`) || !strings.Contains(gen.Body.String(), `aria-current="page" title="The operator's progress report on this run">Gen</a>`)):
-				t.Errorf("operator, ended %v: the Gen view answers %d %.300s", ended, gen.Code, gen.Body.String())
-			case op && !offered:
-				t.Errorf("operator, ended %v: the Simple page offers no Gen", ended)
-			case !op && (gen.Code != http.StatusFound || !strings.HasSuffix(gen.Header().Get("Location"), "/simple")):
-				t.Errorf("no operator, ended %v: the Gen view answers %d to %q", ended, gen.Code, gen.Header().Get("Location"))
-			case !op && offered:
-				t.Errorf("no operator, ended %v: the Simple page offers Gen", ended)
+// with an operator while the flag features.gen is on, live and once it
+// ended, as runs status --web opens it. With the flag off, or for a run
+// with no operator, no page names it, even for a run that recorded a
+// report, and its address sends the browser to the Simple page, keeping
+// open.
+func TestGenIsServedOnlyForARunWithAnOperatorAndTheFlag(t *testing.T) {
+	for _, flag := range []bool{true, false} {
+		for _, op := range []bool{true, false} {
+			for _, ended := range []bool{false, true} {
+				a := attachTo(t, t.TempDir())
+				started := time.Now()
+				a.feed(t, events.Run{Event: "run", State: events.RunRunning, Controls: true, Operator: op},
+					events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "build", Kind: "shell"}}},
+					events.Step{Event: "step", Step: "build", Status: "running", Loops: 1, Started: &started})
+				if op {
+					a.feed(t, events.Operator{Event: "operator", Kind: "report", Text: "Working", Report: json.RawMessage(`{"v":1,"title":"Working","body":[]}`)})
+				}
+				if ended {
+					a.feed(t, events.Step{Event: "step", Step: "build", Status: "passed", Loops: 1, Started: &started, Finished: &started},
+						events.Run{Event: "run", State: events.RunDone}, events.Done{Event: "done", Exit: 0})
+				}
+				if err := a.w.Begin(Page{Gen: flag}); err != nil {
+					t.Fatal(err)
+				}
+				gen := getPath(a.w, simple.GenURL+"&open=now")
+				body := getPath(a.w, "simple").Body.String()
+				offered := strings.Contains(body, `data-to="gen"`)
+				want := op && flag
+				switch {
+				case want && (gen.Code != http.StatusOK || !strings.Contains(gen.Body.String(), `data-view="gen"`) || !strings.Contains(gen.Body.String(), `aria-current="page" title="The operator's progress report on this run">Gen</a>`)):
+					t.Errorf("flag %v, operator, ended %v: the Gen view answers %d %.300s", flag, ended, gen.Code, gen.Body.String())
+				case want && !offered:
+					t.Errorf("flag %v, operator, ended %v: the Simple page offers no Gen", flag, ended)
+				case !want && (gen.Code != http.StatusFound || !strings.HasSuffix(gen.Header().Get("Location"), "/simple?open=now")):
+					t.Errorf("flag %v, operator %v, ended %v: the Gen view answers %d to %q", flag, op, ended, gen.Code, gen.Header().Get("Location"))
+				case !want && offered:
+					t.Errorf("flag %v, operator %v, ended %v: the Simple page offers Gen", flag, op, ended)
+				}
 			}
 		}
 	}

@@ -58,7 +58,7 @@ func TestConfigTakesAFeatureFlag(t *testing.T) {
 	if code, out, _ := runConfig(t, home, nil, "config", "unset", "features.x"); code != 0 || out != "features.x is unset: the default, false, is in force.\n" {
 		t.Errorf("unset: exit %d, %q", code, out)
 	}
-	if got := completions(processEnviron(), []string{"config", "set", "fea"}).values(); !slices.Equal(got, []string{"features.x"}) {
+	if got := completions(processEnviron(), []string{"config", "set", "fea"}).values(); !slices.Equal(got, []string{"features.gen", "features.x"}) {
 		t.Errorf("completion of the key: %v", got)
 	}
 	if got := completions(processEnviron(), []string{"config", "set", "features.x", ""}).values(); !slices.Equal(got, []string{"true", "false"}) {

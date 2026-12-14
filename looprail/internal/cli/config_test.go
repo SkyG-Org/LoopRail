@@ -429,7 +429,7 @@ func TestKindLimitsMergeOverTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := opts.applySettings(f); err != nil {
+	if err := opts.applySettings(f, nil); err != nil {
 		t.Fatal(err)
 	}
 	if opts.kinds["agent"] != 5 || opts.kinds["shell"] != 20 || len(opts.kinds) != 2 {
@@ -437,6 +437,45 @@ func TestKindLimitsMergeOverTheFile(t *testing.T) {
 	}
 	if got := withKindLimits(f.KindLimits(), map[string]int{"agent": 5}); got["agent"] != 5 || got["shell"] != 20 {
 		t.Errorf("mcp: kinds %v", got)
+	}
+}
+
+// run and runs resume read features.gen through applySettings, and the
+// page through webGen: off with no file and no variable, on from the file
+// or LOOPRAIL_FEATURE_GEN=on, and off under LOOPRAIL_FEATURE_GEN=off over
+// a file that turns it on. The run carries it to its runner as Gen.
+func TestTheGenFlagReachesTheRunAndThePage(t *testing.T) {
+	t.Parallel()
+	gen := func(home string, vars ...string) (run, page bool) {
+		t.Helper()
+		f, err := userconfig.Load(home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		env := environ{vars: append([]string{"HOME=" + home}, vars...)}
+		opts, err := parseRunArgs([]string{"wf.toml"}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := opts.applySettings(f, env.get); err != nil {
+			t.Fatal(err)
+		}
+		return opts.run().Gen, webGen(env)
+	}
+	none := t.TempDir()
+	if run, page := gen(none); run || page {
+		t.Errorf("with no file and no variable: run %v, page %v", run, page)
+	}
+	if run, page := gen(none, "LOOPRAIL_FEATURE_GEN=on"); !run || !page {
+		t.Errorf("under LOOPRAIL_FEATURE_GEN=on: run %v, page %v", run, page)
+	}
+	on := t.TempDir()
+	writeUserConfig(t, on, "[features]\ngen = true\n")
+	if run, page := gen(on); !run || !page {
+		t.Errorf("with features.gen = true: run %v, page %v", run, page)
+	}
+	if run, page := gen(on, "LOOPRAIL_FEATURE_GEN=off"); run || page {
+		t.Errorf("under LOOPRAIL_FEATURE_GEN=off over the file: run %v, page %v", run, page)
 	}
 }
 
