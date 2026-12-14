@@ -160,6 +160,7 @@ var wholeGuides = []struct{ file, id, title string }{
 	{"simple-page.md", "simple-page", "The simple page"},
 	{"state-view.md", "state-view", "The State view"},
 	{"progress-reports.md", "progress-reports", "Progress reports"},
+	{"item-run-titles.md", "item-run-titles", "Titles of item runs"},
 }
 
 // onDocs are the guides the docs page shows, not this one, by file name. A
@@ -182,7 +183,7 @@ var groups = []nav{
 	{label: "The --web server", sub: []nav{{id: "routes"}, {id: "before-the-file-loads"}, {id: "the-operators-replies-and-content"}}},
 	{label: "Common patterns and failures", sub: []nav{{id: "examples"}, {id: "answering-a-failure"}, {id: "changing-a-step-for-one-run"}}},
 	{label: "The operator", sub: []nav{
-		{id: "what-the-operator-is"}, {id: "turning-it-on"}, {id: "what-it-does-on-each-event"}, {id: "the-runs-title"},
+		{id: "what-the-operator-is"}, {id: "turning-it-on"}, {id: "what-it-does-on-each-event"}, {id: "the-runs-title"}, {id: "item-run-titles"},
 		{id: "a-failure-from-question-to-fix-to-retry"}, {id: "asking-you-to-run-a-command"}, {id: "notes-and-stuck-checks"}, {id: "status-updates-and-estimates"}, {id: "asking-it-a-question"},
 		{id: "progress-reports"},
 		{id: "self-reflect"}, {id: "where-each-run-mode-shows-it"}, {id: "its-budget-and-its-slot"}, {id: "its-sessions"},

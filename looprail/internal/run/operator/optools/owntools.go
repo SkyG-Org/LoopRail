@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -26,6 +27,7 @@ type notesWriteIn struct {
 
 type notesTitleIn struct {
 	Title string `json:"title" jsonschema:"A few words on what this run is doing, drawn from its inputs, on one line."`
+	Step  string `json:"step,omitempty" jsonschema:"A for_each item's run of a looprail step to title instead of the run, as <step>[<item>], or run-waves[0]/single-ticket[2] in a looprail step's run, as run_status names its steps; none for the run itself."`
 }
 
 type scriptWriteIn struct {
@@ -45,7 +47,7 @@ func (s *Server) ownTools() []tool {
 		{"notes.write", typed(s.notesWrite),
 			"Append a note to operator/notes.md: one short paragraph on a step, or on the run when no step is named, and the issues seen. Status shows it on the step's line."},
 		{"notes.title", typed(s.notesTitle),
-			"Set the run's title to a few words on what this run is doing, drawn from its inputs, as \"Fix flaky trail test\": one line of at most 80 characters, written to operator/title.txt and shown above the looprail's name. Setting it again replaces it. While a title a person set stands, it writes nothing and answers with theirs."},
+			"Set the run's title to a few words on what this run is doing, drawn from its inputs, as \"Fix flaky trail test\": one line of at most 80 characters, written to operator/title.txt and shown above the looprail's name. With step, it titles that for_each item's run of a looprail step instead, as \"#1563\" or \"wave 3\", in that run's operator/title.txt: the title is the run's name wherever its parent shows it, as single-ticket[#1563] in place of single-ticket[2]. Setting it again replaces it. While a title a person set stands, it writes nothing and answers with theirs."},
 		{"script.write", typed(s.scriptWrite),
 			"Validate a Starlark script and, when it is valid, save it as operator/scripts/<name>.star, replacing one of that name, with the run's secrets hidden as [env.NAME]. A script that is not valid is not saved: its problems come back with line and column. A script may use [env.NAME] for a run's secret inside a string literal, as \"[env.NAME]\" but not a raw r\"...\" one: script.run runs it with the real value, escaped for the literal. The saved file, its run records and the results hide the whole secret only: a part of it or a value computed from it, such as a slice, a prefix or its characters, is kept as it is, so never print or return one."},
 		{"script.run", (*Server).addScriptRun,
@@ -113,8 +115,9 @@ type titleOut struct {
 	Done string `json:"done,omitempty"`
 }
 
-// notesTitle sets the run's title, unless a person's stands, which it
-// leaves alone and answers with.
+// notesTitle sets the run's title, or with a step the title of that
+// for_each item's run, unless a person's stands, which it leaves alone and
+// answers with.
 func (s *Server) notesTitle(_ context.Context, in notesTitleIn) (any, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -122,21 +125,34 @@ func (s *Server) notesTitle(_ context.Context, in notesTitleIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	person, err := rundir.PersonTitle(s.runDir)
+	dir, folder := s.runDir, s.folder
+	if in.Step != "" {
+		if dir, err = rundir.NestedRun(s.runDir, in.Step); err != nil {
+			return nil, err
+		}
+		if folder, err = s.folder.Nested(dir); err != nil {
+			return nil, err
+		}
+	}
+	person, err := rundir.PersonTitle(dir)
 	if err != nil {
 		return nil, err
 	}
 	if person != "" {
 		return titleOut{Title: person, Done: "a person set the run's title, so nothing was written: leave the title alone while theirs stands"}, nil
 	}
-	title, err := s.folder.WriteTitle(in.Title)
+	title, err := folder.WriteTitle(in.Title)
 	if err != nil {
 		return nil, err
 	}
-	if err := j.Append(operator.Entry{Kind: operator.EntryTitle, Title: &operator.Title{Text: title}}); err != nil {
+	if err := j.Append(operator.Entry{Kind: operator.EntryTitle, Title: &operator.Title{Text: title, Run: in.Step}}); err != nil {
 		return nil, err
 	}
-	return titleOut{Title: title, Path: "operator/title.txt"}, nil
+	path, err := filepath.Rel(s.runDir, folder.TitlePath())
+	if err != nil {
+		return nil, err
+	}
+	return titleOut{Title: title, Path: filepath.ToSlash(path)}, nil
 }
 
 type problem struct {

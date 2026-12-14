@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
@@ -24,7 +25,7 @@ type activityIn struct {
 func (s *Server) progressTools() []tool {
 	return []tool{
 		{"run.progress", typed(s.runProgress),
-			"How far the run is: step n of m, the step that runs now and its state, item i of n at each for_each depth on the way to it, the rounds of the steps that run again, and the gates that sent the run back so far."},
+			"How far the run is: step n of m, the step that runs now and its state, item i of n at each for_each depth on the way to it, the rounds of the steps that run again, and the gates that sent the run back so far. A step in a looprail step's item's run that has a title also comes as shown, named by that title in place of the index, as run-waves[wave 3]/single-ticket[#1563]/code."},
 		{"run.timing", typed(s.runTiming),
 			"How long the run's finished work took, a page of steps at a time: each step's last pass once it finished, its earlier passes and its items that passed, every duration with the time the run waited for a person taken out, which it gives apart."},
 		{"run.eta", typed(s.runETA),
@@ -47,7 +48,10 @@ func (s *Server) clock() time.Time {
 func seconds(d time.Duration) float64 { return d.Round(time.Millisecond).Seconds() }
 
 type placeView struct {
-	Step   string `json:"step"`
+	Step string `json:"step"`
+	// Shown is Step with each looprail step's item in it named by its run's
+	// title, as run-waves[wave 3]/single-ticket; absent when none has one.
+	Shown  string `json:"shown,omitempty"`
 	Name   string `json:"name"`
 	Item   int    `json:"item,omitempty"`
 	Label  string `json:"label,omitempty"`
@@ -68,9 +72,11 @@ type backView struct {
 }
 
 type progressOut struct {
-	Done   int    `json:"steps_done"`
-	Total  int    `json:"steps_total"`
-	Step   string `json:"step,omitempty"`
+	Done  int    `json:"steps_done"`
+	Total int    `json:"steps_total"`
+	Step  string `json:"step,omitempty"`
+	// Shown is Step as the fronts show it, as Run.ShownName names it.
+	Shown  string `json:"shown,omitempty"`
 	State  string `json:"state,omitempty"`
 	Others int    `json:"other_steps_live,omitempty"`
 	// Items are where the step that runs now is in each for_each step on
@@ -88,9 +94,9 @@ func (s *Server) runProgress(context.Context, struct{}) (any, error) {
 		return nil, err
 	}
 	p := snap.Progress()
-	out := progressOut{Done: p.Done, Total: p.Total, Step: p.Key, State: p.State, Others: p.Others, Ended: snap.Ended}
+	out := progressOut{Done: p.Done, Total: p.Total, Step: p.Key, Shown: shownName(snap.Run, p.Key), State: p.State, Others: p.Others, Ended: snap.Ended}
 	for _, pl := range p.Items {
-		out.Items = append(out.Items, placeView{Step: pl.Key, Name: pl.Step, Item: pl.Item, Label: text.ClipBytes(pl.Label, maxLineBytes, text.CutBytes), Passed: pl.Passed, Of: pl.Of})
+		out.Items = append(out.Items, placeView{Step: pl.Key, Shown: shownName(snap.Run, pl.Key), Name: pl.Step, Item: pl.Item, Label: text.ClipBytes(pl.Label, maxLineBytes, text.CutBytes), Passed: pl.Passed, Of: pl.Of})
 	}
 	for _, r := range p.Rounds {
 		out.Rounds = append(out.Rounds, roundView{Step: r.Key, Round: r.Round})
@@ -509,4 +515,14 @@ func limited(step string, item *int, errText string) limitedView {
 		reset = strings.TrimSpace(m)
 	}
 	return limitedView{Step: step, Item: item, Error: text.ClipBytes(errText, maxLimitErrorBytes, text.CutBytes), Resets: reset}
+}
+
+// shownName is the step key as the fronts show it, its looprail steps'
+// items named by their runs' titles, as run-waves[wave 3]/single-ticket,
+// or "" when it is key itself.
+func shownName(run *model.Run, key string) string {
+	if shown := run.ShownName(key); shown != key {
+		return shown
+	}
+	return ""
 }

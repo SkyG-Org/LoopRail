@@ -10,12 +10,13 @@ import (
 
 // Operator sends an operator event, its text cut to 300 characters, after
 // the run event of a title it set, which shows only while no person's
-// title stands. It makes Std a flow.OperatorObserver. A
-// note on a step is also kept, cut the same way, for the step's next events.
+// title stands; a title on a step and item, that item's run's title, sends
+// none. It makes Std a flow.OperatorObserver. A note on a step is also
+// kept, cut the same way, for the step's next events.
 // A status event carries its update, cut to the bounds its fields' docs
 // state, and a report event its report, which report.post bounded.
 func (s *Std) Operator(ev engine.OperatorEvent) {
-	if ev.Kind == engine.OperatorTitle {
+	if ev.Kind == engine.OperatorTitle && ev.Step == "" {
 		s.operatorTitle(strings.TrimSpace(ev.Text))
 	}
 	line := text.ClipHard(strings.TrimSpace(ev.Text), events.LineMax+1)

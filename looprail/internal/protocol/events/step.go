@@ -1,6 +1,11 @@
 package events
 
-import "time"
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
 
 // Step is the step event: one change of a step's state, or of one of its
 // items when Item is set.
@@ -43,6 +48,9 @@ type Step struct {
 	Outputs map[string]any `json:"outputs,omitempty"`
 	// Label is a for_each item's value, as JSON.
 	Label string `json:"label,omitempty"`
+	// Title is, on an item of a looprail step, the title of the item's run,
+	// which names the item in place of its index, as #1563.
+	Title string `json:"title,omitempty"`
 	// Tools counts the tool calls the step's agents started.
 	Tools int `json:"tools,omitempty"`
 	// Note is the operator's latest note on the step, cut to LineMax.
@@ -153,10 +161,56 @@ func init() {
 			"outputs":                  {Type: "object", What: "What the step or item wrote once it ended, a looprail step's steps too: its outputs, or a for_each step's entries, each an item's fields and outputs added for it. Absent while running or if none."},
 			"outputs.<name>":           {Type: "any", What: "One output, by its name, as the step wrote it."},
 			"label":                    {Type: "string", What: "On a for_each item's event: the item's value from the list the step runs over, as JSON, cut to 300 characters."},
+			"title":                    {Type: "string", What: "On a looprail step's item's event: the title of the item's run, a person's, else the one the run's operator set, which names the item in place of its index, as single-ticket[#1563] for single-ticket[2]. Absent while it has none."},
 			"tools":                    {Type: "integer", What: "How many tool calls the step's agents started over every loop so far, each sending no event of its own; on an item's event, the item's. Absent before the first."},
 			"note":                     {Type: "string", What: "The run's operator's latest note on the step, cut to 300 characters as its operator event's text is. Absent before it wrote one."},
 			"failover":                 {Type: "string", What: "How a failure of the step was handled when on_fail did not apply and the step passed on: what its agent did once it took the failure over, or a person skipped the failure. Absent when nothing did."},
 			"session":                  {Type: "string", What: "Why the named agent got a new session: the harness exited, the row hit a usage limit or an API error, or its cwd, env, MCP servers or temp folder differ. Absent on reuse or a first session."},
 		},
 	})
+}
+
+// ShownName is name, a step's name in the events, as
+// run-waves[0]/single-ticket[2]/code, with each for_each item of a looprail
+// step in it named by its run's title where title gives one, as
+// run-waves[wave 3]/single-ticket[#1563]/code. title takes the name of an
+// item's run, as run-waves[0] or run-waves[0]/single-ticket[2], and returns
+// "" for a run with no title, which keeps its index.
+func ShownName(name string, title func(run string) string) string {
+	parts := strings.Split(name, "/")
+	shown := slices.Clone(parts)
+	for i, p := range parts {
+		base, rest, ok := strings.Cut(p, "[")
+		if !ok || !strings.HasSuffix(rest, "]") {
+			continue
+		}
+		if t := title(strings.Join(parts[:i+1], "/")); t != "" {
+			shown[i] = base + "[" + t + "]"
+		}
+	}
+	return strings.Join(shown, "/")
+}
+
+// ItemRun splits the name of a for_each item's run, as
+// run-waves[0]/single-ticket[2], into its step's name in the events,
+// run-waves[0]/single-ticket, and its item, 2. ok is false for a name that
+// ends in no item.
+func ItemRun(name string) (step string, item int, ok bool) {
+	head, last := "", name
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		head, last = name[:i+1], name[i+1:]
+	}
+	base, rest, cut := strings.Cut(last, "[")
+	digits, closed := strings.CutSuffix(rest, "]")
+	n, err := strconv.Atoi(digits)
+	if !cut || !closed || err != nil || n < 0 || base == "" || strconv.Itoa(n) != digits {
+		return "", 0, false
+	}
+	return head + base, n, true
+}
+
+// ItemRunName is the name of the run of item of the for_each step step, as
+// ItemRun splits it.
+func ItemRunName(step string, item int) string {
+	return step + "[" + strconv.Itoa(item) + "]"
 }

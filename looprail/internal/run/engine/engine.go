@@ -191,6 +191,12 @@ type Event struct {
 	// LoopPath is set on a step of a looprail step's run: Step with the
 	// loop of each looprail step above it, as w@3[0]/ci for w[0]/ci.
 	LoopPath string
+	// Title is set on an item's event of a looprail step: the title of the
+	// item's run, which the fronts name it by in place of its index, as
+	// #1563 for single-ticket[2]; empty while it has none. The engine
+	// leaves it empty, and the run around it reads it from the item's run
+	// folder.
+	Title string
 }
 
 // OutputLog is the file in the folder of a shell or shell-gate step's run

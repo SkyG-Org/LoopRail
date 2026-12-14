@@ -143,7 +143,7 @@ func stepEvent(ev engine.Event) events.Step {
 	out := events.Step{Event: "step", Step: ev.Step, LoopPath: ev.LoopPath, Item: ev.Item, Status: ev.Status, Loops: ev.Loops, Error: ev.Error, Outcome: ev.Outcome,
 		Started: ev.Started, Finished: ev.Finished, Model: ev.Model, Brief: ev.Brief, Input: ev.Input, Output: ev.Output,
 		Tokens: ev.Tokens, Changes: ev.Changes, Run: ev.Run, Files: ev.Files,
-		Waiting: ev.Waiting, Retry: ev.Retry, Feedback: ev.Feedback, Session: ev.Session, Log: ev.Log, OutputLog: ev.OutputLog, StartState: ev.StartState}
+		Waiting: ev.Waiting, Retry: ev.Retry, Feedback: ev.Feedback, Session: ev.Session, Log: ev.Log, OutputLog: ev.OutputLog, StartState: ev.StartState, Title: ev.Title}
 	if ev.Kind == spec.KindShellGate || ev.Kind == spec.KindAgentGate {
 		accepted := ev.Accepted
 		out.Accepted = &accepted

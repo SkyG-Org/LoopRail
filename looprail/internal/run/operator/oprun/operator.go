@@ -24,6 +24,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
@@ -285,8 +286,8 @@ type Operator struct {
 // the notes lane, sets the run's title, unless a person's stands, and
 // writes the "run started" note. A resumed run's title, kept in its
 // folder, is emitted at once, so it shows until the operator sets a new
-// one, and is in force again when a person clears theirs. A lane's sessions start with its
-// first job.
+// one, and is in force again when a person clears theirs, as are the titles
+// of its looprail steps' runs. A lane's sessions start with its first job.
 func New(cfg Config) (*Operator, error) {
 	o, err := newOperator(cfg)
 	if err != nil {
@@ -294,6 +295,9 @@ func New(cfg Config) (*Operator, error) {
 	}
 	if title, err := o.folder.Title(); err == nil && title != "" {
 		o.emit(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: title})
+	}
+	for _, r := range rundir.TitledRuns(o.dir) {
+		o.emit(titleEvent(r.Name, r.Title))
 	}
 	o.ctx, o.cancel = context.WithCancel(context.Background())
 	o.asks, o.endAsks = context.WithCancel(o.ctx)
@@ -1457,4 +1461,15 @@ func blank(cfg Config) *Operator {
 		l.wake = sync.NewCond(&o.mu)
 	}
 	return o
+}
+
+// titleEvent is the event of a title the operator set: the run's, with run
+// empty, else that of the for_each item's run run names, as
+// run-waves[0]/single-ticket[2], on its step and item.
+func titleEvent(run, title string) engine.OperatorEvent {
+	ev := engine.OperatorEvent{Kind: engine.OperatorTitle, Text: title}
+	if step, item, ok := events.ItemRun(run); ok {
+		ev.Step, ev.Item = step, &item
+	}
+	return ev
 }

@@ -97,6 +97,10 @@ func (m *Run) operatorEvent(ev *events.Operator, c *Change) {
 			op.Report = &latest
 		}
 	case operatorTitle:
+		if ev.Step != "" {
+			m.itemTitle(ev, c)
+			return
+		}
 		// A run that sends run events sends the title on one first, and
 		// a person's title stands over the operator's.
 		if m.Title != ev.Text && m.TitleBy != events.TitleByPerson {
@@ -211,4 +215,64 @@ func duration(d time.Duration) string {
 	}
 	halves := math.Round(d.Hours() * 2)
 	return strconv.FormatFloat(halves/2, 'f', -1, 64) + " h"
+}
+
+// itemTitle takes the title the operator gave the run of a looprail step's
+// for_each item, which ev names by its step and item. It names the item of
+// the step's loop that runs now, and makes neither the step nor the item:
+// a title that comes before them, as a resumed run's do, is dropped, and
+// the item's step events bring it, read from its run's folder.
+func (m *Run) itemTitle(ev *events.Operator, c *Change) {
+	if ev.Item == nil {
+		return
+	}
+	s := m.Step(ev.Step)
+	if s == nil {
+		return
+	}
+	if it := s.Item(*ev.Item); it != nil && it.Title != ev.Text {
+		it.Title = ev.Text
+		m.retitled(s, *ev.Item, c)
+	}
+}
+
+// itemTitle is the title of the run of the step's item i, "" for none or
+// for no item.
+func (s *Step) itemTitle(i *int) string {
+	if i == nil {
+		return ""
+	}
+	if it := s.Item(*i); it != nil {
+		return it.Title
+	}
+	return ""
+}
+
+// retitled marks the step s changed, whose item i's run has a new title,
+// with every step of that run, whose shown name it changes.
+func (m *Run) retitled(s *Step, i int, c *Change) {
+	c.step(s.Name)
+	prefix := events.ItemRunName(s.Name, i) + "/"
+	for _, o := range m.Steps {
+		if strings.HasPrefix(o.Name, prefix) {
+			c.step(o.Name)
+		}
+	}
+}
+
+// ShownName is how the fronts name the step name of the events, as
+// run-waves[0]/single-ticket[2]/code: each for_each item's run of a
+// looprail step in it by its title once it has one, as
+// run-waves[wave 3]/single-ticket[#1563]/code, and by its index until then.
+func (m *Run) ShownName(name string) string {
+	return events.ShownName(name, func(run string) string {
+		step, item, ok := events.ItemRun(run)
+		if !ok {
+			return ""
+		}
+		if s := m.Step(step); s != nil {
+			return s.itemTitle(&item)
+		}
+		return ""
+	})
 }

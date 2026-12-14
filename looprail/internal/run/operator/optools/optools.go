@@ -2,12 +2,14 @@
 // command looprail operator-tools serves over MCP for one run folder. The
 // server runs in a process of its own and knows the run only through its
 // folder: read tools read everything the user running looprail can read,
-// own tools write only inside the operator folder, and propose tools record
-// something for a person to see. Every effect of an own or propose tool is
-// a journal entry of the turn in progress, which the run's process reads.
+// own tools write only inside the operator folder, but notes.title writes
+// a looprail step's run's title into that run's operator folder, and
+// propose tools record something for a person to see. Every effect of an
+// own or propose tool is a journal entry of the turn in progress, which the
+// run's process reads.
 //
 // No tool runs a shell, changes the working folder or writes outside the
-// operator folder. The git tools run git with fixed arguments, and only
+// operator folders. The git tools run git with fixed arguments, and only
 // commands that change nothing; os.which runs only a few well-known tools,
 // for their version. A git tool that compares a work tree's files with the
 // index runs the clean filters that repository's own config names, so it

@@ -215,22 +215,24 @@ func indent(w io.Writer, label, body string) {
 // "Waiting for", each wait step waiting on its condition, which nobody
 // answers, and "Waiting on you", each open question with its choices, the
 // failure it asks about, the operator's response, and the looprail runs
-// answer command that answers it for the run named run. It writes nothing
-// when neither is open.
+// answer command that answers it for the run named run, its run folder. A
+// step of a looprail step's item's run is named by the item's title, as
+// run-waves[wave 3]/code. It writes nothing when neither is open.
 func Waiting(w io.Writer, run string, open []Question) {
+	shown := ShownNames(run)
 	var questions []Question
 	for _, q := range open {
 		if !q.Waits() {
 			questions = append(questions, q)
 		}
 	}
-	waits(w, open)
+	waits(w, open, shown)
 	if len(questions) == 0 {
 		return
 	}
 	fmt.Fprint(w, "\nWaiting on you:\n")
 	for _, q := range questions {
-		step := q.Step
+		step := shown(q.Step)
 		if q.Item != nil {
 			step += fmt.Sprintf(" (item %d)", *q.Item)
 		}
@@ -436,7 +438,7 @@ func outputText(v any) string {
 // waits writes the "Waiting for" section: each wait step of open waiting on
 // its condition, with its description, the condition and when it began to
 // wait. It writes nothing when none waits.
-func waits(w io.Writer, open []Question) {
+func waits(w io.Writer, open []Question, shown func(string) string) {
 	header := false
 	for _, q := range open {
 		if !q.Waits() {
@@ -446,7 +448,7 @@ func waits(w io.Writer, open []Question) {
 			fmt.Fprint(w, "\nWaiting for:\n")
 			header = true
 		}
-		step := q.Step
+		step := shown(q.Step)
 		if q.Item != nil {
 			step += fmt.Sprintf(" (item %d)", *q.Item)
 		}

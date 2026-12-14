@@ -82,7 +82,9 @@ func (s *OperatorState) apply(ev engine.OperatorEvent) *OperatorState {
 	case engine.OperatorReflect:
 		s.State = OperatorReflected
 	case engine.OperatorTitle:
-		s.Title = ev.Text
+		if ev.Step == "" {
+			s.Title = ev.Text
+		}
 	case engine.OperatorStatus:
 		if ev.Status != nil {
 			u := *ev.Status
@@ -103,10 +105,11 @@ func (s *OperatorState) apply(ev engine.OperatorEvent) *OperatorState {
 }
 
 // applyOperator applies ev to the operator part of s, and a title it set
-// to the title in force.
+// to the title in force. A title on a step titles a looprail step's run,
+// which keeps it in its own folder.
 func (s *State) applyOperator(ev engine.OperatorEvent) {
 	s.Operator = s.Operator.apply(ev)
-	if ev.Kind == engine.OperatorTitle {
+	if ev.Kind == engine.OperatorTitle && ev.Step == "" {
 		s.operatorTitled()
 	}
 }

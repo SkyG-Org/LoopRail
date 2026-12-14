@@ -67,7 +67,7 @@ func init() {
 		summary: "The run's operator did something, as kind says, or a person ran the fix step it proposed.",
 		details: []string{
 			"Only a run with an operator sends it, and the run never waits for it. When the operator failed, its failure question stands and is answered as before.",
-			"A note is on a step or on the run, and the whole note is in the run folder's operator/notes.md; title is for the run's title the operator set.",
+			"A note is on a step or the run, the whole note in operator/notes.md. A title is the run's title the operator set, or with step and item that for_each item's run's title.",
 			"replaced is for a session it closed and starts anew, with why in text: its turn count, its context size or an error.",
 			"proposal is for a fix step or for an answer to a step agent's question, fix for a fix step a person ran, and command for a command it asked a person to run and then for what came of it.",
 			"queued asks, once the run ended with turns queued, whether to finish them; queue_answer is finish or close: a person answered, no answer in <wait>, no front end can ask, the run was killed.",
@@ -78,7 +78,7 @@ func init() {
 			"event":          {Type: "string", What: "Always operator."},
 			"kind":           {Type: "string", What: "What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued, queue_answer, command, status or report."},
 			"step":           {Type: "string", What: "The step it is about, named as in step events. Absent when it is about the run itself."},
-			"item":           {Type: "integer", What: "The for_each item it is about. Absent for any other step."},
+			"item":           {Type: "integer", What: "The for_each item it is about: on a title, the item whose looprail run it titles. Absent for any other step."},
 			"text":           {Type: "string", What: "The note for note, the title for title, why for failed, the question for queued, for queue_answer the choice and who made it, else a line on what it did; at most 300 characters. Absent when none."},
 			"tokens":         {Type: "object", What: "What the operator's turn spent. Absent for an event that is not a turn's."},
 			"tokens.in":      {Type: "integer", What: "Input tokens of the turn, cached tokens included."},

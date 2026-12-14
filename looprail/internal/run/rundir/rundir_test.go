@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -707,5 +708,122 @@ func TestWaitingShowsTheOperatorsCommandAndHowToAnswerIt(t *testing.T) {
 	}
 	if strings.Contains(b.String(), "    answer: ") {
 		t.Errorf("the command's question has the generic answer hint:\n%s", b.String())
+	}
+}
+
+// nestedRuns writes the records of a run whose for_each looprail step
+// batch runs run-waves, whose single-ticket runs a ticket per item: its
+// second loop's items 0 and 1, and its first loop's item 2, which is no
+// longer current. It returns the run folder and the item runs' folders by
+// name.
+func nestedRuns(t *testing.T) (string, map[string]string) {
+	t.Helper()
+	write := func(dir string, st State) {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		b, err := json.Marshal(st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, StateFile), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	item := func(dir, step string, loop, i int) string {
+		return filepath.Join(dir, "steps", step, strconv.Itoa(loop), "items", strconv.Itoa(i), "run")
+	}
+	top := t.TempDir()
+	write(top, State{Looprail: "ticket-batch", Steps: []engine.StepState{{Name: "plan", Kind: spec.KindShell, Status: engine.Passed, Loops: 1},
+		{Name: "batch", Kind: spec.KindLooprail, Status: engine.Running, Loops: 1, Items: []engine.ItemState{{Index: 0, Status: engine.Running}}}}})
+	batch := item(top, "batch", 1, 0)
+	write(batch, State{Looprail: "ticket-batch-inner", Steps: []engine.StepState{
+		{Name: "run-waves", Kind: spec.KindLooprail, Status: engine.Running, Loops: 1, Items: []engine.ItemState{{Index: 0, Status: engine.Running}}}}})
+	waves := item(batch, "run-waves", 1, 0)
+	write(waves, State{Looprail: "ticket-waves", Inputs: map[string]any{"waves": []any{[]any{1561}, []any{1563, 1570}}}, Steps: []engine.StepState{
+		{Name: "single-ticket", Kind: spec.KindLooprail, Status: engine.Running, Loops: 2,
+			Items: []engine.ItemState{{Index: 0, Status: engine.Passed}, {Index: 1, Status: engine.Running}}}}})
+	runs := map[string]string{"batch[0]": batch, "batch[0]/run-waves[0]": waves}
+	for i, issue := range []int{1563, 1570} {
+		dir := item(waves, "single-ticket", 2, i)
+		write(dir, State{Looprail: "ticket-single", Inputs: map[string]any{"issue": issue}})
+		runs["batch[0]/run-waves[0]/single-ticket["+strconv.Itoa(i)+"]"] = dir
+	}
+	write(item(waves, "single-ticket", 1, 2), State{Looprail: "ticket-single", Inputs: map[string]any{"issue": 1561}})
+	return top, runs
+}
+
+func TestANestedRunIsShownByItsTitleOnceItHasOne(t *testing.T) {
+	top, runs := nestedRuns(t)
+	var names []string
+	for _, r := range ItemRuns(top) {
+		if r.Shown != r.Name || r.Title != "" {
+			t.Errorf("%s before any title shows as %q, titled %q", r.Name, r.Shown, r.Title)
+		}
+		names = append(names, r.Name+" "+r.Status)
+	}
+	want := []string{"batch[0] running", "batch[0]/run-waves[0] running", "batch[0]/run-waves[0]/single-ticket[0] passed", "batch[0]/run-waves[0]/single-ticket[1] running"}
+	if !reflect.DeepEqual(names, want) {
+		t.Errorf("the item runs are %q, want %q: the first loop's single-ticket[2] is no longer current", names, want)
+	}
+	if got := TitledRuns(top); len(got) != 0 {
+		t.Errorf("with no title, the titled runs are %+v", got)
+	}
+	waiting := func() string {
+		var b bytes.Buffer
+		Waiting(&b, top, []Question{{ID: "1-1", Step: "batch[0]/run-waves[0]/single-ticket[1]/code", Ask: "code failed.", Choices: []string{"retry", "stop"}}})
+		return b.String()
+	}
+	if got := waiting(); !strings.Contains(got, "step batch[0]/run-waves[0]/single-ticket[1]/code\n") {
+		t.Errorf("before any title, runs status names the step by its slots:\n%s", got)
+	}
+
+	for name, title := range map[string]string{"batch[0]/run-waves[0]": "wave 3", "batch[0]/run-waves[0]/single-ticket[1]": "#1570"} {
+		dir, err := NestedRun(top, name)
+		if err != nil || dir != runs[name] {
+			t.Fatalf("NestedRun(%s) = %s, %v, want %s", name, dir, err, runs[name])
+		}
+		if err := os.MkdirAll(Operator(dir).Dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(Operator(dir).Title(), []byte(title+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var shown []string
+	for _, r := range TitledRuns(top) {
+		shown = append(shown, r.Shown)
+	}
+	want = []string{"batch[0]/run-waves[wave 3]", "batch[0]/run-waves[wave 3]/single-ticket[#1570]"}
+	if !reflect.DeepEqual(shown, want) {
+		t.Errorf("the titled runs show as %q, want %q", shown, want)
+	}
+	if got := waiting(); !strings.Contains(got, "step batch[0]/run-waves[wave 3]/single-ticket[#1570]/code\n") {
+		t.Errorf("runs status names the step by its runs' titles nowhere in:\n%s", got)
+	}
+
+	for _, bad := range []string{"plan[0]", "batch[0]/run-waves", "batch[0]/run-waves[0]/single-ticket[5]", "nope[0]"} {
+		if dir, err := NestedRun(top, bad); err == nil {
+			t.Errorf("NestedRun(%s) = %s, want an error", bad, dir)
+		}
+	}
+}
+
+func TestAPersonsTitleWinsOverTheOperatorsInANestedName(t *testing.T) {
+	top, runs := nestedRuns(t)
+	dir := runs["batch[0]/run-waves[0]/single-ticket[0]"]
+	if err := os.MkdirAll(Operator(dir).Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(Operator(dir).Title(), []byte("#1563\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePersonTitle(dir, "the login fix"); err != nil {
+		t.Fatal(err)
+	}
+	got := TitledRuns(top)
+	if len(got) != 1 || got[0].Shown != "batch[0]/run-waves[0]/single-ticket[the login fix]" || got[0].Title != "the login fix" {
+		t.Errorf("with a person's title over the operator's, the titled runs are %+v", got)
 	}
 }

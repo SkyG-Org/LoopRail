@@ -11,6 +11,8 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 //go:embed brief.md
@@ -99,6 +101,7 @@ func (o *Operator) stepsEndedPrompt(ends []engine.Event) string {
 		b.WriteString(o.stepFacts(ev))
 		b.WriteString("\n")
 	}
+	b.WriteString(o.runTitlesText())
 	if len(ends) > 1 {
 		b.WriteString(`Write one note on each of these steps with notes.write, naming the step:
 one short paragraph and the issues you saw. Keep each short.`)
@@ -327,4 +330,51 @@ write a reflection in Markdown as your last message, with:
 
 Use no git and open no pull request.
 `
+}
+
+// inputsShown is how many bytes of a run's inputs runTitlesText shows.
+const inputsShown = 400
+
+// runTitlesText asks a note turn to title each for_each item's run of a
+// looprail step that runs with no title, from its inputs, and to keep the
+// titles of those that run titled true, "" when none runs.
+func (o *Operator) runTitlesText() string {
+	var untitled, titled []string
+	for _, r := range rundir.ItemRuns(o.dir) {
+		if r.Status != engine.Running {
+			continue
+		}
+		if r.Title != "" {
+			titled = append(titled, fmt.Sprintf("- %s: %q", r.Name, r.Title))
+			continue
+		}
+		inputs := text.ClipBytes(rundir.JSONText(r.Inputs), inputsShown, text.CutBytes)
+		if o.hide != nil {
+			inputs = o.hide(inputs)
+		}
+		untitled = append(untitled, fmt.Sprintf("- %s, with the inputs %s", r.Name, inputs))
+	}
+	var b strings.Builder
+	if len(untitled) > 0 {
+		fmt.Fprintf(&b, `These runs of looprail steps' items run with no title:
+
+%s
+
+Title each with notes.title, naming it as step: a few words from its inputs
+that tell it apart from the runs beside it, as "#1563" for a ticket's issue
+or "wave 3" for a wave. The fronts show it in place of the item's index.
+
+`, strings.Join(untitled, "\n"))
+	}
+	if len(titled) > 0 {
+		fmt.Fprintf(&b, `These runs of looprail steps' items run with a title:
+
+%s
+
+When what one of them is on changed, as the wave a run of waves is on, which
+its steps' outputs say, title it again with notes.title.
+
+`, strings.Join(titled, "\n"))
+	}
+	return b.String()
 }

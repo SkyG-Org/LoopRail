@@ -15,10 +15,12 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/scripting"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 func TestNamesAreTheTicketsTools(t *testing.T) {
@@ -1142,5 +1144,62 @@ func TestAWorktreeIsAGitWorkTree(t *testing.T) {
 	c.call("fs.read", map[string]any{"worktree": other, "path": "src/main.go"}, &read)
 	if read.Total != 1 || read.Worktree != other {
 		t.Errorf("fs.read in a git work tree that is no worktree of the working folder = %+v", read)
+	}
+}
+
+// With a step, notes.title titles that for_each item's run of a looprail
+// step in its own operator folder, records the run it titles in the
+// journal, leaves the run's own title alone, and leaves a person's title of
+// that run alone too.
+func TestNotesTitleTitlesALooprailStepsItemRun(t *testing.T) {
+	f := newFixture(t)
+	st, err := rundir.Read(f.runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Steps = append(st.Steps, engine.StepState{Name: "single-ticket", Kind: spec.KindLooprail, Status: engine.Running, Loops: 1,
+		Items: []engine.ItemState{{Index: 0, Status: engine.Running}}})
+	child := filepath.Join(f.runDir, "steps", "single-ticket", "1", "items", "0", "run")
+	for dir, s := range map[string]rundir.State{f.runDir: st, child: {Looprail: "ticket-single", Inputs: map[string]any{"issue": 1563}}} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(s)
+		if err := os.WriteFile(filepath.Join(dir, rundir.StateFile), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := connect(t, f.runDir)
+	turn := startTurn(t, f.runDir, operator.TurnNote)
+	var out titleOut
+	c.call("notes.title", map[string]any{"title": "#1563", "step": "single-ticket[0]"}, &out)
+	if out.Title != "#1563" || out.Path != "steps/single-ticket/1/items/0/run/operator/title.txt" {
+		t.Errorf("notes.title of an item's run = %+v", out)
+	}
+	if got := rundir.RunTitle(child); got != "#1563" {
+		t.Errorf("the item run's title = %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(f.runDir, "operator", "title.txt")); !os.IsNotExist(err) {
+		t.Errorf("titling an item's run wrote the run's own title: %v", err)
+	}
+	entries := journal(t, f.runDir, turn)
+	if len(entries) != 1 || entries[0].Title.Text != "#1563" || entries[0].Title.Run != "single-ticket[0]" {
+		t.Errorf("journal = %+v", entries)
+	}
+	if msg := c.fails("notes.title", map[string]any{"title": "x", "step": "code[0]"}); !strings.Contains(msg, "no looprail step") {
+		t.Errorf("notes.title of an agent step: %s", msg)
+	}
+	// Titled again, as a run of waves on its next wave, the run takes the
+	// new title, and the name shown for it changes with it.
+	c.call("notes.title", map[string]any{"title": "wave 2", "step": "single-ticket[0]"}, &out)
+	if runs := rundir.TitledRuns(f.runDir); out.Title != "wave 2" || len(runs) != 1 || runs[0].Shown != "single-ticket[wave 2]" {
+		t.Errorf("notes.title again = %+v, the titled runs %+v", out, runs)
+	}
+	if err := os.WriteFile(filepath.Join(child, rundir.TitleFile), []byte("the login fix\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c.call("notes.title", map[string]any{"title": "#9", "step": "single-ticket[0]"}, &out)
+	if out.Title != "the login fix" || out.Done == "" || rundir.RunTitle(child) != "the login fix" {
+		t.Errorf("notes.title over a person's title of the item's run = %+v", out)
 	}
 }

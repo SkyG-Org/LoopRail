@@ -239,3 +239,41 @@ func TestAContinueRecordsOnlyTheSetsItApplied(t *testing.T) {
 		t.Errorf("after a continue with sets, the record's sets %+v", st.Sets)
 	}
 }
+
+type heard struct{ evs []engine.Event }
+
+func (h *heard) Changed(ev engine.Event, _ []engine.StepState) { h.evs = append(h.evs, ev) }
+
+// An item's event of a looprail step carries the title of the item's run,
+// from that run's folder in the step's loop, and none while it has none;
+// an item of any other step carries none.
+func TestALooprailItemsEventCarriesItsRunsTitle(t *testing.T) {
+	dir := t.TempDir()
+	h := &heard{}
+	obs := titled{observers: observers{h}, dir: dir}
+	zero, one := 0, 1
+	item := func(kind string, loops int, i *int) engine.Event {
+		return engine.Event{Step: "single-ticket", Kind: kind, Status: engine.Running, Loops: loops, Item: i}
+	}
+	op := rundir.Operator(rundir.ItemRunDir(dir, "single-ticket", 2, 0))
+	if err := os.MkdirAll(op.Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(op.Title(), []byte("#1563\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	obs.Changed(item(spec.KindLooprail, 2, &zero), nil)
+	obs.Changed(item(spec.KindLooprail, 2, &one), nil)
+	obs.Changed(item(spec.KindLooprail, 1, &zero), nil)
+	obs.Changed(item(spec.KindShell, 2, &zero), nil)
+	obs.Changed(item(spec.KindLooprail, 2, nil), nil)
+	want := []string{"#1563", "", "", "", ""}
+	for i, ev := range h.evs {
+		if ev.Title != want[i] {
+			t.Errorf("event %d (%s, loop %d, item %v) has the title %q, want %q", i, ev.Kind, ev.Loops, ev.Item, ev.Title, want[i])
+		}
+	}
+	if run := filepath.Dir(op.Dir); run != filepath.Join(dir, "steps", "single-ticket", "2", "items", "0", "run") {
+		t.Errorf("the item's run folder is %s", run)
+	}
+}

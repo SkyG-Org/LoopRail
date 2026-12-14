@@ -204,7 +204,7 @@ func (w *watcher) changes(run *model.Run) {
 	for _, wt := range run.Waits {
 		if key := "\x00wait\x00" + wt.ID; !w.asked[key] {
 			w.asked[key] = true
-			w.line(run, "%s  %s", waitLabel(wt), waitText(wt))
+			w.line(run, "%s  %s", run.ShownName(waitLabel(wt)), waitText(wt))
 		}
 	}
 	for _, q := range waitingQuestions(run) {
@@ -212,16 +212,16 @@ func (w *watcher) changes(run *model.Run) {
 		if !w.asked[key] {
 			w.asked[key] = true
 			if aq, ok := typedQuestionOf(q); ok {
-				asker := questionLabel(q)
+				asker := run.ShownName(questionLabel(q))
 				if aq.Agent {
 					asker += "'s agent"
 				}
 				w.line(run, "%s asks a %s question: %s (answer: %s)", asker, aq.Kind, text.FirstLine(q.Ask), w.typedAnswer(q, aq))
 				for _, l := range optionLines(aq.Options) {
-					w.line(run, "%s  %s", questionLabel(q), l)
+					w.line(run, "%s  %s", run.ShownName(questionLabel(q)), l)
 				}
 			} else {
-				w.line(run, "%s asks: %s (answer it in the harness)", questionLabel(q), text.FirstLine(q.Ask))
+				w.line(run, "%s asks: %s (answer it in the harness)", run.ShownName(questionLabel(q)), text.FirstLine(q.Ask))
 			}
 		}
 		// The proposal comes with a revision of the question, under its id.
@@ -234,12 +234,12 @@ func (w *watcher) changes(run *model.Run) {
 			if p.Text != "" {
 				proposal += ", with: " + text.FirstLine(p.Text)
 			}
-			w.line(run, "%s  operator: %s; a person decides", questionLabel(q), proposal)
+			w.line(run, "%s  operator: %s; a person decides", run.ShownName(questionLabel(q)), proposal)
 		}
 		// The response comes with a revision of the question, under its id.
 		if r := responseOf(q); r != nil && !w.asked["\x00response\x00"+q.ID] {
 			w.asked["\x00response\x00"+q.ID] = true
-			w.line(run, "%s  operator: %s", questionLabel(q), term.ResponseLine(r))
+			w.line(run, "%s  operator: %s", run.ShownName(questionLabel(q)), term.ResponseLine(r))
 		}
 	}
 	w.operatorChanges(run)
@@ -351,7 +351,7 @@ func (w *watcher) waitingLines(run *model.Run, full bool) []string {
 	}
 	lines := []string{"", "Waiting for an answer (answer it in the harness):"}
 	for _, q := range qs {
-		lines = append(lines, strings.Split("  "+questionLabel(q)+": "+q.Ask, "\n")...)
+		lines = append(lines, strings.Split("  "+run.ShownName(questionLabel(q))+": "+q.Ask, "\n")...)
 		if full {
 			for _, l := range term.ResponseLines(responseOf(q)) {
 				lines = append(lines, "    "+l)
@@ -378,10 +378,10 @@ func (w *watcher) answerLines(run *model.Run) []string {
 	var answers, asks []string
 	for _, q := range waitingQuestions(run) {
 		if aq, ok := typedQuestionOf(q); ok {
-			answers = append(answers, questionLabel(q)+" answer: "+w.typedAnswer(q, aq))
+			answers = append(answers, run.ShownName(questionLabel(q))+" answer: "+w.typedAnswer(q, aq))
 			continue
 		}
-		ask := questionLabel(q) + " asks: " + text.FirstLine(q.Ask) + " (answer it in the harness)"
+		ask := run.ShownName(questionLabel(q)) + " asks: " + text.FirstLine(q.Ask) + " (answer it in the harness)"
 		if w.screen.Width > 0 {
 			ask = w.screen.Cut(ask, w.screen.Width)
 		}

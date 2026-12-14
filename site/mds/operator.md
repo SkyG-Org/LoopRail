@@ -6,7 +6,7 @@ This page covers the [operator](glossary.md#operator) as a person works with it:
 
 The operator is one more agent in a run. It watches the run, writes a short [note](glossary.md#note) after each [step](glossary.md#step), posts a [status update](glossary.md#status-update) of the run now and then, investigates each failure, and answers questions. When the run ends it can reflect on the [looprail](glossary.md#looprail).
 
-It proposes, and a person decides. It cannot answer a question, cancel a run or resume one, and it writes only to its own [folder](glossary.md#operator-folder). A run whose file has no `[operator]` table has no operator, and runs as it always did.
+It proposes, and a person decides. It cannot answer a question, cancel a run or resume one, and it writes only to its own [folder](glossary.md#operator-folder), but for the title of a looprail step's item's run, which it writes in that run's `operator/title.txt`, as [Titles of item runs](item-run-titles.md) says. A run whose file has no `[operator]` table has no operator, and runs as it always did.
 
 - It is not a step: it is outside the step order and has no `on_fail`, and the run never waits for it. A note lands when it is ready, and an investigation runs while the failure's question is open, so other steps keep going.
 - One operator covers a run and every looprail step in it, and it is the top file's. An `[operator]` table in a looprail that a looprail step runs only counts when that file is run on its own, so turn the operator on in the file you start the run from, as [the spec](../../docs/LRPS/operator.md#how-the-operator-runs) says.
@@ -51,7 +51,7 @@ The spec's [event table](../../docs/LRPS/operator.md#what-it-does-on-each-event)
 
 ## The run's title
 
-A run's title is a few words that say what this run is doing, such as "Fix flaky trail test" or "Issue #123: named agents". The operator gives it one on the run's start, and a person can give it one at any time, which wins.
+A run's title is a few words that say what this run is doing, such as "Fix flaky trail test" or "Issue #123: named agents". The operator gives it one on the run's start, and a person can give it one at any time, which wins. Each for_each item's run of a looprail step gets one too, as [Titles of item runs](item-run-titles.md) says.
 
 - The operator sets the title, drawn from the run's inputs, with the tool `notes.title`, which writes `operator/title.txt` and records an `operator` event of kind `title`. Setting it again replaces it.
 - A person sets it on either page of `run --web` or `runs status --web`: a click on the title, or on the pencil beside it, opens a one-line field, where Enter saves it, Escape cancels, and a refusal shows beside the field. A front end sets it with the `--std` reply [`title`](../../docs/reference/protocol/replies/title.md), which the runner takes while the run goes. A run whose file has no `[operator]` takes one too.
@@ -131,7 +131,7 @@ A person can put a question to the operator of a running or an ended run, such a
 - The answer is written to `operator/answers/<n>.md` and returned. On an ended run it is recorded without changing the checkpoint, so the run can still be continued.
 - [`looprail runs ask`](../../docs/reference/cli/runs-ask.md) and the MCP tool `ask_operator` ask it. `runs ask` works through the run folder, so `run --std` needs no MCP server, and the answer's path goes to stderr.
 - While a runner runs the run, the question goes to it in `replies.jsonl`, as an `operator` reply, and its operator answers in a session of its own, in its questions lane, while its notes and investigations go on. `runs ask` waits for the end of the turn it made: the `operator_turn` event that names the reply, or the turn's `turn.json` in `operator/turns/<n>/`.
-- Once the run ended, `runs ask` opens the operator on the folder and starts a session of its own. `runs ask` and `runs reflect` load the looprail with the `--set @<agent>` sets `state.json` keeps, the ones the run last ran with, and leave out a set of an agent the looprail no longer defines. The turns of every process that asks or reflects take turns under `operator/.turn.lock`, one at a time. A turn that answers keeps the operator's `max_turn_seconds` and writes only to the operator's folder.
+- Once the run ended, `runs ask` opens the operator on the folder and starts a session of its own. `runs ask` and `runs reflect` load the looprail with the `--set @<agent>` sets `state.json` keeps, the ones the run last ran with, and leave out a set of an agent the looprail no longer defines. The turns of every process that asks or reflects take turns under `operator/.turn.lock`, one at a time. A turn that answers keeps the operator's `max_turn_seconds` and writes only to the operator's folder and to the titles of item runs.
 - A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no question from another process. `runs ask` says it has to be asked where it was started, and exits 1.
 
 ## Self-reflect
@@ -246,7 +246,7 @@ It gets every tool below. [Progress reports](progress-reports.md#its-tools) deta
 | `git.status`, `git.log`, `git.diff`, `git.show`, `git.blame` | read | Changed files; commits, filtered by path, author, date or message; a diff, staged or not; a commit, or a file at a commit; who changed each line. |
 | `git.grep`, `git.ls_files`, `git.branches`, `git.worktrees`, `git.state` | read | Matching lines of a commit; tracked, untracked or ignored files; branches with their upstream, ahead and behind; worktrees; a merge, rebase, cherry-pick, revert or bisect in progress, and the stash count. |
 | `session.transcript` | read | What a step's agent said and did, from the harness's transcript. |
-| `notes.read`, `notes.write`, `notes.title` | own | The notes so far; append a note for a step; set the [run's title](#the-runs-title), unless a person's stands. |
+| `notes.read`, `notes.write`, `notes.title` | own | The notes so far; append a note for a step; set the [run's title](#the-runs-title), or with `step` the [title of a looprail step's item's run](item-run-titles.md) in its own `operator/title.txt`, the one write outside `operator/`, unless a person's stands. |
 | `status.post`, `report.post` | own | In a status turn, once: a status update to `operator/status.jsonl`, with the operator's own estimate and its basis, or else the run's estimate as `run.eta` gives it then, or unknown. In a report turn, the progress report. |
 | `script.write`, `script.run`, `script.list` | own | Validate and save a script to `operator/scripts/<name>.star`; run it with a JSON input; list scripts and their past runs. |
 | `propose.answer` | propose | Marks one of the question's choices as recommended, with feedback text and evidence. |
@@ -259,7 +259,7 @@ It gets every tool below. [Progress reports](progress-reports.md#its-tools) deta
 | `operator.request_command` | propose | Asks you to run a command, as [Asking you to run a command](#asking-you-to-run-a-command) says. It returns at once. |
 | `operator.command_result` | read | What came of a command it asked for, and its output by range. |
 
-- It has no shell, and nothing it can call changes the repo. A command it needs, it asks you to run. It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers, status updates, progress reports and reflection.
+- It has no shell, and nothing it can call changes the repo. A command it needs, it asks you to run. It writes only inside `operator/`, and the titles of item runs in their own `operator/`: its notes, the run's title, scripts, proposals, answers, status updates, progress reports and reflection.
 - The `git` tools are there only when the working folder is a git repo, and the brief says so. Each runs only a git command that changes nothing. To compare files with the index, as `git.status`, `git.diff` of the working files, `git.ls_files` with `modified` and `git.blame` with no `rev` do, git runs the clean filters the repository's own config names, such as `git-lfs`.
 - The `fs` tools take a relative path from the working folder and an absolute path as it is, so they reach every file the user running looprail can read. Each read is bounded: at most 16 MB of a file, and a search stops after 100,000 entries or 30 seconds and says so.
 - The `fs` and `git` tools read a worktree of the working folder's git repository when given `worktree`, by its path as `git worktree list` gives it or by one relative to the working folder, so a step that ran in one is read there. `worktree` may also name any other git work tree. There the `git` tools refuse the calls that compare files with the index, so no filter that repository names runs, and say what to call instead.

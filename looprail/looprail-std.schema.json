@@ -1470,7 +1470,7 @@
         },
         "item": {
           "type": "integer",
-          "description": "The for_each item it is about. Absent for any other step."
+          "description": "The for_each item it is about: on a title, the item whose looprail run it titles. Absent for any other step."
         },
         "text": {
           "type": "string",
@@ -2874,6 +2874,10 @@
         "label": {
           "type": "string",
           "description": "On a for_each item's event: the item's value from the list the step runs over, as JSON, cut to 300 characters."
+        },
+        "title": {
+          "type": "string",
+          "description": "On a looprail step's item's event: the title of the item's run, a person's, else the one the run's operator set, which names the item in place of its index, as single-ticket[#1563] for single-ticket[2]. Absent while it has none."
         },
         "tools": {
           "type": "integer",
