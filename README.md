@@ -1,6 +1,6 @@
 <img src="assets/looprails.svg" alt="Looprail" width="70" align="left">
 
-# Looprail
+# Looprails
 
 Tired of agents skipping steps, babysitting CI, or ignoring failed checks? Looprail is for you! Enforcing every check and resume where it stopped.
 
