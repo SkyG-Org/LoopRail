@@ -1,5 +1,7 @@
 # The cutoffs that turn the Jev decision model's answers into what
-# .agents/looprails/review.toml and docs-sync.toml act on, the size limit
+# .agents/looprails/review.toml and docs-sync.toml act on, the table that
+# routes each category of review's audit to must_fix, optional_fix or
+# ignore, the size limit
 # above which a state is not sent to it, and the slice of the diff each of
 # review's findings is audited with.
 use cli.nu [no-command]
@@ -15,6 +17,27 @@ export def --wrapped "main decide" [...words: string] { no-command decide $words
 #
 # The confidence below which the audit's ignore counts as optional_fix.
 export const confidence_cutoff = 0.8
+# The policy of what goes back to the coder: the route of each category the
+# audit in .agents/looprails/review.toml can answer. must_fix goes back to the
+# coder, optional_fix to a follow-up issue, and ignore is dropped. This is the
+# only place a category's route is written, and its keys are the audit
+# question's criteria.
+export const audit_routes = {
+  security: must_fix
+  contract_break: must_fix
+  acceptance_criteria_violation: must_fix
+  bug: must_fix
+  parity_drift: must_fix
+  ux_regression: must_fix
+  duplicate_code: must_fix
+  scope_creep: must_fix
+  docs_drift: must_fix
+  missing_test: must_fix
+  unlikely_edge: optional_fix
+  design: optional_fix
+  nit: optional_fix
+  ignore: ignore
+}
 # The answer to "does this change make any doc out of date?" below which
 # docs-sync skips its investigator.
 export const docs_cutoff = 0.1
@@ -26,6 +49,11 @@ export const diff_limit = 80000
 # The bytes of the audit's state in review.toml outside its references, the
 # text around the task, the decisions, the finding and the diff, rounded up.
 export const audit_state_overhead = 1000
+# The audit_confidence audit-slice gives every finding, which no confidence
+# is. The audit's own, from 0 to 1, replaces it on each finding it answers, so
+# review.toml's sort and unanswered steps gate on it: a when cannot test the
+# audit's answer for a value without naming every category.
+export const unanswered_confidence = -1
 
 # The size of TEXT in bytes.
 def size-of [text: string] {
@@ -108,21 +136,29 @@ export def docs-investigate [stale: number] {
   $stale >= $docs_cutoff
 }
 
+# Whether ANSWER, the audit's, is a category audit_routes does not hold.
+export def audit-unknown [answer: string] {
+  ($answer | is-not-empty) and not ($answer in $audit_routes)
+}
+
+# The route audit_routes gives ANSWER, a category of the audit, at
+# CONFIDENCE. An empty answer, as when a person skipped the audit's failure,
+# and one the table does not hold are must_fix, so no finding is lost, and an
+# ignore below the confidence cutoff is optional_fix.
+export def audit-route [answer: string, confidence: number] {
+  let route = $audit_routes | get --optional $answer | default must_fix
+  if $route == ignore and $confidence < $confidence_cutoff { "optional_fix" } else { $route }
+}
+
 # ENTRIES, the audit's for_each entries ({title, body, audit,
-# audit_confidence}), sorted into {must_fix, optional_fix, ignore}, each a
-# list of {title, body}. Every entry goes in exactly one. An ignore below
-# the confidence cutoff goes in optional_fix, and an entry with no answer, as
-# when a person skipped its failure, in must_fix, so no finding is lost.
+# audit_confidence}), sorted by audit-route into {must_fix, optional_fix,
+# ignore}, each a list of {title, body, category}, where category is the
+# audit's answer, empty when it gave none. Every entry goes in exactly one.
 export def audit-sort [entries: list] {
   let sorted = $entries | each {|e|
-    let confidence = $e.audit_confidence? | default 0
-    let kind = match ($e.audit? | default "") {
-      "" => "must_fix"
-      "must_fix" => "must_fix"
-      "ignore" if $confidence >= $confidence_cutoff => "ignore"
-      _ => "optional_fix"
-    }
-    { kind: $kind, item: { title: $e.title, body: $e.body } }
+    let answer = $e.audit? | default ""
+    let kind = audit-route $answer ($e.audit_confidence? | default 0)
+    { kind: $kind, item: { title: $e.title, body: $e.body, category: $answer } }
   }
   let of = {|kind| $sorted | where kind == $kind | get item }
   { must_fix: (do $of must_fix), optional_fix: (do $of optional_fix), ignore: (do $of ignore) }
@@ -162,12 +198,13 @@ export def "main decide review-diff" [
 # Review.toml runs this once per finding. Its title and body come in
 # FINDING_TITLE and FINDING_BODY, and the task and the decisions the audit's
 # state holds in AUDIT_TASK and AUDIT_DECISIONS. Prints {"audit_diff": <the
-# diff>}: the sections of the FILES the finding lists, without generated files,
-# when the audit's whole
-# state then fits the size limit; failing that, or when it lists no file the
-# diff changes, the whole diff without generated files, when the state then
-# fits; else a line saying the diff is left out. The generated files are those
-# nix/dev/generated-files.toml lists. Logs which it chose to stderr.
+# diff>, "audit_confidence": <unanswered_confidence>}. The diff is the
+# sections of the FILES the finding lists, without generated files, when the
+# audit's whole state then fits the size limit; failing that, or when it lists
+# no file the diff changes, the whole diff without generated files, when the
+# state then fits; else a line saying the diff is left out. The generated
+# files are those nix/dev/generated-files.toml lists. Logs which it chose to
+# stderr.
 export def "main decide audit-slice" [
   patch: path # the file that holds the review's diff, from review-diff
   ...files: string # the repo-relative paths the finding lists, after --
@@ -187,19 +224,21 @@ export def "main decide audit-slice" [
     _ => "no diff, which is too big"
   }
   print --stderr $"Audits with ($what), (size-of $slice.diff) bytes: ($title)"
-  { audit_diff: $slice.diff } | to json --raw
+  { audit_diff: $slice.diff, audit_confidence: $unanswered_confidence } | to json --raw
 }
 
-# Sort one finding by the audit's answer into must_fix or optional_fix.
+# Sort one finding into must_fix or optional_fix by the route audit_routes
+# gives the audit's answer, its category.
 #
 # A looprail cannot hand a shell step a list of objects, so review.toml runs
 # this once per entry of the audit, with its fields. The finding's title and
 # body come in FINDING_TITLE and FINDING_BODY. With no --answer, as for a
-# finding whose audit a person skipped, it is must_fix. Prints {"must_fix", "optional_fix"}, each a
-# list of {"title", "body"} holding the finding or nothing, and prints an
-# ignored or unanswered finding to stderr, for the step's log.
+# finding whose audit a person skipped, or with one audit_routes does not
+# hold, it is must_fix. Prints {"must_fix", "optional_fix"}, each a list of
+# {"title", "body", "category"} holding the finding or nothing, and prints an
+# ignored, unanswered or unknown finding to stderr, for the step's log.
 export def "main decide audit" [
-  --answer: string = "" # the decision model's answer: must_fix, optional_fix or ignore; none when it gave none
+  --answer: string = "" # the decision model's answer, one of the categories of audit_routes; none when it gave none
   --confidence: number = 0 # how sure it is of the answer, from 0 to 1
 ] {
   let title = $env.FINDING_TITLE? | default ""
@@ -214,6 +253,9 @@ export def "main decide audit" [
   }
   if ($answer | is-empty) {
     print --stderr $"Unanswered by the audit, so it is must_fix: ($title)"
+  }
+  if (audit-unknown $answer) {
+    print --stderr $"The audit answered ($answer), which audit_routes does not hold, so it is must_fix: ($title)"
   }
   $sorted | reject ignore | to json --raw
 }

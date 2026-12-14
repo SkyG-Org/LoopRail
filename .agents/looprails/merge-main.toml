@@ -139,7 +139,7 @@ run = [
 ]
 outputs = {
   feedback = {
-    description = "What the coder must fix in the open merge, each with a title and a body; empty when the merge was committed or there was none.",
+    description = "What the coder must fix in the open merge, each with a title, a body and an optional category, which a merge leaves out; empty when the merge was committed or there was none.",
     schema = {
       type = "array",
       items = {
@@ -147,7 +147,8 @@ outputs = {
         required = ["title", "body"],
         properties = {
           title = { type = "string", minLength = 1 },
-          body = { type = "string", minLength = 1 }
+          body = { type = "string", minLength = 1 },
+          category = { type = "string" }
         }
       }
     }

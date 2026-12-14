@@ -63,24 +63,32 @@ agent = { name = "operator" }
 # ===============
 #
 [state.must_fix]
-description = "The must_fix findings the code loop's last review left after the coder's rounds to fix them, each with a title and a body."
+description = "The must_fix findings the code loop's last review left after the coder's rounds to fix them, each with a title, a body and its category, empty when the audit left it unanswered."
 schema = {
   type = "array",
   items = {
     type = "object",
     required = ["title", "body"],
-    properties = { title = { type = "string" }, body = { type = "string" } }
+    properties = {
+      title = { type = "string" },
+      body = { type = "string" },
+      category = { type = "string" }
+    }
   }
 }
 
 [state.optional_fix]
-description = "The findings the code loop's reviews sorted into optional_fix, each with a title and a body."
+description = "The findings the code loop's reviews sorted into optional_fix, each with a title, a body and its category."
 schema = {
   type = "array",
   items = {
     type = "object",
     required = ["title", "body"],
-    properties = { title = { type = "string" }, body = { type = "string" } }
+    properties = {
+      title = { type = "string" },
+      body = { type = "string" },
+      category = { type = "string" }
+    }
   }
 }
 
@@ -391,7 +399,7 @@ run = [
   '''jq --arg issue {{ inputs.issue }} --arg title {{ steps.ticket.outputs.title }} --arg pr {{ steps.pr.outputs.url }} '
     def section($heading; $found):
       if ($found | length) == 0 then []
-      else ["## \($heading)", ($found | map("### \(.title)\n\n\(.body)") | join("\n\n"))]
+      else ["## \($heading)", ($found | map("### \(if (.category // "") != "" then "\(.category): " else "" end)\(.title)\n\n\(.body)") | join("\n\n"))]
       end;
     def body:
       ["## Summary", "The reviews of #\($issue) left these findings. The change merged in \($pr)."]

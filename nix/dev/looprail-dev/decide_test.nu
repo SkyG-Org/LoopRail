@@ -10,42 +10,90 @@ def finding [n: int, audit: any, confidence: any] {
   { title: $"F($n)", body: $"Body ($n) with \"quotes\"\nand a newline.", audit: $audit, audit_confidence: $confidence }
 }
 
+def "test every category routes as audit_routes says" [] {
+  let must = [security contract_break acceptance_criteria_violation bug parity_drift ux_regression duplicate_code scope_creep docs_drift missing_test]
+  let optional = [unlikely_edge design nit]
+  assert equal ($audit_routes | columns | sort) ($must ++ $optional ++ [ignore] | sort) "the table holds the 14 categories"
+  for c in $must { assert equal (audit-route $c 0.99) must_fix $c }
+  for c in $optional { assert equal (audit-route $c 0.99) optional_fix $c }
+  let entries = $audit_routes | columns | enumerate | each {|c| finding $c.index $c.item 0.95 }
+  let sorted = audit-sort $entries
+  for kind in [must_fix optional_fix ignore] {
+    let want = $audit_routes | transpose category route | where route == $kind | get category | sort
+    assert equal ($sorted | get $kind | get category | sort) $want $kind
+  }
+}
+
 def "test an ignore at the confidence cutoff stands and one below it is optional_fix" [] {
+  assert equal (audit-route ignore $confidence_cutoff) ignore
+  assert equal (audit-route ignore ($confidence_cutoff - 0.01)) optional_fix
   let sorted = audit-sort [(finding 1 ignore $confidence_cutoff) (finding 2 ignore ($confidence_cutoff - 0.01))]
   assert equal ($sorted.ignore | get title) [F1]
   assert equal ($sorted.optional_fix | get title) [F2]
   assert equal $sorted.must_fix []
 }
 
-def "test must_fix and optional_fix stand whatever their confidence" [] {
-  let sorted = audit-sort [(finding 1 must_fix 0.1) (finding 2 optional_fix 0.1) (finding 3 must_fix 0.99)]
-  assert equal ($sorted.must_fix | get title) [F1 F3]
-  assert equal ($sorted.optional_fix | get title) [F2]
-  assert equal ($sorted.must_fix.0 | columns) [title body] "an item holds only title and body"
+def "test an empty or unknown answer is must_fix whatever its confidence" [] {
+  assert equal (audit-route "" 0.99) must_fix
+  assert equal (audit-route must_fix 0.1) must_fix "an answer of the old question is unknown"
+  assert equal (audit-route typo 0.99) must_fix
+  assert (audit-unknown typo)
+  assert not (audit-unknown "") "an empty answer is unanswered, not unknown"
+  assert not (audit-unknown nit)
 }
 
-def "test the three lists partition the findings" [] {
+def "test the three lists partition the findings and keep each category" [] {
   let entries = [
-    (finding 1 must_fix 0.9) (finding 2 optional_fix 0.5) (finding 3 ignore 0.95)
-    (finding 4 ignore 0.2) (finding 5 null null) { title: F6, body: "No answer." }
+    (finding 1 bug 0.3) (finding 2 nit 0.5) (finding 3 ignore 0.95)
+    (finding 4 ignore 0.2) (finding 5 null null) { title: F6, body: "No answer." } (finding 7 unknown 0.9)
   ]
   let sorted = audit-sort $entries
   let all = $sorted.must_fix ++ $sorted.optional_fix ++ $sorted.ignore | get title | sort
   assert equal $all ($entries | get title | sort) "every finding is in exactly one list"
-  assert equal ($sorted.optional_fix | get title) [F2 F4]
-  assert equal ($sorted.must_fix | get title) [F1 F5 F6] "an entry with no answer is must_fix"
+  assert equal $sorted.optional_fix [
+    { title: F2, body: (finding 2 nit 0).body, category: nit }
+    { title: F4, body: (finding 4 ignore 0).body, category: ignore }
+  ]
+  assert equal ($sorted.must_fix | select title category) [[title category]; [F1 bug] [F5 ""] [F6 ""] [F7 unknown]] "an entry with no answer is must_fix, with an empty category"
+  assert equal ($sorted.ignore | get category) [ignore]
   assert equal (audit-sort []) { must_fix: [], optional_fix: [], ignore: [] }
 }
 
+def "test the audit question and audit_routes hold the same categories" [] {
+  let review = $looprail_dev | path join .. .. .. .agents looprails review.toml | path expand
+  let criteria = open $review | get step.audit.0.questions.audit.criteria | columns | sort
+  assert equal $criteria ($audit_routes | columns | sort) "every category of the audit question has a route, and every route a category"
+}
+
+# The engine side, that the audit's output replaces the slice's field and a
+# skipped failure keeps it, is TestASkippedItemKeepsTheFieldItsOutputWouldReplace
+# in looprail/internal/run/engine.
+def "test the review sort and unanswered steps gate on the confidence audit-slice gives" [] {
+  let review = open ($looprail_dev | path join .. .. .. .agents looprails review.toml | path expand)
+  let gate = {|name| $review.step | get $name | get 0.when }
+  assert equal (do $gate sort) $"{{ each.audit_confidence != ($unanswered_confidence) }}" "sort takes every finding the audit answered"
+  assert equal (do $gate unanswered) $"{{ steps.review.outputs.clean == false && each.audit_confidence == ($unanswered_confidence) }}" "unanswered takes every other"
+  assert ($review.step.slice.0.outputs | columns | any {|c| $c == audit_confidence }) "the slice declares the field the gates read"
+  assert ($unanswered_confidence < 0) "no confidence the audit gives, from 0 to 1, is the sentinel"
+}
+
 def "test decide audit prints one finding in must_fix, optional_fix or neither" [] {
-  let item = [{ title: "--flag-like title", body: "-b \"quoted\"\nand a newline." }]
-  with-env { FINDING_TITLE: $item.0.title, FINDING_BODY: $item.0.body } {
-    assert equal (main decide audit --answer must_fix --confidence 0.1 | from json) { must_fix: $item, optional_fix: [] }
+  let finding = { title: "--flag-like title", body: "-b \"quoted\"\nand a newline." }
+  let item = {|category| [($finding | insert category $category)] }
+  with-env { FINDING_TITLE: $finding.title, FINDING_BODY: $finding.body } {
+    assert equal (main decide audit --answer bug --confidence 0.1 | from json) { must_fix: (do $item bug), optional_fix: [] }
+    assert equal (main decide audit --answer design --confidence 0.99 | from json) { must_fix: [], optional_fix: (do $item design) }
     assert equal (main decide audit --answer ignore --confidence 0.9 | from json) { must_fix: [], optional_fix: [] } "an ignore at or above the cutoff is in neither"
-    assert equal (main decide audit --answer ignore --confidence 0.5 | from json) { must_fix: [], optional_fix: $item }
-    assert equal (main decide audit | from json) { must_fix: $item, optional_fix: [] } "a finding with no answer is must_fix"
-    let logged = ^$nu.current-exe --no-config-file ($looprail_dev | path join main.nu) decide audit | complete
+    assert equal (main decide audit --answer ignore --confidence 0.5 | from json) { must_fix: [], optional_fix: (do $item ignore) }
+    assert equal (main decide audit | from json) { must_fix: (do $item ""), optional_fix: [] } "a finding with no answer is must_fix"
+    assert equal (main decide audit --answer typo --confidence 0.9 | from json) { must_fix: (do $item typo), optional_fix: [] } "an unknown answer is must_fix"
+    let main = $looprail_dev | path join main.nu
+    let logged = ^$nu.current-exe --no-config-file $main decide audit | complete
     assert str contains $logged.stderr "Unanswered" "an unanswered finding is logged"
+    let unknown = ^$nu.current-exe --no-config-file $main decide audit --answer typo --confidence 0.9 | complete
+    assert str contains $unknown.stderr "typo, which audit_routes does not hold" "an unknown answer is logged"
+    let ignored = ^$nu.current-exe --no-config-file $main decide audit --answer ignore --confidence 0.9 | complete
+    assert str contains $ignored.stderr "Ignored" "an ignored finding is logged"
   }
   let refused = try { with-env { FINDING_TITLE: "", FINDING_BODY: "b" } { main decide audit --answer ignore }; "" } catch {|e| $e.msg }
   assert str contains $refused "FINDING_TITLE"
@@ -142,7 +190,7 @@ def "test decide diff, review-diff and audit-slice read the patch file" [] {
   let a = section "nix/a.nu" "a"
   (section "looprail/looprail-std.schema.json" "g") + $a + (section "-dash.go" "d") | save --raw --force $patch
   with-env { FINDING_TITLE: "-t", FINDING_BODY: "-b", AUDIT_TASK: "the task", AUDIT_DECISIONS: "" } {
-    assert equal (main decide audit-slice $patch nix/a.nu looprail/looprail-std.schema.json | from json) { audit_diff: $a }
+    assert equal (main decide audit-slice $patch nix/a.nu looprail/looprail-std.schema.json | from json) { audit_diff: $a, audit_confidence: $unanswered_confidence } "the sentinel marks the finding unanswered until the audit's confidence replaces it"
     assert equal (main decide audit-slice $patch "-dash.go" | from json | get audit_diff) (section "-dash.go" "d")
     assert equal (main decide audit-slice $patch | from json | get audit_diff) ($a + (section "-dash.go" "d")) "no files listed: the whole diff without generated files"
     let room = $diff_limit - $audit_state_overhead
@@ -157,9 +205,12 @@ def "test decide diff, review-diff and audit-slice read the patch file" [] {
 
 def main [] {
   let tests = [
+    { name: "every category routes as audit_routes says", run: { test every category routes as audit_routes says } }
     { name: "an ignore at the confidence cutoff stands and one below it is optional_fix", run: { test an ignore at the confidence cutoff stands and one below it is optional_fix } }
-    { name: "must_fix and optional_fix stand whatever their confidence", run: { test must_fix and optional_fix stand whatever their confidence } }
-    { name: "the three lists partition the findings", run: { test the three lists partition the findings } }
+    { name: "an empty or unknown answer is must_fix whatever its confidence", run: { test an empty or unknown answer is must_fix whatever its confidence } }
+    { name: "the three lists partition the findings and keep each category", run: { test the three lists partition the findings and keep each category } }
+    { name: "the audit question and audit_routes hold the same categories", run: { test the audit question and audit_routes hold the same categories } }
+    { name: "the review sort and unanswered steps gate on the confidence audit-slice gives", run: { test the review sort and unanswered steps gate on the confidence audit-slice gives } }
     { name: "decide audit prints one finding in must_fix, optional_fix or neither", run: { test decide audit prints one finding in must_fix, optional_fix or neither } }
     { name: "the limit is 80 KB and a diff at it fits", run: { test the limit is 80 KB and a diff at it fits } }
     { name: "the audit slice holds only the listed files and never a generated one", run: { test the audit slice holds only the listed files and never a generated one } }
