@@ -136,6 +136,9 @@ How an agent step is written is in [Agents](../../docs/LRPS/agents.md). This sec
 
 - A row whose model the harness does not offer fails to start, and the agent walks its remaining llm rows. When none starts, the step fails with `no llm row started`, naming the model and what the harness offers. No other model is asked for or offered in its place, as [confirming a new run](running.md#confirming-a-new-run) says.
 - looprail allows every tool call the harness asks about.
+- An agent that makes the same tool call, with the same arguments, and gets the same error 10 times in a row has its turn ended, and the step fails with `the agent repeated a failing call to <tool> 10 times: <error>`, as any failed agent step does. `<tool>` is the tool's own name, such as `state_set`, without its MCP server's prefix. Any other call or result starts the count again. A call whose harness sends no arguments, or empty ones, as codex does for an MCP tool, never counts as the same call.
+- A call of `state_set`, `state_append` or `state_get` is counted as the state tools answer it, and not as the harness shows it, so a repeated failing one ends the turn whatever status the harness gives it.
+- `state_set` reads a string as the `true`, `false` or number it holds when the entry's schema takes only those: `"true"` sets `true` and `"42"` sets `42`. A string that holds none of them, or whose value breaks the schema, is refused with the same error as before, which names the type.
 - The harness gets looprail's environment, with the run's [temp folder](run-folder.md#where-the-temp-folders-go) variables merged over it, then the step's `env`, then `LOOPRAIL_CURRENT_RUN_DIR`.
 - Shell steps' output goes to the run's [`output.log`](run-folder.md#what-a-run-folder-holds) and, with `--std` or `--web`, to stderr. It never goes to stdout.
 - A looprail step's steps are named `<looprail step>[<item>]/<step>` on stdout. Answer such a question by that name or by its id.

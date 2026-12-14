@@ -27,6 +27,9 @@ type toolCall struct {
 	content   []acp.ToolCallContent
 	locations []acp.ToolCallLocation
 	rawInput  any
+	// shape is the call as a gate sees it, which says the MCP server its
+	// tool is of.
+	shape callShape
 }
 
 // ToolState is where a tool call stands in a ToolEvent.
@@ -163,6 +166,7 @@ func (c *client) toolEvent(u acp.SessionUpdate) toolEvent {
 	if rawInput != nil {
 		tc.rawInput = rawInput
 	}
+	tc.shape.merge(kind, title, meta, rawInput)
 	e.tool.Title, e.tool.Name = tc.title, tc.name
 	if e.tool.Title == "" {
 		e.tool.Title = "tool call " + string(id)
@@ -186,6 +190,12 @@ func (c *client) toolEvent(u acp.SessionUpdate) toolEvent {
 		e.tool.State = ToolEnded
 		e.change, e.files = tc.change(), tc.files()
 		e.tool.Added, e.tool.Removed = e.change.Added, e.change.Removed
+	}
+	if err := c.repeated(tc, e.tool); err != nil {
+		c.logf("looprail: %v, so the turn ends\n", err)
+		if c.refuse != nil {
+			c.refuse(err)
+		}
 	}
 	return e
 }

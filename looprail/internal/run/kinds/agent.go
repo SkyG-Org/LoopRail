@@ -751,8 +751,14 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 	if spawn == nil {
 		spawn = startSession
 	}
+	// The state tools report each call's end themselves, as the bridge
+	// answers it, and the session counts their calls from there alone.
+	var reports []string
+	if bridge != nil {
+		reports = []string{StateToolsServerName}
+	}
 	s, err := spawn(ctx, harness.Spec{
-		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: servers, Load: load, ReadOnly: u.readOnly, ServerTools: u.serverTools, Instead: u.instead, Redact: u.redact,
+		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: servers, Reports: reports, Load: load, ReadOnly: u.readOnly, ServerTools: u.serverTools, Instead: u.instead, Redact: u.redact,
 		Env:       append(harness.MergeEnv(harness.MergeEnv(harness.MergeEnv(os.Environ(), t.Tmpdirs.Env()), env), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
 		Stderr:    b,
 		IdleLimit: t.Step.IdleWait(),
@@ -811,6 +817,9 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 	if err != nil {
 		l.closeState()
 		return nil, err
+	}
+	if r, ok := s.(interface{ Answered(tool, args, msg string) }); ok && bridge != nil {
+		bridge.reporting(r.Answered)
 	}
 	return l, nil
 }

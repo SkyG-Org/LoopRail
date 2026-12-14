@@ -231,6 +231,11 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 		// ended the turn, not those the agent sent before it saw the end.
 		res.ranOut = errors.New(o.hide(refusedText(refusedAtEnd(err))))
 	case refusedOut(err):
+	case repeatedOut(err) && !concluded(res.entries):
+		// An agent that kept making the same failing call is given up on the
+		// same way, and the text says which call and its error.
+		res.ranOut = errors.New(o.hide(err.Error()))
+	case repeatedOut(err):
 	case err != nil:
 		res.err = fmt.Errorf("turn %d: %w", turn.N, err)
 	case j.tokens > 0 && t.over(res.tokens.Context, s.window()) && !concluded(res.entries):
@@ -244,6 +249,13 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 func refusedOut(err error) bool {
 	var perr *harness.PermissionError
 	return errors.As(err, &perr)
+}
+
+// repeatedOut says err is the end of a turn whose agent made the same
+// failing call harness.RepeatLimit times in a row.
+func repeatedOut(err error) bool {
+	var rerr *harness.RepeatError
+	return errors.As(err, &rerr)
 }
 
 // refusedAtEnd is the calls the turn was refused up to the one that ended

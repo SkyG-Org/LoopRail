@@ -52,14 +52,17 @@ type Play struct {
 }
 
 // PlayCall is one tool call, announced and asked for as Claude Code does,
-// with Tool as its title and its tool name. Allowed, it appends Line and a
-// newline to Append, when set, and completes; refused, it fails.
+// with Tool as its title and its tool name and Input as its raw input.
+// Allowed, it appends Line and a newline to Append, when set, and completes,
+// or fails with Fail as its text when Fail is set; refused, it fails.
 type PlayCall struct {
 	Tool string `json:"tool"`
 	// Kind is the call's ACP kind, other when empty.
-	Kind   string `json:"kind,omitempty"`
-	Append string `json:"append,omitempty"`
-	Line   string `json:"line,omitempty"`
+	Kind   string         `json:"kind,omitempty"`
+	Input  map[string]any `json:"input,omitempty"`
+	Append string         `json:"append,omitempty"`
+	Line   string         `json:"line,omitempty"`
+	Fail   string         `json:"fail,omitempty"`
 }
 
 // WritePlays writes p to path for -play.
@@ -149,6 +152,9 @@ func (a *agent) playCall(ctx context.Context, id acp.SessionId, callID string, c
 	tc := acp.ToolCallId(callID)
 	start := acp.StartToolCall(tc, c.Tool, acp.WithStartKind(kind), acp.WithStartStatus(acp.ToolCallStatusPending))
 	start.ToolCall.Meta = meta
+	if c.Input != nil {
+		start.ToolCall.RawInput = c.Input
+	}
 	if err := a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: id, Update: start}); err != nil {
 		return err
 	}
@@ -165,6 +171,7 @@ func (a *agent) playCall(ctx context.Context, id acp.SessionId, callID string, c
 		return err
 	}
 	status := acp.ToolCallStatusFailed
+	var opts []acp.ToolCallUpdateOpt
 	if resp.Outcome.Selected != nil && resp.Outcome.Selected.OptionId == "allow" {
 		status = acp.ToolCallStatusCompleted
 		if c.Append != "" {
@@ -172,8 +179,13 @@ func (a *agent) playCall(ctx context.Context, id acp.SessionId, callID string, c
 				return err
 			}
 		}
+		if c.Fail != "" {
+			status = acp.ToolCallStatusFailed
+			opts = append(opts, acp.WithUpdateContent([]acp.ToolCallContent{acp.ToolContent(acp.TextBlock(c.Fail))}))
+		}
 	}
-	return a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: id, Update: acp.UpdateToolCall(tc, acp.WithUpdateStatus(status))})
+	opts = append(opts, acp.WithUpdateStatus(status))
+	return a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: id, Update: acp.UpdateToolCall(tc, opts...)})
 }
 
 func appendLine(path, line, turnFile string) error {
