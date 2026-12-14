@@ -120,6 +120,7 @@ held = ["internal/front/std", "internal/runner"]
 The vocabulary owners fail on:
 
 - A held package that declares, in a non-test file, a constant or a package variable whose value is one of the row's values.
+- A row that is itself incomplete or wrong: no `name`, a `name` two rows share, no `owner`, no `values`, no `held`, a `held` that names the row's own `owner`, or a value that is neither a string nor an integer.
 - A row whose `owner` or `held` names a package the module does not have, so a moved package does not empty a row unseen.
 
 ## Answering a failure
