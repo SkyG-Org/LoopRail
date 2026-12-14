@@ -96,6 +96,7 @@ parity = [
     packages = ["./internal/front/parity"]
   }
 ]
+structure = [{ packages = ["./internal/structure"] }]
 mcp = [{ packages = ["./internal/front/mcpserver"] }]
 acp = [
   {
