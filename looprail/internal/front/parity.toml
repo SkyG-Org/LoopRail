@@ -375,7 +375,7 @@ reason = "The call that gives the events the server keeps before a page: it numb
 
 [[server_fact]]
 field = "EventsOutput.after, EventsOutput.next, EventsOutput.left_out"
-reason = "A page of events stops at its limit or at the 16 KiB a client reads: after is the server's cursor to the next page, next its advice to call get_looprail_status for the rest of the run, and left_out names the parts of the run in short too large for the page."
+reason = "A page of events stops at its limit or at the 16 KiB a client reads: after is the server's cursor to the next page, next its advice to call get_looprail_status for the rest of the run, and left_out names the parts of the run as a brief status gives it too large for the page."
 
 [[server_fact]]
 field = "EventsOutput.inputs"

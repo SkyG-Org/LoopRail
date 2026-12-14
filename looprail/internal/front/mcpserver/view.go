@@ -574,7 +574,7 @@ type EventsOutput struct {
 	Next string `json:"next"`
 	// LeftOut names the parts of the run in short too large for the page,
 	// which it comes without.
-	LeftOut []string `json:"left_out,omitempty" jsonschema:"the parts of the run in short too large for the page, as inputs or pending, which it comes without: next names the calls that give them"`
+	LeftOut []string `json:"left_out,omitempty" jsonschema:"the parts of the run as a brief status gives it too large for the page, as inputs or pending, which it comes without: next names the calls that give them"`
 	// Dropped counts the events after the one asked for that the server no
 	// longer keeps.
 	Dropped int `json:"dropped,omitempty"`

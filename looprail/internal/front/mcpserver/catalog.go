@@ -117,7 +117,7 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.status)
 			}},
-		{"Report a page of a run's events as JSON, oldest first, with its static inputs and the run in short.",
+		{"Report a page of a run's events as JSON, oldest first, with its static inputs and the run as a brief status gives it.",
 			[]string{
 				"Its cursor is the number of the last event it gives, which after takes on the next call.",
 				"dropped counts the events after the cursor that the server no longer keeps.",

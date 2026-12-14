@@ -109,7 +109,7 @@ Each part of a run is also a resource, JSON a client can list, read and subscrib
 | `looprail://run/<id>/trail` | The trail's newest records. |
 | `looprail://run/<id>/logs/<step>` | The newest records of a step's log folder, or an item's. |
 | `looprail://run/<id>/output/<step>` | The end of a shell step's output log, or an item's, as plain text. |
-| `looprail://run/<id>/events` | The run in short with its last events, the JSON of `get_looprail_events` with its `run_id`. |
+| `looprail://run/<id>/events` | The run as a brief status gives it, with its last events, the JSON of `get_looprail_events` with its `run_id`. |
 | `looprail://run/<id>/limits` | The limit slots the run holds and waits for. |
 | `looprail://run/<id>/inputs` | Each run with inputs, the run's own and each looprail step's run's, by its prefix, with its inputs' names and the size of each value. |
 | `looprail://run/<id>/inputs/<prefix>` | The input values of a looprail step's run, such as `checks[1]/`, each whole. |
