@@ -1,4 +1,4 @@
-package web2
+package simple
 
 import (
 	"fmt"
@@ -14,7 +14,7 @@ import (
 
 // Presence is the run's operator on the page: the control of the title
 // row, which shows the Expert page's Ask Operator view in the page, in
-// place of the run (../ts/expert/op/live-opview.ts). The page draws it
+// place of the run (../../ts/expert/op/live-opview.ts). The page draws it
 // only when the run has an operator.
 type Presence struct {
 	// Word is what the operator does, in a word or three, and Class the

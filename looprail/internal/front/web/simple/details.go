@@ -1,4 +1,4 @@
-package web2
+package simple
 
 import (
 	"bytes"
@@ -17,7 +17,7 @@ import (
 // The rules of a value in words and of a secret are render's, which
 // draws every value of the card and of the header's chips with
 // render.Value, the one value component of the pages, as looprail.json
-// draws it in ../ts/common/json.ts: TestDetailsFollowTheSharedRules holds
+// draws it in ../../ts/common/json.ts: TestDetailsFollowTheSharedRules holds
 // the secret's rule to looprail.values's.
 
 // secretName is what a secret's name holds, in any case: such an input or

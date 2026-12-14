@@ -24,10 +24,8 @@ import (
 )
 
 type runOptions struct {
-	std bool
-	web bool
-	// web2 is --web2, the deprecated name of --web, which sets web too.
-	web2   bool
+	std    bool
+	web    bool
 	tui    bool
 	detach bool
 	addr   string
@@ -170,12 +168,11 @@ func init() {
 			"dir": {complete: completeFolder}, "redo": {complete: completeNone},
 			"limit": {complete: completeNone}, "kind-limit": {complete: completeNone},
 		}),
-		deprecated: []string{"web2"},
-		conflicts:  [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}, {"continue", "migrate"}, {"offer-migrate", "migrate"}, {"offer-migrate", "yes"}, {"offer-migrate", "unattended"}, {"offer-migrate", "continue"}},
-		requires:   map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}, "offer-migrate": {"std"}, "stop-with-parent": {"std"}},
-		exits:      exitsRun,
-		flags:      newRunArgs,
-		run:        runCall,
+		conflicts: [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}, {"continue", "migrate"}, {"offer-migrate", "migrate"}, {"offer-migrate", "yes"}, {"offer-migrate", "unattended"}, {"offer-migrate", "continue"}},
+		requires:  map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}, "offer-migrate": {"std"}, "stop-with-parent": {"std"}},
+		exits:     exitsRun,
+		flags:     newRunArgs,
+		run:       runCall,
 	})
 }
 
@@ -221,7 +218,6 @@ func newRunArgs(fs *flag.FlagSet) any {
 func runFlags(fs *flag.FlagSet, opts *runOptions, cont, fresh *bool) (parseSets func(stderr io.Writer) error) {
 	fs.BoolVar(&opts.std, "std", false, "write events to stdout and read answers from stdin, as JSON lines")
 	fs.BoolVar(&opts.web, "web", false, "follow and answer the run in the browser, on its Simple and Expert pages served on 127.0.0.1; web.first_page picks the one that opens")
-	fs.BoolVar(&opts.web2, "web2", false, "deprecated: the old name of --web")
 	fs.StringVar(&opts.addr, "addr", "", "with --web, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
 	fs.BoolVar(&opts.tui, "tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
 	fs.BoolVar(&opts.yes, "yes", false, "with --web or --tui, start without asking to confirm the inputs, models and limits first")
@@ -271,10 +267,6 @@ func runOptionsOf(a *runArgs, pos []string, stderr io.Writer) (runOptions, error
 	if err := a.parseSets(stderr); err != nil {
 		return opts, err
 	}
-	if opts.web2 {
-		drawOn(stderr).Warning(web2Deprecated)
-	}
-	opts.web = opts.web || opts.web2
 	if err := modeConflict(opts.web, opts.tui, opts.std, opts.detach); err != nil {
 		return opts, err
 	}

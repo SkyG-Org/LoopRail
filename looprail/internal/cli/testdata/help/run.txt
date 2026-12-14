@@ -112,7 +112,6 @@ Flags
                                  its Simple and Expert pages served on
                                  127.0.0.1; web.first_page picks the one that
                                  opens
-  --web2                         deprecated: the old name of --web
   --yes                          with --web or --tui, start without asking to
                                  confirm the inputs, models and limits first
 

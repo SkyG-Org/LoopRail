@@ -1,4 +1,4 @@
-package web2
+package simple
 
 import (
 	"encoding/json"
@@ -187,7 +187,7 @@ func TestTheStepsPanelReadsAsTheExpertPage(t *testing.T) {
 		return string(b)
 	}
 	tmpl := read("assets", "page.html.tmpl")
-	expert := read("..", "ts", "expert", "detail", "live-detail.ts") + read("..", "ts", "expert", "line", "live-io.ts") + read("..", "ts", "expert", "requests", "live-signal.ts")
+	expert := read("..", "..", "ts", "expert", "detail", "live-detail.ts") + read("..", "..", "ts", "expert", "line", "live-io.ts") + read("..", "..", "ts", "expert", "requests", "live-signal.ts")
 	for _, label := range []string{"In this run", "Output", "Outputs", "Attempts", "Ran with each", "Configuration"} {
 		if !hasHeading(tmpl, ">", label) || !hasHeading(expert, "'", label) {
 			t.Errorf("the heading %q is not in both pages", label)

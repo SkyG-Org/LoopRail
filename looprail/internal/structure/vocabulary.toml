@@ -41,6 +41,6 @@ held = [
   "internal/front/mcpserver",
   "internal/front/tui",
   "internal/front/web",
-  "internal/front/web2",
+  "internal/front/web/simple",
   "internal/notify",
 ]

@@ -131,10 +131,8 @@ Some commands and flags were renamed. The old names still work for a time, and p
 | `notify detail on\|off` | `config set notify.detail true\|false` | 2027-03-06 |
 | `notify command set\|clear\|show` | `config set\|unset\|get notify.command` | 2027-03-06 |
 | `--dir <path>` on `runs`, `runs resume`, `list`, `install` and `mcp` | `--project <path>` | no date |
-| `--web2` on `run`, `runs resume` and `runs status` | `--web` | no date |
 
 - `install` and `mcp` warn of `--dir` each time they get it, and the others take it silently.
-- `--web2` now does exactly what `--web` does, which serves the Simple and Expert pages, and goes with `--web` too. Each time, it warns `looprail: warning: --web2 is deprecated: use --web, which now serves the Simple and Expert pages`.
 - `run --dir` is the run folder, and keeps its name.
 
 ## Moving the older files

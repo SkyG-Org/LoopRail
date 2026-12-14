@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   went = !e.defaultPrevented;
   e.preventDefault();
  });
- // op is the part as web2's op template draws it, for the updates marked
+ // op is the part as web/simple's op template draws it, for the updates marked
  // updates.
  const op = updates => '<button type="button" class="opctl op-watching" data-op-open data-updates="' + updates + '" data-run="' + run + '" title="Coding the parser.">\n' +
   '<svg class="opring" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><g transform="rotate(-90 24 24)"><circle class="rtrack" cx="24" cy="24" r="20" pathLength="100"/></g><circle class="reye" cx="24" cy="24" r="9"/><circle class="rpupil" cx="24" cy="24" r="3.6"/></svg>\n' +

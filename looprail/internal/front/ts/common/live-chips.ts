@@ -1,7 +1,7 @@
 // live-chips.js makes the path chips of a page's header work, on the
 // Simple page and the Expert page alike. Its name starts with live, so the
 // Expert page carries it in its live set only, where its chips are, and
-// the Simple page names it in web2's scripts. A path chip is a button, .pathchip in a
+// the Simple page names it in web/simple's scripts. A path chip is a button, .pathchip in a
 // .runchips box under .top, that holds its path in data-path, the path
 // relative to the folder the run started in in data-rel, its name in
 // data-chip and what it names in data-what. While the pointer is on it or
@@ -11,7 +11,7 @@
 // header anew holds it while a chip flashes (flashing), and calls resync
 // once it drew it, so the tip stays under the chip the pointer is on.
 //
-// relative and runId are the header's paths and run id as web2/head.go
+// relative and runId are the header's paths and run id as web/simple/head.go
 // draws them for the Simple page, which sends them in its HTML: the two
 // follow the cases of head.cases.json.
 namespace looprail.chips {

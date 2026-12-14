@@ -55,7 +55,6 @@ runs status say why.
                               it holds for this resume only
   \e[36m--web\e[0m                       follow and answer the run in the browser, as run
                               --web does
-  \e[36m--web2\e[0m                      deprecated: the old name of --web
 
 \e[1mExit codes\e[0m
   0    Every step passed or was skipped.

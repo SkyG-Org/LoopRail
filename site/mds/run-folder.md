@@ -223,7 +223,7 @@ A brief is hashed by its absolute path with its symlinks resolved, so a project 
 
 - Name the run or a prefix of it. With no name, at a terminal, `runs resume` asks you to pick. With `--std` it never asks: the run is needed.
 - A step that was running when the run stopped runs again from its start. A `run` or `item` agent loads its earlier session when its harness can, as [A step that was running](run-control.md#a-step-that-was-running) says.
-- `runs resume` takes `--web`, `--tui`, `--std` or `--detach`, at most one, and `--web2` as the old name of `--web`. `--addr` goes with `--web`, as for `run`. With none, at a terminal, it asks how to follow the run, as [Ways to run one](running.md#ways-to-run-one) says.
+- `runs resume` takes `--web`, `--tui`, `--std` or `--detach`, at most one. `--addr` goes with `--web`, as for `run`. With none, at a terminal, it asks how to follow the run, as [Ways to run one](running.md#ways-to-run-one) says.
 - At a terminal, `runs` opens a list titled with how many runs it shows, such as `Runs (7 of 42) · state: failed · sort: started ↓`. Each input takes one line of it, its value cut to 100 characters, and a run's page shows it in full.
 - A search looks in each run's id, looprail, file, state and full input values, as `runs resume`'s run picker does. It ignores case unless it has an uppercase letter.
 
@@ -244,7 +244,7 @@ A brief is hashed by its absolute path with its symlinks resolved, so a project 
 | `runs status` | At a terminal, attaches the terminal UI. Away from one, prints the step list from `state.json` once, then its operator's latest status update when it posted one, then the question an unattended run stopped at with the command that continues it, then the run's outputs. A set title heads it. |
 | `runs status --json` | Prints the record, `state.json`, and the checkpoint. Its `pause` holds only while the run goes; [`runs resume`](#listing-and-resuming-runs) continues a run that died paused. `waiting` lists the open questions and waits, `signals` the [signals kept](run-control.md#signalling-a-wait-step). |
 | `runs status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too. |
-| `runs status --web` | Serves [the Simple and Expert pages](running.md#the-simple-and-expert-pages) in the browser, for a run started by any front end, such as `looprail mcp`. `--web2` is its old name. |
+| `runs status --web` | Serves [the Simple and Expert pages](running.md#the-simple-and-expert-pages) in the browser, for a run started by any front end, such as `looprail mcp`. |
 
 Any number of these attach to one run, and a question one answers closes on the others. Leaving one never ends the run, except the prompt of [`run`](running.md#leaving-a-run). The commands that still read `state.json` are those that find or list runs, and `runs status` and `runs answer` for what the record alone holds: `runs`, `runs resume`, `runs status --json` and its plain print, `runs answer`, `statusline`, `hook post-tool-use` and `looprail mcp`'s list.
 

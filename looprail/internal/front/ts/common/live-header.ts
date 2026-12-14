@@ -1,7 +1,7 @@
 // live-header.js makes the one header of a run's two pages work, on the
 // Simple page and the Expert page alike. Its name starts with live, so the
 // Expert page carries it in its live set only, and the Simple page names it
-// in web2's scripts. The header is header.top.blend.
+// in web/simple's scripts. The header is header.top.blend.
 //
 // Three sections fold, each by its chevron, a .fold button whose
 // data-fold names it: slots, inputs and now. A folded section's name is

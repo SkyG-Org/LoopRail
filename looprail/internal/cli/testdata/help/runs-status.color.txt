@@ -45,7 +45,6 @@ died, and then print how to continue it. Ctrl-C stops watching, never the run.
                   exit 0 when it passed or 1 when it failed
   \e[36m--web\e[0m           follow the run on the Simple and Expert pages served on
                   127.0.0.1 until it ends, and exit as --watch does
-  \e[36m--web2\e[0m          deprecated: the old name of --web
 
 \e[1mExit codes\e[0m
   0    Printed the run, or with --watch or --web, the run passed.

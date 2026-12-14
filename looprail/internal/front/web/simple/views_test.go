@@ -1,4 +1,4 @@
-package web2
+package simple
 
 import (
 	"encoding/json"
@@ -90,7 +90,7 @@ func TestSetupAndStateFromTheSimplePageOpenTheExpertPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prelude, err := os.ReadFile(filepath.Join("..", "render", "testdata", "live-prelude.js"))
+	prelude, err := os.ReadFile(filepath.Join("..", "..", "render", "testdata", "live-prelude.js"))
 	if err != nil {
 		t.Fatal(err)
 	}

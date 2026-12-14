@@ -264,7 +264,6 @@ The operator on the page once the run ended:
 
 - The page's address serves the page [`web.first_page`](configuration.md#every-setting) names, `simple` by default, and the browser opens there. `<address>simple` and `<address>expert` serve each page whatever the setting, and the selector of the views in each header links to them.
 - If you ran `--web` before, you now land on the Simple page. To keep the Expert page first, run `looprail config set web.first_page expert`, or set `LOOPRAIL_WEB_FIRST_PAGE=expert`.
-- `--web2` is the old name of `--web`. It does the same and warns, as [Old names](configuration.md#old-names) says.
 
 ## Leaving a run
 

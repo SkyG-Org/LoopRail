@@ -17,5 +17,5 @@ result-*
 /site/out/
 
 # the pages' compiled TypeScript, which `go generate ./...` in looprail/ writes
-/looprail/internal/front/*/assets/gen/
-/looprail/internal/front/*/ts_gen.go
+/looprail/internal/front/**/assets/gen/
+/looprail/internal/front/**/ts_gen.go

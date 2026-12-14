@@ -176,8 +176,8 @@ var scenes = map[string]scene{
 	}},
 	"text": {draw: func(o *Out) {
 		o.Heading("Following a run")
-		o.Text(2, "--web, --web2, --tui, --std and --detach pick how to follow the run, at most one. Run `looprail help run` for every flag, and `looprail runs status --watch <run>` to follow a run that is already going.\n\nWith --unattended, an input it was not given exits 2.")
-	}, whole: []string{"--web,", "--web2,", "--detach", "--unattended,", "looprail help run", "looprail runs status --watch <run>"}},
+		o.Text(2, "--web, --tui, --std and --detach pick how to follow the run, at most one. Run `looprail help run` for every flag, and `looprail runs status --watch <run>` to follow a run that is already going.\n\nWith --unattended, an input it was not given exits 2.")
+	}, whole: []string{"--web,", "--detach", "--unattended,", "looprail help run", "looprail runs status --watch <run>"}},
 	"keyvalues": {draw: func(o *Out) {
 		o.Heading("Settings")
 		o.KeyValues(

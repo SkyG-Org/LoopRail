@@ -9,7 +9,7 @@
 //
 // It imports no front end but front/std: a front end attaches to the runner
 // through front/attach. looprail-dev check parity fails on an import of
-// front/web, front/web2 or front/tui.
+// front/web, front/web/simple or front/tui.
 package runner
 
 import (

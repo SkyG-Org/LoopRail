@@ -3,7 +3,7 @@
 // often a state entry changed, in words. It holds no DOM. A value in
 // words, its line, is looprail.json's (json.ts), the one value component
 // of the pages. render.SecretName and render.Mask are the server's twins,
-// and TestDetailsFollowTheSharedRules in web2 holds the two to the same
+// and TestDetailsFollowTheSharedRules in web/simple holds the two to the same
 // pattern and cases.
 namespace looprail.values {
   // secretName is what a secret's name holds, in any case. The rule goes by

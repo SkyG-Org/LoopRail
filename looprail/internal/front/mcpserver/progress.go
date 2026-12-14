@@ -9,7 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web/simple"
 )
 
 // wait is tracker.statusUntil with wait. While it waits, a request that
@@ -116,9 +116,9 @@ func progressOf(all []runView, now time.Time) (done, total int, msg string) {
 // condition and the estimate. A run whose process is gone with no done
 // event says why it stopped.
 func statusText(rv runView, now time.Time) string {
-	in := web2.Input{Run: rv.m, Now: now, Waits: rv.waits}
+	in := simple.Input{Run: rv.m, Now: now, Waits: rv.waits}
 	if !live(rv.state) && rv.m.Exit == nil {
 		in.Over, in.Exit, in.Left = true, rv.facts.Exit, taskMessage(rv, rv.state)
 	}
-	return web2.Build(in).Text()
+	return simple.Build(in).Text()
 }

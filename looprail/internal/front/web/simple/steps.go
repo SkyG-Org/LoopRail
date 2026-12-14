@@ -1,4 +1,4 @@
-package web2
+package simple
 
 import (
 	"fmt"
@@ -20,9 +20,9 @@ import (
 // The Steps panel shows the stop a person pinned: what it is, from the
 // design, and what it did in this run, from its events. Its labels, the
 // order of its sections and their class names are those of the Expert
-// page's details of a step, in ../ts/expert/detail/live-detail.ts (In
+// page's details of a step, in ../../ts/expert/detail/live-detail.ts (In
 // this run, Output, Outputs, Items, Attempts) and
-// ../ts/expert/line/live-io.ts (Ran with each, Configuration), so the two
+// ../../ts/expert/line/live-io.ts (Ran with each, Configuration), so the two
 // pages read alike. The server draws all of it; the page's script only
 // reads a step's whole output.log when a person asks for it.
 

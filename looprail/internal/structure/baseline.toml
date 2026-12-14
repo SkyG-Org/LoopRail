@@ -82,7 +82,7 @@ debt = "#1561"
 [[function]]
 places = [
   "internal/front/tui/pane_status.go plural",
-  "internal/front/web2/clock.go plural",
+  "internal/front/web/simple/clock.go plural",
 ]
 debt = "#1561"
 
@@ -95,7 +95,7 @@ debt = "#1561"
 
 [[function]]
 places = [
-  "internal/front/web2/details.go jsonText",
+  "internal/front/web/simple/details.go jsonText",
   "internal/spec/schema/check.go jsonText",
 ]
 debt = "#1561"

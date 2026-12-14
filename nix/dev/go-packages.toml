@@ -108,7 +108,7 @@ shell = [{ run = "^TestShell", packages = ["./internal/run/kinds"] }]
 web = [
   { packages = ["./internal/front/render"] },
   { packages = ["./internal/front/progress"] },
-  { packages = ["./internal/front/web2"] },
+  { packages = ["./internal/front/web/simple"] },
   {
     run = "^(TestRender|TestWebServesAWaitingRun|TestStatusWebPageDraws|TestStatusWebShowsWhatRunWebShows|TestStatusWebShowsAFailureAsRunWebDoes)",
     packages = ["./internal/cli"]
@@ -138,7 +138,7 @@ structure-vocabulary = [
 "looprail/internal/front/ts/" = [
   "looprail/internal/front/parity",
   "looprail/internal/front/render",
-  "looprail/internal/front/web2"
+  "looprail/internal/front/web/simple"
 ]
 "looprail/internal/front/confirm/testdata/limits.json" = [
   "looprail/internal/front/render"
@@ -153,7 +153,7 @@ structure-vocabulary = [
   "looprail/internal/front/mcpserver",
   "looprail/internal/notify"
 ]
-"looprail/internal/front/web2/testdata/" = [
+"looprail/internal/front/web/simple/testdata/" = [
   "looprail/internal/run/operator/optools"
 ]
 "site/mds/agent-setup.md" = ["looprail/internal/cli"]

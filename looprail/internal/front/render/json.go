@@ -39,7 +39,7 @@ const (
 )
 
 // SecretName is what a secret's name holds, in any case, as
-// looprail.values.secretName: web2's TestDetailsFollowTheSharedRules holds
+// looprail.values.secretName: web/simple's TestDetailsFollowTheSharedRules holds
 // the two alike. Mask is what a hidden value shows.
 var SecretName = regexp.MustCompile(`(?i)token|secret|password|key`)
 

@@ -1,4 +1,4 @@
-package web2
+package simple
 
 import (
 	"slices"
@@ -12,10 +12,10 @@ import (
 // The page answers no request on the server. Every request, agent
 // question, failure and offer to update the files is answered in the
 // Expert page's modals, which the page carries and builds from the run's
-// events in the browser (../ts/expert/requests/live-requests.ts and the
+// events in the browser (../../ts/expert/requests/live-requests.ts and the
 // scripts beside it): they draw the "needs you" rows in #requests, and the
 // Steps panel's row of a pinned step's open request opens its modal, as a
-// .lv-answer button of ../ts/expert/detail/live-detail.ts does.
+// .lv-answer button of ../../ts/expert/detail/live-detail.ts does.
 
 // Asking is the open request of a pinned step, as the Steps panel's row
 // shows it: what it asks, or the failed step's error, and the path and

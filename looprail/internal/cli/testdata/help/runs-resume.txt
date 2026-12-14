@@ -55,7 +55,6 @@ Flags
                               it holds for this resume only
   --web                       follow and answer the run in the browser, as run
                               --web does
-  --web2                      deprecated: the old name of --web
 
 Exit codes
   0    Every step passed or was skipped.

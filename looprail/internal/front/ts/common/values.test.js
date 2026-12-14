@@ -1,5 +1,5 @@
 // Tests of values.ts: the secret rule and an entry's changes in words.
-// Go's TestDetailsFollowTheSharedRules in web2 holds web2 to the same
+// Go's TestDetailsFollowTheSharedRules in web/simple holds web/simple to the same
 // cases.
 'use strict';
 const test = require('node:test');

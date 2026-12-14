@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The simple page of a run, front/web2, draws with this page's palette,
+// The simple page of a run, front/web/simple, draws with this page's palette,
 // state colours, kind shapes, icon sprite and saved theme, so the two
 // never drift apart.
 

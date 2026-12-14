@@ -39,7 +39,7 @@
 
 type PartName = 'head' | 'ident' | 'state' | 'slots' | 'runclock' | 'inputs' | 'now' | 'op' | 'views' | 'time' | 'gen' | 'stack' | 'detail' | 'details' | 'end';
 
-// Update is one change of the page, as web2.Update sends it.
+// Update is one change of the page, as simple.Update sends it.
 interface Update {
   parts: Record<PartName, string>;
   title: string;
