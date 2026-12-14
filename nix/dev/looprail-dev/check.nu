@@ -577,6 +577,7 @@ export def registry [] {
     acp: { tier: push, run: {|c| go-tests $c acp } }
     shell: { tier: push, run: {|c| go-tests $c shell } }
     web: { tier: push, run: {|c| go-tests $c web } }
+    structure-vocabulary: { tier: push, run: {|c| go-tests $c structure-vocabulary } }
     tooling: { tier: push, run: {|c| tooling $c } }
     looprails: { tier: push, run: {|c| looprails $c } }
     security: { tier: push, run: {|c| security $c } }
