@@ -1,0 +1,206 @@
+# What the structure gates let pass. Each entry has exactly one of debt, the
+# open issue whose fix removes it, or keep, the reason it is right by design.
+# docs/contributing/structure.md says what each gate fails on.
+
+# Each group of function bodies in two or more packages, by its places.
+
+[[function]]
+places = [
+  "internal/agent/harness/changes.go splitLines",
+  "internal/run/operator/optools/page.go splitLines",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/askhuman/form.go jsonText",
+  "internal/run/operator/oprun/turn.go valueText",
+  "internal/run/rundir/question.go JSONText",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/askhuman/form.go sortedKeys",
+  "internal/scripting/internal/convert/to_starlark.go sortedKeys",
+  "internal/spec/value.go sortedKeys",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/cli/helpjson.go openProperties",
+  "internal/protocol/events/schema.go openProperties",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/cli/listview.go listErrorLines",
+  "internal/spec/catalog/catalog.go errorLines",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/cli/runstd.go errorText",
+  "internal/front/tui/end.go runError",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/front/model/model.go sameItem",
+  "internal/front/std/ask.go sameItem",
+  "internal/front/web/live.go sameItem",
+  "internal/run/operator/optools/progress.go sameItem",
+  "internal/runner/confirm.go samePin",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/front/model/waits.go plural",
+  "internal/front/render/json.go jsonCount",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/front/term/model.go countTokens",
+  "internal/protocol/events/events.go CountTokens",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/front/term/outputs.go ValueText",
+  "internal/run/rundir/status.go outputText",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/front/tui/pane_status.go plural",
+  "internal/front/web2/clock.go plural",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/front/web/live.go outputKey",
+  "internal/run/operator/oprun/operator.go stepKey",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/front/web2/details.go jsonText",
+  "internal/spec/schema/check.go jsonText",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/notify/classify.go stepKey",
+  "internal/run/engine/signal.go SignalPlace",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/notify/command.go shell",
+  "internal/procgroup/procgroup.go shell",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/telemetry/telemetry.go SetVersion",
+  "internal/update/update.go SetVersion",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/telemetry/telemetry.go client.getVersion",
+  "internal/update/update.go client.getVersion",
+]
+debt = "#1561"
+
+[[function]]
+places = [
+  "internal/telemetry/telemetry.go defaultTransport",
+  "internal/update/update.go defaultTransport",
+]
+debt = "#1561"
+
+# Each group of named struct types with the same fields in two or more
+# packages, by its places.
+
+[[struct]]
+places = [
+  "internal/agent/harness/changes.go Change",
+  "internal/run/engine/changes.go Change",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/askhuman/request.go Attachment",
+  "internal/protocol/events/question.go Attachment",
+  "internal/run/logs/record.go QuestionAttachment",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/askhuman/request.go Option",
+  "internal/protocol/events/question.go Option",
+  "internal/run/logs/record.go QuestionOption",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/front/mcpserver/resources.go TurnLineOutput",
+  "internal/front/web/operator.go opLine",
+  "internal/run/operator/turns.go TurnLine",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/front/web/views.go limitView",
+  "internal/run/engine/slots.go Usage",
+]
+keep = "a front end's own view of the engine's usage; the review dismissed it by design"
+
+[[struct]]
+places = [
+  "internal/protocol/events/operator.go ETA",
+  "internal/run/engine/operator.go ETA",
+  "internal/run/operator/status.go Estimate",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/protocol/events/question.go Proposal",
+  "internal/run/logs/record.go QuestionProposal",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/protocol/events/question.go WaitAPI",
+  "internal/run/logs/record.go WaitAPIData",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/spec/version.go SpecVersion",
+  "lrp/lrp.go Version",
+]
+debt = "#1561"
