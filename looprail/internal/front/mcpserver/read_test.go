@@ -177,14 +177,18 @@ func moreArgs(t *testing.T, more, tool, tail string) map[string]any {
 }
 
 // The events read from the newest page back, by the call each more names,
-// hold each event once, in the order of one page that holds them all: the
-// last page asks only for the events left, and has no more.
+// hold each event once, in the order of the pages read forward from the
+// first by the after each gives: the last page asks only for the events
+// left, and has no more.
 func TestEventsMoreReadsBackToTheFirst(t *testing.T) {
 	_, cs := resourceSession(t, newFakeRuns(recordedRuns(t)...), 0)
-	whole := toolJSON(t, cs, "get_looprail_events", map[string]any{"run_id": "failure", "after": 0, "limit": maxRecords})
-	all := whole["events"].([]any)
-	if len(all) < 5 || len(all)%2 == 0 || whole["more"] != nil {
-		t.Fatalf("the failure run's events number %d, want an odd number past 5, all on one page with no more: %v", len(all), whole["more"])
+	var all []any
+	for after := any(0); after != nil; {
+		whole := toolJSON(t, cs, "get_looprail_events", map[string]any{"run_id": "failure", "after": after, "limit": maxRecords})
+		all, after = append(all, whole["events"].([]any)...), whole["after"]
+	}
+	if len(all) < 5 || len(all)%2 == 0 {
+		t.Fatalf("the failure run's events number %d, want an odd number past 5", len(all))
 	}
 	page := toolJSON(t, cs, "get_looprail_events", map[string]any{"run_id": "failure", "limit": 2})
 	paged := page["events"].([]any)

@@ -3,6 +3,10 @@ package mcpserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,11 +30,29 @@ const (
 	nestedDone    = 5
 )
 
+// deepTickets is how many tickets the deep run works on, deepDone how many
+// of them passed, and deepTask how many times its tasks repeat their line:
+// a run of several hundred steps, each run event of which gives every
+// ticket's task as an input of three runs.
+const (
+	deepTickets = 40
+	deepDone    = 37
+	deepTask    = 12
+)
+
 // nestedEvents are the events of a long nested run, as Planned Next Simple
 // makes one: batch runs run-waves, which runs single-ticket for each
 // ticket, whose code step runs implement, review and docs, each looprail
 // step's run given the ticket's task as its input, several KiB long.
 func nestedEvents(t *testing.T) [][]byte {
+	t.Helper()
+	return ticketEvents(t, nestedTickets, nestedDone, 120)
+}
+
+// ticketEvents are the events of a nested run as nestedEvents makes them,
+// of count tickets, done of which passed, whose tasks repeat their line
+// reps times.
+func ticketEvents(t *testing.T, count, done, reps int) [][]byte {
 	t.Helper()
 	at := time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC)
 	var out [][]byte
@@ -42,13 +64,13 @@ func nestedEvents(t *testing.T) [][]byte {
 		out = append(out, b)
 	}
 	task := func(i int) string {
-		return fmt.Sprintf("# Ticket %d\n\n", i) + strings.Repeat(fmt.Sprintf("The task of ticket %d, as its issue says it, line after line. ", i), 120)
+		return fmt.Sprintf("# Ticket %d\n\n", i) + strings.Repeat(fmt.Sprintf("The task of ticket %d, as its issue says it, line after line. ", i), reps)
 	}
 	var tickets []any
-	for i := range nestedTickets {
+	for i := range count {
 		tickets = append(tickets, map[string]any{"number": 1000 + i, "task": task(i)})
 	}
-	inputs := map[string]map[string]any{"": {"count": nestedTickets, "label": "next"}}
+	inputs := map[string]map[string]any{"": {"count": count, "label": "next"}}
 	run := func() {
 		add(events.Run{Event: "run", State: events.RunRunning, Inputs: inputs, Controls: true})
 	}
@@ -81,7 +103,7 @@ func nestedEvents(t *testing.T) [][]byte {
 	run()
 	each := "batch[0]/run-waves[0]/single-ticket"
 	step(each, "running", nil, nil)
-	for i := range nestedTickets {
+	for i := range count {
 		item := i
 		add(events.Step{Event: "step", Step: each, Item: &item, Status: "running", Loops: 1, Started: &at, Label: fmt.Sprintf(`{"number":%d}`, 1000+i)})
 		t := fmt.Sprintf("%s[%d]/", each, i)
@@ -94,13 +116,13 @@ func nestedEvents(t *testing.T) [][]byte {
 			step(s, "pending", nil, nil)
 		}
 		switch {
-		case i < nestedDone:
+		case i < done:
 			for _, s := range steps {
 				step(s, "running", nil, nil)
 				step(s, "passed", nil, big(i))
 			}
 			add(events.Step{Event: "step", Step: each, Item: &item, Status: "passed", Loops: 1, Started: &at, Finished: &at, Label: fmt.Sprintf(`{"number":%d}`, 1000+i), Outputs: big(i), Log: fmt.Sprintf("logs/%s[%d]", each, i)})
-		case i < nestedTickets-1:
+		case i < count-1:
 			for _, s := range steps[:2] {
 				step(s, "running", nil, nil)
 			}
@@ -116,7 +138,7 @@ func nestedEvents(t *testing.T) [][]byte {
 			step(steps[3], "failed", nil, big(i))
 		}
 	}
-	add(events.Question{Event: "question", ID: "q1", Step: fmt.Sprintf("%s[%d]/code[0]/implement", each, nestedTickets-2), Ask: "Which of the two fixes should the implementer keep?"})
+	add(events.Question{Event: "question", ID: "q1", Step: fmt.Sprintf("%s[%d]/code[0]/implement", each, count-2), Ask: "Which of the two fixes should the implementer keep?"})
 	return out
 }
 
@@ -124,9 +146,31 @@ func nestedEvents(t *testing.T) [][]byte {
 // it, and the cursor of its first event, after which come all the others.
 func nestedRun(t *testing.T) (*tracker, runView, uint64) {
 	t.Helper()
+	tr, rv, first := followRun(t, nestedEvents(t))
+	if !live(rv.state) || len(rv.m.Steps) <= maxSteps || len(rv.m.Inputs) != 3+3*nestedTickets {
+		t.Fatalf("the nested run is %s with %d steps and %d runs with inputs", rv.state, len(rv.m.Steps), len(rv.m.Inputs))
+	}
+	return tr, rv, first
+}
+
+// deepRun is the nested run of deepTickets tickets, live, as the server
+// follows it.
+func deepRun(t *testing.T) (*tracker, runView) {
+	t.Helper()
+	tr, rv, _ := followRun(t, ticketEvents(t, deepTickets, deepDone, deepTask))
+	if len(rv.m.Steps) < 300 {
+		t.Fatalf("the deep run has %d steps", len(rv.m.Steps))
+	}
+	return tr, rv
+}
+
+// followRun is the live run nested of the events lines, as the server
+// follows it once it read them all, and the cursor of its first event,
+// after which come all the others.
+func followRun(t *testing.T, lines [][]byte) (*tracker, runView, uint64) {
+	t.Helper()
 	dir, w, _ := liveFolder(t)
 	tr := startTracker(t, newFakeRuns(Facts{ID: "nested", Dir: dir, Events: dir, Started: time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC), Live: true, Gen: 1}))
-	lines := nestedEvents(t)
 	write(t, w, string(lines[0]))
 	var rv runView
 	waitfor.WaitFor(t, "the run's first event", func() bool {
@@ -141,9 +185,6 @@ func nestedRun(t *testing.T) (*tracker, runView, uint64) {
 		rv, _ = tr.one("nested")
 		return len(rv.m.Requests) == 1
 	})
-	if !live(rv.state) || len(rv.m.Steps) <= maxSteps || len(rv.m.Inputs) != 3+3*nestedTickets {
-		t.Fatalf("the nested run is %s with %d steps and %d runs with inputs", rv.state, len(rv.m.Steps), len(rv.m.Inputs))
-	}
 	return tr, rv, first
 }
 
@@ -225,7 +266,7 @@ func TestAShortStatusGivesTheItemsAtWork(t *testing.T) {
 			t.Errorf("item %d is %s, with outputs %v", it.Index, it.Status, it.Outputs)
 		}
 	}
-	part, err := stepPartOutput(rv, each, time.Now())
+	part, err := stepPartOutput(rv, each, partQuery{}, time.Now())
 	if err != nil || len(part.Step.Items) != nestedTickets || part.Step.ItemsTotal != 0 || part.Step.Items[0].Outputs == nil {
 		t.Errorf("get_looprail_steps gives %d items, total %d: %v", len(part.Step.Items), part.Step.ItemsTotal, err)
 	}
@@ -277,5 +318,333 @@ func TestTheInputsPartGivesEveryRunsInputs(t *testing.T) {
 	}
 	if _, err := prefixInputsOutput(rv, "nowhere[0]/"); err == nil {
 		t.Error("a prefix the run has not gives no error")
+	}
+}
+
+// Following next_page from the first page gives every step of a deep run,
+// each once and in run order, and next_page of a step that came short
+// every output, item and attempt it left out, an output over a page in
+// pieces: every page holds one record at least, no more than its limit,
+// and no more than maxPage bytes.
+func TestEveryPageOfADeepRunsStepsStaysSmall(t *testing.T) {
+	_, rv := deepRun(t)
+	now := time.Now()
+	each := "batch[0]/run-waves[0]/single-ticket"
+	for _, limit := range []int{0, 7} {
+		var names []string
+		short := map[string]StepRowOutput{}
+		for page, n := "", 0; n == 0 || page != ""; n++ {
+			out, err := stepsOutput(rv, stepsQuery{page: page, limit: limit}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows := append(out.Steps, out.Earlier...)
+			checkPage(t, fmt.Sprintf("steps page %d of limit %d", n, limit), asJSON(out), len(rows), limit)
+			for _, r := range rows {
+				names = append(names, r.Name)
+				if r.ItemsLeftOut > 0 || len(r.LeftOut) > 0 {
+					short[r.Name] = r
+				}
+			}
+			page = out.NextPage
+		}
+		var want []string
+		for _, s := range append(slices.Clone(rv.m.Steps), rv.m.Earlier...) {
+			want = append(want, s.Name)
+		}
+		if !slices.Equal(names, want) {
+			t.Errorf("the pages of limit %d give %d steps, want the run's %d", limit, len(names), len(want))
+		}
+		if len(short) != 2 || !slices.Equal(short["plan"].LeftOut, []string{"outputs"}) || short[each].ItemsLeftOut != deepTickets {
+			t.Fatalf("the steps that come short are %v", short)
+		}
+		for name := range short {
+			stepParts(t, rv, name, limit, now)
+		}
+	}
+}
+
+// stepParts follows the pages of get_looprail_steps with the step name
+// of the run rv, checks each, and fails t unless their parts, joined from
+// their pieces, are the whole step's.
+func stepParts(t *testing.T, rv runView, name string, limit int, now time.Time) {
+	t.Helper()
+	whole, err := wholeStep(rv, name, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pieces := followParts(t, name, whole, limit, func(page string) (StepPartOutput, error) {
+		return stepPartOutput(rv, name, partQuery{page: page, limit: limit}, now)
+	})
+	if name == "plan" && pieces < 2 {
+		t.Errorf("the plan step's outputs, over a page, come in %d pieces", pieces)
+	}
+}
+
+// followParts follows the pages of the step name, whole, that pageOf gives,
+// checks each, fails t unless their parts and their fields, joined from
+// their pieces, are the whole step's, and gives how many pieces came.
+func followParts(t *testing.T, name string, whole StepPartOutput, limit int, pageOf func(page string) (StepPartOutput, error)) int {
+	t.Helper()
+	head := whole
+	head.Step.Items, head.Step.Outputs, head.Attempts = nil, nil, nil
+	if whole.Item != nil {
+		item := *whole.Item
+		item.Outputs, head.Item = nil, &item
+	}
+	moved := map[string]bool{}
+	for _, p := range headParts(&head) {
+		moved[p.of()] = true
+	}
+	want, got := map[string]string{}, map[string]string{}
+	fields := func(m map[string]string, of string, v any, skip string) int {
+		var fs map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(compact(t, v)), &fs); err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for k, raw := range fs {
+			if k != skip && k != "outputs" {
+				m[of+"."+k] = compact(t, raw)
+				if moved[of+"."+k] {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	// add puts the parts of out in m, its attempts from the one first
+	// numbers, and gives how many it holds.
+	add := func(m map[string]string, out StepPartOutput, first int) int {
+		n := fields(m, "step", out.Step, "items")
+		outputs := out.Step.Outputs
+		if out.Item != nil {
+			n += fields(m, "item", *out.Item, "")
+			outputs = out.Item.Outputs
+		}
+		for k, v := range outputs {
+			m["outputs."+k], n = compact(t, v), n+1
+		}
+		for _, it := range out.Step.Items {
+			m[fmt.Sprintf("items[%d]", it.Index)], n = compact(t, it), n+1
+		}
+		for i, a := range out.Attempts {
+			m[fmt.Sprintf("attempts[%d]", first+i)], n = compact(t, a), n+1
+		}
+		return n
+	}
+	add(want, whole, 0)
+	pieces := 0
+	for page, n := "", 0; n == 0 || page != ""; n++ {
+		out, err := pageOf(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Step.Name != whole.Step.Name || out.Step.Status != whole.Step.Status {
+			t.Errorf("page %d of %s gives the step %s, %s", n, name, out.Step.Name, out.Step.Status)
+		}
+		// A page that starts in the attempts starts at the one its cursor
+		// names, and one that starts before them at the first.
+		first := 0
+		if page != "" {
+			key, err := pageKey(page, partsPage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f := strings.Split(key, "\x00"); f[0] == "attempts" {
+				first, _ = strconv.Atoi(f[1])
+			}
+		}
+		k := add(got, out, first)
+		if p := out.Piece; p != nil {
+			if k != 0 || p.From != len(got[p.Of]) || p.Size != len(want[p.Of]) {
+				t.Fatalf("page %d of %s gives %d parts and a piece of %s from %d of %d", n, name, k, p.Of, p.From, p.Size)
+			}
+			got[p.Of] += p.Text
+			k, pieces = 1, pieces+1
+		}
+		checkPage(t, fmt.Sprintf("page %d of %s of limit %d", n, name, limit), asJSON(out), k, limit)
+		page = out.NextPage
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the pages of %s give the parts %v, want %v", name, slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
+	}
+	return pieces
+}
+
+// A step or an item whose own fields are over a page, such as its retries'
+// feedback, its error or its label, still comes in pages of at most
+// maxPage: in a page of steps without its largest fields, which left_out
+// names, keeping its name, status and dropped_attempts, and with step in
+// pages that give every field, a field over a page in pieces.
+func TestAStepLargeForOtherReasonsStaysSmall(t *testing.T) {
+	text := func(what string, kib int) string { return strings.Repeat(what+" ", kib<<10/(len(what)+1)) }
+	step := StepOutput{Name: "review", Kind: "agent", Status: "failed", Output: text("output", 2), Error: text("error", 20),
+		Retries: []string{text("feedback 1", 8), text("feedback 2", 8), text("feedback 3", 8)}, Outputs: map[string]any{"a": text("a", 3), "b": text("b", 3)}}
+	attempts := []AttemptOutput{{Kind: "retry", Status: "failed", Feedback: text("attempt 1", 6)}, {Kind: "retry", Status: "failed", Feedback: text("attempt 2", 6)}}
+	row := StepRowOutput{StepOutput: step, Attempts: attempts, Dropped: 3}
+	shortRow(&row, func(r StepRowOutput) bool {
+		return len(asJSON(StepsOutput{RunID: "big", Steps: []StepRowOutput{r}, NextPage: pageCursor(stepsPage, "next")}))+room <= maxPage
+	})
+	if n := len(asJSON(StepsOutput{RunID: "big", Steps: []StepRowOutput{row}})); n > maxPage {
+		t.Errorf("the short row is %d bytes", n)
+	}
+	if row.Name != "review" || row.Status != "failed" || row.Dropped != 3 || len(row.LeftOut) < 3 || !slices.Equal(row.LeftOut[:3], []string{"outputs", "attempts", "retries"}) {
+		t.Errorf("the short row is %s, %s, %d dropped, leaving out %v", row.Name, row.Status, row.Dropped, row.LeftOut)
+	}
+	each := StepOutput{Name: "rollout", Kind: "shell", Status: "running", Error: text("error", 4)}
+	for name, whole := range map[string]StepPartOutput{
+		"review":     {RunID: "big", Step: step, Attempts: attempts, Dropped: 3},
+		"rollout[1]": {RunID: "big", Step: each, Item: &ItemOutput{Index: 1, Status: "failed", Label: text("label", 18), Error: text("error", 9), Outputs: map[string]any{"a": text("a", 2)}}},
+	} {
+		for _, limit := range []int{0, 1} {
+			pieces := followParts(t, name, whole, limit, func(page string) (StepPartOutput, error) {
+				out := whole
+				return out, pageStep(&out, partQuery{page: page, limit: limit})
+			})
+			if pieces < 2 {
+				t.Errorf("%s of limit %d, with a field over a page, comes in %d pieces", name, limit, pieces)
+			}
+		}
+	}
+}
+
+// compact is v as compact JSON, as a piece's text cuts it.
+func compact(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// checkPage fails t when the page body of n records holds more than maxPage
+// bytes, no record, or more than limit, pageRecords when 0.
+func checkPage(t *testing.T, what, body string, n, limit int) {
+	t.Helper()
+	if len(body) > maxPage || n < 1 || n > pageLimit(limit) {
+		t.Errorf("the %s holds %d records in %d bytes", what, n, len(body))
+	}
+}
+
+// Following after from 0 gives every event the server keeps of a deep run,
+// each once and in order, and the newest page stays small too: an event too
+// large for a page alone comes with its largest fields left out, which
+// left_out names, and the run comes in short.
+func TestEveryPageOfADeepRunsEventsStaysSmall(t *testing.T) {
+	tr, _ := deepRun(t)
+	zero := 0
+	_, all, err := tr.events("nested", &zero, maxRecords)
+	if err != nil || len(all.Events) != keepEvents || all.Later != 0 {
+		t.Fatalf("the server keeps %d events of the deep run, %d after: %v", len(all.Events), all.Later, err)
+	}
+	for _, limit := range []int{0, 7} {
+		var got []json.RawMessage
+		after := &zero
+		for n := 0; after != nil; n++ {
+			rv, p, err := tr.events("nested", after, pageLimit(limit))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := eventsOutput(rv, p)
+			checkPage(t, fmt.Sprintf("events page %d of limit %d", n, limit), asJSON(out), len(out.Events), limit)
+			got = append(got, out.Events...)
+			after = out.After
+		}
+		if len(got) != len(all.Events) {
+			t.Fatalf("the pages of limit %d give %d events, want %d", limit, len(got), len(all.Events))
+		}
+		short := 0
+		for i, ev := range got {
+			var have, want map[string]any
+			if json.Unmarshal(ev, &have) != nil || json.Unmarshal(all.Events[i], &want) != nil || have["event"] != want["event"] {
+				t.Fatalf("event %d is %s, want %s", i, ev, all.Events[i])
+			}
+			left, _ := have["left_out"].([]any)
+			for _, name := range left {
+				delete(want, name.(string))
+			}
+			if left != nil {
+				short++
+				delete(have, "left_out")
+			}
+			if !reflect.DeepEqual(have, want) {
+				t.Errorf("event %d gives %s, want %s but for what it leaves out", i, ev, all.Events[i])
+			}
+		}
+		if short == 0 {
+			t.Error("no event of the deep run is too large for a page alone")
+		}
+	}
+	rv, p, err := tr.events("nested", nil, pageRecords)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := eventsOutput(rv, p)
+	checkPage(t, "newest events page", asJSON(out), len(out.Events), 0)
+	if out.After != nil || out.More == "" || out.Cursor != all.Cursor || len(out.Steps) >= len(rv.m.Steps) || !strings.Contains(out.Next, "get_looprail_status") {
+		t.Errorf("the newest page gives %d events up to %d, %d steps, after %v, more %q, next %q", len(out.Events), out.Cursor, len(out.Steps), out.After, out.More, out.Next)
+	}
+}
+
+// under gives the step or item it names and the steps below it, as many as
+// the run has, and no other; with step it is an error.
+func TestStepsUnderAPathAreThoseBelowIt(t *testing.T) {
+	_, rv, _ := nestedRun(t)
+	each := "batch[0]/run-waves[0]/single-ticket"
+	for under, want := range map[string]int{each + "[2]": 1 + 9, each: 1 + 9*nestedTickets, "batch[0]/run-waves": 1 + 1 + 9*nestedTickets} {
+		out, err := stepsOutput(rv, stepsQuery{under: under, limit: maxRecords}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for out.NextPage != "" {
+			more, err := stepsOutput(rv, stepsQuery{under: under, limit: maxRecords, page: out.NextPage}, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			out.Steps, out.NextPage = append(out.Steps, more.Steps...), more.NextPage
+		}
+		if len(out.Steps) != want {
+			t.Errorf("under %s gives %d steps, want %d", under, len(out.Steps), want)
+		}
+		for _, s := range out.Steps {
+			if !below(s.Name, under) && !(s.Name == each && len(s.Items) == 1 && s.Items[0].Index == 2) {
+				t.Errorf("under %s gives the step %s, with %d items", under, s.Name, len(s.Items))
+			}
+		}
+	}
+	if _, err := stepsOutput(rv, stepsQuery{under: each + "[99]"}, time.Now()); err == nil {
+		t.Error("under a path the run has not gives no error")
+	}
+	if _, _, err := (&handlers{}).steps(t.Context(), nil, stepsIn{RunID: "nested", Step: each, Under: each}); err == nil || !strings.Contains(err.Error(), "under takes no step") {
+		t.Errorf("under with step gives %v", err)
+	}
+}
+
+// A run whose own inputs and open question are each over a page comes in
+// an events page without them, which its left_out names and next says
+// where to get, and the page still stays small and holds its events.
+func TestAnEventsPageLeavesOutARunTooLargeForIt(t *testing.T) {
+	var lines [][]byte
+	add := func(ev any) {
+		lines = append(lines, []byte(compact(t, ev)+"\n"))
+	}
+	task := strings.Repeat("The task, as its issue says it, line after line. ", 400)
+	add(events.Run{Event: "run", State: events.RunRunning, Inputs: map[string]map[string]any{"": {"task": task}}, Controls: true})
+	add(events.Step{Event: "step", Step: "plan", Status: "running", Loops: 1})
+	add(events.Question{Event: "question", ID: "q1", Step: "plan", Ask: strings.Repeat("Which of the two fixes should the planner keep? ", 400)})
+	tr, _, _ := followRun(t, lines)
+	rv, p, err := tr.events("nested", nil, pageRecords)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := eventsOutput(rv, p)
+	checkPage(t, "events page", asJSON(out), len(out.Events), 0)
+	if !slices.Contains(out.LeftOut, "inputs") || !slices.Contains(out.LeftOut, "pending") || out.Inputs != nil || len(out.Pending) != 0 {
+		t.Errorf("the page leaves out %v, with %d inputs and %d pending", out.LeftOut, len(out.Inputs), len(out.Pending))
+	}
+	if !strings.Contains(out.Next, "get_looprail_requests") || !strings.Contains(out.Next, "get_looprail_inputs") {
+		t.Errorf("next is %q", out.Next)
 	}
 }
