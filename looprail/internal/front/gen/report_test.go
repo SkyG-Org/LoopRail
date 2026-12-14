@@ -163,6 +163,27 @@ func TestWhatGoesOutOfDateIsWarnedOf(t *testing.T) {
 	}
 }
 
+// A report that lists the run rather than tells it is warned of, and kept:
+// one of more than four components, and one that names nearly every step
+// of a looprail. A title, a text and one section is not.
+func TestAnInventoryIsWarnedOf(t *testing.T) {
+	text := `{"el": "text", "md": "x"}`
+	cases := []struct{ name, body, warn string }{
+		{"five components", strings.Repeat(text+",", 4) + text, "the report has 5 components, over 4"},
+		{"a section per step", `{"el": "section", "ref": "prepare"}, {"el": "callout", "kind": "risk", "md": "x", "ref": "work[0]/do"}, {"el": "rounds", "ref": "gate"}`, "names 3 of the 3 steps of the run"},
+		{"phases over every step", `{"el": "steps", "of": "", "phases": [{"label": "a", "refs": ["prepare", "work"]}, {"label": "b", "refs": ["gate"]}]}`, "names 3 of the 3 steps of the run"},
+	}
+	for _, c := range cases {
+		res := check(t, c.body)
+		if !strings.Contains(strings.Join(res.Warnings, "\n"), c.warn) || len(res.Drops) > 0 {
+			t.Errorf("%s: warnings %q, drops %q", c.name, res.Warnings, res.Drops)
+		}
+	}
+	if res := check(t, text+`, {"el": "section", "ref": "work[0]/do", "note": "It waits on an answer."}`); len(res.Warnings) > 0 || len(res.Drops) > 0 {
+		t.Errorf("a text and a section: warnings %q, drops %q", res.Warnings, res.Drops)
+	}
+}
+
 // What leaves no report fails: no JSON object, more than 16 KB, another
 // version.
 func TestWhatLeavesNoReportFails(t *testing.T) {

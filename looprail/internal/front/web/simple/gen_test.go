@@ -121,7 +121,12 @@ func TestTheGenViewDrawsTheReportLive(t *testing.T) {
 	g := newGenRun(t)
 	g.started()
 	res := g.report(genReport)
-	if len(res.Drops) > 0 || len(res.Warnings) > 0 {
+	// It draws a component of each kind, so it is warned of only as the
+	// inventory it is, and kept whole.
+	inventory := func(w string) bool {
+		return strings.Contains(w, "components, over") || strings.Contains(w, "steps of the run")
+	}
+	if len(res.Drops) > 0 || len(res.Warnings) != 2 || !inventory(res.Warnings[0]) || !inventory(res.Warnings[1]) {
 		t.Fatalf("the report: drops %q, warnings %q", res.Drops, res.Warnings)
 	}
 	first := g.page()
@@ -281,7 +286,7 @@ func TestTheRunDrawsByRuleWhereNoReportCovers(t *testing.T) {
 		t.Fatalf("before a report: %+v", v.Gen)
 	}
 	page := g.page()
-	for _, want := range []string{"Which way?", headOutline, "prepare", "asks you", "Needs you"} {
+	for _, want := range []string{"Which way?", headOutline, "prepare", "asks you", "Needs you", `<details class="gn-rest" data-keep="gn-outline" open>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("before a report, the page has no %q", want)
 		}
@@ -292,7 +297,8 @@ func TestTheRunDrawsByRuleWhereNoReportCovers(t *testing.T) {
 		t.Fatalf("with an empty report: %+v", v.Gen)
 	}
 	page = g.page()
-	for _, want := range []string{"Nothing more to say", headRest, "Which way?", "asks you"} {
+	// The page opens on the report: the parts drawn by rule are shut.
+	for _, want := range []string{"Nothing more to say", headRest, "Which way?", "asks you", `<details class="gn-rest" data-keep="gn-rest">`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("with an empty report, the page has no %q", want)
 		}

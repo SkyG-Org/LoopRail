@@ -194,7 +194,7 @@
 {{ with .Title }}<h2 id="gn-title" class="gn-title">{{ . }}</h2>{{ else }}<h2 id="gn-title" class="gn-title">The operator's report</h2>{{ end }}
 {{ range .Blocks }}{{ template "genblock" . }}{{ end }}
 </section>{{ end }}
-{{ if .Rest }}<section class="gn-rest" aria-labelledby="gn-rest-h"><h2 id="gn-rest-h">{{ .RestHead }}</h2>{{ range .Rest }}{{ template "genblock" . }}{{ end }}</section>{{ end }}
+{{ if .Rest }}<details class="gn-rest" data-keep="{{ if .Report }}gn-rest{{ else }}gn-outline{{ end }}"{{ if not .Report }} open{{ end }}><summary><h2 id="gn-rest-h">{{ .RestHead }}</h2></summary>{{ range .Rest }}{{ template "genblock" . }}{{ end }}</details>{{ end }}
 <section class="gn-since" aria-labelledby="gn-since-h"><h2 id="gn-since-h">{{ .SinceHead }}</h2>{{ if .Since }}<ul class="gn-lines">{{ range .Since }}<li class="st-{{ .State }}">{{ .Shape }}<b>{{ .Name }}</b> <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ with .Text }} <span class="gn-line">{{ . }}</span>{{ end }}{{ with .By }} <span class="gn-mark">{{ . }}</span>{{ end }}{{ template "genlinks" .Links }}</li>{{ end }}</ul>{{ with .SinceMore }}<p class="mut">and {{ . }} more</p>{{ end }}{{ else }}<p class="mut">Nothing finished since.</p>{{ end }}</section>
 </section>
 {{- end }}{{ end }}
