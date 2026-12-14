@@ -569,3 +569,47 @@ func TestFailedAskWording(t *testing.T) {
 		t.Errorf("FailedAsk of a looprail step = %q, want %q", got, want)
 	}
 }
+
+// Review.toml tells a finding its audit left unanswered by the item field
+// audit_confidence = -1 that the audit's own output replaces: an output
+// replaces the item's field of the same name, and an item whose failure a
+// person skipped keeps the item's field. The spec says an entry is the item's
+// fields plus the step's outputs, but not which wins on a shared name, so a
+// change to that breaks .agents/looprails/review.toml's sort and unanswered.
+func TestASkippedItemKeepsTheFieldItsOutputWouldReplace(t *testing.T) {
+	h := newHarness(t, "[limits.shell]\nmax_parallel = 1\n"+
+		shell("slice", "[step.slice.outputs]\nfindings = { description = \"The findings.\", schema = { type = \"array\" } }")+
+		shell("audit", "needs = [\"slice\"]\nfor_each = \"{{ steps.slice.outputs.findings }}\"\n[step.audit.outputs]\nc = { description = \"The confidence.\", schema = { type = \"number\" } }")+
+		shell("sort", "needs = [\"audit\"]\nfor_each = \"{{ steps.audit.outputs }}\"\nwhen = \"{{ each.c != -1 }}\"")+
+		shell("unanswered", "needs = [\"audit\"]\nfor_each = \"{{ steps.audit.outputs }}\"\nwhen = \"{{ each.c == -1 }}\""))
+	h.fake.fn["slice"] = func(context.Context, *Task, int) Result {
+		return Result{Outputs: map[string]any{"findings": []any{map[string]any{"title": "a", "c": int64(-1)}, map[string]any{"title": "b", "c": int64(-1)}}}}
+	}
+	h.fake.fn["audit"] = func(_ context.Context, t *Task, _ int) Result {
+		if t.Item.(map[string]any)["title"] == "b" {
+			return Result{Err: errors.New("the decision model did not answer")}
+		}
+		return Result{Outputs: map[string]any{"c": 0.9}}
+	}
+	var mu sync.Mutex
+	ran := map[string][]any{}
+	record := func(_ context.Context, t *Task, _ int) Result {
+		mu.Lock()
+		defer mu.Unlock()
+		ran[t.Step.Name] = append(ran[t.Step.Name], t.Item.(map[string]any)["title"])
+		return Result{}
+	}
+	h.fake.fn["sort"], h.fake.fn["unanswered"] = record, record
+	var asked []Question
+	h.att = answering(&asked, Answer{Action: ActionSkip})
+	if code := h.run(); code != 0 || len(asked) != 1 {
+		t.Fatalf("exit %d, asked %+v", code, asked)
+	}
+	want := []any{map[string]any{"title": "a", "c": 0.9}, map[string]any{"title": "b", "c": int64(-1)}}
+	if got := h.state("audit").Entries; !reflect.DeepEqual(got, want) {
+		t.Errorf("entries %v, want %v", got, want)
+	}
+	if !reflect.DeepEqual(ran, map[string][]any{"sort": {"a"}, "unanswered": {"b"}}) {
+		t.Errorf("ran %v", ran)
+	}
+}
