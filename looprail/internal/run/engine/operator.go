@@ -146,19 +146,6 @@ type StatusUpdate struct {
 	Confidence string    `json:"confidence"`
 }
 
-// ETA is the earliest and the latest time a status update says the work
-// ends, and what it bases them on. Source is operator for the operator's
-// own range and computed for looprail's, and Check, on the operator's, is a
-// sentence that gives looprail's range when the two differ by more than
-// about 3 times.
-type ETA struct {
-	From   time.Time `json:"from"`
-	To     time.Time `json:"to"`
-	Basis  string    `json:"basis,omitempty"`
-	Source string    `json:"source,omitempty"`
-	Check  string    `json:"check,omitempty"`
-}
-
 // Resolution is how a failure question was resolved, the two times site/mds/operator.md
 // measures: from the question first being posted to the answer that moved
 // the run, and from the failure to the run moving again, with the answer

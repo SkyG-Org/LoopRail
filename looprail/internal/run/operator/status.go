@@ -43,21 +43,9 @@ type Status struct {
 }
 
 // Estimate is the earliest and the latest time the operator says the work
-// ends, and what it bases them on. Source is events.ETAOperator for the
-// operator's own range, and events.ETAComputed, or empty in an older
-// update, for looprail's. Check, on the operator's own range, is a
-// sentence that gives looprail's range when the two differ by more than
-// about 3 times. A status with no estimate says the end is unknown.
-type Estimate struct {
-	From   time.Time `json:"from"`
-	To     time.Time `json:"to"`
-	Basis  string    `json:"basis,omitempty"`
-	Source string    `json:"source,omitempty"`
-	Check  string    `json:"check,omitempty"`
-}
-
-// Own says e is the operator's own range, not looprail's.
-func (e *Estimate) Own() bool { return e != nil && e.Source == events.ETAOperator }
+// ends, and what it bases them on. A status with no estimate says the end
+// is unknown.
+type Estimate = events.ETA
 
 // tidy is s with its headline and worries each on one line, the worries
 // with none empty, and its detail trimmed.

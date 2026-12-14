@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
@@ -259,3 +260,21 @@ func TestChangedClosesOnTheNextChange(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// A line of the runner's stderr longer than lineMax bytes is cut before a
+// character the limit falls inside, so last_output stays valid UTF-8.
+func TestALongOutputLineIsCutOnACharacter(t *testing.T) {
+	var r run
+	r.addOutput(strings.Repeat("a", lineMax-1) + "é and more")
+	r.addOutput(strings.Repeat("b", lineMax+10))
+	r.addOutput("short")
+	want := []string{strings.Repeat("a", lineMax-1) + "…", strings.Repeat("b", lineMax) + "…", "short"}
+	if !slices.Equal(r.output, want) {
+		t.Errorf("output %q, want %q", r.output, want)
+	}
+	for _, line := range r.output {
+		if !utf8.ValidString(line) {
+			t.Errorf("%q is not valid UTF-8", line)
+		}
+	}
+}

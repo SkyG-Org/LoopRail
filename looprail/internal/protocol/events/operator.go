@@ -30,7 +30,11 @@ type Operator struct {
 }
 
 // ETA is when a status update says the work ends: no earlier than From and
-// no later than To, what that rests on, and who made the range.
+// no later than To, what that rests on, and who made the range. Source is
+// ETAOperator for the operator's own range, and ETAComputed, or empty in
+// an older update, for looprail's. Check, on the operator's own range, is
+// a sentence that gives looprail's range when the two differ by more than
+// about 3 times.
 type ETA struct {
 	From   time.Time `json:"from"`
 	To     time.Time `json:"to"`
@@ -38,6 +42,9 @@ type ETA struct {
 	Source string    `json:"source,omitempty"`
 	Check  string    `json:"check,omitempty"`
 }
+
+// Own says e is the operator's own range, not looprail's.
+func (e *ETA) Own() bool { return e != nil && e.Source == ETAOperator }
 
 // The sources of a status update's estimate.
 const (

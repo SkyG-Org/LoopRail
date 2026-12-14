@@ -4,9 +4,9 @@ import "testing"
 
 func TestParseVersion(t *testing.T) {
 	for in, want := range map[string]SpecVersion{
-		"0.1.0":    {0, 1, 0},
-		"1.2.3":    {1, 2, 3},
-		"10.20.30": {10, 20, 30},
+		"0.1.0":    {Major: 0, Minor: 1, Patch: 0},
+		"1.2.3":    {Major: 1, Minor: 2, Patch: 3},
+		"10.20.30": {Major: 10, Minor: 20, Patch: 30},
 	} {
 		got, err := ParseVersion(in)
 		if err != nil || got != want {
