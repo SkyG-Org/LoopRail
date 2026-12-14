@@ -21,9 +21,17 @@ The check fails on:
 
 So the file only shrinks, apart from a `keep` a reviewer accepted.
 
+## Struct copies
+
+`TestNoNewStructCopies` in `copies_test.go` fails when the fields of a named struct type are in a second package and `baseline.toml` does not list the group in a `[[struct]]` entry.
+
+- A group is two or more named struct types, declared at the top of the files, in different packages, whose fields are equal once each field's name, type and tag print, in declaration order, with the type's parameters first. The type's name does not count, and comments and spacing do not either.
+- A struct under 3 fields does not count, nor does a type alias (`type A = B`), a type defined from another named type (`type A B`), a struct declared inside a function, or one in a `_test.go` file.
+- A failure reads `has the fields of … structs in other packages`, and its fix is `Use the other type.`; the rules of [Answering a failure](#answering-a-failure) hold for it too.
+
 ## The baseline
 
-Each `[[function]]` entry is one group: its `places`, and exactly one of `debt` or `keep`.
+Each `[[function]]` or `[[struct]]` entry is one group: its `places`, and exactly one of `debt` or `keep`.
 
 ```toml
 [[function]]
@@ -32,11 +40,18 @@ places = [
   "internal/runner/confirm.go samePin",
 ]
 debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/front/web/views.go limitView",
+  "internal/run/engine/slots.go Usage",
+]
+debt = "#1561"
 ```
 
 | Key | What it holds |
 | --- | ------------- |
-| `places` | Each place of the group, as its file, from `looprail/`, and its name, such as `internal/runner/confirm.go samePin`. A method is `T.Name`. There is no line, so an edit above it changes nothing |
+| `places` | Each place of the group, as its file, from `looprail/`, and its name, such as `internal/runner/confirm.go samePin`. A method is `T.Name`; a `[[struct]]` entry's places name the types, such as `internal/run/engine/slots.go Usage`. There is no line, so an edit above it changes nothing |
 | `debt` | The open issue whose fix removes the copy, as `#<number>` |
 | `keep` | Why the copy is right by design |
 
