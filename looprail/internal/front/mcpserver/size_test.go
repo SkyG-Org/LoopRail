@@ -484,9 +484,9 @@ func TestAStepLargeForOtherReasonsStaysSmall(t *testing.T) {
 	attempts := []AttemptOutput{{Kind: "retry", Status: "failed", Feedback: text("attempt 1", 6)}, {Kind: "retry", Status: "failed", Feedback: text("attempt 2", 6)}}
 	row := StepRowOutput{StepOutput: step, Attempts: attempts, Dropped: 3}
 	shortRow(&row, func(r StepRowOutput) bool {
-		return len(asJSON(StepsOutput{RunID: "big", Steps: []StepRowOutput{r}, NextPage: pageCursor(stepsPage, "next")}))+room <= maxPage
+		return len(asJSON(StepsOutput{RunID: "big", Steps: []StepRowOutput{r}, NextPage: pageCursor(stepsPage, "next")})) <= maxPage
 	})
-	if n := len(asJSON(StepsOutput{RunID: "big", Steps: []StepRowOutput{row}})); n > maxPage {
+	if n := len(asJSON(StepsOutput{RunID: "big", Steps: []StepRowOutput{row}, NextPage: pageCursor(stepsPage, "next")})); n > maxPage {
 		t.Errorf("the short row is %d bytes", n)
 	}
 	if row.Name != "review" || row.Status != "failed" || row.Dropped != 3 || len(row.LeftOut) < 3 || !slices.Equal(row.LeftOut[:3], []string{"outputs", "attempts", "retries"}) {
@@ -589,7 +589,7 @@ func TestEveryPageOfADeepRunsEventsStaysSmall(t *testing.T) {
 }
 
 // under gives the step or item it names and the steps below it, as many as
-// the run has, and no other; with step it is an error.
+// the run has, and no other; a path the run has not is an error.
 func TestStepsUnderAPathAreThoseBelowIt(t *testing.T) {
 	_, rv, _ := nestedRun(t)
 	each := "batch[0]/run-waves[0]/single-ticket"
@@ -617,9 +617,6 @@ func TestStepsUnderAPathAreThoseBelowIt(t *testing.T) {
 	if _, err := stepsOutput(rv, stepsQuery{under: each + "[99]"}, time.Now()); err == nil {
 		t.Error("under a path the run has not gives no error")
 	}
-	if _, _, err := (&handlers{}).steps(t.Context(), nil, stepsIn{RunID: "nested", Step: each, Under: each}); err == nil || !strings.Contains(err.Error(), "under takes no step") {
-		t.Errorf("under with step gives %v", err)
-	}
 }
 
 // A run whose own inputs and open question are each over a page comes in
@@ -646,5 +643,197 @@ func TestAnEventsPageLeavesOutARunTooLargeForIt(t *testing.T) {
 	}
 	if !strings.Contains(out.Next, "get_looprail_requests") || !strings.Contains(out.Next, "get_looprail_inputs") {
 		t.Errorf("next is %q", out.Next)
+	}
+}
+
+// A step whose page alone fits in maxPage, however close to it, comes
+// whole: only a step over a page comes short.
+func TestAStepThatFitsAPageComesWhole(t *testing.T) {
+	big := map[string]any{"report": strings.Repeat("what the step found. ", 15200/21)}
+	tr, _, _ := followRun(t, [][]byte{
+		[]byte(compact(t, events.Run{Event: "run", State: events.RunRunning, Controls: true})),
+		[]byte(compact(t, events.Step{Event: "step", Step: "big", Status: "passed", Loops: 1, Outputs: big})),
+		[]byte(compact(t, events.Step{Event: "step", Step: "next", Status: "running", Loops: 1})),
+		[]byte(compact(t, events.Question{Event: "question", ID: "q1", Step: "next", Ask: "Go on?"})),
+	})
+	rv, err := tr.one("nested")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := stepsOutput(rv, stepsQuery{limit: 1}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := len(asJSON(out))
+	if n <= maxPage-room || n > maxPage {
+		t.Fatalf("the page of the big step is %d bytes, want it within %d of %d", n, room, maxPage)
+	}
+	if s := out.Steps[0]; s.Name != "big" || s.LeftOut != nil || s.Outputs == nil || out.NextPage == "" {
+		t.Errorf("the big step comes as %s, leaving out %v, next page %q", s.Name, s.LeftOut, out.NextPage)
+	}
+}
+
+// stepNames are the names of the steps and earlier steps of the
+// get_looprail_steps answer out.
+func stepNames(out map[string]any) []string {
+	var names []string
+	for _, key := range []string{"steps", "earlier"} {
+		rows, _ := out[key].([]any)
+		for _, r := range rows {
+			names = append(names, r.(map[string]any)["name"].(string))
+		}
+	}
+	return names
+}
+
+// pagedSteps follows the pages of get_looprail_steps with args from page,
+// none for the first, checks each, and gives the names of their steps and
+// the first answer.
+func pagedSteps(t *testing.T, cs *mcp.ClientSession, args map[string]any, page string) ([]string, map[string]any) {
+	t.Helper()
+	limit, _ := args["limit"].(int)
+	var names []string
+	var first map[string]any
+	for n := 0; n == 0 || page != ""; n++ {
+		call := maps.Clone(args)
+		if page != "" {
+			call["page"] = page
+		}
+		res := callTool(t, cs, "get_looprail_steps", call)
+		body := res.Content[0].(*mcp.TextContent).Text
+		out := asValue(t, body).(map[string]any)
+		if first == nil {
+			first = out
+		}
+		checkPage(t, fmt.Sprintf("page %d of %v", n, args), body, len(stepNames(out)), limit)
+		names = append(names, stepNames(out)...)
+		page, _ = out["next_page"].(string)
+	}
+	return names, first
+}
+
+// toolError calls a tool that should refuse args, and gives its error.
+func toolError(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any) string {
+	t.Helper()
+	res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		return err.Error()
+	}
+	if !res.IsError {
+		t.Fatalf("%s %v gives no error", name, args)
+	}
+	return res.Content[0].(*mcp.TextContent).Text
+}
+
+// get_looprail_steps, through the tool, keeps the steps under a path, then
+// those that changed since a cursor, and cuts them in pages of limit: its
+// pages give each step it keeps once, in run order. A page of a since
+// answer that follows once the cursor expired lists every step from the
+// first, with expired, and its pages then give every step.
+func TestTheStepsToolPagesUnderSinceAndLimit(t *testing.T) {
+	lines := nestedEvents(t)
+	dir, w, _ := liveFolder(t)
+	s, cs := resourceSession(t, newFakeRuns(Facts{ID: "nested", Dir: dir, Events: dir, Started: time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC), Live: true, Gen: 1}), 0)
+	half := len(lines) / 2
+	for _, l := range lines[:half] {
+		write(t, w, string(l))
+	}
+	var rv runView
+	waitfor.WaitFor(t, "the first half of the run's events", func() bool {
+		_, p, err := s.h.t.events("nested", nil, 1)
+		return err == nil && p.Cursor == half
+	})
+	rv, _ = s.h.t.one("nested")
+	cursor := rv.version
+	for _, l := range lines[half:] {
+		write(t, w, string(l))
+	}
+	waitfor.WaitFor(t, "the run's question", func() bool {
+		rv, _ = s.h.t.one("nested")
+		return len(rv.m.Requests) == 1
+	})
+	_, changes, ok, err := s.h.t.since("nested", cursor)
+	if err != nil || !ok {
+		t.Fatalf("since %d: known %v, %v", cursor, ok, err)
+	}
+	changed := map[string]bool{}
+	for _, d := range changes {
+		if d.What == DeltaStep {
+			changed[d.Name] = true
+		}
+	}
+	var all []string
+	for _, s := range append(slices.Clone(rv.m.Steps), rv.m.Earlier...) {
+		all = append(all, s.Name)
+	}
+	each := "batch[0]/run-waves[0]/single-ticket"
+	keep := func(under string, since bool) []string {
+		return slices.DeleteFunc(slices.Clone(all), func(name string) bool { return !below(name, under) || since && !changed[name] })
+	}
+	for _, c := range []struct {
+		under string
+		since bool
+		limit int
+	}{{"", false, 0}, {"", false, 7}, {"", true, 7}, {each, false, 5}, {each, true, 3}, {each + "[6]", true, 2}} {
+		args := map[string]any{"run_id": "nested"}
+		if c.under != "" {
+			args["under"] = c.under
+		}
+		if c.since {
+			args["since"] = cursor
+		}
+		if c.limit > 0 {
+			args["limit"] = c.limit
+		}
+		want := keep(c.under, c.since)
+		if c.since && (len(want) == 0 || len(want) == len(keep(c.under, false))) {
+			t.Fatalf("under %q, %d of %d steps changed since the cursor", c.under, len(want), len(keep(c.under, false)))
+		}
+		if got, _ := pagedSteps(t, cs, args, ""); !slices.Equal(got, want) {
+			t.Errorf("the pages of %v give %v, want %v", args, got, want)
+		}
+	}
+
+	page := toolJSON(t, cs, "get_looprail_steps", map[string]any{"run_id": "nested", "since": cursor, "limit": 2})
+	next, _ := page["next_page"].(string)
+	if next == "" || page["expired"] != nil {
+		t.Fatalf("the first page since the cursor has next_page %q, expired %v", next, page["expired"])
+	}
+	unknown := cursor ^ 1<<51
+	got, first := pagedSteps(t, cs, map[string]any{"run_id": "nested", "since": unknown}, next)
+	if first["expired"] != float64(unknown) || !slices.Equal(got, all) {
+		t.Errorf("the pages of an expired cursor, from a next_page of a since answer, give %d steps of %d, expired %v", len(got), len(all), first["expired"])
+	}
+
+	if msg := toolError(t, cs, "get_looprail_steps", map[string]any{"run_id": "nested", "page": next}); !strings.Contains(msg, "next_page of an answer of the steps that changed, with since") {
+		t.Errorf("a since answer's next_page with no since gives %q", msg)
+	}
+	plain, _ := toolJSON(t, cs, "get_looprail_steps", map[string]any{"run_id": "nested", "limit": 2})["next_page"].(string)
+	if msg := toolError(t, cs, "get_looprail_steps", map[string]any{"run_id": "nested", "since": cursor, "page": plain}); !strings.Contains(msg, "next_page of an answer of the steps, without since") {
+		t.Errorf("a next_page of an answer without since, with since, gives %q", msg)
+	}
+	if msg := toolError(t, cs, "get_looprail_steps", map[string]any{"run_id": "nested", "step": each + "[0]", "page": plain}); !strings.Contains(msg, "asks for one step, with step") {
+		t.Errorf("a next_page of a list of steps, with step, gives %q", msg)
+	}
+	if msg := toolError(t, cs, "get_looprail_steps", map[string]any{"run_id": "nested", "step": each, "under": each}); !strings.Contains(msg, "under takes no step") {
+		t.Errorf("under with step gives %q", msg)
+	}
+}
+
+// get_looprail_events of an ended run carries the run as a brief status of
+// it gives it: every step, its outputs, tokens and changes.
+func TestTheEventsOfAnEndedRunCarryItsBriefStatus(t *testing.T) {
+	_, cs := resourceSession(t, newFakeRuns(recordedRuns(t)...), 0)
+	for _, id := range []string{"passed", "failure", "foreach"} {
+		evs := toolJSON(t, cs, "get_looprail_events", map[string]any{"run_id": id})
+		brief := structured(t, callTool(t, cs, "get_looprail_status", map[string]any{"run_id": id, "detail": "brief"})).(map[string]any)["runs"].([]any)[0].(map[string]any)
+		if steps, _ := brief["steps"].([]any); len(steps) < 2 || evs["left_out"] != nil {
+			t.Fatalf("%s: the brief status gives %d steps, the events leave out %v", id, len(steps), evs["left_out"])
+		}
+		for _, key := range []string{"state", "steps", "outputs", "tokens", "changes", "done", "total"} {
+			if !reflect.DeepEqual(evs[key], brief[key]) {
+				t.Errorf("%s: the events give %s %v, the brief status %v", id, key, evs[key], brief[key])
+			}
+		}
 	}
 }

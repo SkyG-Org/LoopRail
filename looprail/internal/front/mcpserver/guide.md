@@ -82,12 +82,12 @@ Leave `run_id` out for each run in short: its state, counts, the steps that run 
 {"state": "live", "limit": 5}
 ```
 
-`get_looprail_events` gives a page of a run's events as JSON, oldest first, with its own static inputs as `inputs`; `get_looprail_inputs` gives those of the runs of its looprail steps too. It names the looprail as `loop` beside `looprail`. The run comes in short, as a brief status of a live run gives it, with only the steps that run or failed, once it ended too: `next` names the `get_looprail_status` call that gives the rest.
+`get_looprail_events` gives a page of a run's events as JSON, oldest first, with its own static inputs as `inputs`; `get_looprail_inputs` gives those of the runs of its looprail steps too. It names the looprail as `loop` beside `looprail`. The run comes as a brief status gives it: while it is live only the steps that run or failed, and once it ended every step, with its outputs, tokens and changes. `next` names the `get_looprail_status` call that gives the rest.
 It gives the last events by default, or with `after`, the `cursor` an earlier answer gave, the events after it. Events are numbered from 1 as the server saw them, across resumes, and `dropped` counts those after the cursor that the server no longer keeps. `more` holds the `get_looprail_events` call that gives the events before these, and is left out when the server keeps none.
 
 A page holds at most `limit` events, 50 by default and at most 500, and stops before the event that would take the answer past 16 KiB, the most a client such as Claude Code reads whole. It always holds one event at least, so paging always moves on. While the server keeps events after the page, `after` is set: call again with it as `after` for the next page. An event too large for a page on its own comes with its largest fields left out, and its `left_out` names them: the `inputs` of a run event, for one, which `get_looprail_inputs` gives.
 
-When the run in short is itself too large to leave room for an event, the answer comes without its largest parts, such as its `inputs`, `pending` or `steps`, and the answer's own `left_out` names them: `next` names the calls that give them.
+When the run is itself too large to leave room for an event, the answer comes without its largest parts, such as its `inputs`, `pending` or `steps`, and the answer's own `left_out` names them: `next` names the calls that give them.
 
 ### The run resources
 
@@ -144,6 +144,8 @@ Each part of a run also has a tool, for a client that only uses tools. Each take
 | `get_looprail_inputs` | The index of the inputs of the run and of each looprail step's run: each `prefix` with the size of each input. `prefix` gives one run's values whole. |
 
 `get_looprail_steps` pages the steps in run order, then the steps of earlier loops. `under` keeps a path's steps first, then `since` keeps those that changed, then a page holds at most `limit` steps, 50 by default and at most 500, and stops before the step that would take the answer past 16 KiB, with one step at least. While more follow, `next_page` is set: give it as `page`, with the same other arguments, for the next page. `under` takes no `step`, which names one step.
+
+A `next_page` goes only with the arguments of the answer that gave it: one of a `since` answer needs a `since`, one of an answer without `since` needs none, and one of a `step` answer needs that `step`. Any other is an error that names the answer it is of. A `since` cursor that expired between two pages gives every step from the first, with `expired`, whatever `page` says, so no step is missed: read the pages again from that answer.
 
 A step too large for a page on its own comes without its items, and `items_left_out` counts them. One still too large comes without its `outputs`, then its `attempts`, then its largest other fields, such as `retries`, until it fits, and `left_out` names them. It always keeps its `name` and `status`. `get_looprail_steps` with that `step` pages them with the same `limit`, `page` and `next_page`: the step's outputs by name, then its items, then its attempts, or an item's outputs, then its attempts.
 
