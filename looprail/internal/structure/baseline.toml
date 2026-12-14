@@ -134,3 +134,73 @@ places = [
   "internal/update/update.go defaultTransport",
 ]
 debt = "#1561"
+
+# Each group of named struct types with the same fields in two or more
+# packages, by its places.
+
+[[struct]]
+places = [
+  "internal/agent/harness/changes.go Change",
+  "internal/run/engine/changes.go Change",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/askhuman/request.go Attachment",
+  "internal/protocol/events/question.go Attachment",
+  "internal/run/logs/record.go QuestionAttachment",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/askhuman/request.go Option",
+  "internal/protocol/events/question.go Option",
+  "internal/run/logs/record.go QuestionOption",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/front/mcpserver/resources.go TurnLineOutput",
+  "internal/front/web/operator.go opLine",
+  "internal/run/operator/turns.go TurnLine",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/front/web/views.go limitView",
+  "internal/run/engine/slots.go Usage",
+]
+keep = "a front end's own view of the engine's usage; the review dismissed it by design"
+
+[[struct]]
+places = [
+  "internal/protocol/events/operator.go ETA",
+  "internal/run/engine/operator.go ETA",
+  "internal/run/operator/status.go Estimate",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/protocol/events/question.go Proposal",
+  "internal/run/logs/record.go QuestionProposal",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/protocol/events/question.go WaitAPI",
+  "internal/run/logs/record.go WaitAPIData",
+]
+debt = "#1561"
+
+[[struct]]
+places = [
+  "internal/spec/version.go SpecVersion",
+  "lrp/lrp.go Version",
+]
+debt = "#1561"
