@@ -37,14 +37,15 @@ func webFirstPage(env environ) (string, error) {
 
 // webGen says whether the flag features.gen is on in the config file in the
 // home env names, with env's LOOPRAIL_FEATURE_GEN over it, so the page
-// offers the Gen view. A file that cannot be used leaves it off.
-func webGen(env environ) bool {
+// offers the Gen view, and its batch window, gen.batch_seconds. A file that
+// cannot be used leaves it off.
+func webGen(env environ) (bool, time.Duration) {
 	home, _ := env.home()
 	f, err := userconfig.Load(home)
 	if err != nil {
-		return false
+		return false, 0
 	}
-	return genOn(f, env.get)
+	return genOn(f, env.get), f.Gen().Batch
 }
 
 // webThemes reads the look the pages show from the config file in the
@@ -122,7 +123,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		page, pageErr = flagPage(opts), nil
 	}
 	page.UpdateURL, page.ExpertFirst, page.Themes = updateURL(), first == userconfig.FirstPageExpert, webThemes(processEnviron())
-	page.Gen = opts.gen
+	page.Gen, page.GenBatch = opts.gen, opts.genSettings.Batch
 	if pageErr != nil {
 		// The runner reads the same looprail, and says what is wrong with it.
 		p, err := startRunner(opts, stdin, stderr)

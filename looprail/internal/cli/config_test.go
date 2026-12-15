@@ -460,7 +460,8 @@ func TestTheGenFlagReachesTheRunAndThePage(t *testing.T) {
 		if err := opts.applySettings(f, env.get); err != nil {
 			t.Fatal(err)
 		}
-		return opts.run().Gen, webGen(env)
+		served, _ := webGen(env)
+		return opts.run().Gen, served
 	}
 	none := t.TempDir()
 	if run, page := gen(none); run || page {

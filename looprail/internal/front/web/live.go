@@ -74,9 +74,18 @@ func (win window) holds(at time.Time) bool {
 // within are the last most of lines win holds, nil when it holds none.
 func within(lines []timedLine, win window, most int) []liveLine {
 	var out []liveLine
+	for _, l := range withinTimed(lines, win, most) {
+		out = append(out, l.liveLine)
+	}
+	return out
+}
+
+// withinTimed are the last most of lines win holds, with their times.
+func withinTimed(lines []timedLine, win window, most int) []timedLine {
+	var out []timedLine
 	for _, l := range lines {
 		if win.holds(l.at) {
-			out = append(out, l.liveLine)
+			out = append(out, l)
 		}
 	}
 	if len(out) > most {
@@ -307,6 +316,8 @@ func (w *Web) keepLine(ls *liveStep, step string, l timedLine) {
 		ls.byItem[*item] = add(ls.byItem[*item], l, chunk, keptItemLines)
 	}
 	w.keepTrail(step, l, chunk)
+	close(w.active)
+	w.active = make(chan struct{})
 	w.broadcast(message{Type: "live", Name: step, Line: &liveLine{Item: item, Kind: kind, Text: text}})
 }
 

@@ -53,18 +53,34 @@ When the run has an operator, the page shows it as one control in the header's t
 
 ## The Gen view
 
-The Gen view is a preview, off by default, behind the [feature flag](configuration.md#feature-flags) `features.gen`. With it on, a run with an operator has a Gen view: the selector reads Gen, Simple, Expert on every page, and Gen, at `<address>simple?view=gen`, shows the operator's progress report of the run in place of the cards and the Steps panel.
+The Gen view is a preview, off by default, behind the [feature flag](configuration.md#feature-flags) `features.gen`. With it on, a run with an operator has a Gen view, and the selector reads Gen, Simple, Expert on every page. Gen, at `<address>simple?view=gen`, draws the run as live pictures in place of the cards and the Steps panel, so a person who has not watched the run reads it in seconds.
 
-It is a view of the Simple page, drawn by its server and updated as it is, so the header, the run's state, the requests and Pause and Stop… are the same. With the flag off, for a run with no operator, and on a page `looprail render` wrote, there is no Gen entry, and the Gen address sends the browser to the Simple page. [Turning it on](progress-reports.md#turning-it-on) says how, and what the flag changes.
+It is a view of the Simple page, drawn by its server and updated as it is, so the header, the run's state, the requests and Pause and Stop… are the same. With the flag off, for a run with no operator, and on a page `looprail render` wrote, there is no Gen entry, and the Gen address sends the browser to the Simple page. [Turning it on](progress-reports.md#turning-it-on) says how.
 
-- The operator writes the report in its own words from seven components, as [Progress reports](progress-reports.md) says. The page draws each with its own templates, and every status, count, time spent, icon, item row and round row from the run as it stands when the page is drawn, so the report's sentences stay while its values move. Each part a component names links to its place on the Simple page, `simple?pin=`, and on the Expert page's Line, `expert?node=`.
-- Above the report, and whatever it says, the page shows every open request with its button, and the operator's latest status headline. A report cannot hide, move or restyle them, the header or the controls.
-- The report says `Report by the operator · written n min ago`. A later report replaces it.
-- Under it, `Not covered by this report` draws by rule each part of the run no reference of the report covers. The run's steps it leaves out show in a row, each `for_each` step of two items or more as its items, and each step that sent the run back as its rounds. A step that asks or failed shows there, or in the section that covers it, whatever the report leaves out. Before the first report, and for a report with an empty body, it draws the whole run.
-- Under a report, `Not covered by this report` starts shut, so the view opens on the report and the run's steps are one click away; before the first report it is the outline of the run, under `The run, as its steps stand`, and starts open.
-- `Since this report` lists what finished after the report, newest first, at most 8, then `and n more`. Each step and item that ended shows with its kind's icon, its state and a link, as does each request opened and the run's end. A step's line is its note once the note came, marked as the operator's or as written by rule, as its `operator` event's `plain` says, and a line by rule from its event until then. Before the first report it is `Latest step updates`.
-- A section or a callout about one step shows that step's latest note under it, marked the same way.
-- No text of a report reaches the page as markup: raw HTML shows as text, a link only as its words, and a web address shows only as a fact's value from the run's own inputs, outputs or state.
+The page draws every visual by rule, live, with or without a report. The operator's [report](progress-reports.md) is a caption on them: a headline, one sentence of why, the lens and focus to open on, labels for steps and a few stickers. With no report, only the operator's words are absent. Top to bottom:
+
+| Part | What it draws |
+| ---- | ------------- |
+| What asks you | Only while the run goes and one of these is there: each open request with its Answer button, each gate that sent the run back while its loop is live, round n of at most max, and the steps queued for a slot. A `do` sticker on a request or its step is that row's note. At most 5 rows, then a count. |
+| The hero | A ring of the run's steps done, the headline, the operator's sentence with "operator · n min ago", chips (running, asks you, on round n, failed, next step), the one estimate with the run's clock, the progress bar, and the lens tabs. |
+| The lens | Flow, Items, Time or Attention, below. |
+| What runs now | A card per live step: its icon, name and way down, a clock, its last line and how long ago, context tokens, tool calls, round, and a sticker as its note. Over 6, asking and failed first, then the longest running, then `+n more running`. A `for_each` step with over 6 live items is one card of cells. |
+| Totals | Lines changed, files edited, tokens and send-backs, each only when not zero; the report's facts shown as tiles; and what changed since the report as chips, as `1 passed · 1 sent back`. |
+| All steps | Folded: every step of the run as rows, by rule, then the body of a report written in the older format. |
+
+A lens is a link, `simple?view=gen&lens=<name>`, so switching needs no script, and a lens a person picked stays when a new report picks another; the operator's pick is tagged. With no `lens` in the address the report's lens leads, and with none the page picks: Attention while a request is open or a failure asks with nothing else running, Items while a `for_each` step has 8 or more items live, Time once the run ended, else Flow.
+
+- **Flow** is the rail map: one rail per level on the way to the live step, stacked, the top one the whole run, with a tie to the rail of what runs inside the live stop. Steps that do not need each other share a rank, stacked. A send-back is an arc with `sent back n times · round n of at most max`.
+- On Flow, a `for_each` step is a band of a cell per item up to 400, else one bar in proportion with every failed and asking item still a cell. A line names each other live item, at most 3. A level of over 9 steps folds its passed stretch to `✓ 12` and its far stretch to `6 to go`. At most 5 rails show, the levels between folded into one line, and a run of one level is one small rail.
+- **Items**, for the `for_each` step the report focuses on or the one with the most live items: a column per step each item runs, between not started and done, with the count in each and a cell per item in the column of its live step. The failed and asking items show in a row on top, a band shows how many items reached each column, and a line per gate says how many items it sent back. Past 60 cells a column shows its count, with failed and asking cells still drawn.
+- **Time**: a row per step on the run's clock, with one level of rows under the live looprail step, its rounds from the second on and the time waited for a person hatched. Beside it, the busy time summed over items and the tokens show, each on a scale of its own; the tokens are left out when no step used a model.
+- **Attention**: every row of what asks you, then every failed part with its stickers and last lines, and the operator's worries.
+
+- The open path of the rail map is the step that asks, else the one that failed, else the one running longest, or the report's `focus` while nothing asks or failed.
+- A sticker pins on whatever draws its ref: a stop, a cell, a time row, a card or a row of what asks you. One whose part changed state since the report fades and reads `as of the report`. One on a part no visual draws is listed under the lens, with that part's live state.
+- Clocks count on in the browser. A change of state reaches the page at once; the live steps' lines and counts reach it in batches of `gen.batch_seconds`, 2 seconds by default, every card's newest values together.
+- A row or a card links to its step on the Simple page, `simple?pin=`.
+- No text of a report reaches the page as markup: every value is escaped, and a web address shows only as a fact's value from the run's own inputs, outputs or state.
 
 ## The Steps panel
 

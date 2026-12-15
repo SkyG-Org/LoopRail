@@ -75,7 +75,7 @@ type OutlineAsk struct {
 }
 
 // refsHelp is what Outline.Refs says.
-const refsHelp = "Copy each ref exactly: a step as listed, outer/inner for a step of a looprail step's run, step[2] for an item, step@2 for a round, request:<id>, input:<name>, output:<name>, state:<key>."
+const refsHelp = "Copy each ref exactly: a step as listed, outer/inner for a step of a looprail step's run, step[2] for an item, step@2 for a round, request:<id>, input:<name>, output:<name> for the run's own output or output:<step>/<name> for one step's while the run goes, state:<key>."
 
 // mostListed is how many items of a for_each step the outline lists when
 // not asked for them all: the asking, failed and running ones first.

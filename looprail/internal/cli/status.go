@@ -102,7 +102,8 @@ func statusRun(c *call, h webHooks) int {
 			errs.Error(err.Error())
 			return 2
 		}
-		return statusWeb(ctx, found, o.addr, first, webGen(c.env), errs, h)
+		gen, batch := webGen(c.env)
+		return statusWeb(ctx, found, o.addr, first, gen, batch, errs, h)
 	}
 	if o.watch {
 		screen := ui.New(stdout, c.env.get)

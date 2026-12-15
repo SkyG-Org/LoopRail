@@ -68,7 +68,8 @@ func settingsExit(err error) int {
 
 // applySettings resolves the run's notifications over the config file,
 // merges --kind-limit over its global caps, kind by kind, and reads the
-// flag features.gen, with getenv's LOOPRAIL_FEATURE_GEN over it.
+// flag features.gen, with getenv's LOOPRAIL_FEATURE_GEN over it, and the settings
+// gen.*.
 func (o *runOptions) applySettings(f *userconfig.File, getenv func(string) string) error {
 	r, err := notify.Resolve(o.notifyFlags, nil, f.Notify())
 	if err != nil {
@@ -77,6 +78,7 @@ func (o *runOptions) applySettings(f *userconfig.File, getenv func(string) strin
 	o.notify = r
 	o.kinds = withKindLimits(f.KindLimits(), o.kinds)
 	o.gen = genOn(f, getenv)
+	o.genSettings = f.Gen()
 	return nil
 }
 

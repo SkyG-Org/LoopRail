@@ -2,7 +2,8 @@ package simple
 
 import (
 	"encoding/json"
-	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,7 +12,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/gen"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
@@ -31,7 +32,7 @@ func genDesign() *events.Design {
 		{Step: "work", Kind: "looprail", Description: "Works on one part.", ForEach: "{{ inputs.parts }}", Needs: []string{"prepare"}, Runs: &events.DesignRuns{Looprail: "one-part", Description: "Works on a part."}},
 		{Step: "work/do", Kind: "agent", Description: "Does it."},
 		{Step: "work/verify", Kind: "shell", Description: "Verifies it.", Needs: []string{"work/do"}},
-		{Step: "gate", Kind: "shell-gate", Description: "Passes when all is well.", Needs: []string{"work"}, OnFail: "prepare"},
+		{Step: "gate", Kind: "shell-gate", Description: "Passes when all is well.", Needs: []string{"work"}, OnFail: "prepare", MaxLoops: 3},
 		{Step: "finish", Kind: "shell", Description: "Wraps up.", Needs: []string{"gate"}},
 	}}
 }
@@ -63,7 +64,7 @@ func (g *genRun) step(name, status string, loops int, item *int, loopPath string
 // report posts body, as report.post validates and saves it.
 func (g *genRun) report(body string) gen.Result {
 	g.t.Helper()
-	res, err := gen.Check([]byte(body), g.run)
+	res, err := gen.Check([]byte(body), g.run, gen.Options{})
 	if err != nil {
 		g.t.Fatal(err)
 	}
@@ -76,8 +77,11 @@ func (g *genRun) report(body string) gen.Result {
 	return res
 }
 
-func (g *genRun) view() View {
-	return Build(Input{Run: g.run, Now: g.at, Waits: g.w, View: ViewGen, Gen: true})
+func (g *genRun) view() View { return g.viewIn("") }
+
+// viewIn is the Gen view on the lens the address names.
+func (g *genRun) viewIn(lens string) View {
+	return Build(Input{Run: g.run, Now: g.at, Waits: g.w, View: ViewGen, Gen: true, Lens: lens})
 }
 
 func (g *genRun) page() string {
@@ -103,45 +107,9 @@ func (g *genRun) started() {
 	g.step("work[0]/do", "running", 1, nil, "work@1[0]/do", &w, nil)
 }
 
-const genReport = `{"v": 1, "title": "Working through the parts", "body": [
- {"el": "text", "md": "Each part is done and then verified."},
- {"el": "section", "label": "Getting ready", "ref": "prepare", "note": "Reads what the run needs."},
- {"el": "items", "ref": "work", "label": "part {n}: {label}", "phases": [{"label": "Doing", "refs": ["do"]}, {"label": "Checking", "refs": ["verify"]}]},
- {"el": "rounds", "ref": "gate", "label": "pass {n}"},
- {"el": "facts", "rows": [{"label": "Home", "ref": "input:home"}, {"label": "Parts", "ref": "input:parts"}]}
-]}`
-
-// clockOf finds the time a part drew for the line that holds label.
-var countOf = regexp.MustCompile(`\d+ of \d+`)
-
-// The report's sentences stay as written while every status, count, clock
-// and row is the run's own as it is drawn: an item and a round that came
-// after the report show, and its counts move.
-func TestTheGenViewDrawsTheReportLive(t *testing.T) {
-	g := newGenRun(t)
-	g.started()
-	res := g.report(genReport)
-	// It draws a component of each kind, so it is warned of only as the
-	// inventory it is, and kept whole.
-	inventory := func(w string) bool {
-		return strings.Contains(w, "components, over") || strings.Contains(w, "steps of the run")
-	}
-	if len(res.Drops) > 0 || len(res.Warnings) != 2 || !inventory(res.Warnings[0]) || !inventory(res.Warnings[1]) {
-		t.Fatalf("the report: drops %q, warnings %q", res.Drops, res.Warnings)
-	}
-	first := g.page()
-	for _, want := range []string{"Working through the parts", "Each part is done and then verified.", "Reads what the run needs.", "part 1:", "Report by the operator · written just now", `href="https://example.org/x"`} {
-		if !strings.Contains(first, want) {
-			t.Errorf("the first drawing has no %q", want)
-		}
-	}
-	if strings.Contains(first, "part 2:") || strings.Contains(first, "pass 2") {
-		t.Errorf("the first drawing shows an item or a round that has not come")
-	}
-	firstGen := g.view().Gen
-
-	// The first part ends, a second one comes, and the gate sends the run
-	// back for a second pass.
+// sentBack ends the first item, runs a second, and has the gate send the
+// run back for a second pass.
+func (g *genRun) sentBack() {
 	d := g.later(2 * time.Minute)
 	w := g.run.Step("work").Started
 	g.step("work[0]/do", "passed", 1, nil, "work@1[0]/do", w, &d)
@@ -159,242 +127,329 @@ func TestTheGenViewDrawsTheReportLive(t *testing.T) {
 	g.apply(&events.Step{Event: "step", Step: "gate", Status: "failed", Loops: 1, Outcome: "rejected", Started: &e, Finished: &ff})
 	again := g.later(time.Second)
 	g.step("prepare", "running", 2, nil, "", &again, nil)
-	g.step("gate", "running", 2, nil, "", &again, nil)
-	second := g.page()
-	for _, want := range []string{"Working through the parts", "Each part is done and then verified.", "Reads what the run needs.", "part 1:", "part 2:", "pass 1", "pass 2", "written 3 min ago"} {
-		if !strings.Contains(second, want) {
-			t.Errorf("the second drawing has no %q", want)
-		}
-	}
-	secondGen := g.view().Gen
-	if firstGen.Title != secondGen.Title || firstGen.Blocks[0].MD != secondGen.Blocks[0].MD || firstGen.Blocks[1].Note != secondGen.Blocks[1].Note {
-		t.Errorf("the report's words changed")
-	}
-	items1, items2 := firstGen.Blocks[2], secondGen.Blocks[2]
-	if items1.Count == items2.Count || len(items1.Rows) != 1 || len(items2.Rows) != 2 {
-		t.Errorf("the items did not move: %q with %d rows, then %q with %d rows", items1.Count, len(items1.Rows), items2.Count, len(items2.Rows))
-	}
-	if rows := secondGen.Blocks[3].Rows; len(rows) != 2 || rows[0].State != progress.Sent || rows[1].Name != "pass 2" {
-		t.Errorf("the rounds: %+v", rows)
-	}
-	sec1, sec2 := firstGen.Blocks[1], secondGen.Blocks[1]
-	if sec1.State != progress.Passed || sec2.State != progress.Running || sec1.Time == sec2.Time {
-		t.Errorf("the section's state and time did not move: %s %q, then %s %q", sec1.State, sec1.Time, sec2.State, sec2.Time)
-	}
-	if !countOf.MatchString(items2.Count) {
-		t.Errorf("the items' count is %q", items2.Count)
-	}
 }
 
-// Each reference of a report leads to its part of the run on the Simple
-// page, which pins it, and on the Expert page, whose node is the loop path
-// with each looprail step's loop left out.
-func TestAReportLinksToEachPartItNames(t *testing.T) {
+// With no report, the view draws every visual by rule: the hero with the
+// run's own title, the rail map down to the live step, a card for it, and
+// what asks a person only once something does.
+func TestTheGenViewDrawsTheRunWithNoReport(t *testing.T) {
 	g := newGenRun(t)
 	g.started()
-	g.report(`{"v": 1, "title": "t", "body": [
- {"el": "section", "label": "a", "ref": "prepare"},
- {"el": "section", "label": "b", "ref": "work[0]"},
- {"el": "section", "label": "c", "ref": "work[0]/do"},
- {"el": "callout", "kind": "info", "md": "x", "ref": "gate"}]}`)
 	v := g.view()
-	want := map[string]string{"a": "prepare", "b": "work@1[0]", "c": "work@1[0]/do"}
-	snap := progress.New(g.run, g.w.Waits, g.at, progress.Options{})
-	for _, bl := range v.Gen.Blocks {
-		if bl.Links == nil {
-			t.Errorf("%s %q has no links", bl.El, bl.Label)
-			continue
+	gv := v.Gen
+	if gv.Hero.Title != "demo" || gv.Hero.Reported || gv.Lens != gen.LensFlow || gv.Flow == nil || len(gv.Flow.Rails) != 2 {
+		t.Fatalf("with no report: %+v", gv)
+	}
+	if len(gv.Cards) != 1 || gv.Cards[0].Name != "do" || gv.Cards[0].Way == "" || len(gv.Attention) != 0 {
+		t.Errorf("cards %+v, attention %+v", gv.Cards, gv.Attention)
+	}
+	page := g.page()
+	for _, no := range []string{"gn-att", "Operator's latest update", "Report by the operator", "Since this report", "Not covered by this report", `class="ssub mut">in `} {
+		if strings.Contains(page, no) {
+			t.Errorf("the page has %q", no)
 		}
-		pin := strings.TrimPrefix(bl.Links.Simple, "simple?pin=")
-		node := strings.TrimPrefix(bl.Links.Expert, "expert?node=")
-		loop, err := url.QueryUnescape(pin)
-		if err != nil || pin != node {
-			t.Errorf("%q: the links %+v differ", bl.Label, bl.Links)
+	}
+	if n := strings.Count(page, `class="eta1`); n != 1 {
+		t.Errorf("the page draws the estimate %d times", n)
+	}
+	g.apply(&events.Question{Event: "question", ID: "q1", Step: "work[0]/do", Ask: "Which way?", Choices: []string{"left", "right"}})
+	gv = g.view().Gen
+	if len(gv.Attention) != 1 || gv.Attention[0].Ask == nil || gv.Lens != gen.LensAttention {
+		t.Errorf("once it asks: attention %+v, lens %s", gv.Attention, gv.Lens)
+	}
+	if page := g.page(); !strings.Contains(page, "Which way?") || !strings.Contains(page, "lv-answer") {
+		t.Errorf("the attention row has no request and no Answer button")
+	}
+}
+
+// flatRun is a run of three steps, the second running.
+func flatRun(t *testing.T) (*model.Run, *Waits, time.Time) {
+	t.Helper()
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	f := at.Add(time.Minute)
+	run, w := runOf(&events.Design{Event: "design", Looprail: "three", Steps: []events.DesignStep{
+		{Step: "fetch", Kind: "shell"}, {Step: "sort", Kind: "agent", Needs: []string{"fetch"}}, {Step: "send", Kind: "shell", Needs: []string{"sort"}},
+	}}, &events.Run{Event: "run", State: events.RunRunning, Operator: true},
+		&events.Step{Event: "step", Step: "fetch", Status: "passed", Loops: 1, Started: &at, Finished: &f},
+		&events.Step{Event: "step", Step: "sort", Status: "running", Loops: 1, Started: &f})
+	return run, w, f.Add(time.Minute)
+}
+
+// A flat run of three steps is one small rail and one card, with no empty
+// block and no heading over nothing.
+func TestAFlatRunDrawsOneSmallRail(t *testing.T) {
+	run, w, now := flatRun(t)
+	v := Build(Input{Run: run, Now: now, Waits: w, View: ViewGen, Gen: true})
+	fl := v.Gen.Flow
+	if fl == nil || !fl.Small || len(fl.Rails) != 1 || fl.Rails[0].Head != "" || len(fl.Rails[0].Ranks) != 3 || len(v.Gen.Cards) != 1 {
+		t.Fatalf("the flow %+v, cards %d", fl, len(v.Gen.Cards))
+	}
+	b, err := Page(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := markup(b)
+	for _, no := range []string{"gn-att", "gn-loose", "gn-sincechips", "gn-railh", "gn-tie", "gn-report"} {
+		if strings.Contains(page, no) {
+			t.Errorf("a flat run's page has %q", no)
 		}
-		if w, ok := want[bl.Label]; ok && loop != w {
-			t.Errorf("%q links to %s, want %s", bl.Label, loop, w)
-		}
-		if progress.Locate(snap.Root, loop) == nil {
-			t.Errorf("%q: the Simple page pins nothing at %s", bl.Label, loop)
-		}
-		pinned := Build(Input{Run: g.run, Now: g.at, Waits: g.w, Pin: loop})
-		if pinned.Steps == nil {
-			t.Errorf("%q: the Simple page opens no Steps panel at %s", bl.Label, loop)
+	}
+	for _, empty := range regexp.MustCompile(`<(section|ul|ol)\b[^>]*>\s*</(section|ul|ol)>`).FindAllString(page, -1) {
+		if !strings.Contains(empty, " hidden") {
+			t.Errorf("the page has an empty block: %s", empty)
 		}
 	}
 }
 
-// No text of a report reaches the page as markup: a tag shows as text, and
-// a link only as its words.
-func TestNoReportTextReachesThePageUnescaped(t *testing.T) {
-	const bad = `<script>alert(1)</script> [go](javascript:alert(2)) <a href=\"javascript:alert(3)\">x</a>`
+// Steps that do not need each other share a rank, stacked.
+func TestStepsThatDoNotNeedEachOtherShareARank(t *testing.T) {
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	run, w := runOf(&events.Design{Event: "design", Looprail: "fan", Steps: []events.DesignStep{
+		{Step: "a", Kind: "shell"}, {Step: "b", Kind: "agent", Needs: []string{"a"}}, {Step: "c", Kind: "agent", Needs: []string{"a"}}, {Step: "d", Kind: "shell", Needs: []string{"b", "c"}},
+	}}, &events.Run{Event: "run", State: events.RunRunning, Operator: true},
+		&events.Step{Event: "step", Step: "a", Status: "passed", Loops: 1, Started: &at, Finished: &at},
+		&events.Step{Event: "step", Step: "b", Status: "running", Loops: 1, Started: &at},
+		&events.Step{Event: "step", Step: "c", Status: "running", Loops: 1, Started: &at})
+	v := Build(Input{Run: run, Now: at.Add(time.Minute), Waits: w, View: ViewGen, Gen: true})
+	ranks := v.Gen.Flow.Rails[0].Ranks
+	if len(ranks) != 3 || len(ranks[1].Stops) != 2 || ranks[1].Stops[0].Name != "b" || ranks[1].Stops[1].Name != "c" {
+		t.Errorf("ranks %+v", ranks)
+	}
+	if len(v.Gen.Cards) != 2 {
+		t.Errorf("%d cards for two running steps", len(v.Gen.Cards))
+	}
+}
+
+// A gate that sent the run back draws an arc over the rail, with its round
+// and its max_loops, and an attention row while its loop is live, with no
+// request open.
+func TestAGateThatSentTheRunBackDrawsAnArc(t *testing.T) {
 	g := newGenRun(t)
 	g.started()
-	g.report(`{"v": 1, "title": "` + bad + `", "body": [
- {"el": "text", "md": "` + bad + `"},
- {"el": "section", "label": "<script>alert(4)</script>", "note": "<script>alert(5)</script>", "ref": "prepare", "body": [{"el": "text", "md": "` + bad + `"}]},
- {"el": "steps", "of": "", "phases": [{"label": "<script>alert(6)</script>", "refs": ["prepare"]}]},
- {"el": "items", "ref": "work", "label": "<script>alert(7)</script> {label}"},
- {"el": "rounds", "ref": "gate", "label": "<script>alert(8)</script> {n}"},
- {"el": "callout", "kind": "risk", "md": "` + bad + `"},
- {"el": "facts", "rows": [{"label": "<script>alert(9)</script>", "ref": "input:parts"}]}]}`)
-	page := g.page()
-	for _, no := range []string{"<script>alert", `href="javascript:`, "<a href=\"javascript"} {
-		if strings.Contains(page, no) {
-			t.Errorf("the page holds %s", no)
+	g.sentBack()
+	gv := g.view().Gen
+	arcs := gv.Flow.Rails[0].Arcs
+	if len(arcs) != 1 || !strings.Contains(arcs[0].Label, "sent back once") || !strings.Contains(arcs[0].Label, "round 1 of at most 3") {
+		t.Errorf("arcs %+v", arcs)
+	}
+	if len(gv.Attention) != 1 || gv.Attention[0].Class != "st-sent" || gv.Attention[0].Name != "gate" {
+		t.Errorf("attention %+v", gv.Attention)
+	}
+	if a := g.viewIn(gen.LensAttention).Gen.Attn; a == nil || len(a.Rows) != 1 {
+		t.Errorf("the attention lens %+v", a)
+	}
+}
+
+// manyItems is a run whose one step runs per item, n of them, with one
+// failed and one asking among those that passed.
+func manyItems(t *testing.T, n int) (*model.Run, *Waits, time.Time) {
+	t.Helper()
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	evs := []any{&events.Run{Event: "run", State: events.RunRunning, Operator: true},
+		&events.Step{Event: "step", Step: "each", Status: "running", Loops: 1, Started: &at}}
+	for i := range n {
+		st := "passed"
+		switch i {
+		case 5:
+			st = "failed"
+		case 7:
+			st = "running"
 		}
+		var fin *time.Time
+		if st != "running" {
+			fin = &at
+		}
+		evs = append(evs, &events.Step{Event: "step", Step: "each", Status: st, Loops: 1, Item: ptr(i), Started: &at, Finished: fin})
+	}
+	evs = append(evs, &events.Question{Event: "question", ID: "q7", Step: "each", Item: ptr(7), Ask: "Keep it?"})
+	run, w := runOf(&events.Design{Event: "design", Looprail: "many", Steps: []events.DesignStep{{Step: "each", Kind: "shell", ForEach: "{{ inputs.list }}"}}}, evs...)
+	return run, w, at.Add(time.Minute)
+}
+
+// A for_each step is a band of a cell per item up to 400, and past that one
+// bar in proportion, with every failed and asking item still a cell.
+func TestAForEachDrawsWithinTheFoldRules(t *testing.T) {
+	for _, n := range []int{300, 500} {
+		run, w, now := manyItems(t, n)
+		v := Build(Input{Run: run, Now: now, Waits: w, View: ViewGen, Gen: true, Lens: gen.LensFlow})
+		bands := v.Gen.Flow.Rails[0].Bands
+		if len(bands) != 1 {
+			t.Fatalf("%d items: bands %+v", n, bands)
+		}
+		bd := bands[0]
+		switch {
+		case n <= mostCells && (len(bd.Cells) != n || bd.Bar != nil):
+			t.Errorf("%d items: %d cells, bar %v", n, len(bd.Cells), bd.Bar)
+		case n > mostCells && (len(bd.Cells) != 2 || len(bd.Bar) == 0):
+			t.Errorf("%d items: cells %+v, bar %v", n, bd.Cells, bd.Bar)
+		}
+		items := Build(Input{Run: run, Now: now, Waits: w, View: ViewGen, Gen: true, Lens: gen.LensItems}).Gen.Items
+		if items == nil || len(items.Top) != 2 || len(items.Columns) != 3 {
+			t.Errorf("%d items: the item flow %+v", n, items)
+		}
+	}
+}
+
+// The report draws each key where it belongs: the headline and why in the
+// hero, the operator's lens tagged, a name beside its step, a do sticker
+// as the request's row's note, stickers on the stops, and a mark on a part
+// no visual draws listed with its live state.
+func TestTheReportDrawsEachKeyWhereItBelongs(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	d := g.later(time.Minute)
+	g.step("work", "running", 1, ptr(1), "", &d, nil)
+	g.step("work[1]/do", "running", 1, nil, "work@1[1]/do", &d, nil)
+	g.apply(&events.Question{Event: "question", ID: "q1", Step: "work[0]/do", Ask: "Which way?", Choices: []string{"left", "right"}})
+	res := g.report(`{"v": 1, "title": "Parts wait on one answer", "why": "The answer sets the way for every part.", "lens": "flow", "focus": "work",
+		"names": [{"ref": "work", "label": "each part"}],
+		"marks": [{"ref": "request:q1", "tag": "do", "why": "answer first"}, {"ref": "prepare", "tag": "watch", "why": "slow to start"},
+		          {"ref": "gate@1", "tag": "risk", "why": "may send it back"}, {"ref": "work[1]/verify", "tag": "slow", "why": "the big part"}]}`)
+	if len(res.Drops) > 0 {
+		t.Fatalf("drops %q", res.Drops)
+	}
+	gv := g.view().Gen
+	if gv.Hero.Title != "Parts wait on one answer" || gv.Hero.Why == "" || !strings.HasPrefix(gv.Hero.By, "operator · ") || gv.Lens != gen.LensFlow {
+		t.Errorf("the hero %+v, lens %s", gv.Hero, gv.Lens)
+	}
+	if !slices.ContainsFunc(gv.Tabs, func(tb LensTab) bool { return tb.Name == gen.LensFlow && tb.Picked && tb.Current }) {
+		t.Errorf("the tabs %+v", gv.Tabs)
+	}
+	if len(gv.Attention) != 1 || gv.Attention[0].Note == nil || gv.Attention[0].Note.Why != "answer first" {
+		t.Errorf("attention %+v", gv.Attention)
+	}
+	if len(gv.Loose) != 1 || gv.Loose[0].Where != "work[1]/verify" || gv.Loose[0].Words != "not started" {
+		t.Errorf("loose %+v", gv.Loose)
+	}
+	page := g.page()
+	for _, want := range []string{"work · each part", "slow to start", "may send it back", "tag-do"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+	// A mark whose part moved since the report reads as of the report.
+	f := g.later(time.Minute)
+	g.step("prepare", "running", 2, nil, "", &f, nil)
+	if page := g.page(); !strings.Contains(page, "as of the report") {
+		t.Errorf("a mark on a part that changed is not marked so")
+	}
+}
+
+// The lens the address names wins over the report's, with no script.
+func TestTheAddressLensWins(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	g.report(`{"v": 1, "title": "Parts go one by one", "lens": "flow"}`)
+	gv := g.viewIn(gen.LensItems).Gen
+	if gv.Lens != gen.LensItems || gv.Items == nil || gv.Flow != nil {
+		t.Fatalf("lens %s, items %+v", gv.Lens, gv.Items)
+	}
+	if !slices.ContainsFunc(gv.Tabs, func(tb LensTab) bool { return tb.Name == gen.LensFlow && tb.Picked && !tb.Current }) {
+		t.Errorf("the operator's pick lost its tag: %+v", gv.Tabs)
+	}
+	for _, lens := range gen.Lenses {
+		if v := g.viewIn(lens); v.Gen.Lens != lens {
+			t.Errorf("lens %s drew %s", lens, v.Gen.Lens)
+		}
+		b, err := Page(g.viewIn(lens))
+		if err != nil {
+			t.Fatalf("lens %s: %v", lens, err)
+		}
+		if !strings.Contains(string(b), `href="simple?view=gen&amp;lens=`+lens+`"`) {
+			t.Errorf("lens %s: no tab links to it", lens)
+		}
+	}
+}
+
+// A second report with another lens, focus and stickers replaces the first
+// whole.
+func TestASecondReportReplacesTheFirst(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	g.report(`{"v": 1, "title": "First", "lens": "flow", "focus": "prepare", "names": [{"ref": "prepare", "label": "getting set"}], "marks": [{"ref": "prepare", "tag": "watch", "why": "first sticker"}]}`)
+	g.later(4 * time.Minute)
+	g.report(`{"v": 1, "title": "Second", "lens": "time", "marks": [{"ref": "work", "tag": "slow", "why": "second sticker"}]}`)
+	page := g.page()
+	for _, no := range []string{"first sticker", "getting set", ">First<"} {
+		if strings.Contains(page, no) {
+			t.Errorf("the second report's page has %q", no)
+		}
+	}
+	if !strings.Contains(page, "second sticker") || g.view().Gen.Lens != gen.LensTime {
+		t.Errorf("the second report is not drawn")
+	}
+}
+
+// No text of a report reaches the page as markup.
+func TestNoReportTextReachesThePageUnescaped(t *testing.T) {
+	const bad = `<script>alert(1)</script>`
+	g := newGenRun(t)
+	g.started()
+	g.report(`{"v": 1, "title": "` + bad + `", "why": "` + bad + `", "names": [{"ref": "prepare", "label": "<b>x</b>"}], "marks": [{"ref": "prepare", "tag": "do", "why": "` + bad + `"}],
+		"body": [{"el": "facts", "rows": [{"label": "<script>alert(9)</script>", "ref": "input:parts"}], "show": "tiles"}]}`)
+	page := g.page()
+	if strings.Contains(page, "<script>alert") || strings.Contains(page, "<b>x</b>") {
+		t.Errorf("the page holds a report's markup")
 	}
 	if !strings.Contains(page, "&lt;script&gt;alert(1)") {
 		t.Errorf("the title's tag is not shown as text")
 	}
 }
 
-// A report with parts that break the rules still draws: they are dropped,
-// or drawn as plain text marked not in this run, and the rest draws.
-func TestABrokenReportStillDraws(t *testing.T) {
+// A report recorded before this view's fourth version still draws: its
+// body under the visuals.
+func TestAnOlderReportStillDraws(t *testing.T) {
 	g := newGenRun(t)
 	g.started()
-	res := g.report(`{"v": 1, "title": "Still here", "body": [
- {"el": "chart", "md": "x"},
- {"el": "text", "md": "Kept words.", "colour": "red"},
- {"el": "section", "label": "Odd icon", "icon": "rocket", "ref": "prepare"},
- {"el": "text", "md": "` + strings.Repeat("y", gen.MaxText+1) + `"},
- {"el": "section", "label": "Gone", "ref": "nowhere"}]}`)
-	if len(res.Drops) != 4 {
-		t.Errorf("drops %q", res.Drops)
+	old := `{"v":1,"title":"Working through the parts","body":[{"el":"text","md":"Each part is done and then verified, one at a time, with a check after each so that nothing is left half done."},{"el":"section","label":"Getting ready","ref":"prepare","note":"Reads what the run needs."},{"el":"callout","kind":"risk","md":"It may take long."}],"posted":"2026-12-06T10:00:41Z"}`
+	g.apply(&events.Operator{Event: "operator", Kind: "report", Text: "Working through the parts", Report: []byte(old)})
+	gv := g.view().Gen
+	if len(gv.Body) != 3 || gv.Hero.Title != "Working through the parts" {
+		t.Fatalf("body %+v", gv.Body)
 	}
 	page := g.page()
-	for _, want := range []string{"Still here", "Kept words.", "Odd icon", "Gone", gen.NotInRun} {
+	for _, want := range []string{"Each part is done and then verified", "Reads what the run needs.", "It may take long."} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page has no %q", want)
 		}
 	}
-	if strings.Contains(page, "yyyyyyyyyy") || strings.Contains(page, "chart") {
-		t.Errorf("a dropped part shows")
-	}
 }
 
-// Before the first report, and with a report of an empty body, the page
-// draws the whole run by rule; a step that asks or failed is always shown,
-// with the open request, whatever the report covers.
-func TestTheRunDrawsByRuleWhereNoReportCovers(t *testing.T) {
-	g := newGenRun(t)
-	g.started()
-	g.apply(&events.Question{Event: "question", ID: "q1", Step: "work[0]/do", Ask: "Which way?", Choices: []string{"left", "right"}})
-	v := g.view()
-	if v.Gen.Report || v.Gen.RestHead != headOutline || len(v.Gen.Rest) == 0 || v.Gen.SinceHead != headLatest {
-		t.Fatalf("before a report: %+v", v.Gen)
-	}
-	page := g.page()
-	for _, want := range []string{"Which way?", headOutline, "prepare", "asks you", "Needs you", `<details class="gn-rest" data-keep="gn-outline" open>`} {
-		if !strings.Contains(page, want) {
-			t.Errorf("before a report, the page has no %q", want)
-		}
-	}
-	g.report(`{"v": 1, "title": "Nothing more to say", "body": []}`)
-	v = g.view()
-	if !v.Gen.Report || v.Gen.RestHead != headRest || len(v.Gen.Blocks) != 0 {
-		t.Fatalf("with an empty report: %+v", v.Gen)
-	}
-	page = g.page()
-	// The page opens on the report: the parts drawn by rule are shut.
-	for _, want := range []string{"Nothing more to say", headRest, "Which way?", "asks you", `<details class="gn-rest" data-keep="gn-rest">`} {
-		if !strings.Contains(page, want) {
-			t.Errorf("with an empty report, the page has no %q", want)
-		}
-	}
-
-	// A report that covers only prepare leaves work, which asks, to the rule.
-	g.report(`{"v": 1, "title": "Only the start", "body": [{"el": "section", "label": "Start", "ref": "prepare"}]}`)
-	var rest []string
-	for _, bl := range g.view().Gen.Rest {
-		for _, r := range bl.Rows {
-			rest = append(rest, r.Name+" "+r.State)
-		}
-	}
-	if got := strings.Join(rest, ", "); !strings.Contains(got, "work asking") || strings.Contains(got, "prepare") {
-		t.Errorf("not covered: %s", got)
-	}
-}
-
-// What a report can never hide shows with a report of 40 components that
-// tries to cover the whole page: the open request, the run's state, the
-// status headline, and the place of the run's controls.
-func TestARunsRequestsAndStateShowWhateverTheReportSays(t *testing.T) {
-	g := newGenRun(t)
-	g.started()
-	g.apply(&events.Question{Event: "question", ID: "q1", Step: "work[0]/do", Ask: "Which way?", Choices: []string{"left", "right"}},
-		&events.Operator{Event: "operator", Kind: "status", Headline: "Going well.", Confidence: "low"})
-	var body []string
-	for range gen.MaxComponents + 5 {
-		body = append(body, `{"el": "callout", "kind": "blocked", "md": "Look only here."}`)
-	}
-	res := g.report(`{"v": 1, "title": "All of it", "body": [` + strings.Join(body, ",") + `]}`)
-	if len(res.Report.Body) != gen.MaxComponents {
-		t.Errorf("%d components kept", len(res.Report.Body))
-	}
-	page := g.page()
-	for _, want := range []string{"Which way?", "Going well.", `data-part="state"`, `id="runbar"`, `<section id="requests"`, `class="btn primary lv-answer"`} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the page has no %s", want)
+// On each recorded run with an operator, at several moments, the Gen page
+// shows the estimate once, no line of the operator's latest update and no
+// breadcrumb line, and draws on every lens.
+func TestTheGenViewOfRecordedRuns(t *testing.T) {
+	for _, name := range []string{"ci_fix", "file_issue", "gen_ci_fix", "gen_file_issue", "release", "single_ticket", "wave_tickets"} {
+		for _, line := range []int{60, 200, 1000, 1 << 30} {
+			r := replayRun(t, name, atLine(line))
+			if r.run.Operator == nil {
+				break
+			}
+			for _, lens := range append([]string{""}, gen.Lenses...) {
+				v := r.view(Input{View: ViewGen, Gen: true, Lens: lens})
+				if v.Gen == nil {
+					t.Fatalf("%s at %d: no Gen view", name, line)
+				}
+				b, err := Page(v)
+				if err != nil {
+					t.Fatalf("%s at %d, lens %q: %v", name, line, lens, err)
+				}
+				page := markup(b)
+				if n := strings.Count(page, `class="eta1`); n != 1 {
+					t.Errorf("%s at %d, lens %q: the estimate is drawn %d times", name, line, lens, n)
+				}
+				for _, no := range []string{"Operator's latest update", `class="ssub mut">in `, "gn-live"} {
+					if strings.Contains(page, no) {
+						t.Errorf("%s at %d, lens %q: the page has %q", name, line, lens, no)
+					}
+				}
+			}
+			if r.lines < line {
+				break
+			}
 		}
 	}
 }
-
-// Since this report lists what finished after it, newest first: a step's
-// note once it came, a line by rule until then, and an item's end.
-func TestSinceThisReportListsWhatFinished(t *testing.T) {
-	g := newGenRun(t)
-	g.started()
-	g.report(`{"v": 1, "title": "t", "body": [{"el": "section", "label": "Start", "ref": "prepare"}]}`)
-	if since := g.view().Gen.Since; len(since) != 0 {
-		t.Errorf("since the report, at once: %+v", since)
-	}
-	w := g.run.Step("work").Started
-	d := g.later(time.Minute)
-	g.step("work[0]/do", "passed", 1, nil, "work@1[0]/do", w, &d)
-	since := g.view().Gen.Since
-	if len(since) != 1 || since[0].By != byRule || !strings.Contains(since[0].Text, "passed in 1 min") {
-		t.Fatalf("a step that ended with no note: %+v", since)
-	}
-	g.apply(&events.Operator{Event: "operator", Kind: "note", Step: "work[0]/do", Text: "It did what was asked, at the second try."})
-	since = g.view().Gen.Since
-	if len(since) != 1 || since[0].By != byOperator || since[0].Text != "It did what was asked, at the second try." {
-		t.Fatalf("a step whose note came: %+v", since)
-	}
-	e := g.later(time.Minute)
-	g.step("work[0]/verify", "passed", 1, nil, "work@1[0]/verify", &d, &e)
-	g.step("work", "passed", 1, ptr(0), "", w, &e)
-	g.step("work", "running", 1, ptr(1), "", &e, nil)
-	since = g.view().Gen.Since
-	var names []string
-	for _, s := range since {
-		names = append(names, s.Name)
-	}
-	if len(since) != 3 || !strings.HasPrefix(since[0].Name, "work · ") && !strings.HasPrefix(since[1].Name, "work · ") {
-		t.Errorf("since the report: %q", names)
-	}
-
-	// A section about one step shows its latest note, and the newer one
-	// once the step runs again.
-	g.report(`{"v": 1, "title": "t", "body": [{"el": "section", "label": "Doing", "ref": "work[0]/do"}]}`)
-	if n := g.view().Gen.Blocks[0].OpNote; n == nil || n.Text != "It did what was asked, at the second try." || n.By != byOperator {
-		t.Errorf("the section's note: %+v", n)
-	}
-	g.apply(&events.Operator{Event: "operator", Kind: "note", Step: "work[0]/do", Text: "work[0]/do passed on its first loop in 2s, with no retry and no error.", Plain: true})
-	if n := g.view().Gen.Blocks[0].OpNote; n == nil || !strings.Contains(n.Text, "first loop") || n.By != byRule {
-		t.Errorf("the section's newer note: %+v", n)
-	}
-	// Who wrote a note is the event's to say, not its wording's.
-	g.apply(&events.Operator{Event: "operator", Kind: "note", Step: "work[0]/do", Text: "It passed on its first loop in 2s, with no retry and no error."})
-	if n := g.view().Gen.Blocks[0].OpNote; n == nil || n.By != byOperator {
-		t.Errorf("the operator's note in the rule's words: %+v", n)
-	}
-}
-
-// The selector offers Gen for a run with an operator, first and marked
-// current on the Gen view, and the Gen view draws the Simple page with no
-// operator.
 func TestGenIsOfferedOnlyWithAnOperator(t *testing.T) {
 	g := newGenRun(t)
 	g.started()
@@ -425,108 +480,40 @@ func TestGenIsOfferedOnlyWithAnOperator(t *testing.T) {
 	}
 }
 
-// genStop is a moment of a recorded run the Gen view is drawn at, and
-// what it shows then.
-type genStop struct {
-	line int
-	want []string
-	// since is how many lines since the report it shows, at least.
-	since int
-}
-
-// The Gen view of recorded runs of two shapes, each with notes and a
-// report added to a copy of its events: a flat one, and one whose looprail
-// steps run per item and nest, with a gate that can send the run back. At
-// each moment the report's words stay, its values are the run's, and each
-// part it names links to its place.
-func TestTheGenViewOfRecordedRuns(t *testing.T) {
-	for name, stops := range map[string][]genStop{
-		"gen_file_issue": {
-			{line: 36, want: []string{"Filing one issue", "It looks for open duplicates", headRest, headSince}},
-			{line: 83, want: []string{"Filing one issue", "status", "file passed on its first loop"}, since: 4},
-		},
-		"gen_ci_fix": {
-			{line: 90, want: []string{"Mending what made the checks fail", "Reading the checks", "Fixing", "The list is not known yet.", headRest, `href="simple?pin=status"`, `href="expert?node=status"`}},
-			{line: 125, want: []string{"Mending what made the checks fail", "Reading the checks", "and 22 more items: 6 passed"}},
-			{line: 200, want: []string{"Mending what made the checks fail", "round 1", "Verdict", "red", `href="simple?pin=checks%401%5B0%5D%2Fchecks"`, "and 22 more items: 22 passed"}, since: 8},
-		},
-	} {
-		var said, was []string
-		for i, s := range stops {
-			r := replayRun(t, name, atLine(s.line))
-			if r.run.Operator == nil || r.run.Operator.Report == nil {
-				t.Fatalf("%s at %d: no report", name, s.line)
+// The Gen view draws on each lens in the light and the dark theme, at a
+// phone's 380 px and at a desktop's width: the page is never wider than
+// the window, and the hero, the tabs and a card show.
+func TestTheGenViewAtAPhonesWidthInEachTheme(t *testing.T) {
+	browsertest.Chromium(t)
+	g := newGenRun(t)
+	g.started()
+	g.sentBack()
+	g.apply(&events.Question{Event: "question", ID: "q1", Step: "prepare", Ask: "Which way?", Choices: []string{"left", "right"}})
+	g.report(`{"v": 1, "title": "Parts wait on one answer", "why": "The answer sets the way for every part.", "names": [{"ref": "work", "label": "each part"}],
+		"marks": [{"ref": "request:q1", "tag": "do", "why": "answer first"}, {"ref": "gate", "tag": "risk", "why": "may send it back again"}]}`)
+	probe := `<script>window.EventSource = class { close() {} };
+document.addEventListener('DOMContentLoaded', function () { setTimeout(function () {
+  var fail = function (why) { if (!document.body.dataset.failure) document.body.dataset.failure = why; };
+  var w = document.documentElement.clientWidth;
+  ['.gn-hero', '.gn-tabs', '.gn-lens'].forEach(function (s) { if (!document.querySelector(s)) fail('no ' + s); });
+  if (document.documentElement.scrollWidth > w) { var wide = Array.from(document.querySelectorAll('body *')).filter(function (e) { return e.getBoundingClientRect().right > w + 1; }).slice(0, 4).map(function (e) { return e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right); }); fail('the page is ' + document.documentElement.scrollWidth + 'px wide in ' + w + ': ' + wide.join(', ')); }
+  var hero = document.querySelector('.gn-hero');
+  if (hero && hero.getBoundingClientRect().right > w + 1) fail('the hero runs past the window');
+  if (!document.body.dataset.failure) document.body.dataset.test = 'passed';
+}, 0); });</script>`
+	for _, lens := range gen.Lenses {
+		b, err := Page(g.viewIn(lens))
+		if err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(t.TempDir(), "gen-"+lens+".html")
+		if err := os.WriteFile(file, []byte(strings.Replace(string(b), "<head>", "<head>"+probe, 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, size := range []string{"1440,900", "380,800"} {
+			for _, opts := range [][]browsertest.Option{nil, {browsertest.Dark}} {
+				browsertest.Browse(t, 4*time.Second, size, "file://"+file, opts...)
 			}
-			var posted map[string]any
-			json.Unmarshal(r.run.Operator.Report.Report, &posted)
-			delete(posted, "posted")
-			delete(posted, "notes")
-			raw, _ := json.Marshal(posted)
-			res, err := gen.Check(raw, r.run)
-			if err != nil || len(res.Drops) > 0 {
-				t.Errorf("%s: the report drops %q, %v", name, res.Drops, err)
-			}
-			v := r.view(Input{View: ViewGen, Gen: true})
-			if v.Gen == nil || !v.Gen.Report {
-				t.Fatalf("%s at %d: no Gen view", name, s.line)
-			}
-			b, err := Page(v)
-			if err != nil {
-				t.Fatal(err)
-			}
-			page := markup(b)
-			for _, w := range s.want {
-				if !strings.Contains(page, w) {
-					t.Errorf("%s at %d: the page has no %q", name, s.line, w)
-				}
-			}
-			var words []string
-			for _, bl := range v.Gen.Blocks {
-				words = append(words, string(bl.MD), bl.Label, bl.Note)
-			}
-			if len(v.Gen.Since) < s.since {
-				t.Errorf("%s at %d: %d lines since, want %d", name, s.line, len(v.Gen.Since), s.since)
-			}
-			// The words stand while the numbers move: each moment draws some
-			// state, count, clock or row anew from the run, in the report's
-			// own components when they name parts of it, else in what the
-			// page draws by rule under a report of words alone.
-			now := liveOf(v.Gen.Blocks)
-			if !slices.ContainsFunc(now, func(l string) bool { return strings.Trim(l, "|") != "" }) {
-				now = liveOf(v.Gen.Rest)
-				for _, row := range v.Gen.Since {
-					now = append(now, "since|"+row.Name+"|"+row.State)
-				}
-			}
-			if i > 0 && slices.Equal(now, was) {
-				t.Errorf("%s at %d: the live values did not change since line %d: %q", name, s.line, stops[i-1].line, now)
-			}
-			if i > 0 && strings.Join(words, "|") != strings.Join(said, "|") {
-				t.Errorf("%s: the report's words changed between moments", name)
-			}
-			said = words
-			was = now
 		}
 	}
-}
-
-// liveOf is what the page drew from the run into blocks, one line each:
-// every state, count, clock, live step and row, none of the report's words.
-func liveOf(blocks []Block) []string {
-	var out []string
-	for _, bl := range blocks {
-		line := strings.Join([]string{bl.State, bl.Words, bl.Count, bl.Time, bl.More}, "|")
-		if bl.Live != nil {
-			line += "|live " + bl.Live.Name + " " + bl.Live.State
-		}
-		out = append(out, line)
-		for _, p := range bl.Phases {
-			out = append(out, strings.Join([]string{"phase", p.State, p.Words, p.Count, p.Time, p.Live}, "|"))
-		}
-		for _, r := range bl.Rows {
-			out = append(out, strings.Join([]string{"row", r.Name, r.State, r.Words, r.Time, r.Sub}, "|"))
-		}
-		out = append(out, liveOf(bl.Body)...)
-	}
-	return out
 }

@@ -46,12 +46,16 @@ func (k TurnKind) check() error {
 // Turn is one turn of the operator: its number, which names turns/<n>/, and
 // its kind. WrapUp says the turn passed 3/4 of its time or token budget, so the
 // tools that read close and ask it to respond. FixesTried is how many fix
-// steps the failure an investigation is about already ran.
+// steps the failure an investigation is about already ran. RedrawSeconds,
+// on a report turn, is how long after the report that last changed the
+// lens or the focus report.post holds the next change back, the setting
+// gen.redraw_every_minutes; zero for no limit.
 type Turn struct {
-	N          int      `json:"n"`
-	Kind       TurnKind `json:"kind"`
-	WrapUp     bool     `json:"wrap_up,omitempty"`
-	FixesTried int      `json:"fixes_tried,omitempty"`
+	N             int      `json:"n"`
+	Kind          TurnKind `json:"kind"`
+	WrapUp        bool     `json:"wrap_up,omitempty"`
+	FixesTried    int      `json:"fixes_tried,omitempty"`
+	RedrawSeconds int      `json:"redraw_seconds,omitempty"`
 }
 
 // currentFile marks the turn in progress of a session that names none, and

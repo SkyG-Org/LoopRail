@@ -32,6 +32,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 // Options are what a run is started with.
@@ -83,6 +84,10 @@ type Options struct {
 	// read it: on, the run's operator takes the report turns of the Gen
 	// view; off, it writes no report.
 	Gen bool `json:"gen,omitempty"`
+	// GenSettings are the settings gen.* as the process that starts the
+	// runner read them, nil for their defaults: when the operator's report
+	// turns are due, how many a run takes and how soon a report may redraw.
+	GenSettings *userconfig.Gen `json:"gen_settings,omitempty"`
 	// KillAfter, when set, has the runner stop the run when the process
 	// that started it goes away, or when its stdin ends, and kill its own
 	// process group if the run has not stopped that long after, as
@@ -368,7 +373,7 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 	}
 	code, err := flow.Run(ctx, flow.Config{
 		File: f, Static: static, Sets: opts.Sets, Dir: dir, Mode: opts.Mode, Force: opts.Force, Redo: opts.Redo,
-		Unattended: opts.Unattended, Resume: resume, Reports: opts.Gen,
+		Unattended: opts.Unattended, Resume: resume, Reports: opts.Gen, GenSettings: opts.GenSettings,
 		Limits:    spec.ResolveLimits(f.Limits, f.ChildLimits(), opts.Limits),
 		KindSlots: KindSlots(opts.Kinds),
 		Gate:      ctl.gate,

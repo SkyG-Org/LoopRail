@@ -97,10 +97,12 @@ type WaitPart struct {
 	Signal string
 }
 
-// Line is one line a step wrote: its item, its kind and its text.
+// Line is one line a step wrote: its item, its kind and its text, and
+// when it was written, zero when the server does not know.
 type Line struct {
 	Item       *int
 	Kind, Text string
+	At         time.Time
 }
 
 // Fact is one name and value of the panel. At is the time a value that is

@@ -9,6 +9,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 // OperatorObserver is a Front that hears every thing the run's operator
@@ -39,15 +40,16 @@ type OperatorFront interface {
 // operator at work, nil otherwise. Ask is the front end, which the operator
 // asks once the run's result is recorded whether to finish the turns it
 // still has queued. Reports has it take the report turns of the Gen view,
-// as Config.Reports says.
+// as Config.Reports says, with the settings gen.* of GenSettings.
 type OperatorSeat struct {
-	Dir     string
-	File    *spec.File
-	Slots   *engine.Slots
-	Emit    func(engine.OperatorEvent)
-	Watch   operator.Watcher
-	Ask     engine.Attention
-	Reports bool
+	Dir         string
+	File        *spec.File
+	Slots       *engine.Slots
+	Emit        func(engine.OperatorEvent)
+	Watch       operator.Watcher
+	Ask         engine.Attention
+	Reports     bool
+	GenSettings *userconfig.Gen
 }
 
 // ender is an Operator that stops as its run ends, after its final note:
@@ -72,7 +74,7 @@ func operatorSink(dir string, rec *rundir.Record, front Front) func(engine.Opera
 // newOperator makes the operator of a top run whose file enables one. One
 // that cannot be made is recorded as failed, and the run goes on without.
 func newOperator(s OperatorSeat) Operator {
-	op, err := oprun.New(oprun.Config{Dir: s.Dir, File: s.File, Emit: s.Emit, Slots: s.Slots, Watch: s.Watch, Ask: s.Ask, Reports: s.Reports})
+	op, err := oprun.New(oprun.Config{Dir: s.Dir, File: s.File, Emit: s.Emit, Slots: s.Slots, Watch: s.Watch, Ask: s.Ask, Reports: s.Reports, GenSettings: s.GenSettings})
 	if err != nil {
 		s.Emit(engine.OperatorEvent{Kind: engine.OperatorFailed, Text: err.Error()})
 		return nil

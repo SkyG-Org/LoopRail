@@ -468,8 +468,8 @@ func (s *Supervisor) spawn(r *run, mode Mode, inputs string, unattended bool) er
 		Env:  slices.Concat(s.env(), []string{EnvKillAfter + "=" + s.cfg.KillAfter.String(), telemetry.EnvVia + "=" + string(telemetry.ViaMCP)}),
 		Attr: childAttr(), Wait: p.wait, Stderr: errW,
 	}
-	settings, gen := s.runSettings(r)
-	rp, err := start.Start(runner.Options{Path: r.file, Inputs: inputs, Dir: r.dir, Mode: flowMode, Kinds: s.cfg.KindLimits, Via: telemetry.ViaMCP, Command: "run", Unattended: unattended, Notify: settings, Gen: gen})
+	settings, gen, genSettings := s.runSettings(r)
+	rp, err := start.Start(runner.Options{Path: r.file, Inputs: inputs, Dir: r.dir, Mode: flowMode, Kinds: s.cfg.KindLimits, Via: telemetry.ViaMCP, Command: "run", Unattended: unattended, Notify: settings, Gen: gen, GenSettings: &genSettings})
 	if err != nil {
 		errW.Close()
 		lock.Close()
@@ -725,12 +725,13 @@ func (s *Supervisor) Watching() bool {
 // the MCP server starts notifies as one a person starts, and says it was
 // started with --std, as the server drives it over the event stream. gen
 // is the flag features.gen, with LOOPRAIL_FEATURE_GEN in Env over it, as
-// run reads it: on, the run's operator writes reports.
-func (s *Supervisor) runSettings(r *run) (settings notify.Settings, gen bool) {
+// run reads it: on, the run's operator writes reports, as the settings
+// gen.* say.
+func (s *Supervisor) runSettings(r *run) (settings notify.Settings, gen bool, genSettings userconfig.Gen) {
 	f, err := userconfig.Load(lookupEnv(s.cfg.Env, "HOME"))
 	if err != nil {
 		s.logf("run %s: no notifications and no feature flags: %v", r.id, err)
-		return notify.Settings{}, false
+		return notify.Settings{}, false, userconfig.DefaultGen()
 	}
 	for _, w := range f.Warnings {
 		s.logf("run %s: %s", r.id, w)
@@ -740,16 +741,17 @@ func (s *Supervisor) runSettings(r *run) (settings notify.Settings, gen bool) {
 		s.logf("run %s: %v", r.id, err)
 	}
 	gen = userconfig.Feature(f, env, feature.Gen)
+	genSettings = f.Gen()
 	res, err := notify.Resolve(notify.Flags{}, s.cfg.Env, f.Notify())
 	if err != nil {
 		s.logf("run %s: no notifications: %v", r.id, err)
-		return notify.Settings{}, gen
+		return notify.Settings{}, gen, genSettings
 	}
 	res.Started = notify.StartedStd
 	if !res.On() {
 		res.Command = ""
 	}
-	return res.Settings, gen
+	return res.Settings, gen, genSettings
 }
 
 // lookupEnv is key's value in env, KEY=value with the last one winning, or

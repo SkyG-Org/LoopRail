@@ -30,6 +30,7 @@ agent = 2
 - `web.first_page` is the page `run --web` and `runs status --web` open first: exactly `simple`, the [Simple page](glossary.md#simple-page), or `expert`, the [Expert page](glossary.md#expert-page). Each page links to the other, as [The Simple and Expert pages](running.md#the-simple-and-expert-pages) says. Any other value, `Expert` too, is refused, in the file, in `config set` and in `LOOPRAIL_WEB_FIRST_PAGE`, with an error that names the two.
 - If you ran `--web` before, you now land on the Simple page. `looprail config set web.first_page expert` keeps the Expert page first.
 - `web.theme_mode`, `web.theme_style` and `web.color_vision` are the look of the run pages, which their [Theme dialog](looprail-page.md#the-views) sets as you pick. `theme_mode` takes `auto`, which follows the device, `light` or `dark`. `theme_style` takes `autumn`, `hearth`, `oat`, `ink-and-cream`, `clay`, `moss`, `plum`, `harbour`, `tidewater`, `kingfisher` or `letterpress`. `color_vision` takes `none`, `protanopia`, `deuteranopia` or `tritanopia`. Any other value is refused, with an error that names the ones it takes. The dialog unsets a key you set back to its default.
+- `gen.*` are the settings of the [Gen view](progress-reports.md#when-the-operator-writes-one), used while `features.gen` is on. A run reads `report_after_updates`, `report_every_minutes`, `max_reports` and `redraw_every_minutes` as it starts: a report is due after that many updates or minutes since the last, at most `max_reports` a run, and a report may change the lens or focus once every `redraw_every_minutes`. `0` turns a trigger or the redraw limit off. `batch_seconds`, a whole number from 1 to 10, is read by the process that serves the page.
 
 ## Every setting
 
@@ -46,6 +47,11 @@ agent = 2
 | `web.theme_mode` | none | none | `auto` |
 | `web.theme_style` | none | none | `autumn` |
 | `web.color_vision` | none | none | `none` |
+| `gen.report_after_updates` | none | none | `5` |
+| `gen.report_every_minutes` | none | none | `5` |
+| `gen.max_reports` | none | none | `24` |
+| `gen.redraw_every_minutes` | none | none | `3` |
+| `gen.batch_seconds` | none | none | `2` |
 | `global_limits.agent`, `.shell`, `.mcp`, `.api` | `--kind-limit kind=N` on `run` and `mcp` | none | 30, 10 per CPU, 50, 50 |
 | `features.<name>`, one per [feature flag](#feature-flags) | none | `LOOPRAIL_FEATURE_<NAME>` | `false` |
 

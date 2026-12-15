@@ -30,6 +30,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 // LimitKey is the limit key whose slot a turn of the operator holds. A run
@@ -101,9 +102,11 @@ type Config struct {
 	StatusGap time.Duration
 	// Reports takes the report turns of the Gen view, which a run does only
 	// with the flag features.gen on. Off, the zero value, the operator takes
-	// its other turns alone. ReportFirst, ReportGap and ReportLimit replace
-	// reportFirst, reportGap and reportTurn when set.
+	// its other turns alone. GenSettings are the settings gen.* the run
+	// read as it started, nil for their defaults. ReportFirst, ReportGap and
+	// ReportLimit replace reportFirst, reportGap and reportTurn when set.
 	Reports     bool
+	GenSettings *userconfig.Gen
 	ReportFirst time.Duration
 	ReportGap   time.Duration
 	ReportLimit time.Duration
@@ -250,7 +253,9 @@ type Operator struct {
 	// The report turns: reports says when they are due, reportStart is
 	// when the operator started, reportLast when the latest report turn
 	// started and reportTurns how many started, the end's left out;
-	// reportWhys are what happened since that makes the next due, and
+	// reportWhys are the latest updates since, of reportUpdates in all, which
+	// make the next due, redrawEvery is how soon a report may change the
+	// lens or the focus after the last that did, and
 	// reportTimer queues it once it may start. reportedNotes is how many
 	// of notes.md's notes the latest report posted was written after.
 	noReports     bool
@@ -260,6 +265,8 @@ type Operator struct {
 	reportLast    time.Time
 	reportTurns   int
 	reportWhys    []string
+	reportUpdates int
+	redrawEvery   time.Duration
 	reportTimer   *time.Timer
 	reportedNotes int
 	// reportsOver says the run ended: no report turn is scheduled but the
@@ -388,7 +395,13 @@ func newOperator(cfg Config) (*Operator, error) {
 	o.statusLimit = cmp.Or(cfg.StatusLimit, statusTurn)
 	o.statusGap = cmp.Or(cfg.StatusGap, statusGap)
 	o.noReports = !cfg.Reports
-	o.reports = reportPlan{first: cmp.Or(cfg.ReportFirst, reportFirst), gap: cmp.Or(cfg.ReportGap, reportGap), most: mostReports}
+	gen := userconfig.DefaultGen()
+	if cfg.GenSettings != nil {
+		gen = *cfg.GenSettings
+	}
+	o.reports = reportPlan{first: cmp.Or(cfg.ReportFirst, reportFirst), gap: cmp.Or(cfg.ReportGap, reportGap),
+		every: gen.ReportEvery, after: gen.ReportAfterUpdates, most: gen.MaxReports}
+	o.redrawEvery = gen.RedrawEvery
 	o.reportLimit = cmp.Or(cfg.ReportLimit, reportTurn)
 	return o, nil
 }
@@ -432,7 +445,10 @@ type job struct {
 	// prompt gives it.
 	final, counted     bool
 	notesFrom, notesTo int
-	done               chan turnResult
+	// updates counts the updates a report turn carries, of which whys
+	// names the latest.
+	updates int
+	done    chan turnResult
 	// halt ends the job once it left the queue, as halted says: a person's
 	// stop, until its turn is current and the turn's own cancel takes over,
 	// or errRunEnded, which ends a status or report turn, running or not, as
@@ -1164,8 +1180,8 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 	if moved {
 		o.changes++
 	}
-	if moved && unclean(ev) {
-		o.wantReport(uncleanWhy(ev))
+	if moved && update(ev) {
+		o.wantReport(updateWhy(ev))
 	}
 	o.loops[key], o.retries[key] = ev.Loops, ev.Retry
 	// A wait step is quiet by design while it waits on its condition, for

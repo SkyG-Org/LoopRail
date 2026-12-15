@@ -47,7 +47,7 @@ agent = { name = "watcher" }
 | A person asks a question | Answers from the status, its notes and the logs. |
 | The run ends | Writes a final note and, with `features.gen` on, its last progress report. A reflection becomes available. |
 
-The spec's [event table](../../docs/LRPS/operator.md#what-it-does-on-each-event) is the source of this one. The run's title and the progress reports are run behaviour beyond it, and change no file. With the [flag](configuration.md#feature-flags) `features.gen` on, off by default, the operator writes a progress report one minute into the run, then as a step, nested ones included, fails, is retried or sent back, or a request opens or closes. See [Progress reports](progress-reports.md#when-the-operator-writes-one).
+The spec's [event table](../../docs/LRPS/operator.md#what-it-does-on-each-event) is the source of this one. The run's title and the progress reports are run behaviour beyond it, and change no file. With the [flag](configuration.md#feature-flags) `features.gen` on, off by default, the operator writes a progress report one minute into the run, then after 5 updates or 5 minutes, whichever comes first. An update is a step, nested ones included, that passes, fails, is retried or sent back, or a request that opens or closes. See [Progress reports](progress-reports.md#when-the-operator-writes-one).
 
 ## The run's title
 
@@ -247,7 +247,7 @@ It gets every tool below. [Progress reports](progress-reports.md#its-tools) deta
 | `git.grep`, `git.ls_files`, `git.branches`, `git.worktrees`, `git.state` | read | Matching lines of a commit; tracked, untracked or ignored files; branches with their upstream, ahead and behind; worktrees; a merge, rebase, cherry-pick, revert or bisect in progress, and the stash count. |
 | `session.transcript` | read | What a step's agent said and did, from the harness's transcript. |
 | `notes.read`, `notes.write`, `notes.title` | own | The notes so far; append a note for a step; set the [run's title](#the-runs-title), or with `step` the [title of a looprail step's item's run](item-run-titles.md) in its own `operator/title.txt`, the one write outside `operator/`, unless a person's stands. |
-| `status.post`, `report.post` | own | In a status turn, once: a status update to `operator/status.jsonl`, with the operator's own estimate and its basis, or else the run's estimate as `run.eta` gives it then, or unknown. In a report turn, the progress report. |
+| `status.post`, `report.post` | own | In a status turn, once: a status update to `operator/status.jsonl`, with the operator's own estimate and its basis, or else the run's estimate as `run.eta` gives it then, or unknown. In a report turn, the Gen view's caption, refused over a limit on 2 of its 3 tries. |
 | `script.write`, `script.run`, `script.list` | own | Validate and save a script to `operator/scripts/<name>.star`; run it with a JSON input; list scripts and their past runs. |
 | `propose.answer` | propose | Marks one of the question's choices as recommended, with feedback text and evidence. |
 | `propose.value` | propose | In a proposal turn: the answer to an agent's question, a value in its kind, with a note and evidence. A value that does not fit the question is the tool's error. Ends the turn. |

@@ -1,16 +1,19 @@
 // Package gen is the progress report of a run's Gen view, as
-// site/mds/simple-page.md and site/mds/operator.md describe it: the JSON a
-// run's operator posts with report.post, its seven components and their
-// limits, and the one validation of it, against the run as front/model and
-// front/progress read it, which the operator's tool and the web page share.
-// It resolves a report's references to the steps, items and rounds of the
-// run, builds the outline of the run that run.outline answers with, and the
-// components the page draws by rule where a report leaves a part of the run
-// out.
+// site/mds/progress-reports.md and site/mds/simple-page.md describe it: the
+// JSON a run's operator posts with report.post, a headline (title), one
+// sentence of why, the lens and focus the page opens on, labels for steps
+// (names) and at most five stickers (marks), with the seven components of
+// older reports and their limits, and the one validation of it, against the
+// run as front/model and front/progress read it, which the operator's tool
+// and the web page share. It resolves a report's references to the steps,
+// items, rounds and requests of the run, builds the outline of the run that
+// run.outline answers with, and the components the page draws by rule
+// where a report leaves a part of the run out.
 //
-// The report holds words and grouping only: every status, count and clock
-// is the run's, read when the report is drawn. Nothing here holds a word of
-// any one looprail: every name comes from the run's design and events.
+// The report holds words, grouping and where to look only: every status,
+// count and clock is the run's, read when the report is drawn. Nothing here
+// holds a word of any one looprail: every name comes from the run's design
+// and events.
 //
 // It imports front/model, front/progress, protocol/events and spec, and
 // nothing under internal/run/, so the operator's tools and the web page
@@ -35,25 +38,33 @@ import (
 // Version is the version of the report's format.
 const Version = 1
 
-// The limits of a report.
+// The limits of a report. A text over its limit is refused, or cut on the
+// last try, as Options.Refuse says.
 const (
 	MaxBytes      = 16 << 10
-	MaxComponents = 40
+	MaxComponents = 3
 	MaxPhases     = 8
 	MaxDepth      = 3
-	MaxTitle      = 120
-	MaxText       = 600
-	MaxNote       = 160
-	MaxCallout    = 300
+	MaxTitle      = 70
+	MaxWhy        = 200
+	MaxMarkWhy    = 60
+	MaxNameLabel  = 28
+	MaxNames      = 6
+	MaxMarks      = 5
+	MaxText       = 200
+	MaxNote       = 100
+	MaxCallout    = 160
 	MaxLabel      = 80
+	MaxFactTiles  = 4
 )
 
-// What report.post warns of as an inventory of the run rather than a
-// report of it: more than Budget components, or Inventory steps or more of
-// one looprail named, three in four of its steps at least.
+// Inventory is how many steps of one looprail, three in four of its steps
+// at least, a body names before report.post warns that it lists the run
+// rather than reports on it; WhySteps is how many step names of one
+// looprail a why holds before it warns of a sequence.
 const (
-	Budget    = 4
 	Inventory = 3
+	WhySteps  = 3
 )
 
 // The components a report is made of.
@@ -70,16 +81,44 @@ const (
 // Elements are the components, in the order the docs list them.
 var Elements = []string{ElText, ElSection, ElSteps, ElItems, ElRounds, ElCallout, ElFacts}
 
+// The lenses of the Gen view: the visual that leads.
+const (
+	LensFlow      = "flow"
+	LensItems     = "items"
+	LensTime      = "time"
+	LensAttention = "attention"
+)
+
+// Lenses are the lenses, in the order the page's tabs show them.
+var Lenses = []string{LensFlow, LensItems, LensTime, LensAttention}
+
+// The tags of a mark.
+const (
+	TagDo    = "do"
+	TagRisk  = "risk"
+	TagCause = "cause"
+	TagWatch = "watch"
+	TagSlow  = "slow"
+)
+
+// Tags are the tags a mark takes.
+var Tags = []string{TagDo, TagRisk, TagCause, TagWatch, TagSlow}
+
+// keys are the top-level keys of a report.
+var keys = []string{"v", "title", "why", "lens", "focus", "names", "marks", "body"}
+
 // Icons are the step kinds whose icon a section or a phase may carry.
 var Icons = []string{"shell", "agent", "shell-gate", "agent-gate", "decision-model", "human", "api", "mcp", "looprail", "wait"}
 
 // The kinds of a callout.
 var Callouts = []string{"needs-you", "blocked", "risk", "info"}
 
-// The ways an items component shows its items.
+// The ways an items component shows its items, and a facts component its
+// rows.
 const (
-	ShowRows = "rows"
-	ShowBar  = "bar"
+	ShowRows  = "rows"
+	ShowBar   = "bar"
+	ShowTiles = "tiles"
 )
 
 // fields are the fields each component takes, beside el.
@@ -90,18 +129,58 @@ var fields = map[string][]string{
 	ElItems:   {"ref", "label", "phases", "show"},
 	ElRounds:  {"ref", "label"},
 	ElCallout: {"kind", "md", "ref"},
-	ElFacts:   {"rows"},
+	ElFacts:   {"rows", "show"},
 }
 
 // Report is a progress report: what the operator wrote, and when. Posted
 // and Notes are the tool's: when it took the report, and how many of the
-// operator's notes there were as it did.
+// operator's notes there were as it did. Drawn is when the lens and focus
+// it holds were first posted, which bounds how soon a later report may
+// change them (report.post's redraw rule).
 type Report struct {
 	V      int         `json:"v"`
 	Title  string      `json:"title"`
-	Body   []Component `json:"body"`
+	Why    string      `json:"why,omitempty"`
+	Lens   string      `json:"lens,omitempty"`
+	Focus  string      `json:"focus,omitempty"`
+	Names  []Name      `json:"names,omitempty"`
+	Marks  []Mark      `json:"marks,omitempty"`
+	Body   []Component `json:"body,omitempty"`
 	Posted time.Time   `json:"posted,omitzero"`
 	Notes  int         `json:"notes,omitempty"`
+	Drawn  time.Time   `json:"drawn,omitzero"`
+}
+
+// Name is a label the operator gives a step or an item, which the page
+// draws beside its own name on every visual that draws it.
+type Name struct {
+	Ref   string `json:"ref"`
+	Label string `json:"label"`
+}
+
+// Mark is a sticker the operator pins on a part of the run: a step, an
+// item, a round or a request. Tag says what kind, and Why says it in a few
+// words.
+type Mark struct {
+	Ref string `json:"ref"`
+	Tag string `json:"tag"`
+	Why string `json:"why,omitempty"`
+}
+
+// Redraws says r changes the lens or the focus of last.
+func (r Report) Redraws(last Report) bool {
+	return r.Lens != last.Lens || r.Focus != last.Focus
+}
+
+// Same says r says what last says: the same words, lens, focus, names,
+// marks and body, whenever each was posted.
+func (r Report) Same(last Report) bool {
+	strip := func(x Report) string {
+		x.Posted, x.Notes, x.Drawn = time.Time{}, 0, time.Time{}
+		b, _ := json.Marshal(x)
+		return string(b)
+	}
+	return strip(r) == strip(last)
 }
 
 // Component is one component of a report. El says which, and only the
@@ -143,11 +222,27 @@ type Fact struct {
 }
 
 // Result is a report as validated: what is kept, and what was dropped or
-// is warned of, one line each, for the operator to fix.
+// is warned of, one line each, for the operator to fix. Refusals are the
+// texts over a limit, and a title that opens with the looprail's name or
+// the run's title, while Options.Refuse is set: report.post then saves
+// nothing.
 type Result struct {
 	Report   Report
 	Drops    []string
 	Warnings []string
+	Refusals []string
+}
+
+// Options are how Check treats a report beyond the rules of its format.
+type Options struct {
+	// Refuse refuses a text over its limit, and a title that opens with the
+	// looprail's name or the run's title, as report.post does on a turn's
+	// first and second try. Unset, the text is cut at the last sentence end
+	// inside its limit, and the title loses the name.
+	Refuse bool
+	// Last is the report the operator posted last, nil for none: a report
+	// that says the same is warned of.
+	Last *Report
 }
 
 // NotInRun is how the page marks a component whose reference is not in the
@@ -168,50 +263,44 @@ func Parse(raw []byte) (Report, error) {
 }
 
 // Check validates the report raw against the run: it keeps what is valid,
-// drops the rest and warns of what goes out of date and of a report that
-// is an inventory of the run, as Result says. It
-// fails only on what leaves no report: no JSON object, more than MaxBytes,
-// or another version.
-func Check(raw []byte, run *model.Run) (Result, error) {
+// drops the rest, refuses or cuts what is over a limit, and warns of what
+// goes out of date and of a report that narrates or lists the run, as
+// Result says. It fails only on what leaves no report: no JSON object, more
+// than MaxBytes, or another version.
+func Check(raw []byte, run *model.Run, opts Options) (Result, error) {
 	if len(raw) > MaxBytes {
 		return Result{}, fmt.Errorf("the report is %d bytes, over the limit of %d: write less", len(raw), MaxBytes)
 	}
 	var top map[string]json.RawMessage
 	if err := strictJSON(raw, &top); err != nil || top == nil {
-		return Result{}, errors.New(`the report is a JSON object: {"v": 1, "title": "...", "body": [...]}`)
+		return Result{}, errors.New(`the report is a JSON object: {"v": 1, "title": "...", "why": "..."}`)
 	}
-	c := &checker{shape: shapeOf(run)}
+	c := &checker{shape: shapeOf(run), refuse: opts.Refuse}
 	var v int
 	if err := json.Unmarshal(top["v"], &v); err != nil || v != Version {
 		return Result{}, fmt.Errorf("v is %d, the version of the format", Version)
 	}
-	for k := range top {
-		if k != "v" && k != "title" && k != "body" {
-			c.drop("the field %q of the report: a report has v, title and body", k)
+	for _, k := range slices.Sorted(maps.Keys(top)) {
+		if !slices.Contains(keys, k) {
+			c.drop("the field %q of the report: a report has %s", k, strings.Join(keys, ", "))
 		}
 	}
-	var r Report
-	r.V = Version
-	if t, ok := c.text(top["title"], "title", MaxTitle); ok {
-		r.Title = t
-		c.stale("the title", t)
-	}
+	r := Report{V: Version}
+	c.keys(&r, top, run)
 	var body []json.RawMessage
-	if b, ok := top["body"]; ok && json.Unmarshal(b, &body) != nil {
+	if b, ok := top["body"]; ok && string(b) != "null" && json.Unmarshal(b, &body) != nil {
 		c.drop("body: it is a list of components")
 	}
 	r.Body = c.components(body, "body", 1)
 	c.inventory(r.Body)
-	return Result{Report: r, Drops: c.drops, Warnings: c.warnings}, nil
+	c.lint(r, run, opts.Last)
+	return Result{Report: r, Drops: c.drops, Warnings: c.warnings, Refusals: c.refusals}, nil
 }
 
-// inventory warns of a report that lists the run rather than tells it: one
-// of more than Budget components, and one that names nearly every step of
-// a looprail, which the page draws itself.
+// inventory warns of a body that lists the run rather than reports on it:
+// one that names nearly every step of a looprail, which the page draws
+// itself.
 func (c *checker) inventory(body []Component) {
-	if c.count > Budget {
-		c.warn("the report has %d components, over %d: that is a list. A report is a title and a text of one to three sentences, with a section or a callout only for what needs attention now", c.count, Budget)
-	}
 	named := map[string]bool{}
 	c.named(body, named)
 	for _, key := range slices.Sorted(maps.Keys(c.shape.kids)) {
@@ -306,8 +395,10 @@ func strictJSON(b []byte, v any) error {
 type checker struct {
 	shape    *shape
 	count    int
+	refuse   bool
 	drops    []string
 	warnings []string
+	refusals []string
 }
 
 func (c *checker) drop(format string, a ...any) {
@@ -316,6 +407,11 @@ func (c *checker) drop(format string, a ...any) {
 
 func (c *checker) warn(format string, a ...any) {
 	c.warnings = append(c.warnings, fmt.Sprintf(format, a...))
+}
+
+// refused notes a rule that refuses the report while the checker refuses.
+func (c *checker) refused(format string, a ...any) {
+	c.refusals = append(c.refusals, fmt.Sprintf(format, a...))
 }
 
 // states are the words that state a count or a status, which go out of
@@ -329,8 +425,9 @@ func (c *checker) stale(at, s string) {
 	}
 }
 
-// text is the string field at, at most most characters on one line for a
-// label, false when it is absent or dropped.
+// text is the string field at, false when it is absent, empty or no
+// string. Over most characters it is refused while the checker refuses,
+// and else cut at the last sentence end inside the limit.
 func (c *checker) text(raw json.RawMessage, at string, most int) (string, bool) {
 	if raw == nil {
 		return "", false
@@ -342,10 +439,41 @@ func (c *checker) text(raw json.RawMessage, at string, most int) (string, bool) 
 	}
 	s = strings.TrimSpace(s)
 	if n := utf8.RuneCountInString(s); n > most {
-		c.drop("%s: %d characters, over its limit of %d", at, n, most)
-		return "", false
+		if c.refuse {
+			c.refused("%s: %d characters, %d over its limit of %d", at, n, n-most, most)
+			return s, true
+		}
+		s = Cut(s, most)
+		c.warn("%s: %d characters, over its limit of %d, so it was cut to %q", at, n, most, s)
 	}
 	return s, s != ""
+}
+
+// Cut is s cut to at most most characters: at the last sentence end inside
+// the limit, else at the last space, with an ellipsis.
+func Cut(s string, most int) string {
+	r := []rune(s)
+	if len(r) <= most {
+		return s
+	}
+	in := string(r[:most])
+	end := -1
+	for i, ch := range in {
+		if !strings.ContainsRune(".!?", ch) {
+			continue
+		}
+		if next := i + utf8.RuneLen(ch); next == len(in) || in[next] == ' ' || in[next] == '\n' {
+			end = next
+		}
+	}
+	if end > 0 {
+		return strings.TrimSpace(in[:end])
+	}
+	in = string(r[:most-1])
+	if i := strings.LastIndexAny(in, " \n"); i > 0 {
+		in = in[:i]
+	}
+	return strings.TrimRight(strings.TrimSpace(in), ",;:-") + "…"
 }
 
 // label is the one-line label at, dropped when it holds a web address.
@@ -372,7 +500,7 @@ func (c *checker) components(list []json.RawMessage, at string, depth int) []Com
 	for i, raw := range list {
 		where := fmt.Sprintf("%s[%d]", at, i)
 		if c.count >= MaxComponents {
-			c.drop("%s and what follows: a report has at most %d components", where, MaxComponents)
+			c.drop("%s and what follows: a body has at most %d components; why and marks say what a text, a section or a callout said", where, MaxComponents)
 			break
 		}
 		if comp, ok := c.component(raw, where, depth); ok {
@@ -541,6 +669,17 @@ func (c *checker) component(raw json.RawMessage, at string, depth int) (Componen
 			c.drop("%s: facts needs a row", at)
 			c.count--
 			return Component{}, false
+		}
+		json.Unmarshal(m["show"], &comp.Show)
+		switch {
+		case comp.Show == "" || comp.Show == ShowRows:
+			comp.Show = ""
+		case comp.Show != ShowTiles:
+			c.drop("%s.show: %q is neither rows nor tiles", at, comp.Show)
+			comp.Show = ""
+		case len(comp.Rows) > MaxFactTiles:
+			c.drop("%s.rows beyond the first %d: facts shown as tiles have at most %d rows", at, MaxFactTiles, MaxFactTiles)
+			comp.Rows = comp.Rows[:MaxFactTiles]
 		}
 	}
 	return comp, true

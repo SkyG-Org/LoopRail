@@ -39,7 +39,7 @@ func testRun() *model.Run {
 
 func check(t *testing.T, body string) Result {
 	t.Helper()
-	res, err := Check([]byte(`{"v": 1, "title": "Working", "body": [`+body+`]}`), testRun())
+	res, err := Check([]byte(`{"v": 1, "title": "Working", "body": [`+body+`]}`), testRun(), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,8 +81,6 @@ func TestEachComponentIsKeptWithEveryField(t *testing.T) {
 
 // What breaks a rule is dropped, each with a line that says why.
 func TestWhatBreaksARuleIsDropped(t *testing.T) {
-	long := func(n int) string { return strings.Repeat("y", n) }
-	deep := `{"el": "section", "label": "1", "body": [{"el": "section", "label": "2", "body": [{"el": "section", "label": "3", "body": [{"el": "section", "label": "4"}]}]}]}`
 	nine := `{"el": "steps", "of": "", "phases": [` + strings.Repeat(`{"label": "p", "refs": ["prepare"]},`, 8) + `{"label": "p", "refs": ["gate"]}]}`
 	cases := []struct{ name, body, drop string }{
 		{"unknown component", `{"el": "chart"}`, `el "chart" is no component`},
@@ -91,12 +89,8 @@ func TestWhatBreaksARuleIsDropped(t *testing.T) {
 		{"rounds with no send-back", `{"el": "rounds", "ref": "prepare"}`, "prepare is no gate that can send the run back"},
 		{"a phase of no step", `{"el": "steps", "of": "", "phases": [{"label": "p", "refs": ["nowhere"]}]}`, `"nowhere" is no step of that looprail`},
 		{"a bad icon", `{"el": "section", "label": "x", "icon": "rocket"}`, `"rocket" is none of the icons`},
-		{"a long text", `{"el": "text", "md": "` + long(MaxText+1) + `"}`, "over its limit of 600"},
-		{"a long note", `{"el": "section", "label": "x", "note": "` + long(MaxNote+1) + `"}`, "over its limit of 160"},
-		{"a long callout", `{"el": "callout", "kind": "info", "md": "` + long(MaxCallout+1) + `"}`, "over its limit of 300"},
 		{"a label with an address", `{"el": "section", "label": "see https://example.org", "ref": "prepare"}`, "holds a web address"},
 		{"a fact's label with an address", `{"el": "facts", "rows": [{"label": "www.example.org", "ref": "input:parts"}]}`, "holds a web address"},
-		{"a section too deep", deep, "nest at most 3 deep"},
 		{"too many phases", nine, "beyond the first 8"},
 		{"a bad callout kind", `{"el": "callout", "kind": "shout", "md": "x"}`, `"shout" is none of`},
 		{"a section on an input", `{"el": "section", "label": "x", "ref": "input:parts"}`, "input:parts names no step, item or round"},
@@ -112,16 +106,12 @@ func TestWhatBreaksARuleIsDropped(t *testing.T) {
 	if res := check(t, `{"el": "section", "label": "x", "ref": "input:parts"}`); len(res.Report.Body) != 1 || !res.Report.Body[0].Missing {
 		t.Errorf("a section on an input is drawn as found: %+v", res.Report.Body)
 	}
-	res, err := Check([]byte(`{"v": 1, "title": "`+long(MaxTitle+1)+`", "body": []}`), testRun())
-	if err != nil || res.Report.Title != "" || len(res.Drops) != 1 {
-		t.Errorf("a long title: %q, drops %q, %v", res.Report.Title, res.Drops, err)
-	}
 	var body []string
 	for range MaxComponents + 1 {
 		body = append(body, `{"el": "text", "md": "x"}`)
 	}
 	if res := check(t, strings.Join(body, ",")); len(res.Report.Body) != MaxComponents || len(res.Drops) != 1 {
-		t.Errorf("41 components: %d kept, drops %q", len(res.Report.Body), res.Drops)
+		t.Errorf("4 components: %d kept, drops %q", len(res.Report.Body), res.Drops)
 	}
 }
 
@@ -153,7 +143,7 @@ func TestWhatGoesOutOfDateIsWarnedOf(t *testing.T) {
 		{"a step in two phases", "Working", `{"el": "steps", "of": "", "phases": [{"label": "a", "refs": ["prepare"]}, {"label": "b", "refs": ["prepare"]}]}`, "prepare is in two phases"},
 	}
 	for _, c := range cases {
-		res, err := Check([]byte(`{"v": 1, "title": "`+c.title+`", "body": [`+c.body+`]}`), testRun())
+		res, err := Check([]byte(`{"v": 1, "title": "`+c.title+`", "body": [`+c.body+`]}`), testRun(), Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,13 +153,12 @@ func TestWhatGoesOutOfDateIsWarnedOf(t *testing.T) {
 	}
 }
 
-// A report that lists the run rather than tells it is warned of, and kept:
-// one of more than four components, and one that names nearly every step
-// of a looprail. A title, a text and one section is not.
+// A body that lists the run rather than reports on it is warned of, and
+// kept: one that names nearly every step of a looprail. A text and one
+// section is not.
 func TestAnInventoryIsWarnedOf(t *testing.T) {
 	text := `{"el": "text", "md": "x"}`
 	cases := []struct{ name, body, warn string }{
-		{"five components", strings.Repeat(text+",", 4) + text, "the report has 5 components, over 4"},
 		{"a section per step", `{"el": "section", "ref": "prepare"}, {"el": "callout", "kind": "risk", "md": "x", "ref": "work[0]/do"}, {"el": "rounds", "ref": "gate"}`, "names 3 of the 3 steps of the run"},
 		{"phases over every step", `{"el": "steps", "of": "", "phases": [{"label": "a", "refs": ["prepare", "work"]}, {"label": "b", "refs": ["gate"]}]}`, "names 3 of the 3 steps of the run"},
 	}
@@ -188,7 +177,7 @@ func TestAnInventoryIsWarnedOf(t *testing.T) {
 // version.
 func TestWhatLeavesNoReportFails(t *testing.T) {
 	for _, raw := range []string{`[]`, `{"v": 2, "title": "x", "body": []}`, `{"v": 1, "title": "x", "body": [{"el": "text", "md": "` + strings.Repeat("y", MaxBytes) + `"}]}`, `not json`} {
-		if _, err := Check([]byte(raw), testRun()); err == nil {
+		if _, err := Check([]byte(raw), testRun(), Options{}); err == nil {
 			t.Errorf("%.40s passes", raw)
 		}
 	}

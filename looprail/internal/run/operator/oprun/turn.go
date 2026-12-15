@@ -136,6 +136,9 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	if err != nil {
 		return turnResult{err: err}
 	}
+	if j.kind == operator.TurnReport {
+		turn.RedrawSeconds = int(o.redrawEvery / time.Second)
+	}
 	if j.q != nil && j.q.FixFailed != nil {
 		turn.FixesTried = j.q.FixFailed.Tried
 	}

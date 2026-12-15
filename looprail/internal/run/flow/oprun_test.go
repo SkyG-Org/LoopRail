@@ -220,7 +220,7 @@ func TestTheOperatorReportsOnlyWithTheGenFlag(t *testing.T) {
 			// what only a report turn's prompt says.
 			r.play(
 				acptest.Play{When: "## Run started", Calls: []acptest.PlayCall{r.note("", "The run started.")}},
-				acptest.Play{When: "Revise your report from these and run.outline", Calls: []acptest.PlayCall{
+				acptest.Play{When: "Write your report from these and run.outline", Calls: []acptest.PlayCall{
 					{Tool: "mcp__" + operator.ToolsServerName + "__report_post", Append: filepath.Join(r.dir, operator.Dir, "turns", "{turn}", "journal.jsonl"), Line: string(report)},
 					{Tool: "mcp__" + operator.ToolsServerName + "__report_post", Append: filepath.Join(r.dir, operator.Dir, "reports.jsonl"), Line: line},
 				}},
