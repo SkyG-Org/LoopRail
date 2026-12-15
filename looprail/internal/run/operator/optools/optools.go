@@ -63,9 +63,6 @@ type Server struct {
 	// mu keeps the own and propose tools one at a time, so a check on what
 	// the turn did and the write after it are not split by another call.
 	mu sync.Mutex
-	// reportTries counts report.post's tries in each report turn, by the
-	// turn's number, refusals included; mu guards it.
-	reportTries map[int]int
 	// now is the clock the progress tools and status.post read the run
 	// at, time.Now when nil; tests set it.
 	now func() time.Time

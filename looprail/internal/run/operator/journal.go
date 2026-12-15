@@ -38,6 +38,10 @@ const (
 	// EntryReport posts a progress report on the run, which reports.jsonl
 	// also holds.
 	EntryReport EntryKind = "report"
+	// EntryReportRefused records a report.post try that saved nothing, a
+	// refusal or a report that failed its check, with what was wrong, so
+	// the turn counts its tries from its journal.
+	EntryReportRefused EntryKind = "report_refused"
 )
 
 // Title is the run's title the operator set, as title.txt holds it. Run
@@ -126,6 +130,7 @@ type Entry struct {
 	Command    *CommandRequest `json:"command,omitempty"`
 	Status     *Status         `json:"status,omitempty"`
 	Report     json.RawMessage `json:"report,omitempty"`
+	Refused    []string        `json:"refused,omitempty"`
 }
 
 func (e Entry) check() error {
@@ -144,6 +149,7 @@ func (e Entry) check() error {
 		EntryCommandRequest: e.Command != nil,
 		EntryStatus:         e.Status != nil,
 		EntryReport:         len(e.Report) > 0,
+		EntryReportRefused:  len(e.Refused) > 0,
 	}
 	has, known := set[e.Kind]
 	if !known {
@@ -172,6 +178,9 @@ func (e Entry) Hidden(hide func(string) string) Entry {
 		if r, err := hideReport(hide, e.Report); err == nil {
 			e.Report = r
 		}
+	}
+	if e.Refused != nil {
+		e.Refused = hideAll(hide, e.Refused)
 	}
 	if e.Title != nil {
 		e.Title = &Title{Text: hide(e.Title.Text), Run: e.Title.Run}

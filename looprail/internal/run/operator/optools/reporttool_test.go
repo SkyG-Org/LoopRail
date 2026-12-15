@@ -140,20 +140,27 @@ func TestReportPostAnswersWithItsDropsAndWarnings(t *testing.T) {
 
 // report.post refuses a why over its limit on a turn's first and second
 // try, naming the excess and saving nothing, and saves it cut on the
-// third; each counts as a try.
+// third. Each counts as a try, a report that fails its check too, and the
+// count is the turn journal's, so a restarted tool server keeps it.
 func TestReportPostRefusesThenCuts(t *testing.T) {
-	c, dir, _, _ := replayRun(t, "ci_fix", 186)
-	startTurn(t, dir, operator.TurnReport)
+	c, dir, now, _ := replayRun(t, "ci_fix", 186)
+	turn := startTurn(t, dir, operator.TurnReport)
 	why := strings.Repeat("The checks wait on one flaky test. ", 8)
 	report := map[string]any{"v": 1, "title": "The build waits on one flaky test", "why": why}
 	n := len(strings.TrimSpace(why))
-	for try := 1; try <= 2; try++ {
-		if msg := c.fails("report.post", report); !strings.Contains(msg, "why: "+strconv.Itoa(n)+" characters, "+strconv.Itoa(n-gen.MaxWhy)+" over") || !strings.Contains(msg, "try "+strconv.Itoa(try)+" of 3") {
-			t.Errorf("try %d: %s", try, msg)
-		}
+	if msg := c.fails("report.post", report); !strings.Contains(msg, "why: "+strconv.Itoa(n)+" characters, "+strconv.Itoa(n-gen.MaxWhy)+" over") || !strings.Contains(msg, "try 1 of 3") {
+		t.Errorf("try 1: %s", msg)
+	}
+	c = connect(t, dir)
+	c.srv.now = func() time.Time { return now }
+	if msg := c.fails("report.post", map[string]any{"v": 2, "title": "The build waits on one flaky test"}); !strings.Contains(msg, "try 2 of 3 failed") {
+		t.Errorf("try 2, a report of v 2 on a restarted server: %s", msg)
 	}
 	if _, err := os.Stat(filepath.Join(dir, operator.Dir, "reports.jsonl")); err == nil {
 		t.Error("a refused report was saved")
+	}
+	if es := journal(t, dir, turn); len(es) != 2 || es[0].Kind != operator.EntryReportRefused || es[1].Kind != operator.EntryReportRefused || len(es[1].Refused) == 0 {
+		t.Errorf("the journal of the two tries: %+v", es)
 	}
 	var out reportPostOut
 	c.call("report.post", report, &out)

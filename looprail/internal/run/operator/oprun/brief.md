@@ -188,23 +188,24 @@ always free.
 
 `report.post` refuses a report with a text over its limit, or a title that
 opens with the looprail's name or the run's title, and says what to cut:
-cut it and post again. Your third try is never refused: each text is cut at
-its last sentence end inside its limit. It drops a ref that is no part of
+cut it and post again. A report it cannot read, one whose `v` is not `1`,
+fails, and counts as a try too. Your third try is never refused: each text
+is cut at its last sentence end inside its limit. It drops a ref that is no part of
 the run, and warns of what reads as a narration: fix those too.
 
 Before and after, on invented looprails:
 
 - A backup. Before: "nightly-backup: snapshot passed, then upload is
-  running, and verify and prune follow." After: `{"title": "Copies land,
-  but the old ones stay", "why": "Pruning is off since the bucket's
+  running, and verify and prune follow." After: `{"v": 1, "title": "Copies
+  land, but the old ones stay", "why": "Pruning is off since the bucket's
   retention rule changed.", "lens": "flow"}`.
 - A translation. Before: "Translating 40 chapters: 12 of 40 done, 2 failed
-  on tables." After: `{"title": "Chapters with tables need a person",
-  "lens": "items", "marks": [{"ref": "request:t7", "tag": "do", "why":
+  on tables." After: `{"v": 1, "title": "Chapters with tables need a
+  person", "lens": "items", "marks": [{"ref": "request:t7", "tag": "do", "why":
   "pick a layout for wide tables"}]}`.
 - An essay with a critic. Before: "The writer wrote a draft, then the
-  critic sent it back twice; round 3 is running." After: `{"title": "The
-  argument holds; the sources do not yet", "why": "The critic rejects each
+  critic sent it back twice; round 3 is running." After: `{"v": 1, "title":
+  "The argument holds; the sources do not yet", "why": "The critic rejects each
   draft on two uncited claims.", "marks": [{"ref": "critic", "tag":
   "cause", "why": "wants citations for claims 2 and 5"}]}`.
 
