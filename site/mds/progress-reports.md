@@ -60,15 +60,17 @@ The page draws the run by itself, live: what runs now, every step, item and roun
 
 ## How it is checked
 
-`report.post` checks a report against the run with the same code the page draws it with. A turn has 3 tries, and a refusal counts as one.
+`report.post` checks a report against the run with the same code the page draws it with. A turn has 3 tries.
 
+- A refusal counts as a try, and so does a report that fails its check, such as one over 16 KB, of another version or unreadable. Its answer says "try N of 3 failed: nothing was saved".
+- The tries are counted from the turn's journal, so the count survives a restart of the tool server.
 - On the first and second try it refuses a report with a text over its limit, or a title that opens with the looprail's name or the run's title, and saves nothing. Its answer names each cut, as "why: 262 characters, 62 over".
-- The third try is never refused: each text is cut at its last sentence end inside its limit, a title loses the name, and the report is saved.
+- The third try is never refused over a limit: each text is cut at its last sentence end inside its limit, a title loses the name, and the report is saved.
 - It drops, with a line each: a mark, a name or a focus whose ref is no step, item, round or request of the run, a sixth mark, a seventh name, an unknown lens, and a focus that does not fit the lens, which the page then picks. An unknown tag becomes `watch`.
 - The title, `why`, labels and marks go through the count-and-status and web-address checks: a web address is dropped, and a count or a status warned of.
 - It warns, naming the words it matched, of: more than one sentence in `why`; 3 or more step names of one looprail in `why`; narration, as "then", "after that", "follows" or "once … has"; and a `why` or a mark that repeats the title or its step's description.
 - It also warns of more than 2 ids, as `#123` or a long hex, with no gloss in brackets, of over 50 words in all, and of a report equal to the last one.
-- A report holds at most 16 KB. One of more bytes, or of another version, is refused whole. The drops and warnings of a body are as before: an unknown component or field, a phase of no step, an inventory of a looprail's steps.
+- A report holds at most 16 KB. One of more bytes, or of another version, fails its check on any try, the third included, and saves nothing. The drops and warnings of a body are as before: an unknown component or field, a phase of no step, an inventory of a looprail's steps.
 
 ## When the operator writes one
 
@@ -88,6 +90,6 @@ A report turn is its own kind of turn, in the notes lane, beside the status turn
 | Tool | Kind | Gives |
 | ---- | ---- | ----- |
 | `run.outline` | read | This run as a tree: each step's ref, kind, state, rounds, send-backs and description, item counts and labels, each nested looprail's name and description, and the inputs, outputs and state keys. What passed or has not started is folded, and `open` lists a folded part whole. |
-| `report.post` | own | Posts the caption of the Gen view, replacing the earlier report. It refuses a report over a limit and says what to cut, and answers with what it dropped, warns of and held. |
+| `report.post` | own | Posts the caption of the Gen view, replacing the earlier report. It refuses a report over a limit and says what to cut; that, or a report that fails its check, counts as a try. It answers with what it dropped, warns of and held. |
 
 Folded, the outline of the deepest recorded run stays under 32 KB, about a ninth of a report turn's tokens. With `all`, which folds nothing, it can pass the 64 KB a tool result holds and be cut.
