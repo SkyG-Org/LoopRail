@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -93,14 +94,13 @@ func (s *Server) reportPost(_ context.Context, in reportPostIn) (any, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t, j, _, err := s.turnOf(Name("report.post"), operator.TurnReport)
+	t, j, entries, err := s.turnOf(Name("report.post"), operator.TurnReport)
 	if err != nil {
 		return nil, err
 	}
-	if s.reportTries == nil {
-		s.reportTries = map[int]int{}
-	}
-	try := s.reportTries[t.N] + 1
+	try := 1 + len(slices.DeleteFunc(entries, func(e operator.Entry) bool {
+		return e.Kind != operator.EntryReport && e.Kind != operator.EntryReportRefused
+	}))
 	if try > mostPosts {
 		return nil, fmt.Errorf("turn %d already tried report.post %d times, the most a turn posts: end the turn", t.N, mostPosts)
 	}
@@ -110,12 +110,13 @@ func (s *Server) reportPost(_ context.Context, in reportPostIn) (any, error) {
 	}
 	res, err := gen.Check(raw, run, gen.Options{Refuse: try < mostPosts, Last: last})
 	if err != nil {
-		return nil, err
+		return nil, refused(j, t.N, []string{err.Error()},
+			fmt.Errorf("try %d of %d failed: nothing was saved. %w", try, mostPosts, err))
 	}
-	s.reportTries[t.N] = try
 	if len(res.Refusals) > 0 {
-		return nil, fmt.Errorf("refused, try %d of %d: nothing was saved. Cut and post again; try %d cuts each at its last sentence end inside the limit:\n- %s",
-			try, mostPosts, mostPosts, strings.Join(res.Refusals, "\n- "))
+		return nil, refused(j, t.N, res.Refusals,
+			fmt.Errorf("refused, try %d of %d: nothing was saved. Cut and post again; try %d cuts each at its last sentence end inside the limit:\n- %s",
+				try, mostPosts, mostPosts, strings.Join(res.Refusals, "\n- ")))
 	}
 	now := s.clock().UTC()
 	rep := res.Report
@@ -134,6 +135,15 @@ func (s *Server) reportPost(_ context.Context, in reportPostIn) (any, error) {
 	}
 	return reportPostOut{Done: fmt.Sprintf("turn %d posted its report, try %d of %d", t.N, try, mostPosts), Path: "operator/reports.jsonl",
 		Dropped: res.Drops, Warnings: res.Warnings, Held: held, Marks: len(rep.Marks), Names: len(rep.Names), Components: count(rep.Body)}, nil
+}
+
+// refused journals a report.post try of turn n that saved nothing, with
+// what was wrong, so it counts as a try, and returns why, the try's error.
+func refused(j *operator.Journal, n int, wrong []string, why error) error {
+	if err := j.Append(operator.Entry{Kind: operator.EntryReportRefused, Refused: wrong}); err != nil {
+		return errors.Join(why, fmt.Errorf("turn %d could not journal the try: %w", n, err))
+	}
+	return why
 }
 
 // lastReport is the report the operator posted last, nil for none.
