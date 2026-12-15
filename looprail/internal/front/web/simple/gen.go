@@ -1,21 +1,18 @@
 package simple
 
 import (
-	"cmp"
-	"encoding/json"
 	"fmt"
 	"html/template"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/gen"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/text"
-	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
 
 // ViewGen is the value of the Simple page's view that draws the Gen view,
@@ -25,124 +22,127 @@ const ViewGen = "gen"
 // GenURL is the address of the Gen view, beside the Simple page's.
 const GenURL = "simple?view=" + ViewGen
 
-// Gen is the Gen view of a run with an operator: the operator's progress
-// report, drawn with the page's own components, every status, count, clock
-// and icon of it the run's as it stands; the parts of the run no reference
-// of the report covers, drawn by rule; what finished since the report; and
-// what the report can never hide, the open requests and the operator's
-// latest status headline. The header, the run's state and its controls
-// are the page's own, around it.
+// Gen is the Gen view of a run with an operator: the run drawn as live
+// visuals, every one by rule from the run, with or without a report, and
+// the operator's report as a caption on them: a headline, one sentence of
+// why, the lens and focus the view opens on, labels for steps and a few
+// stickers pinned on parts of the run. Top to bottom: what asks a person,
+// the hero, the lens, a card per live step, the totals and what changed
+// since the report, every step folded, and the components of an older
+// report. The header, the run's state and its controls are the page's own,
+// around it.
 type Gen struct {
-	// Report says the operator posted a report: Title is its title, and Age
-	// how long ago it was written.
-	Report     bool
-	Title, Age string
-	Blocks     []Block
-	// RestHead heads Rest, the parts drawn by rule: "Not covered by this
-	// report", drawn shut so the view opens on the report, or, before the
-	// first report, the outline of the whole run, drawn open.
-	RestHead string
-	Rest     []Block
-	// SinceHead heads Since, what finished after the report, newest first,
-	// and SinceMore counts those beyond.
-	SinceHead string
-	Since     []SinceRow
-	SinceMore int
-	// Needs are the run's open requests, and Headline the operator's latest
-	// status update's.
-	Needs    []*Asking
-	Headline string
+	Hero Hero
+	// Attention are the rows of what asks a person, at most mostAttention,
+	// with the count of the rest; none while nothing asks.
+	Attention []AttRow
+	AttMore   int
+	// Lens is the lens drawn, Tabs the links to each.
+	Lens string
+	Tabs []LensTab
+	// The lens drawn: one of them is set.
+	Flow  *Flow
+	Items *ItemFlow
+	Time  *Spend
+	Attn  *AttnLens
+	// Cards are the live steps, at most mostCards, CardsMore the rest.
+	Cards     []Card
+	CardsMore string
+	// Tiles are the run's totals, each only when not zero, then Facts, the
+	// report's facts shown as tiles, then Since, what changed since the
+	// report.
+	Tiles []StatTile
+	Facts []GenFact
+	Since []string
+	// Loose are the marks of the report on parts no visual draws, each
+	// with that part's live state.
+	Loose []Sticker
+	// Outline is every step of the run as rows, drawn folded; Body the
+	// components of a report written before this view's fourth version.
+	Outline []Block
+	Body    []Block
+	// LiveKey is what the live cards and tiles are, apart from their
+	// activity: the page's server sends a change of it at once, and a change
+	// of activity alone in batches.
+	LiveKey string
 }
 
-// Block is one component of a report, as the page draws it.
-type Block struct {
-	El string
-	// MD is a text's or a callout's Markdown as HTML, Kind a callout's.
-	MD   template.HTML
-	Kind string
-	// Label is a section's, an items' or a rounds' heading, and Icon its
-	// step kind's picture.
-	Label string
-	Icon  template.HTML
-	// Missing says the block names a part of the run that is not in it: it
-	// is drawn as plain text, so marked.
-	Missing bool
-	Fold    bool
-	Note    string
-	// State, Words, Count and Time are the parts' state, in a class and in
-	// words, how many of them finished, and how long they took.
-	State, Words, Count, Time string
-	// Live is the step under it that runs, asks or failed now.
-	Live  *SinceRow
-	Links *Links
-	// OpNote is the latest note on the one step it names.
-	OpNote *OpNote
-	Body   []Block
-	// Phases, Rows and More are a steps', an items' or a rounds' lines.
-	Phases []PhaseRow
-	Rows   []GenRow
-	More   string
-	Bar    bool
-	// Request is the open request a callout names.
-	Request *Asking
-	Facts   []GenFact
+// Hero is the head of the view: a ring of the run's steps done, the
+// headline, the operator's sentence with who wrote it and when, and the
+// chips of what goes on. The estimate, the run's clock and the meter are
+// the page's own, drawn beside it.
+type Hero struct {
+	Done, Of int
+	Ring     string
+	Title    string
+	Why      string
+	By       string
+	Reported bool
+	Chips    []Chip
 }
 
-// Links lead to a part of the run on the Simple and the Expert page.
-type Links struct {
-	Simple, Expert string
+// Chip is one short fact of the hero or a row: Class colours it.
+type Chip struct {
+	Class, Text string
 }
 
-// OpNote is the latest note on a step, and who wrote it.
-type OpNote struct {
-	Text, By string
+// LensTab is the link to one lens: Current says it is drawn, Picked that
+// the operator's report picked it.
+type LensTab struct {
+	Name, Label, Href string
+	Current, Picked   bool
 }
 
-// PhaseRow is one phase of a steps or items component.
-type PhaseRow struct {
-	Label                     string
-	Icon                      template.HTML
-	State, Words, Count, Time string
-	Live                      string
-	Rows                      []GenRow
+// AttRow is one row of what asks a person: an open request with its
+// Answer button, a gate that sent the run back while its loop is live, or
+// steps queued for a slot. Note is the operator's one line on it, from a
+// do mark.
+type AttRow struct {
+	Class string
+	Shape template.HTML
+	Name  string
+	Words string
+	Ask   *Asking
+	Href  string
+	Note  *Sticker
+	Marks []Sticker
+	// Lines are the last lines of a failed part, on the attention lens.
+	Lines []Line
 }
 
-// GenRow is one step, item or round.
-type GenRow struct {
-	Shape                         template.HTML
-	Name, State, Words, Time, Sub string
-	Links                         *Links
-	Phases                        []PhaseDot
+// AttnLens is the attention lens: every row of what asks a person, then
+// every failed part with its stickers and its last lines.
+type AttnLens struct {
+	Rows   []AttRow
+	Failed []AttRow
+	Worry  []string
+	Empty  string
 }
 
-// PhaseDot is the state of one phase of an item.
-type PhaseDot struct {
-	Label, State, Words string
+// Sticker is a mark of the report as the page pins it: its tag and words,
+// Stale when its part changed state since the report, and for a mark no
+// visual draws, the part's name and live state.
+type Sticker struct {
+	Tag, Why     string
+	Stale        bool
+	Where        string
+	State, Words string
 }
 
-// GenFact is one row of a facts component: its value as text, and as a
-// link when it is a web address the run itself holds.
-type GenFact struct {
-	Label, Value, Href string
+// StatTile is one of the run's totals.
+type StatTile struct {
+	Label, Value, Sub string
 }
 
-// SinceRow is one thing that finished, or the step that runs now.
-type SinceRow struct {
-	Shape              template.HTML
-	Name, State, Words string
-	Text, By           string
-	Links              *Links
-}
-
-// The heads of the parts drawn by rule.
+// The bounds of the view.
 const (
-	headRest     = "Not covered by this report"
-	headOutline  = "The run, as its steps stand"
-	headSince    = "Since this report"
-	headLatest   = "Latest step updates"
-	mostSince    = 8
-	mostItemRows = 12
+	mostAttention = 5
+	mostCards     = 6
+	mostItemRows  = 12
 )
+
+// The lenses' labels, by name.
+var lensLabels = map[string]string{gen.LensFlow: "Flow", gen.LensItems: "Items", gen.LensTime: "Time", gen.LensAttention: "Attention"}
 
 // Who wrote a step's note.
 const (
@@ -156,21 +156,6 @@ func (b *builder) genOf(v *View) *Gen {
 	if op == nil {
 		return nil
 	}
-	g := &Gen{}
-	if op.Status != nil {
-		g.Headline = text.Clip(firstPlain(op.Status.Headline), mostPresenceLine)
-	}
-	if !b.Over {
-		for _, r := range b.run.Requests {
-			if a := asking(r); a != nil {
-				if a.Words == "" {
-					a.Words = startWords(r)
-				}
-				g.Needs = append(g.Needs, a)
-			}
-		}
-	}
-	f := gen.NewFinder(b.snap)
 	var rep gen.Report
 	posted := false
 	if op.Report != nil {
@@ -178,22 +163,60 @@ func (b *builder) genOf(v *View) *Gen {
 			rep, posted = r, true
 		}
 	}
-	d := drawer{b: b, f: f}
-	if posted {
-		g.Report, g.Title, g.Age = true, rep.Title, ago(b.now.Sub(rep.Posted))
-		g.Blocks = d.blocks(rep.Body)
-		g.RestHead = headRest
-	} else {
-		g.RestHead = headOutline
+	f := gen.NewFinder(b.snap)
+	g := &Gen{}
+	d := &genDraw{b: b, f: f, rep: rep, posted: posted, marks: newStickers(f, rep, b), names: namesOf(f, rep)}
+	g.Hero = d.hero(v)
+	all := d.attention()
+	g.Attention = all[:min(len(all), mostAttention)]
+	g.AttMore = len(all) - len(g.Attention)
+	g.Lens = d.lensOf()
+	for _, name := range gen.Lenses {
+		g.Tabs = append(g.Tabs, LensTab{Name: name, Label: lensLabels[name], Href: GenURL + "&lens=" + url.QueryEscape(name),
+			Current: name == g.Lens, Picked: posted && name == rep.Lens})
 	}
-	g.Rest = d.blocks(f.Uncovered(rep.Body))
-	g.SinceHead = headLatest
-	var after time.Time
-	if posted {
-		g.SinceHead, after = headSince, rep.Posted
+	switch g.Lens {
+	case gen.LensItems:
+		g.Items = d.itemFlow()
+	case gen.LensTime:
+		g.Time = d.spend()
+	case gen.LensAttention:
+		g.Attn = d.attnLens(v, all)
+	default:
+		g.Flow = d.flow()
 	}
-	g.Since, g.SinceMore = b.since(after, v.End)
+	g.Cards, g.CardsMore, g.LiveKey = d.cards()
+	g.Tiles = d.tiles(v)
+	g.Since = d.since()
+	dr := drawer{b: b, f: f}
+	for _, c := range rep.Body {
+		if c.El == gen.ElFacts && c.Show == gen.ShowTiles && !c.Missing {
+			g.Facts = append(g.Facts, dr.facts(c.Rows)...)
+			continue
+		}
+		if c.El == gen.ElSteps && d.phased[c.Of] {
+			continue
+		}
+		g.Body = append(g.Body, dr.block(c))
+	}
+	g.Outline = dr.blocks(f.Uncovered(nil))
+	g.Loose = d.marks.loose()
+	g.LiveKey += "\x00" + strconv.Itoa(len(g.Tiles)) + "\x00" + strings.Join(g.Since, ",")
 	return g
+}
+
+// genDraw draws the Gen view of one render: the run, the finder of its
+// references, the report and its stickers and names.
+type genDraw struct {
+	b      *builder
+	f      *gen.Finder
+	rep    gen.Report
+	posted bool
+	marks  *stickers
+	names  names
+	// phased are the frames, by a steps component's of, whose phases the
+	// flow lens drew.
+	phased map[string]bool
 }
 
 // ago says how long ago d was, in whole minutes.
@@ -207,551 +230,518 @@ func ago(d time.Duration) string {
 	return plural(int(d/time.Hour), "h ago", "h ago")
 }
 
-type drawer struct {
-	b *builder
-	f *gen.Finder
+// hero is the head of the view.
+func (d *genDraw) hero(v *View) Hero {
+	b := d.b
+	h := Hero{Done: progress.PassedCount(b.root.Nodes), Of: len(b.root.Nodes), Title: v.Head.Title}
+	if h.Of > 0 {
+		h.Ring = fmt.Sprintf("%d 100", h.Done*100/h.Of)
+	} else {
+		h.Ring = "0 100"
+	}
+	if h.Title == "" {
+		h.Title = v.Looprail
+	}
+	if d.posted {
+		h.Reported = true
+		if d.rep.Title != "" {
+			h.Title = d.rep.Title
+		}
+		h.Why = d.rep.Why
+		h.By = "operator · " + ago(b.now.Sub(d.rep.Posted))
+	}
+	running, failed, rounds := 0, 0, 0
+	for _, l := range b.tree.Leaves {
+		switch l.Node.St {
+		case progress.Running:
+			running++
+		case progress.Failed, progress.Stopped:
+			failed++
+		}
+	}
+	if b.focus != nil {
+		for _, k := range b.focus.Chain {
+			if k.Node.S != nil && k.Node.S.Loops > 1 {
+				rounds = max(rounds, k.Node.S.Loops)
+			}
+		}
+		if l := b.focus.Leaf; l != nil && l.S != nil && l.S.Loops > 1 {
+			rounds = max(rounds, l.S.Loops)
+		}
+	}
+	if running > 0 && v.End == "" {
+		h.Chips = append(h.Chips, Chip{Class: "st-running", Text: plural(running, "running", "running")})
+	}
+	if v.Needs > 0 {
+		h.Chips = append(h.Chips, Chip{Class: "st-asking", Text: plural(v.Needs, "asks you", "ask you")})
+	}
+	if rounds > 1 && v.End == "" {
+		h.Chips = append(h.Chips, Chip{Class: "st-sent", Text: "on round " + strconv.Itoa(rounds)})
+	}
+	if failed > 0 {
+		h.Chips = append(h.Chips, Chip{Class: "st-failed", Text: plural(failed, "failed", "failed")})
+	}
+	if v.End == "" {
+		for _, n := range b.root.Nodes {
+			if n.St == progress.Pending {
+				h.Chips = append(h.Chips, Chip{Class: "st-pending", Text: "next: " + d.names.of(n, nil, n.Name)})
+				break
+			}
+		}
+	}
+	return h
 }
 
-func (d drawer) blocks(body []gen.Component) []Block {
-	out := make([]Block, 0, len(body))
-	for _, c := range body {
-		out = append(out, d.block(c))
+// lensOf is the lens drawn: the address's, else the report's, else the
+// rule's: attention while a request is open or a failure asks with
+// nothing else live, items while a for_each step has mostLiveItems or more
+// items live, time once the run ended, and flow otherwise.
+func (d *genDraw) lensOf() string {
+	if slices.Contains(gen.Lenses, d.b.Lens) {
+		return d.b.Lens
 	}
-	return out
+	if d.posted && slices.Contains(gen.Lenses, d.rep.Lens) {
+		return d.rep.Lens
+	}
+	return d.ruleLens()
 }
 
-func (d drawer) block(c gen.Component) Block {
-	bl := Block{El: c.El, Label: c.Label, Missing: c.Missing, Fold: c.Fold, Note: c.Note, Kind: c.Kind}
-	if c.Icon != "" {
-		bl.Icon = mini(c.Icon, 18)
-	}
-	if c.MD != "" {
-		bl.MD = reportMD(c.MD)
-	}
-	if c.Missing {
-		bl.Words = gen.NotInRun
-		bl.Body = d.blocks(c.Body)
-		return bl
-	}
-	switch c.El {
-	case gen.ElSection:
-		d.section(&bl, c)
-		bl.Body = d.blocks(c.Body)
-	case gen.ElSteps:
-		d.steps(&bl, c)
-	case gen.ElItems:
-		d.items(&bl, c)
-	case gen.ElRounds:
-		d.rounds(&bl, c)
-	case gen.ElCallout:
-		d.callout(&bl, c)
-	case gen.ElFacts:
-		bl.Facts = d.facts(c.Rows)
-	}
-	return bl
-}
+// mostLiveItems is how many live items of a for_each step make the items
+// lens the rule's.
+const mostLiveItems = 8
 
-// targets are what refs name, false when one names nothing of the run.
-func (d drawer) targets(refs ...string) ([]gen.Target, bool) {
-	var out []gen.Target
-	for _, r := range refs {
-		ts, ok := d.f.Find(r)
-		if !ok {
-			return nil, false
-		}
-		out = append(out, ts...)
-	}
-	return out, true
-}
-
-func (d drawer) section(bl *Block, c gen.Component) {
-	refs := c.Refs
-	if c.Ref != "" {
-		refs = []string{c.Ref}
-	}
-	if len(refs) == 0 {
-		return
-	}
-	ts, ok := d.targets(refs...)
-	if !ok {
-		bl.Missing, bl.Words = true, gen.NotInRun
-		return
-	}
-	d.state(bl, ts, len(refs) > 1)
-	if len(ts) == 1 {
-		t := ts[0]
-		bl.Links = links(t.Loop())
-		if bl.Icon == "" && t.Index < 0 {
-			bl.Icon = mini(t.Node.D.Kind, 18)
-		}
-		if bl.Label == "" {
-			bl.Label = t.Key()
-		}
-		bl.OpNote = noteOf(t.Node)
-	}
-}
-
-// state puts the joint state of ts on bl: how many finished of them when
-// summed, else of what the one holds, the time they took, and the step
-// under them that is live now.
-func (d drawer) state(bl *Block, ts []gen.Target, summed bool) {
-	var states []string
-	var from, to *time.Time
-	running := false
-	for _, t := range ts {
-		st := t.State()
-		states = append(states, st)
-		s, e := t.Span()
-		if s != nil && (from == nil || s.Before(*from)) {
-			from = s
-		}
-		if e != nil && (to == nil || e.After(*to)) {
-			to = e
-		}
-		running = running || progress.Live(st)
-	}
-	bl.State = gen.Joint(states)
-	bl.Words = jointWords(bl.State)
+func (d *genDraw) ruleLens() string {
+	b := d.b
+	asks := !b.Over && len(b.run.Requests) > 0
+	running := slices.ContainsFunc(b.tree.Leaves, func(l progress.Leaf) bool { return l.Node.St == progress.Running })
+	failed := slices.ContainsFunc(b.tree.Leaves, func(l progress.Leaf) bool { return l.Node.St == progress.Failed })
 	switch {
-	case summed || len(ts) > 1:
-		done := 0
-		for _, st := range states {
-			if gen.Done(st) {
-				done++
-			}
-		}
-		bl.Count = fmt.Sprintf("%d of %d", done, len(ts))
-	default:
-		if k, n := ts[0].Count(); n > 0 {
-			bl.Count = fmt.Sprintf("%d of %d", k, n)
-		}
+	case (asks || failed) && !running:
+		return gen.LensAttention
+	case b.ended || b.Over:
+		return gen.LensTime
 	}
-	bl.Time = d.took(from, to, running)
-	if l := d.f.Live(ts); l != nil {
-		row := d.leafRow(*l)
-		bl.Live = &row
+	if n := busiestEach(b.root); n != nil && liveItems(n) >= mostLiveItems {
+		return gen.LensItems
 	}
+	return gen.LensFlow
 }
 
-// took is the time from from to to, or to now while it runs.
-func (d drawer) took(from, to *time.Time, running bool) string {
-	if from == nil {
-		return ""
-	}
-	end := d.b.now
-	if to != nil && !running {
-		end = *to
-	}
-	return spanWords(end.Sub(*from))
-}
-
-func jointWords(st string) string {
-	if st == gen.Partly {
-		return "partly done"
-	}
-	return stateWords[st]
-}
-
-func (d drawer) leafRow(l progress.Leaf) SinceRow {
-	n := l.Node
-	name := n.Name
-	if len(l.Chain) > 0 {
-		name = crumb(append(slices.Clone(l.Chain), progress.Link{Node: n}))
-	}
-	return SinceRow{Shape: mini(n.D.Kind, 16), Name: name, State: n.St, Words: nodeWords(n), Links: links(n.Loop)}
-}
-
-func (d drawer) steps(bl *Block, c gen.Component) {
-	fr, _, ok := d.f.Frame(c.Of)
-	if !ok {
-		bl.Missing, bl.Words = true, gen.NotInRun
-		return
-	}
-	var nodes []*progress.Node
-	for _, n := range fr.Nodes {
-		if len(c.Only) == 0 || slices.Contains(c.Only, n.Name) {
-			nodes = append(nodes, n)
+// busiestEach is the for_each step of the run, at any depth, with the most
+// live items, nil when none has one.
+func busiestEach(root *progress.Frame) *progress.Node {
+	var best *progress.Node
+	progress.Each(root, func(n *progress.Node) {
+		if len(n.Items) > 1 && liveItems(n) > 0 && (best == nil || liveItems(n) > liveItems(best)) {
+			best = n
 		}
-	}
-	placed := map[*progress.Node]bool{}
-	for _, p := range c.Phases {
-		var in []*progress.Node
-		for _, n := range nodes {
-			if slices.Contains(p.Refs, n.Name) {
-				in = append(in, n)
-				placed[n] = true
-			}
-		}
-		bl.Phases = append(bl.Phases, d.phase(p, in))
-	}
-	for _, n := range nodes {
-		if !placed[n] {
-			bl.Rows = append(bl.Rows, d.nodeRow(n))
-		}
-	}
-	states := make([]string, len(nodes))
-	for i, n := range nodes {
-		states[i] = n.St
-	}
-	bl.State = gen.Joint(states)
-	bl.Words = jointWords(bl.State)
-}
-
-func (d drawer) phase(p gen.Phase, nodes []*progress.Node) PhaseRow {
-	row := PhaseRow{Label: p.Label}
-	if p.Icon != "" {
-		row.Icon = mini(p.Icon, 16)
-	}
-	var ts []gen.Target
-	for _, n := range nodes {
-		row.Rows = append(row.Rows, d.nodeRow(n))
-		ts = append(ts, gen.Target{Node: n, Index: -1})
-	}
-	var bl Block
-	if len(ts) > 0 {
-		d.state(&bl, ts, true)
-	}
-	row.State, row.Words, row.Count, row.Time = bl.State, bl.Words, bl.Count, bl.Time
-	if bl.Live != nil {
-		row.Live = bl.Live.Name + " " + bl.Live.Words
-	}
-	return row
-}
-
-func (d drawer) nodeRow(n *progress.Node) GenRow {
-	t := gen.Target{Node: n, Index: -1}
-	s, e := t.Span()
-	r := GenRow{Shape: mini(n.D.Kind, 16), Name: n.Name, State: n.St, Words: nodeWords(n), Time: d.took(s, e, progress.Live(n.St)), Links: links(n.Loop)}
-	if k, of := t.Count(); of > 0 {
-		r.Sub = fmt.Sprintf("%d of %d", k, of)
-	}
-	return r
-}
-
-// items draws the items of a for_each step: a row each up to
-// mostItemRows, else those that ask or failed first, then those running,
-// then a count of the rest.
-func (d drawer) items(bl *Block, c gen.Component) {
-	ts, ok := d.f.Find(c.Ref)
-	if !ok || len(ts) == 0 {
-		bl.Missing, bl.Words = true, gen.NotInRun
-		return
-	}
-	n := ts[0].Node
-	bl.Bar = c.Show == gen.ShowBar
-	bl.Label = n.Name
-	if bl.Icon == "" {
-		bl.Icon = mini(n.D.Kind, 18)
-	}
-	d.state(bl, ts[:1], false)
-	bl.Links = links(n.Loop)
-	if n.Hatch {
-		bl.More = "The list is not known yet."
-		return
-	}
-	shown := slices.Clone(n.Items)
-	if len(shown) > mostItemRows {
-		slices.SortStableFunc(shown, func(a, b *progress.Item) int { return gen.ItemRank(a.St) - gen.ItemRank(b.St) })
-		shown = slices.DeleteFunc(shown, func(it *progress.Item) bool { return gen.ItemRank(it.St) > 1 })
-		shown = shown[:min(len(shown), mostItemRows)]
-		rest := len(n.Items) - len(shown)
-		passed := 0
-		for _, it := range n.Items {
-			if it.St == progress.Passed && !slices.Contains(shown, it) {
-				passed++
-			}
-		}
-		bl.More = fmt.Sprintf("and %d more items: %d passed", rest, passed)
-	}
-	label := c.Label
-	if label == "" {
-		label = "{label}"
-	}
-	for _, it := range shown {
-		t := gen.Target{Node: n, Item: it, Index: it.Index}
-		s, e := t.Span()
-		row := GenRow{Name: patternOf(label, it.Label, it.Index+1, itemFields(it.Raw)), State: it.St, Words: itemWords(it), Time: d.took(s, e, progress.Live(it.St)), Links: links(it.Loop)}
-		if k, of := t.Count(); of > 0 {
-			row.Sub = fmt.Sprintf("%d of %d", k, of)
-		}
-		for _, p := range c.Phases {
-			row.Phases = append(row.Phases, d.dot(p, it))
-		}
-		bl.Rows = append(bl.Rows, row)
-	}
-}
-
-// dot is the state of the phase p in the item it.
-func (d drawer) dot(p gen.Phase, it *progress.Item) PhaseDot {
-	var states []string
-	if it.Frame != nil {
-		for _, n := range it.Frame.Nodes {
-			if slices.Contains(p.Refs, n.Name) {
-				states = append(states, n.St)
-			}
-		}
-	}
-	st := gen.Joint(states)
-	return PhaseDot{Label: p.Label, State: st, Words: jointWords(st)}
-}
-
-var holes = regexp.MustCompile(`\{(label|n|item\.[A-Za-z0-9_-]+)\}`)
-
-// patternOf fills the pattern s: {label} with label, {n} with n and
-// {item.<field>} with that field of the item's value.
-func patternOf(s, label string, n int, item map[string]any) string {
-	out := holes.ReplaceAllStringFunc(s, func(h string) string {
-		switch h = h[1 : len(h)-1]; {
-		case h == "label":
-			return label
-		case h == "n":
-			if n == 0 {
-				return ""
-			}
-			return strconv.Itoa(n)
-		}
-		v, ok := item[strings.TrimPrefix(h, "item.")]
-		if !ok {
-			return ""
-		}
-		if s, ok := v.(string); ok {
-			return text.Clip(s, 60)
-		}
-		b, _ := json.Marshal(v)
-		return text.Clip(string(b), 60)
 	})
-	return strings.Join(strings.Fields(out), " ")
+	return best
 }
 
-func itemFields(raw string) map[string]any {
-	var m map[string]any
-	if json.Unmarshal([]byte(raw), &m) != nil {
+func liveItems(n *progress.Node) int {
+	k := 0
+	for _, it := range n.Items {
+		if progress.Live(it.St) {
+			k++
+		}
+	}
+	return k
+}
+
+// attention are the rows of what asks a person: each open request, a do
+// mark on it or its step as its note, then each gate that sent the run
+// back while its loop is live, then the steps queued for a slot. None
+// once the run is over.
+func (d *genDraw) attention() []AttRow {
+	b := d.b
+	if b.Over {
 		return nil
 	}
-	return m
-}
-
-// rounds draws a row per round of a step that can send the run back: its
-// state, its time and the steps that ran in it.
-func (d drawer) rounds(bl *Block, c gen.Component) {
-	ts, ok := d.f.Find(c.Ref)
-	if !ok || len(ts) == 0 {
-		bl.Missing, bl.Words = true, gen.NotInRun
-		return
-	}
-	t := ts[0]
-	bl.Label = t.Node.Name
-	bl.Icon = mini(t.Node.D.Kind, 18)
-	bl.Links = links(t.Node.Loop)
-	label := c.Label
-	if label == "" || !strings.Contains(label, "{n}") {
-		label = "round {n}"
-	}
-	for k := 1; k <= t.Rounds(); k++ {
-		r := gen.Target{Node: t.Node, Index: -1, Round: k, In: t.In}
-		st := r.State()
-		s, e := r.Span()
-		var ran []string
-		for _, n := range r.Ran() {
-			ran = append(ran, n.Name)
+	var out []AttRow
+	for _, r := range b.run.Requests {
+		a := asking(r)
+		if a.Words == "" {
+			a.Words = startWords(r)
 		}
-		bl.Rows = append(bl.Rows, GenRow{Name: patternOf(label, "", k, nil), State: st, Words: stateWords[st], Time: d.took(s, e, progress.Live(st)), Sub: strings.Join(ran, " · ")})
-	}
-	if t.Rounds() > 0 {
-		bl.Count = plural(t.Rounds(), "round", "rounds")
-	}
-	bl.State = t.Node.St
-	bl.Words = nodeWords(t.Node)
-}
-
-func (d drawer) callout(bl *Block, c gen.Component) {
-	if bl.Kind == "" {
-		bl.Kind = "info"
-	}
-	switch {
-	case c.Ref == "":
-	case strings.HasPrefix(c.Ref, gen.RefRequest):
-		if r := d.b.run.Request(strings.TrimPrefix(c.Ref, gen.RefRequest)); r != nil && !d.b.Over {
-			bl.Request = asking(r)
+		row := AttRow{Class: "st-asking", Ask: a, Name: "the run"}
+		if a.Fail {
+			row.Class = "st-failed"
 		}
-	default:
-		ts, ok := d.f.Find(c.Ref)
-		if !ok {
-			bl.Missing, bl.Words = true, gen.NotInRun
-			return
-		}
-		d.state(bl, ts, false)
-		if len(ts) == 1 {
-			bl.Links = links(ts[0].Loop())
-			bl.OpNote = noteOf(ts[0].Node)
-		}
-	}
-}
-
-// facts are the rows' values, as the run holds them now.
-func (d drawer) facts(rows []gen.Fact) []GenFact {
-	out := make([]GenFact, 0, len(rows))
-	for _, r := range rows {
-		f := GenFact{Label: r.Label}
-		v, ok := d.value(r.Ref)
-		switch s, isText := v.(string); {
-		case !ok:
-			f.Value = "not set yet"
-		case isText:
-			f.Value = text.Clip(text.OneLine(s), 200)
-			if web(s) {
-				f.Href = s
+		n, chain := b.find(r.Step)
+		var item *progress.Item
+		if n != nil {
+			row.Shape = mini(n.D.Kind, 18)
+			row.Name = d.names.of(n, nil, n.Name)
+			if len(chain) > 0 {
+				row.Name = crumb(chain) + " › " + row.Name
 			}
-		default:
-			b, _ := json.Marshal(v)
-			f.Value = text.Clip(string(b), 200)
+			if r.Item != nil && *r.Item < len(n.Items) {
+				item = n.Items[*r.Item]
+				row.Name += " · " + item.Name
+			}
+			if l := links(n.Loop); l != nil {
+				row.Href = l.Simple
+			}
+		} else if r.Step != "" {
+			row.Name = r.Step
 		}
-		out = append(out, f)
-	}
-	return out
-}
-
-// web says s is a web address and nothing else.
-func web(s string) bool {
-	u, err := url.Parse(s)
-	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && !strings.ContainsAny(s, " \t\n")
-}
-
-// value is what ref names: an input's, an output's or a state entry's
-// value, or a step's state in words.
-func (d drawer) value(ref string) (any, bool) {
-	run := d.b.run
-	switch {
-	case strings.HasPrefix(ref, gen.RefInput):
-		v, ok := run.Inputs[""][strings.TrimPrefix(ref, gen.RefInput)]
-		return v, ok
-	case strings.HasPrefix(ref, gen.RefOutput):
-		v, ok := run.Outputs[strings.TrimPrefix(ref, gen.RefOutput)]
-		return v, ok
-	case strings.HasPrefix(ref, gen.RefState):
-		st := run.RunState("")
-		if st == nil {
-			return nil, false
+		marks := d.marks.request(r.ID)
+		if n != nil {
+			marks = append(marks, d.marks.node(n)...)
+			if item != nil {
+				marks = append(marks, d.marks.item(item)...)
+			}
 		}
-		v, ok := st.Values[strings.TrimPrefix(ref, gen.RefState)]
-		return v, ok
-	}
-	ts, ok := d.f.Find(ref)
-	if !ok || len(ts) == 0 {
-		return nil, false
-	}
-	states := make([]string, len(ts))
-	for i, t := range ts {
-		states[i] = t.State()
-	}
-	return jointWords(gen.Joint(states)), true
-}
-
-func links(loop string) *Links {
-	if loop == "" {
-		return nil
-	}
-	q := url.QueryEscape(loop)
-	return &Links{Simple: "simple?pin=" + q, Expert: "expert?node=" + q}
-}
-
-// noteOf is the latest note on the step of n, nil when it has none.
-func noteOf(n *progress.Node) *OpNote {
-	if n.S == nil || strings.TrimSpace(n.S.Note) == "" {
-		return nil
-	}
-	by := byOperator
-	if n.S.NotePlain {
-		by = byRule
-	}
-	return &OpNote{Text: text.Clip(firstPlain(n.S.Note), 200), By: by}
-}
-
-// reported renders a report's Markdown: raw HTML as text, and a link as
-// its words alone.
-var reported = lrinfo.MD{Prefix: "r-", Demote: 3, Breaks: true, ShowHTML: true, Link: func(string, bool) (string, bool) { return "", false }}
-
-func reportMD(s string) template.HTML {
-	h, _ := reported.HTML(s)
-	return template.HTML(h)
-}
-
-// since is what finished after after, newest first: each step and item
-// that ended, each open request, and the run's end, at most mostSince,
-// with the count of the rest. Zero after lists the latest.
-func (b *builder) since(after time.Time, end string) ([]SinceRow, int) {
-	type ended struct {
-		at  time.Time
-		row SinceRow
-	}
-	var all []ended
-	add := func(at *time.Time, row SinceRow) {
-		if at != nil && at.After(after) {
-			all = append(all, ended{*at, row})
+		for _, m := range marks {
+			if m.Tag == gen.TagDo && row.Note == nil {
+				row.Note = &m
+				continue
+			}
+			row.Marks = append(row.Marks, m)
 		}
+		out = append(out, row)
 	}
 	progress.Each(b.root, func(n *progress.Node) {
-		if n.S == nil {
+		if !gen.SendsBack(n) || n.Rej == 0 || !loopLive(b.root, n) {
 			return
 		}
+		words := "sent the run back " + atLeast(n.More) + times(n.Rej)
+		if n.S != nil {
+			words += " · round " + strconv.Itoa(max(n.S.Loops, 1))
+			if n.Max > 0 {
+				words += " of at most " + strconv.Itoa(n.Max)
+			}
+		}
+		row := AttRow{Class: "st-sent", Shape: mini(n.D.Kind, 18), Name: d.names.of(n, nil, n.Name), Words: words, Marks: d.marks.node(n)}
+		if l := links(n.Loop); l != nil {
+			row.Href = l.Simple
+		}
+		out = append(out, row)
+	})
+	if q := b.queue(); q != "" {
+		out = append(out, AttRow{Class: "st-pending", Name: "queued", Words: q})
+	}
+	return out
+}
+
+// loopLive says the frame that holds n runs something now: the loop its
+// send-back opened is live.
+func loopLive(root *progress.Frame, n *progress.Node) bool {
+	var in *progress.Frame
+	var look func(f *progress.Frame)
+	look = func(f *progress.Frame) {
+		for _, x := range f.Nodes {
+			if in != nil {
+				return
+			}
+			if x == n {
+				in = f
+				return
+			}
+			if x.Frame != nil {
+				look(x.Frame)
+			}
+			for _, it := range x.Items {
+				if it.Frame != nil {
+					look(it.Frame)
+				}
+			}
+		}
+	}
+	look(root)
+	return in != nil && slices.ContainsFunc(in.Nodes, func(x *progress.Node) bool { return progress.Live(x.St) })
+}
+
+// attnLens is the attention lens: the rows in full, then every failed part
+// with its stickers and its last lines, and the operator's worries.
+func (d *genDraw) attnLens(v *View, rows []AttRow) *AttnLens {
+	b := d.b
+	a := &AttnLens{Rows: rows}
+	for _, l := range b.tree.Leaves {
+		n := l.Node
+		if n.St != progress.Failed && n.St != progress.Stopped {
+			continue
+		}
+		name := d.names.of(n, nil, n.Name)
+		if len(l.Chain) > 0 {
+			name = crumb(l.Chain) + " › " + name
+		}
+		row := AttRow{Class: "st-" + n.St, Shape: mini(n.D.Kind, 18), Name: name, Words: nodeWords(n), Marks: d.marks.node(n), Lines: lastLines(b.Lines[n.Key], nil)}
+		if len(row.Lines) > 4 {
+			row.Lines = row.Lines[len(row.Lines)-4:]
+		}
+		if n.S != nil && n.S.Error != "" {
+			row.Lines = append(row.Lines, Line{Kind: "error", Text: text.Clip(firstPlain(n.S.Error), 200)})
+		}
+		if l := links(n.Loop); l != nil {
+			row.Href = l.Simple
+		}
+		a.Failed = append(a.Failed, row)
+	}
+	if p := v.Operator; p != nil {
+		a.Worry = p.Worries
+	}
+	if len(a.Rows) == 0 && len(a.Failed) == 0 {
+		a.Empty = "Nothing asks you, and nothing failed."
+	}
+	return a
+}
+
+// since are what changed since the report, as chips: how many parts
+// passed, failed and were sent back, and how many requests opened, after
+// the report was posted.
+func (d *genDraw) since() []string {
+	if !d.posted {
+		return nil
+	}
+	b := d.b
+	after := d.rep.Posted
+	counts := map[string]int{}
+	ended := func(st string, at *time.Time) {
+		if at != nil && at.After(after) {
+			counts[st]++
+		}
+	}
+	for _, l := range b.tree.Leaves {
+		n := l.Node
 		if len(n.Items) > 1 {
 			for _, it := range n.Items {
-				if it.It == nil || it.It.Finished == nil || !settled(it.St) {
-					continue
+				if it.It != nil {
+					ended(it.St, it.It.Finished)
 				}
-				words := itemWords(it)
-				row := SinceRow{Shape: mini(n.D.Kind, 16), Name: n.Name + " · " + it.Name, State: it.St, Words: words, By: byRule, Links: links(it.Loop)}
-				row.Text = ruleLine(words, it.It.Started, it.It.Finished)
-				add(it.It.Finished, row)
 			}
-			return
+			continue
 		}
-		if n.S.Finished == nil || !settled(n.St) {
-			return
+		if n.S != nil {
+			ended(n.St, n.S.Finished)
 		}
-		row := SinceRow{Shape: mini(n.D.Kind, 16), Name: n.Key, State: n.St, Words: nodeWords(n), Links: links(n.Loop)}
-		if note := noteOf(n); note != nil && n.S.NoteAfter {
-			row.Text, row.By = note.Text, note.By
-		} else {
-			row.Text, row.By = ruleLine(row.Words, n.S.Started, n.S.Finished), byRule
-		}
-		add(n.S.Finished, row)
-	})
+	}
+	opened := 0
 	for _, r := range b.run.Requests {
-		if b.Over {
-			break
-		}
-		if at := b.waits.OpenSince(r.ID, r.Step); !at.IsZero() {
-			add(&at, SinceRow{Name: cmp.Or(r.Step, "the run"), State: progress.Asking, Words: "opened a request", Text: text.Clip(firstPlain(r.Ask), 160), By: byRule})
+		if at := b.waits.OpenSince(r.ID, r.Step); !at.IsZero() && at.After(after) {
+			opened++
 		}
 	}
-	if end != "" && b.run.Exit != nil {
-		if fin := b.snap.Start.Add(b.elapsed); !b.snap.Start.IsZero() {
-			add(&fin, SinceRow{Name: "the run", State: end, Words: "ended", Text: "The run ended: " + end + ".", By: byRule})
+	var out []string
+	for _, c := range []struct{ st, words string }{{progress.Passed, "passed"}, {progress.Failed, "failed"}, {progress.Stopped, "failed"}, {progress.Sent, "sent back"}, {progress.Again, "sent back"}} {
+		if n := counts[c.st]; n > 0 {
+			out = append(out, strconv.Itoa(n)+" "+c.words)
 		}
 	}
-	slices.SortStableFunc(all, func(a, c ended) int { return c.at.Compare(a.at) })
-	more := max(len(all)-mostSince, 0)
-	out := make([]SinceRow, 0, min(len(all), mostSince))
-	for _, e := range all[:min(len(all), mostSince)] {
-		out = append(out, e.row)
+	if opened > 0 {
+		out = append(out, plural(opened, "request opened", "requests opened"))
 	}
-	return out, more
+	return mergeChips(out)
 }
 
-func settled(st string) bool {
-	switch st {
-	case progress.Passed, progress.Skipped, progress.Failed, progress.Stopped, progress.Sent, progress.Again:
-		return true
+// mergeChips adds up the chips that say the same words.
+func mergeChips(chips []string) []string {
+	var order []string
+	sum := map[string]int{}
+	for _, c := range chips {
+		n, words, _ := strings.Cut(c, " ")
+		k, _ := strconv.Atoi(n)
+		if _, ok := sum[words]; !ok {
+			order = append(order, words)
+		}
+		sum[words] += k
 	}
-	return false
+	out := make([]string, len(order))
+	for i, w := range order {
+		out[i] = strconv.Itoa(sum[w]) + " " + w
+	}
+	return out
 }
 
-// ruleLine is the line a finished part gets when no note came: its state
-// and the time it took.
-func ruleLine(words string, from, to *time.Time) string {
-	if from == nil || to == nil {
-		return words + "."
+// tiles are the run's totals, each only when not zero: the lines changed,
+// the files edited, the tokens and the send-backs.
+func (d *genDraw) tiles(v *View) []StatTile {
+	var out []StatTile
+	if c := v.RunBar.Changed; c != nil && c.Added+c.Removed > 0 {
+		out = append(out, StatTile{Label: "lines changed", Value: "+" + strconv.Itoa(c.Added) + " −" + strconv.Itoa(c.Removed)})
+		if c.Edited > 0 {
+			out = append(out, StatTile{Label: "files edited", Value: strconv.Itoa(c.Edited)})
+		}
 	}
-	return words + " in " + spanWords(to.Sub(*from)) + "."
+	if t := d.b.tokens(); t != nil && t.In+t.Out > 0 {
+		out = append(out, StatTile{Label: "tokens", Value: count(t.In + t.Out), Sub: count(t.In) + " in · " + count(t.Out) + " out"})
+	}
+	back := 0
+	progress.Each(d.b.root, func(n *progress.Node) { back += n.Rej })
+	if back > 0 {
+		out = append(out, StatTile{Label: "send-backs", Value: strconv.Itoa(back)})
+	}
+	return out
+}
+
+// names are the labels the report gives steps and items.
+type names struct {
+	nodes map[string]string
+	items map[*progress.Item]string
+}
+
+// namesOf are the labels of rep's names: a step's label stands for it in
+// every item, as its reference does.
+func namesOf(f *gen.Finder, rep gen.Report) names {
+	ns := names{nodes: map[string]string{}, items: map[*progress.Item]string{}}
+	for _, n := range rep.Names {
+		ts, _ := f.Find(n.Ref)
+		for _, t := range ts {
+			switch {
+			case t.Index >= 0 && t.Item != nil:
+				ns.items[t.Item] = n.Label
+			case t.Index < 0:
+				ns.nodes[t.Node.D.Step] = n.Label
+			}
+		}
+	}
+	return ns
+}
+
+// of is the name of n, or of its item it, drawn with the report's label
+// beside own: "own · label".
+func (ns names) of(n *progress.Node, it *progress.Item, own string) string {
+	label := ""
+	if it != nil {
+		label = ns.items[it]
+	} else if n != nil {
+		label = ns.nodes[n.D.Step]
+	}
+	if label == "" || strings.EqualFold(label, own) {
+		return own
+	}
+	return own + " · " + label
+}
+
+// stickers are the report's marks, by the parts they are pinned on, which
+// each visual takes as it draws its parts: what none took is loose.
+type stickers struct {
+	b        *builder
+	posted   time.Time
+	all      []*pinned
+	nodes    map[*progress.Node][]*pinned
+	items    map[*progress.Item][]*pinned
+	rounds   map[*progress.Node][]*pinned
+	requests map[string][]*pinned
+}
+
+type pinned struct {
+	s     Sticker
+	drawn bool
+	ref   string
+	ts    []gen.Target
+}
+
+func newStickers(f *gen.Finder, rep gen.Report, b *builder) *stickers {
+	s := &stickers{b: b, posted: rep.Posted, nodes: map[*progress.Node][]*pinned{}, items: map[*progress.Item][]*pinned{},
+		rounds: map[*progress.Node][]*pinned{}, requests: map[string][]*pinned{}}
+	for _, m := range rep.Marks {
+		p := &pinned{s: Sticker{Tag: m.Tag, Why: m.Why}, ref: m.Ref}
+		s.all = append(s.all, p)
+		if id, ok := strings.CutPrefix(m.Ref, gen.RefRequest); ok {
+			p.s.Stale = b.run.Request(id) == nil
+			s.requests[id] = append(s.requests[id], p)
+			continue
+		}
+		ts, _ := f.Find(m.Ref)
+		p.ts = ts
+		for _, t := range ts {
+			start, end := t.Span()
+			p.s.Stale = p.s.Stale || after(start, rep.Posted) || after(end, rep.Posted)
+			switch {
+			case t.Round > 0:
+				s.rounds[t.Node] = append(s.rounds[t.Node], p)
+			case t.Index >= 0 && t.Item != nil:
+				s.items[t.Item] = append(s.items[t.Item], p)
+			case t.Index < 0:
+				s.nodes[t.Node] = append(s.nodes[t.Node], p)
+			}
+		}
+	}
+	return s
+}
+
+func after(t *time.Time, than time.Time) bool { return t != nil && !than.IsZero() && t.After(than) }
+
+func take(list []*pinned) []Sticker {
+	var out []Sticker
+	for _, p := range list {
+		p.drawn = true
+		if !slices.Contains(out, p.s) {
+			out = append(out, p.s)
+		}
+	}
+	return out
+}
+
+// node are the stickers on the step of n, its rounds' with them.
+func (s *stickers) node(n *progress.Node) []Sticker {
+	return take(append(slices.Clone(s.nodes[n]), s.rounds[n]...))
+}
+
+// item are the stickers on the item it.
+func (s *stickers) item(it *progress.Item) []Sticker { return take(s.items[it]) }
+
+// request are the stickers on the request id.
+func (s *stickers) request(id string) []Sticker { return take(s.requests[id]) }
+
+// loose are the stickers no visual drew, each with its part's name and live
+// state.
+func (s *stickers) loose() []Sticker {
+	var out []Sticker
+	for _, p := range s.all {
+		if p.drawn {
+			continue
+		}
+		st := p.s
+		st.Where = p.ref
+		switch {
+		case strings.HasPrefix(p.ref, gen.RefRequest):
+			if r := s.b.run.Request(strings.TrimPrefix(p.ref, gen.RefRequest)); r != nil {
+				st.State, st.Words = progress.Asking, "open"
+			} else {
+				st.State, st.Words = progress.Passed, "answered"
+			}
+		case len(p.ts) > 0:
+			states := make([]string, len(p.ts))
+			for i, t := range p.ts {
+				states[i] = t.State()
+			}
+			st.State = gen.Joint(states)
+			st.Words = jointWords(st.State)
+		default:
+			st.State, st.Words = progress.Pending, "not started"
+		}
+		out = append(out, st)
+	}
+	return out
+}
+
+// stickerNote is the first sticker of list, nil for none: a card's note.
+func stickerNote(list []Sticker) *Sticker {
+	if len(list) == 0 {
+		return nil
+	}
+	return &list[0]
+}
+
+// lineAgo is the clock of how long ago at was, which the page counts on.
+func lineAgo(at, now time.Time, running bool) *Clock {
+	if at.IsZero() {
+		return nil
+	}
+	c := Clock{Text: clock(now.Sub(at))}
+	if running {
+		c.Since = at.UTC().Format(time.RFC3339)
+	}
+	return &c
+}
+
+// requestOf is the open request of the item it of n or of n, nil for none.
+func requestOf(n *progress.Node, it *progress.Item) *model.Request {
+	if it != nil && it.Q != nil {
+		return it.Q
+	}
+	return n.Q
 }

@@ -26,6 +26,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/tmpdirs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 // Mode says what to do with a checkpoint in the run folder.
@@ -182,6 +183,9 @@ type Config struct {
 	// view, as the flag features.gen says when the run starts. Off, it
 	// writes no report.
 	Reports bool
+	// GenSettings are the settings gen.* the run read as it started, nil
+	// for their defaults.
+	GenSettings *userconfig.Gen
 	// Signals is the entry point by which a signal from outside the run
 	// reaches its wait steps on until.signal (LRP-0044), which the caller
 	// hands its front ends. Nil makes one. A looprail step's run takes none,
@@ -433,7 +437,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		if cfg.Front != nil && !cfg.Unattended {
 			ask = &recorded{a: cfg.Front, rec: rec, track: &tracker{}}
 		}
-		op = makeOperator(OperatorSeat{Dir: cfg.Dir, File: f, Slots: slots, Emit: operatorSink(cfg.Dir, rec, cfg.Front), Watch: watch, Ask: ask, Reports: cfg.Reports})
+		op = makeOperator(OperatorSeat{Dir: cfg.Dir, File: f, Slots: slots, Emit: operatorSink(cfg.Dir, rec, cfg.Front), Watch: watch, Ask: ask, Reports: cfg.Reports, GenSettings: cfg.GenSettings})
 	}
 	if h, ok := op.(operator.Handle); ok {
 		if of, ok := cfg.Front.(OperatorFront); ok {

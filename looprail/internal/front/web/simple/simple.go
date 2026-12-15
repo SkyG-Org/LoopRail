@@ -9,12 +9,15 @@
 // Operator control of the title row, which shows the Expert page's Ask
 // Operator view in place of the run, for a person who wants to know what
 // is happening and how long it will take. For a run with an operator, its
-// Gen view, simple?view=gen, draws the operator's progress report in place
-// of the stack and the Steps panel, with front/gen's components, every
-// value of it the run's, under the open requests and the operator's latest
-// headline, which no report hides (gen.go). The server renders the page from
-// the run's model, and each change as the HTML of the parts it changed,
-// which the page's script swaps in. Its script is TypeScript, in
+// Gen view, simple?view=gen, draws the run as live visuals in place of the
+// stack and the Steps panel, by rule with or without a report: what asks a
+// person, a hero, one of four lenses (the rail map, the item flow, the time
+// spent, what needs attention), a card per live step and the totals; the
+// operator's report, front/gen's, adds only a headline, one sentence, the
+// lens and focus, names and stickers (gen.go and the gen*.go beside it).
+// The server batches the live steps' activity on it (ActivityParts).
+// The server renders the page from the run's model, and each change as
+// the HTML of the parts it changed, which the page's script swaps in. Its script is TypeScript, in
 // ../../ts/simple/, compiled to builtDir.
 //
 // What a person answers or does is the Expert page's, drawn by the Expert
@@ -88,6 +91,7 @@ import (
 	"embed"
 	"html/template"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
@@ -196,7 +200,12 @@ func (v View) Selector() render.Selector {
 
 // Parts are the parts of the page a change redraws, by the data-part that
 // holds each.
-var Parts = []string{"head", "ident", "state", "slots", "runclock", "inputs", "now", "op", "views", "time", "gen", "stack", "detail", "details", "end"}
+var Parts = []string{"head", "ident", "state", "slots", "runclock", "inputs", "now", "op", "views", "time", "gen", "genlive", "genrest", "stack", "detail", "details", "end"}
+
+// ActivityParts are the parts whose change, while the Gen view's live key
+// stays the same, is the live steps' activity alone: their last lines and
+// their counts, which the server batches (View.LiveKey).
+var ActivityParts = []string{"genlive", "slots"}
 
 // Update is one change of the page, as the server sends it to the page's
 // script: the HTML of each part, and what the page shows beside them.
@@ -243,6 +252,15 @@ func untimed(v *View) {
 	v.Time.Elapsed = *untime(&v.Time.Elapsed)
 	v.Time.Waited = untime(v.Time.Waited)
 	v.Time.Held = untime(v.Time.Held)
+	if v.Gen != nil {
+		g := *v.Gen
+		g.Cards = slices.Clone(g.Cards)
+		for i := range g.Cards {
+			g.Cards[i].Clock = untime(g.Cards[i].Clock)
+			g.Cards[i].Ago = untime(g.Cards[i].Ago)
+		}
+		v.Gen = &g
+	}
 }
 
 // fold is a chevron of the header: the section it folds, whether that
@@ -256,4 +274,15 @@ type fold struct {
 
 func foldOf(name string, open bool, hidden ...bool) fold {
 	return fold{Name: name, Open: open, Hidden: len(hidden) > 0 && hidden[0]}
+}
+
+// LiveKey is what the Gen view's live cards and tiles are apart from their
+// activity, empty off the Gen view: a change of it is a change of state,
+// which the server sends at once, while a change of the ActivityParts with
+// the same key is activity alone, which it sends in batches.
+func (v View) LiveKey() string {
+	if v.Gen == nil {
+		return ""
+	}
+	return v.Gen.LiveKey
 }

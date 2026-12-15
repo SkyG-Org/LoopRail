@@ -7,65 +7,87 @@ This page covers the progress report the [operator](operator.md#what-the-operato
 The Gen view is a preview behind the [feature flag](configuration.md#feature-flags) `features.gen`, which is off by default. Turn it on with `looprail config set features.gen true`, or for one shell with `LOOPRAIL_FEATURE_GEN=on`.
 
 - Off, a run's operator takes no report turn, so no model spend goes to one, and the pages offer Simple and Expert alone. Its other turns are the same.
-- A run reads the flag once, as it starts: `run`, `runs resume`, or `looprail mcp` from its own config file and environment, read again for each run. Turning it on or off later starts or stops no report turn in a run that is going.
-- The page reads the flag of the process that serves it, `run --web` or `runs status --web`, whichever process runs the run. Off, a run that recorded reports shows no Gen entry, and its `report` events stay in the run folder. On, a run that wrote no report shows the Gen view with the run drawn by rule.
+- A run reads the flag and the [`gen.*` settings](configuration.md#every-setting) once, as it starts: `run`, `runs resume`, or `looprail mcp` from its own config file and environment, read again for each run. Changing them later changes nothing in a run that is going.
+- The page reads the flag and `gen.batch_seconds` of the process that serves it, `run --web` or `runs status --web`. Off, a run that recorded reports shows no Gen entry, and its `report` events stay in the run folder. On, a run that wrote no report shows the Gen view with every visual drawn.
 
 ## What a report is
 
-A report says what the run is doing, in the operator's own words, for a person who has not watched it. It tells the run rather than lists it: the page draws every step, item and round of the run itself, live, with every status, count, clock and icon.
+The page draws the run by itself, live: what runs now, every step, item and round, each status, count and clock, and what comes next. A report is the caption on those pictures: what matters, why, where to look, and a few stickers on parts of the run.
 
-- By default a report is a title and one `text` of one to three sentences, and nothing else.
-- A component more is for one part of the run that needs attention now, such as a failure, a step waiting on a person or a risk: one `section` with a one-line note, or one `callout`. A phase names what the step names do not, and only when it groups several steps.
-- A report has at most four components, at least one of them prose. It never has a component per step, a `steps`, `items` or `rounds` component that names every part of the run, or a list of steps written out in a `text`.
+```json
+{"v": 1,
+ "title": "Converting the archive; old exports trip on mixed dates",
+ "why":   "The two that stopped share one cause, so one fix should free both.",
+ "lens":  "flow",
+ "focus": "files",
+ "names": [{"ref": "files", "label": "each yearly export"}],
+ "marks": [{"ref": "request:q1", "tag": "do", "why": "answer first; later files have it too"},
+           {"ref": "files[8]", "tag": "cause", "why": "mixed date formats"}]}
+```
 
-- The operator reads no earlier run to decide how to report, keeps nothing per looprail file, and its instructions hold no example from a real looprail. Its nouns come from `run.outline`: the looprail's own names and descriptions.
-- A report is JSON, `{"v": 1, "title": "...", "body": [...]}`, posted with `report.post` and kept in `operator/reports.jsonl`. A later report replaces an earlier one on the page.
-- The title is at most 120 characters. An empty body is valid: the page then draws the whole run by rule under the title.
-- Every report is an `operator` event of kind `report`, carrying the report, so a page opened late, a replay and `runs status --web` read it from the run's events. The terminal and MCP do not draw it.
+| Key | The operator sets | The page does with it |
+| --- | --- | --- |
+| `title` | At most 70 characters: the state of play as an outcome, never the looprail's name or the run's title. | The hero's headline. With no report, the run's own title. |
+| `why` | One sentence, at most 200 characters, only for what no picture shows. | One line under the headline, with "operator · n min ago". |
+| `lens` | `flow`, `items`, `time` or `attention`. | Which visual leads. The tabs let a person pick another; the operator's pick is tagged. |
+| `focus` | One ref. | What the lens opens on, while nothing in it asks or failed. |
+| `names` | At most 6 of `{ref, label}`, a label at most 28 characters. | The label beside the step's own name, on every visual that draws it. |
+| `marks` | At most 5 of `{ref, tag, why}`: `tag` is `do`, `risk`, `cause`, `watch` or `slow`, `why` at most 60 characters. | A sticker on whatever draws that ref. One whose part changed state since the report fades and reads "as of the report". |
 
-## Its components
+- Every key but `v` and `title` is optional: `{"v": 1, "title": "..."}` is a good report of a quiet run.
+- The operator never types a status, a count, a time or an estimate, and never says which step runs now: the page owns every live value.
+- A mark on a part no visual draws is listed under the lens, with that part's live state.
+- A later report replaces the earlier one whole: nothing of the last report is drawn but what the new one says again.
+- The operator reads no earlier run, keeps nothing per looprail file, and its instructions hold no example from a real looprail. Its nouns come from `run.outline`.
+- Every report is an `operator` event of kind `report`, kept in `operator/reports.jsonl`, so a page opened late, a replay and `runs status --web` read it. The terminal and MCP do not draw it.
 
-| `el` | The operator sets | The page adds, live |
-| ---- | ----------------- | ------------------- |
-| `text` | `md`, Markdown of at most 600 characters. Raw HTML shows as text, and a link as its words. | Nothing. |
-| `section` | `label`; `icon`; `ref`, one step, item or round, or `refs`, several steps summed as one; `note`, one line of at most 160 characters; `fold`; `body`, at most 3 sections deep. | Its state, `k of n`, the time spent, the step under it live now, its links, and the latest note of its one step. |
-| `steps` | `of`: `""` for the run, a looprail step, or one item of one; `phases`: at most 8 of `{label, refs, icon}`, `refs` the steps of that looprail. | Each step with its kind's icon and state, each phase's state and live step, and the steps in no phase on their own. |
-| `items` | `ref`: a step with `for_each`; `label`: a pattern over `{label}`, `{n}` and `{item.<field>}`; `phases`; `show`: `rows` or `bar`. | A row per item, new ones included. Over 12, those that ask or failed, then those running, then a count of the rest. |
-| `rounds` | `ref`: a step with an `on_fail`, which can send the run back; `label`: a pattern over `{n}`. | A row per round, new ones included: its state, its time and the steps that ran in it. |
-| `callout` | `kind`: `needs-you`, `blocked`, `risk` or `info`; `md`, at most 300 characters; `ref`, a step or `request:<id>`. | The request's row while it is open, or the step's state, links and latest note. |
-| `facts` | `rows`: `{label, ref}`, each ref `input:<name>`, `output:<name>`, `state:<key>` or a step. | The value. The operator never types one. |
+## A body
 
-- A reference is a step's name, `outer/inner` for a step of a looprail step's run, `step[2]` for an item, `step@2` for a round, `request:<id>`, `input:<name>`, `output:<name>` or `state:<key>`, as `run.outline` writes it. A step of a looprail step that runs per item, without its item, stands for that step in each item.
-- A component that names a step, an item or a round links to it on the Simple page, `simple?pin=<loop path>`, and on the Expert page's Line, `expert?node=<loop path>`.
-- An `icon` is a step kind's: `shell`, `agent`, `shell-gate`, `agent-gate`, `decision-model`, `human`, `api`, `mcp`, `looprail` or `wait`. A section about one step gets that step's.
+`body` stays valid, so reports recorded before this format still draw, under the visuals. The operator's instructions teach two components of it: `steps` with `phases`, whose labels the rail map draws over the run's own steps, and `facts`, whose `show: "tiles"` draws at most 4 values as tiles beside the run's totals. A body holds at most 3 components.
+
+| `el` | Fields |
+| ---- | ------ |
+| `text` | `md`, at most 200 characters. |
+| `section` | `label`; `icon`; `ref` or `refs`; `note`, at most 100 characters; `fold`; `body`. |
+| `steps` | `of`: `""`, a looprail step or one item of one; `phases`: at most 8 of `{label, refs, icon}`. |
+| `items` | `ref`: a step with `for_each`; `label`; `phases`; `show`: `rows` or `bar`. |
+| `rounds` | `ref`: a step with an `on_fail`; `label`. |
+| `callout` | `kind`: `needs-you`, `blocked`, `risk` or `info`; `md`, at most 160 characters; `ref`. |
+| `facts` | `rows`: `{label, ref}`, each `input:<name>`, `output:<name>`, `output:<step>/<name>`, `state:<key>` or a step; `show`: `rows` or `tiles`. |
+
+- A reference is a step's name, `outer/inner` for a step of a looprail step's run, `step[2]` for an item, `step@2` for a round, `request:<id>`, `input:<name>`, `output:<name>`, `output:<step>/<name>` for one step's output while the run goes, or `state:<key>`, as `run.outline` writes it.
 - A web address shows only as a fact's value, from the run's own inputs, outputs or state.
 
 ## How it is checked
 
-`report.post` checks a report against the run with the same code the page draws it with, and answers with what it dropped and what it warns of, so the operator can fix them and post again, at most 3 times a turn.
+`report.post` checks a report against the run with the same code the page draws it with. A turn has 3 tries, and a refusal counts as one.
 
-- A report holds at most 40 components and 16 KB. One of more bytes, or of another version, is refused whole.
-- It drops an unknown component or field, `items` on a step with no `for_each` and `rounds` on a step with no `on_fail`. It drops a phase that names a step its looprail does not have, an icon outside the list, a text over its limit, and a label that holds a web address.
-- A reference to a part not in the run keeps its component, drawn as plain text marked `not in this run`, and is warned of. A section's `ref` and `refs` name steps, items or rounds, and a callout's `ref` also a request: one of another kind, such as `input:<name>`, is dropped, and its component drawn the same way.
-- It warns of a title or a text that states a count or a status, which goes out of date, of `steps` with no phases, which the page draws as well by itself, and of a step in two phases.
-- It warns of a report that is an inventory of the run: one of more than 4 components, and one that names 3 or more of the steps of a looprail, and at least 3 in 4 of them. A step counts as named when a component refers to it, to a part of it, or lists it in a phase.
+- On the first and second try it refuses a report with a text over its limit, or a title that opens with the looprail's name or the run's title, and saves nothing. Its answer names each cut, as "why: 262 characters, 62 over".
+- The third try is never refused: each text is cut at its last sentence end inside its limit, a title loses the name, and the report is saved.
+- It drops, with a line each: a mark, a name or a focus whose ref is no step, item, round or request of the run, a sixth mark, a seventh name, an unknown lens, and a focus that does not fit the lens, which the page then picks. An unknown tag becomes `watch`.
+- The title, `why`, labels and marks go through the count-and-status and web-address checks: a web address is dropped, and a count or a status warned of.
+- It warns, naming the words it matched, of: more than one sentence in `why`; 3 or more step names of one looprail in `why`; narration, as "then", "after that", "follows" or "once … has"; and a `why` or a mark that repeats the title or its step's description.
+- It also warns of more than 2 ids, as `#123` or a long hex, with no gloss in brackets, of over 50 words in all, and of a report equal to the last one.
+- A report holds at most 16 KB. One of more bytes, or of another version, is refused whole. The drops and warnings of a body are as before: an unknown component or field, a phase of no step, an inventory of a looprail's steps.
 
 ## When the operator writes one
 
-A report turn is its own kind of turn, in the notes lane, beside the status turn.
+A report turn is its own kind of turn, in the notes lane, beside the status turn. A report may be a new picture each time: another lens, focus, names and stickers, to show what matters most now.
 
-- The first is due one minute into the run. After it, one is due once something other than a clean pass happened: a step, nested ones included, failed, was retried or was sent back, or a request opened or closed.
-- Turns start at least 3 minutes apart, and what happens between is merged into the next. A run has at most 10, plus one as it ends. A report turn still queued as the run ends is dropped for the end's, and one running is ended. The end's report runs after the final note, and has a wait of its own once the final note's ends, one report turn, so a final note that takes its whole turn leaves it all the same. The run's exit is then at most one note turn and one report turn later.
-- Its prompt names what made it due, and carries the last report, which it revises, and the notes added since, newest last, at most 8 KB with the count of the older ones left out. The operator keeps the count of notes each report was written after, which the report holds as `notes`, so "since the last report" is a place in this run's `operator/notes.md`. It does not wait for note turns still queued: their notes go to the next report.
-- A report turn has a cap of its own, 2 minutes and 100,000 tokens, apart from `[operator.budget]`. `report.post` stays open once the turn nears its cap, as `status.post` does. One that runs out posts nothing more, and the next revises from where it left.
+- The first is due one minute into the run. After it, one is due after 5 updates or 5 minutes since the last report turn started, whichever comes first: `gen.report_after_updates` and `gen.report_every_minutes`, `0` turning that trigger off. An update is a step, nested ones included, that passed, failed, was retried or was sent back, or a request that opened or closed.
+- Turns start at least 1 minute apart. At most one waits: what becomes due while one waits or runs is carried by the one that waits, or the next, and its prompt names every update since the last report.
+- A run has at most 24 report turns, `gen.max_reports`, plus one as it ends. A turn that ends with the one word `unchanged` posts nothing and counts, and the page keeps the last report with its age.
+- A report redraws the page when its `lens` or `focus` differs from the last one's. A redraw is allowed once 3 minutes passed since the last report that redrew, the first included: `gen.redraw_every_minutes`, `0` for no limit. A new title, `why`, names or stickers on the same lens and focus are free.
+- `report.post` holds the rule: a report that redraws too soon is saved with the last report's lens and focus and its own words, and the answer says the redraw was held and for how long. It costs no extra try. The turn's prompt says whether it may redraw.
+- The prompt carries the last report, for reference only, and the notes added since, as the operator's evidence, at most 8 KB of the newest. The end's prompt asks for the outcome as the title, and one sentence on what a person should check or do next.
+- A report turn still queued as the run ends is dropped for the end's, and one running is ended. The end's report runs after the final note, with a wait of its own.
+- A report turn has a cap of its own, 2 minutes and 100,000 tokens, apart from `[operator.budget]`.
 
 ## Its tools
 
-The operator has two tools for its reports, beside those [The operator](operator.md#what-it-can-read-and-write) lists.
-
 | Tool | Kind | Gives |
 | ---- | ---- | ----- |
-| `run.outline` | read | This run as a tree: each step's ref, kind, state, rounds, send-backs and description, item counts and labels, each nested looprail's name and description, and the inputs, outputs and state keys. What passed or has not started is folded, and `open` lists a folded part whole. It reads this run alone. |
-| `report.post` | own | In a report turn: the report to `operator/reports.jsonl`, checked against the run, at most 3 times a turn. It answers with what it dropped and what it warns of. |
+| `run.outline` | read | This run as a tree: each step's ref, kind, state, rounds, send-backs and description, item counts and labels, each nested looprail's name and description, and the inputs, outputs and state keys. What passed or has not started is folded, and `open` lists a folded part whole. |
+| `report.post` | own | Posts the caption of the Gen view, replacing the earlier report. It refuses a report over a limit and says what to cut, and answers with what it dropped, warns of and held. |
 
 Folded, the outline of the deepest recorded run stays under 32 KB, about a ninth of a report turn's tokens. With `all`, which folds nothing, it can pass the 64 KB a tool result holds and be cut.

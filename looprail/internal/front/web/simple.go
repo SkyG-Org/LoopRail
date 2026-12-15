@@ -24,6 +24,9 @@ const (
 	// retimeEvery is how often a simple page is drawn again with no event,
 	// as its estimate moves with time.
 	retimeEvery = 5 * time.Second
+	// defaultGenBatch is how long the Gen view collects the live steps'
+	// activity before it sends it, unless gen.batch_seconds says otherwise.
+	defaultGenBatch = 2 * time.Second
 )
 
 func (w *Web) isExpertFirst() bool {
@@ -32,14 +35,14 @@ func (w *Web) isExpertFirst() bool {
 	return w.expertFirst
 }
 
-// simpleView is the Simple page as the run stands now, in its view view,
-// with the step or item pin pinned and the header's sections open names
-// open.
-func (w *Web) simpleView(view, pin, open string) simple.View {
+// simpleView is the Simple page as the run stands now, in its view view
+// on the lens lens, with the step or item pin pinned and the header's
+// sections open names open.
+func (w *Web) simpleView(view, lens, pin, open string) simple.View {
 	w.mu.Lock()
-	in := simple.Input{View: view, Gen: w.gen, Pin: pin, Open: open, Retitle: w.mayRetitle(), Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
+	in := simple.Input{View: view, Lens: lens, Gen: w.gen, Pin: pin, Open: open, Retitle: w.mayRetitle(), Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
 		Version: render.Version, UpdateURL: w.updateURL, Root: w.recorded}
-	if pin != "" {
+	if pin != "" || view == simple.ViewGen {
 		in.Lines = w.simpleLines()
 	}
 	if w.titled != nil {
@@ -59,9 +62,10 @@ func (w *Web) simpleView(view, pin, open string) simple.View {
 	return v
 }
 
-// simpleLines are the last lines each step wrote in the run it is on, as
-// the Steps panel of the simple page shows a running step's: only a page
-// with a stop pinned draws them. w.mu must be held.
+// simpleLines are the last lines each step wrote in the run it is on, with
+// when each was written, as the Steps panel of the simple page shows a
+// running step's and the Gen view's cards their last: only a page with a
+// stop pinned, or the Gen view, draws them. w.mu must be held.
 func (w *Web) simpleLines() map[string][]simple.Line {
 	out := map[string][]simple.Line{}
 	for name, ls := range w.live {
@@ -69,13 +73,13 @@ func (w *Web) simpleLines() map[string][]simple.Line {
 		if !ok {
 			continue
 		}
-		recent := ls.runOf(times.now).recent
+		recent := withinTimed(ls.lines, times.now.win, recentEntries)
 		if len(recent) == 0 {
 			continue
 		}
 		lines := make([]simple.Line, len(recent))
 		for i, l := range recent {
-			lines[i] = simple.Line{Item: l.Item, Kind: l.Kind, Text: l.Text}
+			lines[i] = simple.Line{Item: l.Item, Kind: l.Kind, Text: l.Text, At: l.at}
 		}
 		out[name] = lines
 	}
@@ -120,7 +124,7 @@ func (w *Web) serveSimple(rw http.ResponseWriter, r *http.Request) {
 		http.Redirect(rw, r, to, http.StatusFound)
 		return
 	}
-	page, err := simple.Page(w.simpleView(view, q.Get("pin"), q.Get("open")))
+	page, err := simple.Page(w.simpleView(view, q.Get("lens"), q.Get("pin"), q.Get("open")))
 	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
@@ -132,13 +136,21 @@ func (w *Web) serveSimple(rw http.ResponseWriter, r *http.Request) {
 // run's view changes and as time passes, as events of simple.Update, the
 // first with every part. A page that follows them counts as open, and the
 // run's end waits for it as for one that follows the events.
+//
+// On the Gen view a change of state goes out at once, within redrawEvery:
+// a step that starts, passes, fails or is sent back, an item, a request
+// that opens or closes, a report. The live steps' activity, their last
+// lines and their counts, is batched: a change of the ActivityParts alone,
+// with the same live key, opens a window of w.genBatch from that first
+// change, and the window's end sends the newest of each part at once. A
+// change of state inside a window sends the activity waiting with it.
 func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(rw)
 	h := rw.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store")
 	q := r.URL.Query()
-	pin, view := q.Get("pin"), q.Get("view")
+	pin, view, lens := q.Get("pin"), q.Get("view"), q.Get("lens")
 	// A page that draws only some of the parts, as the Expert page draws
 	// the header's Ask Operator control, inputs and status bar, names them.
 	var only []string
@@ -154,6 +166,7 @@ func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 	}
 	w.watching++
 	w.stir()
+	batch := w.genBatch
 	w.mu.Unlock()
 	defer func() {
 		w.mu.Lock()
@@ -166,27 +179,59 @@ func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 	}()
 	rw.WriteHeader(http.StatusOK)
 	sent := map[string]string{}
-	push := func() (bool, error) {
-		u, err := simple.UpdateOf(w.simpleView(view, pin, ""))
+	liveKey := ""
+	// window is the batch window's end, nil while none is open.
+	var window <-chan time.Time
+	var timer *time.Timer
+	closeWindow := func() {
+		if timer != nil {
+			timer.Stop()
+		}
+		timer, window = nil, nil
+	}
+	defer closeWindow()
+	// push sends what changed; with hold, a change of activity alone waits
+	// for the batch window, which it opens when none is.
+	// redrawn and active are the channels a change closes, taken before
+	// each render, so a change during one wakes the next.
+	var redrawn, active chan struct{}
+	push := func(hold bool) (bool, error) {
+		w.mu.Lock()
+		redrawn, active = w.redrawn, w.active
+		w.mu.Unlock()
+		v := w.simpleView(view, lens, pin, "")
+		u, err := simple.UpdateOf(v)
 		if err != nil {
 			return false, err
 		}
 		if only != nil {
 			maps.DeleteFunc(u.Parts, func(name, _ string) bool { return !slices.Contains(only, name) })
 		}
-		changed := false
+		changed := map[string]string{}
 		for name, html := range u.Parts {
-			if last, ok := sent[name]; ok && last == html {
-				delete(u.Parts, name)
-				continue
+			if last, ok := sent[name]; !ok || last != html {
+				changed[name] = html
 			}
-			sent[name], changed = html, true
 		}
 		head := u.Title + "\x00" + u.Icon + "\x00" + u.End + "\x00" + strconv.Itoa(u.Needs)
-		if !changed && sent[""] == head {
+		key := v.LiveKey()
+		activity := len(changed) > 0 && sent[""] == head && key == liveKey && !slices.ContainsFunc(slices.Collect(maps.Keys(changed)), func(name string) bool {
+			return !slices.Contains(simple.ActivityParts, name)
+		})
+		if hold && activity && v.Gen != nil {
+			if window == nil {
+				timer = time.NewTimer(batch)
+				window = timer.C
+			}
 			return false, nil
 		}
-		sent[""] = head
+		if len(changed) == 0 && sent[""] == head {
+			return false, nil
+		}
+		closeWindow()
+		maps.Copy(sent, changed)
+		sent[""], liveKey = head, key
+		u.Parts = changed
 		b, err := json.Marshal(u)
 		if err != nil {
 			return false, err
@@ -196,24 +241,26 @@ func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 		}
 		return true, rc.Flush()
 	}
-	if _, err := push(); err != nil {
+	if _, err := push(false); err != nil {
 		return
 	}
 	tick := time.NewTicker(retimeEvery)
 	defer tick.Stop()
 	for {
-		w.mu.Lock()
-		redrawn := w.redrawn
-		w.mu.Unlock()
+		if view != simple.ViewGen {
+			active = nil
+		}
 		select {
 		case <-redrawn:
-			select {
-			case <-time.After(redrawEvery):
-			case <-r.Context().Done():
+		case <-active:
+		case <-window:
+			timer, window = nil, nil
+			if _, err := push(false); err != nil {
 				return
 			}
+			continue
 		case <-finished:
-			_, err := push()
+			_, err := push(false)
 			finished = nil
 			w.pages.Done()
 			if err != nil {
@@ -221,7 +268,7 @@ func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 			}
 			continue
 		case <-tick.C:
-			wrote, err := push()
+			wrote, err := push(true)
 			if err == nil && !wrote {
 				_, err = io.WriteString(rw, ": keep-alive\n\n")
 				if err == nil {
@@ -233,12 +280,17 @@ func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 			}
 			continue
 		case <-w.closing:
-			push()
+			push(false)
 			return
 		case <-r.Context().Done():
 			return
 		}
-		if _, err := push(); err != nil {
+		select {
+		case <-time.After(redrawEvery):
+		case <-r.Context().Done():
+			return
+		}
+		if _, err := push(true); err != nil {
 			return
 		}
 	}

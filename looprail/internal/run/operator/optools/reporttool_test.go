@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/gen"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
@@ -133,5 +135,78 @@ func TestReportPostAnswersWithItsDropsAndWarnings(t *testing.T) {
 	c.call("report.post", report, &out)
 	if msg := c.fails("report.post", report); !strings.Contains(msg, "most a turn posts") {
 		t.Errorf("a fourth post: %s", msg)
+	}
+}
+
+// report.post refuses a why over its limit on a turn's first and second
+// try, naming the excess and saving nothing, and saves it cut on the
+// third; each counts as a try.
+func TestReportPostRefusesThenCuts(t *testing.T) {
+	c, dir, _, _ := replayRun(t, "ci_fix", 186)
+	startTurn(t, dir, operator.TurnReport)
+	why := strings.Repeat("The checks wait on one flaky test. ", 8)
+	report := map[string]any{"v": 1, "title": "The build waits on one flaky test", "why": why}
+	n := len(strings.TrimSpace(why))
+	for try := 1; try <= 2; try++ {
+		if msg := c.fails("report.post", report); !strings.Contains(msg, "why: "+strconv.Itoa(n)+" characters, "+strconv.Itoa(n-gen.MaxWhy)+" over") || !strings.Contains(msg, "try "+strconv.Itoa(try)+" of 3") {
+			t.Errorf("try %d: %s", try, msg)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, operator.Dir, "reports.jsonl")); err == nil {
+		t.Error("a refused report was saved")
+	}
+	var out reportPostOut
+	c.call("report.post", report, &out)
+	reps := savedReports(t, dir)
+	if len(reps) != 1 || len(reps[0].Why) > gen.MaxWhy || !strings.HasSuffix(reps[0].Why, "test.") {
+		t.Errorf("the third try saved %+v", reps)
+	}
+	if msg := c.fails("report.post", report); !strings.Contains(msg, "most a turn posts") {
+		t.Errorf("a fourth try: %s", msg)
+	}
+}
+
+func savedReports(t *testing.T, dir string) []gen.Report {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, operator.Dir, "reports.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []gen.Report
+	for line := range strings.Lines(string(b)) {
+		r, err := gen.Parse([]byte(line))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// A report that changes the lens or the focus within the redraw interval
+// of the last that did is saved with that report's lens and focus and its
+// own words; after the interval, or with no limit, it redraws.
+func TestReportPostHoldsARedrawThatComesTooSoon(t *testing.T) {
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	first := gen.Report{Title: "a", Lens: gen.LensFlow, Focus: "draft", Posted: at, Drawn: at}
+	for _, c := range []struct {
+		name   string
+		after  time.Duration
+		every  time.Duration
+		redraw bool
+	}{{"2 min after", 2 * time.Minute, 3 * time.Minute, false}, {"3 min after", 3 * time.Minute, 3 * time.Minute, true}, {"no limit", time.Second, 0, true}} {
+		rep := gen.Report{Title: "b", Why: "c", Lens: gen.LensTime, Focus: "review", Marks: []gen.Mark{{Ref: "draft", Tag: gen.TagWatch}}}
+		now := at.Add(c.after)
+		held := redraw(&rep, &first, c.every, now)
+		switch {
+		case c.redraw && (held != "" || rep.Lens != gen.LensTime || !rep.Drawn.Equal(now)):
+			t.Errorf("%s: held %q, %+v", c.name, held, rep)
+		case !c.redraw && (!strings.Contains(held, "1m0s more") || rep.Lens != gen.LensFlow || rep.Focus != "draft" || rep.Title != "b" || len(rep.Marks) != 1 || !rep.Drawn.Equal(at)):
+			t.Errorf("%s: held %q, %+v", c.name, held, rep)
+		}
+	}
+	same := gen.Report{Title: "d", Lens: gen.LensFlow, Focus: "draft"}
+	if held := redraw(&same, &first, 3*time.Minute, at.Add(time.Minute)); held != "" || !same.Drawn.Equal(at) {
+		t.Errorf("a revision on the same lens and focus: %q, %+v", held, same)
 	}
 }

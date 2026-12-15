@@ -13,13 +13,13 @@ import (
 )
 
 // The report turns of the web page's Gen view: the first is due reportFirst
-// into the run, then one when something other than a clean pass happened,
-// at least reportGap from the start of the last, at most mostReports a
-// run, and one more as the run ends.
+// into the run; each later one after the updates or the time the settings
+// gen.report_after_updates and gen.report_every_minutes say, whichever
+// comes first, and at least reportGap from the start of the last; at most
+// gen.max_reports a run, and one more as the run ends.
 const (
 	reportFirst = time.Minute
-	reportGap   = 3 * time.Minute
-	mostReports = 10
+	reportGap   = time.Minute
 )
 
 // A report turn's cap, its own and above a status turn's, since it reads
@@ -33,40 +33,58 @@ const (
 // turn's prompt carries, the newest.
 const notesBytes = 8 << 10
 
-// mostWhys is how many of the changes a report is due for its prompt names,
-// the latest.
-const mostWhys = 8
+// mostWhys is how many of the updates since the last report its prompt
+// names, the latest; it counts the rest.
+const mostWhys = 20
 
-// reportPlan says when report turns are due.
+// reportPlan says when report turns are due: the first first into the run,
+// each later one after updates since the last report turn started, or
+// every after it, whichever is first, a zero leaving that trigger off, and
+// never less than gap after it; at most most a run.
 type reportPlan struct {
-	first, gap time.Duration
-	most       int
+	first, gap, every time.Duration
+	after, most       int
 }
 
 // next is when the next report turn may start, for a run that started at
 // start, whose latest report turn started at last, zero for none, which
-// took taken report turns, and in which want says something other than a
-// clean pass happened since: the first at first into the run, whatever
-// happened, and each later one once something happened, gap after the
-// last. It is false when none is due, or the run took its most.
-func (p reportPlan) next(start, last time.Time, taken int, want bool) (time.Time, bool) {
+// took taken report turns, with updates updates since: false when none is
+// due, or the run took its most.
+func (p reportPlan) next(start, last time.Time, taken, updates int) (time.Time, bool) {
 	switch {
 	case taken >= p.most:
 		return time.Time{}, false
 	case last.IsZero():
 		return start.Add(p.first), true
-	case !want:
+	}
+	var at time.Time
+	due := false
+	if p.after > 0 && updates >= p.after {
+		at, due = last, true
+	}
+	if p.every > 0 && !due {
+		at, due = last.Add(p.every), true
+	}
+	if !due {
 		return time.Time{}, false
 	}
-	return last.Add(p.gap), true
+	return later(at, last.Add(p.gap)), true
 }
 
-// wantReport notes that why happened, which makes a report due, and
-// schedules it. o.mu must be held.
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+// wantReport notes that why happened, an update that counts toward the
+// next report turn, and schedules it. o.mu must be held.
 func (o *Operator) wantReport(why string) {
 	if o.noReports || o.reportsOver || o.state != live {
 		return
 	}
+	o.reportUpdates++
 	o.reportWhys = append(o.reportWhys, why)
 	if len(o.reportWhys) > mostWhys {
 		o.reportWhys = slices.Delete(o.reportWhys, 0, len(o.reportWhys)-mostWhys)
@@ -75,13 +93,14 @@ func (o *Operator) wantReport(why string) {
 }
 
 // scheduleReport queues the report turn due now, or arms the report timer
-// for when it is. None is queued while one is queued or runs: what happens
-// meanwhile is merged into the next. o.mu must be held.
+// for when it is. At most one report turn waits: none is queued while one
+// is queued or runs, and what happens meanwhile is carried by the one
+// that waits, or the next. o.mu must be held.
 func (o *Operator) scheduleReport() {
 	if o.noReports || o.reportsOver || o.state != live || o.ctx == nil || o.reporting() {
 		return
 	}
-	at, ok := o.reports.next(o.reportStart, o.reportLast, o.reportTurns, len(o.reportWhys) > 0)
+	at, ok := o.reports.next(o.reportStart, o.reportLast, o.reportTurns, o.reportUpdates)
 	if !ok {
 		return
 	}
@@ -111,13 +130,14 @@ func (o *Operator) reporting() bool {
 }
 
 // startReport notes that a report turn starts now and counts it once,
-// unless it is the run's end's, and gives it what it is due for and the
-// notes it starts after.
+// unless it is the run's end's, and gives it the updates it carries and
+// the notes it starts after.
 func (o *Operator) startReport(j *job) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	j.whys = append(j.whys, o.reportWhys...)
-	o.reportWhys = nil
+	j.updates += o.reportUpdates
+	o.reportWhys, o.reportUpdates = nil, 0
 	o.reportLast = time.Now()
 	if !j.final && !j.counted {
 		o.reportTurns++
@@ -138,9 +158,15 @@ func (o *Operator) reported(j *job) {
 	o.reportedNotes = max(o.reportedNotes, j.notesTo)
 }
 
-// unclean says ev is something other than a clean pass, which makes a
-// report due: a step or an item that failed, was retried or sent back, or
-// passed only after that.
+// update says ev is an update that counts toward the next report turn: a
+// step or an item, nested ones included, that passed, failed, was retried
+// or was sent back.
+func update(ev engine.Event) bool {
+	return ev.Status == engine.Passed || unclean(ev)
+}
+
+// unclean says ev is something other than a clean pass: a step or an item
+// that failed, was retried or sent back, or passed only after that.
 func unclean(ev engine.Event) bool {
 	switch ev.Status {
 	case engine.Failed:
@@ -151,8 +177,8 @@ func unclean(ev engine.Event) bool {
 	return false
 }
 
-// uncleanWhy says what ev did, as a report turn's prompt names it.
-func uncleanWhy(ev engine.Event) string {
+// updateWhy says what ev did, as a report turn's prompt names it.
+func updateWhy(ev engine.Event) string {
 	unit := stepKey(ev.Step, ev.Item)
 	switch {
 	case ev.Status == engine.Failed:
@@ -161,23 +187,52 @@ func uncleanWhy(ev engine.Event) string {
 		return fmt.Sprintf("%s runs again, retry %d.", unit, ev.Retry)
 	case ev.Loops > 1 && ev.Status == engine.Running:
 		return fmt.Sprintf("%s runs again, round %d.", unit, ev.Loops)
+	case !unclean(ev):
+		return fmt.Sprintf("%s %s.", unit, ev.Status)
 	}
 	return fmt.Sprintf("%s %s after a retry or a send-back.", unit, ev.Status)
 }
 
+// lastDrawn is the lens and the focus of the report r and when they were
+// first posted, as report.post stamps it.
+type lastDrawn struct {
+	Lens   string    `json:"lens"`
+	Focus  string    `json:"focus"`
+	Drawn  time.Time `json:"drawn"`
+	Posted time.Time `json:"posted"`
+}
+
+// redrawLine says whether j's report may change the lens and the focus of
+// the last, as report.post holds it: one redraw once every redrawEvery.
+func (o *Operator) redrawLine(last json.RawMessage, now time.Time) string {
+	var d lastDrawn
+	json.Unmarshal(last, &d)
+	drawn := d.Drawn
+	if drawn.IsZero() {
+		drawn = d.Posted
+	}
+	if wait := drawn.Add(o.redrawEvery).Sub(now); o.redrawEvery > 0 && wait > 0 {
+		return fmt.Sprintf("Keep the lens and focus of your last report; you may redraw in %d min. A new title, why, names and stickers on the same lens and focus are free.\n", int((wait+time.Minute-1)/time.Minute))
+	}
+	return "You may redraw: pick another lens and focus if something else matters more now.\n"
+}
+
 // reportPrompt is the prompt of j, a report turn: what it is due for, the
-// notes added since the last report, at most notesBytes of the newest, and
-// the last report it revises.
+// notes added since the last report, at most notesBytes of the newest, the
+// last report it may keep or replace, and whether it may redraw.
 func (o *Operator) reportPrompt(j *job) string {
 	var b strings.Builder
 	b.WriteString(headReport + "\n\n")
 	switch {
 	case j.final:
-		b.WriteString("The run ended. Write its last report: say how it ended and what it did, in a few sentences.\n")
+		b.WriteString("The run ended. Write its last report: the outcome as the title, and one sentence on what a person should check or do next, if anything.\n")
 	case len(j.whys) == 0:
-		b.WriteString("This is a routine report: the run's first, or the one after a quiet spell.\n")
+		b.WriteString("This is a routine report: the run's first, or the one after a quiet spell. When your last report is still true and nothing new needs a person, post nothing and end the turn with the one word `unchanged`.\n")
 	default:
 		b.WriteString("A report is due for what happened since your last one:\n\n")
+		if left := j.updates - len(j.whys); left > 0 {
+			fmt.Fprintf(&b, "- (%d earlier updates left out)\n", left)
+		}
 		for _, w := range j.whys {
 			b.WriteString("- " + w + "\n")
 		}
@@ -187,24 +242,28 @@ func (o *Operator) reportPrompt(j *job) string {
 	from := min(j.notesFrom, len(notes))
 	b.WriteString(notesSince(notes[from:]))
 	if reps, err := o.folder.Reports(); err == nil && len(reps) > 0 {
-		fmt.Fprintf(&b, "\nYour last report, which this one replaces:\n\n```json\n%s\n```\n", reps[len(reps)-1])
+		last := reps[len(reps)-1]
+		fmt.Fprintf(&b, "\nYour last report, for reference only: keep it, change it, or replace it whole with a different lens, focus and stickers when something else matters more now.\n\n```json\n%s\n```\n\n", last)
+		b.WriteString(o.redrawLine(last, time.Now()))
 	} else {
 		b.WriteString("\nYou have posted no report on this run yet.\n")
 	}
 	fmt.Fprintf(&b, `
-Revise your report from these and run.outline, as the section "Progress
+Write your report from these and run.outline, as the section "Progress
 reports" of your brief says: do not read the run again beyond the outline.
-Post it with report.post; when it answers with what it dropped or warns of,
-fix them and post once more. This turn has a budget of its own, %d seconds
-and %d tokens: read the outline, post and end the turn. Never answer, cancel
-or resume anything.
+Post it with report.post; it refuses a report over a limit and says what to
+cut, so cut and post once more. Post nothing when your last report is still
+true and nothing new needs a person: end the turn with the one word
+unchanged. This turn has a budget of its own, %d seconds and %d tokens:
+read the outline, post and end the turn. Never answer, cancel or resume
+anything.
 `, int(o.reportLimit.Seconds()), reportTokens)
 	return b.String()
 }
 
 // notesSince are the notes added since the last report as a report turn's
 // prompt lists them, newest last: at most notesBytes of the newest, with
-// the count of the older ones left out.
+// the count of the older ones left out. They are the turn's evidence.
 func notesSince(notes []operator.Note) string {
 	if len(notes) == 0 {
 		return "\nNo note was added since your last report.\n"
@@ -229,7 +288,7 @@ func notesSince(notes []operator.Note) string {
 	}
 	slices.Reverse(lines)
 	var b strings.Builder
-	b.WriteString("\nThe notes added since your last report, newest last:\n\n")
+	b.WriteString("\nThe notes added since your last report, newest last: your evidence, not text to summarise.\n\n")
 	if left > 0 {
 		fmt.Fprintf(&b, "(%d older notes left out)\n", left)
 	}

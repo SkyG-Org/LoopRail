@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -257,6 +258,140 @@ func TestGenIsServedOnlyForARunWithAnOperatorAndTheFlag(t *testing.T) {
 					t.Errorf("flag %v, operator %v, ended %v: the Simple page offers Gen", flag, op, ended)
 				}
 			}
+		}
+	}
+}
+
+// genStream opens the Gen view's stream of a and sends what it hears, with
+// when it streamed each.
+type streamed struct {
+	at time.Time
+	u  simple.Update
+}
+
+func genStream(t *testing.T, a *attached) <-chan streamed {
+	t.Helper()
+	srv := httptest.NewServer(a.w.Handler())
+	t.Cleanup(srv.Close)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/test/view?view=gen", nil)
+	req.Host = "127.0.0.1:1"
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { resp.Body.Close() })
+	out := make(chan streamed, 100)
+	go func() {
+		defer close(out)
+		sc := bufio.NewScanner(resp.Body)
+		sc.Buffer(make([]byte, 64<<10), 4<<20)
+		for sc.Scan() {
+			if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+				var u simple.Update
+				if json.Unmarshal([]byte(data), &u) == nil {
+					out <- streamed{at: time.Now(), u: u}
+				}
+			}
+		}
+	}()
+	return out
+}
+
+// On the Gen view, four agents that each write a line every tenth of a
+// window reach the page at most once a window, each update with all four
+// cards' newest lines; a step that fails in the middle of a window shows
+// as failed at once, with the activity that waited.
+func TestTheGenViewBatchesActivity(t *testing.T) {
+	const batch = 600 * time.Millisecond
+	a := attachTo(t, t.TempDir())
+	a.w.flushWait = 0
+	started := time.Now().Add(-time.Minute)
+	agents := []string{"north", "south", "east", "west"}
+	var steps []events.DesignStep
+	evs := []any{events.Run{Event: "run", State: events.RunRunning, Controls: true, Operator: true}}
+	for _, name := range agents {
+		steps = append(steps, events.DesignStep{Step: name, Kind: "agent"})
+	}
+	evs = append(evs, events.Design{Event: "design", Looprail: "four", Steps: steps})
+	for _, name := range agents {
+		evs = append(evs, events.Step{Event: "step", Step: name, Status: "running", Loops: 1, Started: &started})
+	}
+	a.feed(t, evs...)
+	if err := a.w.Begin(Page{Gen: true, GenBatch: batch}); err != nil {
+		t.Fatal(err)
+	}
+	stream := genStream(t, a)
+	select {
+	case <-stream:
+	case <-time.After(30 * time.Second):
+		t.Fatal("no first update")
+	}
+	write := func(n int) {
+		a.w.mu.Lock()
+		defer a.w.mu.Unlock()
+		for _, name := range agents {
+			a.w.line(a.w.liveOf(name), name, nil, "tool", name+" call "+strconv.Itoa(n), time.Now())
+		}
+	}
+	var got []streamed
+	collect := func(until time.Time) {
+		for {
+			select {
+			case h := <-stream:
+				got = append(got, h)
+			case <-time.After(time.Until(until)):
+				return
+			}
+		}
+	}
+	begin := time.Now()
+	for n := 1; n <= 30; n++ {
+		write(n)
+		collect(time.Now().Add(batch / 10))
+	}
+	collect(time.Now().Add(2 * batch))
+	var activity []streamed
+	for _, h := range got {
+		if _, ok := h.u.Parts["genlive"]; ok {
+			activity = append(activity, h)
+		}
+	}
+	if len(activity) == 0 || len(activity) > int(time.Since(begin)/batch)+1 {
+		t.Fatalf("%d activity updates in %v, windows of %v", len(activity), time.Since(begin), batch)
+	}
+	for i := 1; i < len(activity); i++ {
+		if gap := activity[i].at.Sub(activity[i-1].at); gap < batch-batch/4 {
+			t.Errorf("activity updates %d and %d are %v apart, under a window of %v", i, i+1, gap, batch)
+		}
+	}
+	last := activity[len(activity)-1].u.Parts["genlive"]
+	for _, name := range agents {
+		if !strings.Contains(last, name+" call 30") {
+			t.Errorf("the last activity update has no newest line of %s", name)
+		}
+	}
+	// A failure in the middle of a window goes out at once.
+	write(31)
+	time.Sleep(batch / 3)
+	failedAt := time.Now()
+	a.feed(t, events.Step{Event: "step", Step: "north", Status: "failed", Loops: 1, Started: &started, Finished: &failedAt, Error: "exit 1"})
+	for {
+		select {
+		case h := <-stream:
+			if !strings.Contains(h.u.Parts["genlive"]+h.u.Parts["gen"], "st-stopped") && !strings.Contains(h.u.Parts["genlive"]+h.u.Parts["gen"], "st-failed") {
+				continue
+			}
+			if d := h.at.Sub(failedAt); d > redrawEvery+batch/2 {
+				t.Errorf("the failure took %v to show", d)
+			}
+			if !strings.Contains(h.u.Parts["genlive"], "south call 31") {
+				t.Errorf("the failure's update has no activity that waited")
+			}
+			return
+		case <-time.After(10 * time.Second):
+			t.Fatal("the failure never showed")
 		}
 	}
 }

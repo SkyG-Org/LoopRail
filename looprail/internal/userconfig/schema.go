@@ -107,6 +107,7 @@ func buildKeys() []Key {
 		{Name: KeyColorVision, Type: String, Default: ColorVisions[0],
 			Doc: "The colour vision the run pages move the kind and state colours apart for: none, protanopia, deuteranopia or tritanopia. Their Theme dialog sets it.", check: oneOf(ColorVisions)},
 	}
+	keys = append(keys, genKeys()...)
 	defaults := spec.DefaultKindLimits(runtime.NumCPU())
 	for _, kind := range spec.KindLimitKeys {
 		def := strconv.Itoa(defaults[kind])

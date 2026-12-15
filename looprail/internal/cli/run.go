@@ -21,6 +21,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 type runOptions struct {
@@ -83,6 +84,8 @@ type runOptions struct {
 	// gen is the flag features.gen, which applySettings reads: the run's
 	// operator writes reports, and the page offers the Gen view.
 	gen bool
+	// genSettings are the settings gen.*, which applySettings reads too.
+	genSettings userconfig.Gen
 	// planned is the plan that updates the looprail, made at most once in
 	// the process: every copy of the options shares it.
 	planned *runPlan
@@ -94,7 +97,7 @@ func (o runOptions) run() runner.Options {
 		Path: o.path, Inputs: o.inputs, Dir: o.dir, Mode: o.mode, Force: o.force, Redo: o.redo,
 		Limits: o.limits, Kinds: o.kinds, Sets: o.sets, Via: o.via(), Loaded: o.loaded, Confirm: o.confirm,
 		Unattended: o.unattended, Migrate: o.migrateMode(),
-		Notify: o.notifySettings(), KillAfter: o.stopWithParent, Gen: o.gen,
+		Notify: o.notifySettings(), KillAfter: o.stopWithParent, Gen: o.gen, GenSettings: &o.genSettings,
 	}
 }
 

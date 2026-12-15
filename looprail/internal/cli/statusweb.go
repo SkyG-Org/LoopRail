@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
@@ -22,7 +23,7 @@ import (
 // Simple or the Expert page, as web.first_page says. gen offers the Gen
 // view, as the flag features.gen says in this process, whichever process
 // runs the run.
-func statusWeb(ctx context.Context, dir, addr, first string, gen bool, errs *ui.Out, h webHooks) int {
+func statusWeb(ctx context.Context, dir, addr, first string, gen bool, batch time.Duration, errs *ui.Out, h webHooks) int {
 	if _, err := webAddr(addr); err != nil {
 		errs.Error(err.Error())
 		return 2
@@ -63,7 +64,7 @@ func statusWeb(ctx context.Context, dir, addr, first string, gen bool, errs *ui.
 			}
 			w.Sync()
 		}
-		if err := w.Begin(web.Page{UpdateURL: updateURL(), ExpertFirst: first == userconfig.FirstPageExpert, Gen: gen, Themes: webThemes(processEnviron())}); err != nil {
+		if err := w.Begin(web.Page{UpdateURL: updateURL(), ExpertFirst: first == userconfig.FirstPageExpert, Gen: gen, GenBatch: batch, Themes: webThemes(processEnviron())}); err != nil {
 			errs.Error(err.Error())
 			return 2
 		}

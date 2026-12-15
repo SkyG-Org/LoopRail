@@ -9,6 +9,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -77,6 +78,10 @@ type Page struct {
 	// selector has no Gen entry, and simple?view=gen sends the page to
 	// the Simple page, even for a run that recorded reports.
 	Gen bool
+	// GenBatch is how long the Gen view collects the live steps' activity, the
+	// setting gen.batch_seconds, before it sends it; zero is
+	// defaultGenBatch.
+	GenBatch time.Duration
 	// Themes reads and saves the look the pages show, which their Theme
 	// dialog picks.
 	Themes Themes
@@ -206,8 +211,12 @@ type Web struct {
 	// changed, so each simple page draws it again.
 	expertFirst bool
 	updateURL   string
-	// gen offers the Gen view, as Page.Gen says.
-	gen bool
+	// gen offers the Gen view, as Page.Gen says, and genBatch is its
+	// batch window. active is closed, and made again, whenever a step
+	// writes a line, which only the Gen view draws as it goes.
+	gen      bool
+	genBatch time.Duration
+	active   chan struct{}
 	// themes reads and saves the pages' look.
 	themes  Themes
 	waits   *simple.Waits
@@ -225,7 +234,7 @@ func New(addr, token string, ready func(url string)) *Web {
 		uploadBytes: map[string]int64{}, answering: map[string]string{}, reserved: map[string]inFlight{}, uploadTotal: askhuman.MaxUploadTotal,
 		states: map[string]*stateView{}, startStates: map[string]bool{}, finished: make(chan struct{}), reflectWait: reflectWait, tailEvery: tailEvery,
 		closing: make(chan struct{}), stirred: make(chan struct{}), attached: make(chan struct{}),
-		waits: simple.NewWaits(time.Now()), redrawn: make(chan struct{}),
+		waits: simple.NewWaits(time.Now()), redrawn: make(chan struct{}), active: make(chan struct{}),
 	}
 	w.model = attach.Adapt(w)
 	w.view.run = runView{State: events.RunRunning}
@@ -249,7 +258,7 @@ func (w *Web) Begin(p Page) error {
 	w.mu.Lock()
 	w.page, w.kinds, w.given = page, p.Kinds, p.Given
 	w.expertFirst, w.updateURL, w.themes = p.ExpertFirst, p.UpdateURL, p.Themes
-	w.gen = p.Gen
+	w.gen, w.genBatch = p.Gen, cmp.Or(p.GenBatch, defaultGenBatch)
 	w.refreshRun()
 	w.mu.Unlock()
 	if w.ready != nil {

@@ -13,60 +13,91 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
-// The report turns keep their three limits whatever the run does: the
-// first one minute into the run, never two less than three minutes apart,
-// and at most ten, the end's left out; a quiet run has its first alone.
+// The report turns keep their limits whatever the run does: the first one
+// minute into the run, then one after five updates or five minutes since
+// the last started, whichever is first, never two less than a minute
+// apart, and at most gen.max_reports, the end's left out. With both
+// triggers off a run has its first alone.
 func TestReportTurnsKeepTheirLimits(t *testing.T) {
-	p := reportPlan{first: reportFirst, gap: reportGap, most: mostReports}
+	gen := userconfig.DefaultGen()
 	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
-	for _, busy := range []bool{true, false} {
+	for _, c := range []struct {
+		name         string
+		every        time.Duration
+		after        int
+		updateEvery  time.Duration
+		want         int
+		wantGap      time.Duration
+		withinMinute bool
+	}{
+		{"busy", gen.ReportEvery, gen.ReportAfterUpdates, 10 * time.Second, gen.MaxReports, reportGap, false},
+		{"quiet", gen.ReportEvery, gen.ReportAfterUpdates, 0, gen.MaxReports, gen.ReportEvery, false},
+		{"quiet, every 2 minutes", 2 * time.Minute, gen.ReportAfterUpdates, 0, gen.MaxReports, 2 * time.Minute, false},
+		{"both off", 0, 0, 10 * time.Second, 1, 0, false},
+	} {
+		p := reportPlan{first: reportFirst, gap: reportGap, every: c.every, after: c.after, most: gen.MaxReports}
 		var taken []time.Time
 		var last time.Time
-		// Something other than a clean pass happens every ten seconds of a
-		// busy run's two hours.
-		for now := start; now.Before(start.Add(2 * time.Hour)); now = now.Add(10 * time.Second) {
-			at, ok := p.next(start, last, len(taken), busy)
+		updates := 0
+		for now := start; now.Before(start.Add(3 * time.Hour)); now = now.Add(10 * time.Second) {
+			if c.updateEvery > 0 && now.Sub(start)%c.updateEvery == 0 {
+				updates++
+			}
+			at, ok := p.next(start, last, len(taken), updates)
 			if ok && !now.Before(at) {
 				taken = append(taken, now)
-				last = now
+				last, updates = now, 0
 			}
 		}
-		switch {
-		case len(taken) == 0 || !taken[0].Equal(start.Add(reportFirst)):
-			t.Errorf("busy %v: the first report at %v", busy, taken)
-		case busy && len(taken) != mostReports:
-			t.Errorf("a busy run took %d report turns, want %d", len(taken), mostReports)
-		case !busy && len(taken) != 1:
-			t.Errorf("a quiet run took %d report turns", len(taken))
+		if len(taken) == 0 || !taken[0].Equal(start.Add(reportFirst)) || len(taken) != c.want {
+			t.Errorf("%s: %d report turns, the first at %v; want %d, the first a minute in", c.name, len(taken), taken, c.want)
+			continue
 		}
 		for i := 1; i < len(taken); i++ {
-			if gap := taken[i].Sub(taken[i-1]); gap < reportGap {
-				t.Errorf("busy %v: report turns %d and %d are %v apart", busy, i, i+1, gap)
+			if gap := taken[i].Sub(taken[i-1]); gap != c.wantGap {
+				t.Errorf("%s: report turns %d and %d are %v apart, want %v", c.name, i, i+1, gap, c.wantGap)
 			}
 		}
 	}
 }
 
-// What makes a report due is anything other than a clean pass.
-func TestWhatMakesAReportDue(t *testing.T) {
+// A report turn is due after the fifth update since the last started,
+// even before five minutes passed.
+func TestTheFifthUpdateMakesAReportDue(t *testing.T) {
+	gen := userconfig.DefaultGen()
+	p := reportPlan{first: reportFirst, gap: reportGap, every: gen.ReportEvery, after: gen.ReportAfterUpdates, most: gen.MaxReports}
+	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	last := start.Add(reportFirst)
+	if at, _ := p.next(start, last, 1, 4); !at.Equal(last.Add(gen.ReportEvery)) {
+		t.Errorf("four updates: due at %v", at)
+	}
+	if at, _ := p.next(start, last, 1, 5); !at.Equal(last.Add(reportGap)) {
+		t.Errorf("five updates: due at %v, want a minute after the last", at)
+	}
+}
+
+// What counts as an update is a step or an item, nested ones included,
+// that passed, failed, was retried or was sent back.
+func TestWhatCountsAsAnUpdate(t *testing.T) {
 	now := time.Now()
 	for _, c := range []struct {
 		ev  engine.Event
 		due bool
 	}{
 		{engine.Event{Step: "a", Status: engine.Running, Loops: 1, Started: &now}, false},
-		{engine.Event{Step: "a", Status: engine.Passed, Loops: 1, Started: &now, Finished: &now}, false},
+		{engine.Event{Step: "a", Status: engine.Passed, Loops: 1, Started: &now, Finished: &now}, true},
 		{engine.Event{Step: "a", Status: engine.Skipped}, false},
 		{engine.Event{Step: "w/inner", Status: engine.Failed, Loops: 1, Started: &now, Finished: &now}, true},
 		{engine.Event{Step: "a", Status: engine.Running, Loops: 1, Retry: 1, Started: &now}, true},
 		{engine.Event{Step: "a", Status: engine.Running, Loops: 2, Started: &now}, true},
 		{engine.Event{Step: "a", Status: engine.Passed, Loops: 2, Started: &now, Finished: &now}, true},
 	} {
-		if got := unclean(c.ev); got != c.due {
-			t.Errorf("%+v: due %v, want %v", c.ev, got, c.due)
+		if got := update(c.ev); got != c.due {
+			t.Errorf("%+v: an update %v, want %v", c.ev, got, c.due)
 		}
 	}
 }
@@ -111,7 +142,8 @@ func notesIn(t *testing.T, dir string) int {
 	return len(notes)
 }
 
-// A failure inside a nested looprail makes a report due, and a report
+// Two updates, the second a failure inside a nested looprail, make a
+// report due with gen.report_after_updates = 2, and a report
 // turn's prompt holds the notes added since the last report and none from
 // before it. Each report is an operator event of its own, and the run's
 // end takes one more.
@@ -122,7 +154,8 @@ func TestAReportTurnRevisesFromTheNotesSinceTheLast(t *testing.T) {
 		acptest.Play{When: headRunStarted, Wait: r.gate, Calls: []acptest.PlayCall{r.note("", "The run started.")}},
 		acptest.Play{When: headReport, Calls: r.report("Working")},
 	)
-	o := r.start(Config{ReportFirst: time.Millisecond, ReportGap: time.Millisecond})
+	gen := userconfig.Gen{ReportAfterUpdates: 2, MaxReports: 24}
+	o := r.start(Config{ReportFirst: time.Millisecond, ReportGap: time.Millisecond, GenSettings: &gen})
 	now := time.Now()
 	o.Changed(engine.Event{Step: "a", Status: engine.Passed, Loops: 1, Started: &now, Finished: &now}, nil)
 	waitfor.WaitFor(t, "a's plain note", func() bool { return notesIn(t, r.dir) == 1 })

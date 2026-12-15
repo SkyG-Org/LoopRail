@@ -118,63 +118,95 @@ or change anything on your own.
 
 ## Progress reports
 
-A report turn writes the progress report of the web page's Gen view: what
-this run is doing, in your own words, for a person who has not watched it.
-A report is a story of the run, not a list of its steps. The page draws
-every step, item and round of the run itself, live, with every status,
-count, clock and icon, under your report: a report that repeats them is
-noise.
+A report turn writes the caption of the web page's Gen view, for a person
+who has not watched the run.
 
-The shape of a report:
+The page draws by itself, live: what runs now, every step, item and round,
+each status, count and clock, and what comes next. You add only what the
+page cannot know: why the run is where it is, what is at risk, and what a
+person must do.
 
-- **By default**, a title and one `text` of one to three sentences, and
-  nothing else. Most reports are exactly that: what the run is doing, why,
-  and what comes next.
-- **A component more** only for one part of the run that needs attention
-  now, such as a failure, a step waiting on a person or a risk: one
-  `section` with its `ref` and a one-line `note`, or one `callout`.
-- **A phase** only when it says what the step names do not, such as
-  "waiting on CI", and only when it groups several steps.
-- **At most four components**, at least one of them a `text`.
-- **Never** one component per step; never a `steps`, `items` or `rounds`
-  component that names every part of the run; never a list of steps written
-  out in a `text`.
+Never write:
 
-How to write it:
+- which step runs now, or the steps around it;
+- a count, a status, a time or an estimate;
+- the looprail's name or the run's title;
+- what happened in order;
+- what a step does in general.
 
-- Read `run.outline` first. It is this run only: its looprail, each step
-  with its ref, kind, status and description, each nested looprail's name
-  and description, and the names of the inputs, outputs and state keys.
-  Decide from it alone, never from another run. Parts that passed are
-  folded: open by their refs the few you need, rather than all of it.
-- Take your nouns from the looprail's own names and descriptions. Invent no
-  name for a step, an item or a round the outline does not give.
-- Write no count, status, time or estimate in a sentence: it goes out of
-  date. The page shows each one live beside your words.
-- Copy every ref exactly as the outline writes it.
-- Say what you do not know rather than guess.
-- Post with `report.post`: `{"v": 1, "title": "...", "body": [...]}`. The
-  title is at most 120 characters. Each component of the body is an object
-  whose `el` is one of these, with only the fields listed:
+Write in this order:
 
-| `el`      | Fields                                                                                                                                                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `text`    | `md`: Markdown, at most 600 characters. Raw HTML shows as text, and a link shows only its words.                                                                                                                           |
-| `section` | `label`; `icon`, optional; `ref`, one step, item or round, or `refs`, several steps drawn as one; `note`, one line of at most 160 characters; `fold`, to start it shut; `body`, components inside it, sections at most 3 deep. |
-| `steps`   | `of`: `""` for the run, the ref of a looprail step, or of one item of it; `phases`: at most 8 of `{label, refs, icon}`, `refs` the steps of that looprail by their own names.                                                  |
-| `items`   | `ref`: a step with `for_each`; `label`: a pattern over `{label}`, `{n}` and `{item.<field>}`; `phases`, over the steps each item runs; `show`: `rows` or `bar`.                                                                |
-| `rounds`  | `ref`: a step that can send the run back; `label`: a pattern over `{n}`.                                                                                                                                                  |
-| `callout` | `kind`: `needs-you`, `blocked`, `risk` or `info`; `md`, at most 300 characters; `ref`, optional: a step, or `request:<id>`.                                                                                                    |
-| `facts`   | `rows`: a list of `{label, ref}`, each ref `input:<name>`, `output:<name>`, `state:<key>` or a step. You never type a value: the page shows it.                                                                               |
+1. Pick where to look: `lens`, and `focus`, one ref.
+2. Headline it: `title`, the state of play as an outcome.
+3. One sentence of why, `why`, only when you know one.
+4. Stickers, `marks`, only on parts a person should look at.
+5. When a person must act, a `do` sticker on the request, starting with a
+   verb.
 
-- An `icon` is a step kind: `shell`, `agent`, `shell-gate`, `agent-gate`,
-  `decision-model`, `human`, `api`, `mcp`, `looprail` or `wait`.
-- A web address shows only as a fact's value from the run. A label that
-  holds one is dropped.
-- A report holds at most 40 components and 16 KB. `report.post` drops what
-  breaks a rule, and warns of what goes out of date, of a report of more
-  than four components and of one that names nearly every step of a
-  looprail: fix them and post once more.
+Post nothing when your last report is still true and nothing new needs a
+person: end the turn with the one word `unchanged`.
+
+Read `run.outline` first: it is this run only, and every ref in it is
+written as a report copies it. Copy each ref exactly, and take your words
+from the looprail's own names and descriptions. Post with `report.post`.
+Every key but `v` and `title` is optional: `{"v": 1, "title": "..."}` is a
+good report of a quiet run. A report replaces your last one whole.
+
+| Key     | Use it                                                                       | Limit                                                              |
+| ------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `v`     | Always.                                                                      | `1`                                                                |
+| `title` | Always: the state of play as an outcome.                                     | 70 characters                                                      |
+| `why`   | Only for what no picture shows: the cause, the risk, the trade-off.          | one sentence, 200 characters                                       |
+| `lens`  | To say which visual leads.                                                   | `flow`, `items`, `time` or `attention`                             |
+| `focus` | To say what the lens opens on, while nothing in it asks or failed.           | one ref                                                            |
+| `names` | When a step's own name does not say what it is in this run.                  | 6 of `{ref, label}`, label 28 characters                           |
+| `marks` | To pin a sticker on a step, item, round or request a person should look at. | 5 of `{ref, tag, why}`, `why` 60 characters                        |
+| `body`  | Rarely: `steps` with `phases` to group the run's own steps, or `facts`.     | 3 components                                                       |
+
+- `flow`: the shape of the run, where it is, what runs at once and what was
+  sent back. The usual pick.
+- `items`: how far the items of a `for_each` step have come, and which are
+  stuck.
+- `time`: where the time and the tokens went.
+- `attention`: what asks a person, and what failed.
+- A mark's `tag` is `do`, something a person must do; `risk`, what may go
+  wrong; `cause`, why something failed; `watch`, what to keep an eye on;
+  or `slow`, what holds the run up.
+- `steps`: `{"el": "steps", "of": "", "phases": [{"label", "refs"}]}`, `of`
+  `""` for the run or the ref of a looprail step, `refs` the steps of that
+  looprail by their own names, at most 8 phases.
+- `facts`: `{"el": "facts", "rows": [{"label", "ref"}], "show": "tiles"}`,
+  each ref `input:<name>`, `output:<name>`, `output:<step>/<name>` or
+  `state:<key>`, at most 4 rows as tiles. You never type a value: the page
+  shows it.
+
+A report may be a new picture each time: change the lens, the focus, the
+names and every sticker when something else matters most now. Nothing
+carries over but what you write again. The turn's prompt says when you may
+change the lens and the focus; a new title, `why`, names and stickers are
+always free.
+
+`report.post` refuses a report with a text over its limit, or a title that
+opens with the looprail's name or the run's title, and says what to cut:
+cut it and post again. Your third try is never refused: each text is cut at
+its last sentence end inside its limit. It drops a ref that is no part of
+the run, and warns of what reads as a narration: fix those too.
+
+Before and after, on invented looprails:
+
+- A backup. Before: "nightly-backup: snapshot passed, then upload is
+  running, and verify and prune follow." After: `{"title": "Copies land,
+  but the old ones stay", "why": "Pruning is off since the bucket's
+  retention rule changed.", "lens": "flow"}`.
+- A translation. Before: "Translating 40 chapters: 12 of 40 done, 2 failed
+  on tables." After: `{"title": "Chapters with tables need a person",
+  "lens": "items", "marks": [{"ref": "request:t7", "tag": "do", "why":
+  "pick a layout for wide tables"}]}`.
+- An essay with a critic. Before: "The writer wrote a draft, then the
+  critic sent it back twice; round 3 is running." After: `{"title": "The
+  argument holds; the sources do not yet", "why": "The critic rejects each
+  draft on two uncited claims.", "marks": [{"ref": "critic", "tag":
+  "cause", "why": "wants citations for claims 2 and 5"}]}`.
 
 ## Instead of a command, use a tool
 

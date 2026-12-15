@@ -150,10 +150,26 @@ func (s *shape) has(ref string) bool {
 		return s.states[strings.TrimPrefix(ref, RefState)]
 	case strings.HasPrefix(ref, RefOutput):
 		name := strings.TrimPrefix(ref, RefOutput)
+		if step, out, ok := StepOutput(name); ok {
+			_, found := s.design(step)
+			return found && out != ""
+		}
 		return name != "" && (len(s.outputs) == 0 || s.outputs[name])
 	}
 	_, ok := s.design(ref)
 	return ok
+}
+
+// StepOutput splits the name of an output: reference that names one
+// output of one step, as step/name or outer/inner/name, which the run has
+// while it goes, before the run's own outputs: false for a name of the
+// run's own outputs.
+func StepOutput(name string) (step, output string, ok bool) {
+	i := strings.LastIndex(name, "/")
+	if i <= 0 {
+		return "", "", false
+	}
+	return name[:i], name[i+1:], true
 }
 
 // frameOf is the design key of the looprail of of: the run's for "", a
