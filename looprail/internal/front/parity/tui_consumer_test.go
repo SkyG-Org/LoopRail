@@ -45,6 +45,9 @@ var tuiConsumer = Consumer{
 		"error", "error.event", "error.error", "error.field", "error.message", "error.reply",
 
 		"checkpoint", "checkpoint.event", "checkpoint.dir", "checkpoint.saved", "checkpoint.finished",
+		"authorize", "authorize.event", "authorize.id", "authorize.file", "authorize.step", "authorize.servers", "authorize.servers.name",
+		"authorize.servers.url", "authorize.servers.issuer", "authorize.servers.scopes", "authorize.servers.state", "authorize.servers.link",
+		"authorize.servers.error",
 
 		"proceed", "proceed.event", "proceed.dir", "proceed.why",
 
@@ -118,6 +121,7 @@ var tuiConsumer = Consumer{
 		"design.steps.state":      "the TUI shows no state yet, so its steps carry no chips of the entries they write and read",
 		"design.steps.state_file": "the TUI shows no state yet, so it says nothing of the state file a step gets",
 		"design.steps.max_loops":  "the TUI says which run or loop a step is on, not how many it may make",
+		"authorize.redirect":      "the sign-in screen says to come back to it; the redirect address is where looprail listens for the browser itself",
 		"design.agents.files":     "the Setup view shows each agent's lifetime and llm rows, not the files it is given",
 
 		"run.title_by": "the TUI shows the title, whoever set it",

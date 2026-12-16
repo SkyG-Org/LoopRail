@@ -453,7 +453,7 @@ func wholeStep(rv runView, path string, now time.Time) (StepPartOutput, error) {
 // RequestsOutput is every open request of a run.
 type RequestsOutput struct {
 	RunID    string          `json:"run_id"`
-	Requests []RequestOutput `json:"requests" std:"question,inputs,confirm,migrate,checkpoint,proceed"`
+	Requests []RequestOutput `json:"requests" std:"question,inputs,confirm,migrate,checkpoint,proceed,authorize"`
 }
 
 func requestsOutput(rv runView) RequestsOutput {
@@ -467,7 +467,7 @@ func requestsOutput(rv runView) RequestsOutput {
 // RequestPartOutput is one open request of a run.
 type RequestPartOutput struct {
 	RunID   string        `json:"run_id"`
-	Request RequestOutput `json:"request" std:"question,inputs,confirm,migrate,checkpoint,proceed"`
+	Request RequestOutput `json:"request" std:"question,inputs,confirm,migrate,checkpoint,proceed,authorize"`
 }
 
 func requestPartOutput(rv runView, id string) (RequestPartOutput, error) {

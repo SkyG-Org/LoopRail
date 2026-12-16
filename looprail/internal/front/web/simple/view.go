@@ -434,7 +434,8 @@ func (b *builder) waitRows(end string) []WaitRow {
 }
 
 // blocker is the open request that keeps the run from starting: the offer
-// to update, the confirmation, the inputs or the checkpoint question.
+// to update, the confirmation, the inputs, the checkpoint question or the
+// sign-in to the MCP servers.
 func (b *builder) blocker() *model.Request {
 	if b.Over {
 		return nil
@@ -493,6 +494,8 @@ func startWords(r *model.Request) string {
 		return "The run needs its inputs"
 	case model.KindCheckpoint:
 		return "Continue from the checkpoint?"
+	case model.KindAuthorize:
+		return "Sign in to the run's MCP servers"
 	}
 	return "Proceed although it changed?"
 }

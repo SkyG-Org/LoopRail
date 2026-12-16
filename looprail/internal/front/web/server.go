@@ -336,6 +336,9 @@ type post struct {
 	Values  json.RawMessage `json:"values"`
 	Confirm *confirmPost    `json:"confirm"`
 	Migrate *migratePost    `json:"migrate"`
+	// Authorize answers the sign-in form: paste with the address the
+	// browser ended on, retry or cancel.
+	Authorize *authorizePost `json:"authorize"`
 	// Cancel declines the inputs form, and is refused on any other request.
 	Cancel bool `json:"cancel"`
 }
@@ -351,6 +354,7 @@ const (
 	takesStepTyped  = `a human step's question with input is answered with {"id": "...", "values": ...}`
 	takesCheckpoint = `a checkpoint is answered with {"id": "...", "continue": true or false}`
 	takesProceed    = `a proceed question is answered with {"id": "...", "continue": true or false}`
+	takesAuthorize  = `the sign-in posts {"id": "...", "authorize": {"action": "paste", "url": "<the address the browser ended on>"}}, or the action retry or cancel`
 )
 
 // takes is what req is answered with.
@@ -372,6 +376,8 @@ func takes(req *request) string {
 		return takesQuestion
 	case model.KindProceed:
 		return takesProceed
+	case model.KindAuthorize:
+		return takesAuthorize
 	}
 	return takesCheckpoint
 }
@@ -454,6 +460,8 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 		w.answerConfirm(rw, r, req, p)
 	case model.KindInputs:
 		w.answerInputs(rw, r, req, p)
+	case model.KindAuthorize:
+		w.answerAuthorize(rw, r, req, p)
 	case model.KindQuestion:
 		if typedOf(req) && (len(p.Values) > 0 || p.Action != nil && *p.Action == actionDecline) {
 			w.answerTyped(rw, r, req, p)

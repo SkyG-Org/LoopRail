@@ -371,6 +371,7 @@ type Step struct {
 	Headers       map[string]string       `toml:"headers"`
 	Body          any                     `toml:"body"`
 	Command       []string                `toml:"command"`
+	Server        string                  `toml:"server"`
 	Tool          string                  `toml:"tool"`
 	Arguments     map[string]any          `toml:"arguments"`
 	Outputs       map[string]*Declaration `toml:"outputs"`
@@ -413,6 +414,9 @@ type Step struct {
 	URLT      tmpl.Template            `toml:"-"`
 	HeadersT  map[string]tmpl.Template `toml:"-"`
 	CommandT  []tmpl.Template          `toml:"-"`
+	// MCPServer is the [mcp-servers.<name>] server names, once the file is
+	// validated.
+	MCPServer *MCPServer `toml:"-"`
 	// EnvRefs names, sorted, the variables the step's templates take from
 	// looprail's environment with {{ env.<NAME> }}.
 	EnvRefs []string `toml:"-"`
@@ -479,6 +483,9 @@ type File struct {
 	// DecisionProviders the decision-model providers it adds.
 	DecisionModels    map[string]*DecisionModel
 	DecisionProviders map[string]*DecisionProvider
+	// MCPServers holds the MCP servers the file names, which its mcp steps
+	// reach by name (LRP-0046).
+	MCPServers map[string]*MCPServer
 	// Limits maps a limit key (shell, agent.<command>,
 	// decision-model.<provider>) to its max_parallel.
 	Limits map[string]int
@@ -585,6 +592,7 @@ type rawFile struct {
 	Harnesses         map[string]*Harness          `toml:"harnesses"`
 	DecisionModels    map[string]*DecisionModel    `toml:"decision-models"`
 	DecisionProviders map[string]*DecisionProvider `toml:"decision-providers"`
+	MCPServers        map[string]*MCPServer        `toml:"mcp-servers"`
 	Step              map[string][]*Step           `toml:"step"`
 	Outputs           map[string]*rawOutput        `toml:"outputs"`
 	State             map[string]*Declaration      `toml:"state"`
@@ -948,6 +956,14 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 		}
 		p.Name = name
 		f.DecisionProviders[name] = p
+	}
+	f.MCPServers = map[string]*MCPServer{}
+	for name, s := range raw.MCPServers {
+		if s == nil {
+			s = &MCPServer{}
+		}
+		s.Name = name
+		f.MCPServers[name] = s
 	}
 	for _, name := range ordered(ord.steps, raw.Step) {
 		field := "step." + tmpl.QuoteName(name)

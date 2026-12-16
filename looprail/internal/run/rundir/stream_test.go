@@ -7,12 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // holdRunLock holds RunLock in dir as a runner does, until release.
@@ -309,5 +314,46 @@ func TestRepliesFollowerSkipsWhatWasThere(t *testing.T) {
 	reply(`{"id":"d"}`)
 	if line, err := f.Next(ctx); err != nil || string(line) != `{"id":"d"`+from {
 		t.Errorf("the follower gave %q %v, want reply d", line, err)
+	}
+}
+
+// A pasted address goes to the redirect address of the form it answers,
+// and to no other address, and the reply that reaches the runner carries
+// none of it (LRP-0046).
+func TestAPastedAddressGoesToItsRedirectAndNotToTheReplies(t *testing.T) {
+	dir := t.TempDir()
+	holdRunLock(t, dir)
+	var got atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got.Store(r.URL.RawQuery) }))
+	defer srv.Close()
+	paste := func(form, url string) string {
+		return `{"authorize":{"form":"` + form + `","action":"paste","url":"` + url + `"}}`
+	}
+	if err := AppendReply(dir, "test", []byte(paste("authorize-1", srv.URL+"/callback?code=c0de&state=s1"))); err == nil {
+		t.Error("a paste for a form the run never showed was appended")
+	}
+	form, _ := json.Marshal(events.Authorize{Event: "authorize", ID: "authorize-1", Redirect: srv.URL + "/callback"})
+	if err := os.WriteFile(filepath.Join(dir, EventsFile), append(form, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range []string{srv.URL + "/other?code=c0de", "http://127.0.0.1:9/callback?code=c0de"} {
+		if err := AppendReply(dir, "test", []byte(paste("authorize-1", other))); err == nil {
+			t.Errorf("a paste to %s was appended", other)
+		}
+	}
+	if q, _ := got.Load().(string); q != "" {
+		t.Errorf("an address that is not the form's was asked %q", q)
+	}
+	reply := paste("authorize-1", srv.URL+"/callback?code=c0de&state=s1")
+	if err := AppendReply(dir, "test", []byte(reply)); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, RepliesFile))
+	if q, _ := got.Load().(string); q != "code=c0de&state=s1" || bytes.Contains(b, []byte("c0de")) || !bytes.Contains(b, []byte(`"action":"paste"`)) {
+		t.Errorf("the redirect got %q, and the replies hold %s", q, b)
+	}
+	srv.Close()
+	if err := AppendReply(dir, "test", []byte(reply)); err == nil {
+		t.Error("a paste nobody took was appended")
 	}
 }

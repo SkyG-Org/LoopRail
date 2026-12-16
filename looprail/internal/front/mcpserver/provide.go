@@ -25,13 +25,14 @@ import (
 // paths of files to give the agent, which provide stores in the run folder
 // first.
 type answer struct {
-	Inputs   map[string]any
-	Text     *string
-	Action   *string
-	Values   any
-	Files    []string
-	Continue *bool
-	Confirm  *events.ConfirmChoice
+	Inputs    map[string]any
+	Text      *string
+	Action    *string
+	Values    any
+	Files     []string
+	Continue  *bool
+	Confirm   *events.ConfirmChoice
+	Authorize *events.AuthorizeChoice
 }
 
 // The choices of the offer to update the files that an answer's action
@@ -44,11 +45,12 @@ const (
 // The groups of arguments an answer gives, each the reply of a kind of
 // request.
 const (
-	argsInputs   = "inputs"
-	argsQuestion = "text, action, values or files"
-	argsContinue = "continue"
-	argsConfirm  = "confirm"
-	argsMigrate  = `action "update" or "cancel"`
+	argsInputs    = "inputs"
+	argsQuestion  = "text, action, values or files"
+	argsContinue  = "continue"
+	argsConfirm   = "confirm"
+	argsMigrate   = `action "update" or "cancel"`
+	argsAuthorize = "authorize"
 )
 
 // given are the groups of arguments a gives, in a fixed order.
@@ -66,6 +68,9 @@ func (a answer) given() []string {
 	if a.Confirm != nil {
 		out = append(out, argsConfirm)
 	}
+	if a.Authorize != nil {
+		out = append(out, argsAuthorize)
+	}
 	return out
 }
 
@@ -79,6 +84,8 @@ func (a answer) kind() string {
 		return model.KindCheckpoint
 	case a.Confirm != nil:
 		return model.KindConfirm
+	case a.Authorize != nil:
+		return model.KindAuthorize
 	}
 	return model.KindQuestion
 }
@@ -87,7 +94,7 @@ func (a answer) kind() string {
 // or a cancel as its action, and nothing else.
 func (a answer) migrates() bool {
 	return a.Action != nil && (*a.Action == migrateUpdate || *a.Action == migrateCancel) &&
-		a.Text == nil && a.Values == nil && len(a.Files) == 0 && a.Inputs == nil && a.Continue == nil && a.Confirm == nil
+		a.Text == nil && a.Values == nil && len(a.Files) == 0 && a.Inputs == nil && a.Continue == nil && a.Confirm == nil && a.Authorize == nil
 }
 
 // answerArgs names the arguments that answer a request of the kind r has.
@@ -99,6 +106,8 @@ func answerArgs(r *model.Request) string {
 		return argsContinue
 	case model.KindConfirm:
 		return argsConfirm
+	case model.KindAuthorize:
+		return argsAuthorize
 	case model.KindMigrate:
 		return argsMigrate
 	}
@@ -111,7 +120,7 @@ func answerArgs(r *model.Request) string {
 func (a answer) fit(rv runView, r *model.Request) error {
 	given := a.given()
 	if len(given) == 0 {
-		return errors.New("give the answer: inputs (for the input form), text, action, values or files (for a question), continue (for a checkpoint), confirm (for the confirmation) or action update or cancel (for the offer to update the files)")
+		return errors.New("give the answer: inputs (for the input form), text, action, values or files (for a question), continue (for a checkpoint), confirm (for the confirmation) , action update or cancel (for the offer to update the files) or authorize (for a sign-in)")
 	}
 	ok := false
 	switch r.Kind {
@@ -205,6 +214,10 @@ func answerReply(q *model.Request, a answer, files []string, id string) any {
 		return events.ConfirmReply{ReplyMeta: meta, Confirm: a.Confirm}
 	case model.KindMigrate:
 		return events.MigrateReply{ReplyMeta: meta, Migrate: &events.MigrateChoice{Update: *a.Action == migrateUpdate}}
+	case model.KindAuthorize:
+		c := *a.Authorize
+		c.Form = q.ID
+		return events.AuthorizeReply{ReplyMeta: meta, Authorize: &c}
 	}
 	ans := events.AnswerReply{ReplyMeta: meta, Answer: q.ID, Values: a.Values, Files: files}
 	if a.Text != nil {

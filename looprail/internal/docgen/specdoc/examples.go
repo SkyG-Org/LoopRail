@@ -830,7 +830,7 @@ run = ["echo {{ env.NOTES_TOKEN }}"]
 	},
 	{
 		Name: "mcp-server", Section: "mcp", Rule: "mcp-server",
-		Title: "An mcp step reaches its server at `url` or starts it with `command`, never both.",
+		Title: "An mcp step reaches its server at `url`, starts it with `command` or names one of the file in `server`, and sets only one of them.",
 		TOML: `
 [metadata]
 spec_version = "1.0.0"

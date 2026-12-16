@@ -63,7 +63,7 @@ func Answers() []Answer {
 		tool("get_looprail_limits", true, LimitsOutput{}),
 		tool("get_looprail_inputs", true, InputsOutput{}, PrefixInputsOutput{}),
 		writes("provide_looprail_input", "answer", "inputs", "continue",
-			"confirm", "migrate"),
+			"confirm", "migrate", "authorize"),
 		writes("control_looprail_run", "control"),
 		writes("set_looprail_title", "title"),
 		writes("stop_operator_turn", "operator"),

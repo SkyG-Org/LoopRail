@@ -55,6 +55,7 @@ var keys = []keyInfo{
 	{"inputs", GroupNeedsInput, false},
 	{"checkpoint", GroupNeedsInput, false},
 	{"proceed", GroupNeedsInput, false},
+	{"authorize", GroupNeedsInput, true},
 
 	{"step.failed", GroupError, true},
 	{"step.limited", GroupError, true},

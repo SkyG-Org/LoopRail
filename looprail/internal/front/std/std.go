@@ -59,6 +59,7 @@ type Std struct {
 	migrate    migrateState
 	confirm    confirmState
 	checkpoint checkpointState
+	authorize  authorizeState
 	limits     limitsState
 	steps      stepsState
 	live       liveState
@@ -158,6 +159,7 @@ var replies = []struct {
 	{confirmKey, (*Std).confirmReply},
 	{"inputs", (*Std).inputsReply},
 	{"continue", (*Std).continueReply},
+	{"authorize", (*Std).authorizeReply},
 	{"answer", (*Std).answerReply},
 	{"control", (*Std).controlReply},
 	{"operator", (*Std).operatorReply},

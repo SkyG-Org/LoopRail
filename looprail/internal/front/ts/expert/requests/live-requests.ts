@@ -128,7 +128,7 @@ namespace looprail.requests {
   // Answer is what this script posts: a continue for a checkpoint or a
   // mismatch, the text of a question with no choices, or a choice with a
   // note.
-  type Answer = { continue: boolean } | { text: string } | { action: string; text?: string };
+  type Answer = { continue: boolean } | { text: string } | { action: string; text?: string } | { authorize: { action: string; url?: string } };
 
   const live = looprail.live;
   // reqs holds each open request that is no failure, by id; rows the
@@ -294,6 +294,10 @@ namespace looprail.requests {
     if (r.kind === 'inputs') return { who: ['The run needs its inputs'], ask: (r.fields || []).map((f) => f.name).join(', ') };
     if (r.kind === 'checkpoint') return { who: ['A checkpoint to continue from'], ask: r.dir };
     if (r.kind === 'proceed') return { who: ['The checkpoint does not match the looprail'], ask: r.why };
+    if (r.kind === 'authorize') {
+      const s = signIn(r.authorize).server;
+      return { who: ['The run waits for a sign-in'], ask: s ? s.name + ' (' + s.url + ')' : '' };
+    }
     return { who: ['The run asks'], ask: '' };
   }
 
@@ -350,7 +354,60 @@ namespace looprail.requests {
 
   // sigOf is what the parts of a request this script draws show.
   function sigOf(r: LooprailRequestView): string {
-    return JSON.stringify([r.kind, r.about, r.command, nameOf(r), r.ask, r.prompt, r.choices, r.dir, r.saved, r.finished, r.why, !!r.elsewhere]);
+    return JSON.stringify([r.kind, r.about, r.command, nameOf(r), r.ask, r.prompt, r.choices, r.dir, r.saved, r.finished, r.why, r.authorize, !!r.elsewhere]);
+  }
+
+  // signInParts draws the sign-in form (LRP-0046) in body and acts: one
+  // server at a time, in three steps, open the sign-in, sign in and come
+  // back, the last with the box for the address the browser ended on. A
+  // failed server says why in its place and offers to try again, with a new
+  // link; one that waits says for what. It returns the modal's title and
+  // subtitle.
+  function signInParts(c: Asked, form: LooprailAuthorize, body: HTMLElement, acts: HTMLElement): { title: Part[]; sub: Part[] } {
+    const pick = signIn(form);
+    const s = pick.server;
+    const where = form.step ? ' before step ' + form.step + ' goes on' : ' before its steps start';
+    const sub: Part[] = [(pick.left === 1 ? 'One server is left to sign in to' : pick.left + ' servers are left to sign in to') + ', and the run waits' + where + '.'];
+    if (!s) return { title: ['Signing in'], sub };
+    const about = el('dl', 'lrq-signin-about');
+    const fact = (k: string, v: string) => about.append(el('dt', '', k), el('dd', '', v));
+    fact('Address', s.url);
+    if (s.issuer) fact('Authorization server', s.issuer);
+    fact('Scopes', s.scopes && s.scopes.length ? s.scopes.join(', ') : 'those the server asks for');
+    if (form.file) fact('Looprail', form.file);
+    body.append(about);
+    if (s.state === 'failed') {
+      body.append(el('p', 'lrq-signin-error', 'The sign-in failed: ' + (s.error || 'no reason was given') + '.'));
+      c.lead = button('Try again', 'primary', 'authorize', 'retry');
+      acts.append(c.lead);
+    } else if (s.state === 'waiting') {
+      body.append(el('p', 'lrq-text', 'Waiting: ' + (s.error || 'another sign-in goes first') + '.'));
+    } else if (s.state === 'open' && s.link) {
+      const steps = el('ol', 'lrq-signin-steps');
+      const open = el('a', 'btn primary lrq-signin-open', 'Open the sign-in');
+      open.href = s.link;
+      open.target = '_blank';
+      open.rel = 'noopener noreferrer';
+      const one = el('li');
+      one.append(el('strong', '', 'Open the sign-in'), el('p', 'lrq-text', 'It opens in a new tab.'), open);
+      const two = el('li');
+      two.append(el('strong', '', 'Sign in'), el('p', 'lrq-text', 'Sign in there, and allow what looprail asks for.'));
+      const three = el('li');
+      three.append(
+        el('strong', '', 'Come back'),
+        el('p', 'lrq-text', 'On this machine the run takes the sign-in by itself. Elsewhere, paste the address the browser ended on, which starts with ' + form.redirect + '.'),
+      );
+      steps.append(one, two, three);
+      body.append(steps);
+      c.box = textBox('The address the browser ended on', three);
+      c.box.value = drafts[c.r.id] || '';
+      c.lead = button('Send the address', 'primary', 'authorize', 'paste');
+      acts.append(c.lead, button('New link', '', 'authorize', 'retry'));
+    } else {
+      body.append(el('p', 'lrq-text', 'Its sign-in comes next.'));
+    }
+    acts.append(button(form.step ? 'Cancel the sign-in' : 'Cancel the run', '', 'authorize', 'cancel'));
+    return { title: ['Sign in to ', el('code', '', s.name)], sub };
   }
 
   // fill draws the parts of a request this script answers, in c.view: a
@@ -417,6 +474,8 @@ namespace looprail.requests {
       v.body.append(el('pre', 'lrq-ask', r.why || ''), el('p', 'lrq-text', 'Finished steps are not run again, even if they changed.'));
       c.lead = button('Stop', '', 'continue', false);
       acts.append(button('Proceed', 'primary', 'continue', true), c.lead);
+    } else if (r.kind === 'authorize' && r.authorize) {
+      ({ title, sub } = signInParts(c, r.authorize, v.body, acts));
     } else {
       title = ['The run asks'];
       sub = [];
@@ -454,7 +513,13 @@ namespace looprail.requests {
   // key sends a step's question with no choices on Ctrl or Cmd with Enter
   // in its box.
   function key(c: Asked, e: KeyboardEvent): boolean {
-    if (e.key !== 'Enter' || e.isComposing || !(e.ctrlKey || e.metaKey) || !c.box || e.target !== c.box || choicesOf(c.r).length) return false;
+    if (e.key !== 'Enter' || e.isComposing || !(e.ctrlKey || e.metaKey) || !c.box || e.target !== c.box) return false;
+    if (c.r.kind === 'authorize') {
+      e.preventDefault();
+      post(c, { authorize: { action: 'paste', url: c.box.value.trim() } }, 'the address the browser ended on');
+      return true;
+    }
+    if (choicesOf(c.r).length) return false;
     e.preventDefault();
     post(c, { text: c.box.value }, 'your answer');
     return true;
@@ -713,6 +778,10 @@ namespace looprail.requests {
     const v = b.dataset.value;
     if (how === 'dismiss') c.close();
     else if (how === 'continue') post(c, { continue: v === 'true' }, b.textContent || '');
+    else if (how === 'authorize') {
+      if (v === 'paste') post(c, { authorize: { action: 'paste', url: c.box ? c.box.value.trim() : '' } }, 'the address the browser ended on');
+      else post(c, { authorize: { action: v ?? '' } }, b.textContent || '');
+    }
     else if (how === 'send') post(c, { text: c.box ? c.box.value : '' }, 'your answer');
     else if (how === 'action') {
       const note = c.box && (!isOperatorCommand(c.r) || v === 'run_edited') ? c.box.value.trim() : '';

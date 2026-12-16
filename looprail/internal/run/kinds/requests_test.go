@@ -462,3 +462,31 @@ seen = { description = "What the server saw.", schema = { type = "string" } }
 	}
 	noSecret(t, r)
 }
+
+// A step that names a server of its file reaches it at the server's url,
+// with its headers, as a step with its own url does (LRP-0046).
+func TestMCPStepCallsTheServerItNames(t *testing.T) {
+	t.Setenv("WF_TOKEN", secret)
+	srv := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return stubServer() }, nil))
+	defer srv.Close()
+	r := runLooprail(t, `
+[mcp-servers.chat]
+url = "{{ inputs.base }}"
+headers = { Authorization = "Bearer {{ env.WF_TOKEN }}" }
+
+[[step.post]]
+kind = "mcp"
+description = "Posts."
+server = "chat"
+tool = "post"
+arguments = { channel = "C1", text = "hi" }
+
+[step.post.outputs]
+seen = { description = "What the server saw.", schema = { type = "string" } }
+`, map[string]any{"base": srv.URL})
+	post := r.st.get("post")
+	if r.code != 0 || post.Outputs["seen"] != "Bearer [env.WF_TOKEN]" {
+		t.Fatalf("exit %d, outputs %v", r.code, post.Outputs)
+	}
+	noSecret(t, r)
+}

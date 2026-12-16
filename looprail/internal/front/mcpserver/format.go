@@ -94,6 +94,8 @@ func answerCall(runID string, req *model.Request) string {
 		return call(map[string]any{"run_id": runID, "id": req.ID, "continue": true})
 	case model.KindMigrate:
 		return fmt.Sprintf(`{"run_id":%q,"id":%q,"action":"<%s|%s>"}`, runID, req.ID, migrateUpdate, migrateCancel)
+	case model.KindAuthorize:
+		return fmt.Sprintf(`{"run_id":%q,"id":%q,"authorize":{"action":"<%s|%s|%s>","url":"<with paste only: the address the browser ended on>"}}`, runID, req.ID, events.AuthorizePaste, events.AuthorizeRetry, events.AuthorizeCancel)
 	case model.KindConfirm:
 		// An input, model or limit left out keeps what the request shows.
 		return fmt.Sprintf(`{"run_id":%q,"id":%q,"confirm":{"start":<true|false>,"inputs":{...}}}`, runID, req.ID)

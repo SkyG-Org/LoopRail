@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -55,6 +56,8 @@ const (
 	formStay formResult = iota
 	formBack
 	formStart
+	// formLogin asks the list to sign in with the inputs the form took.
+	formLogin
 )
 
 // runForm is the run form of one looprail, which the list opens inside its
@@ -74,6 +77,9 @@ type runForm struct {
 	tried      bool
 	note       string
 	ov         *overrides
+	// login has the form take only the inputs, for a sign-in, and start
+	// no run.
+	login bool
 }
 
 // launch is a run the list starts once its screen is gone: run's
@@ -167,6 +173,9 @@ func (f *runForm) key(k tea.KeyMsg) formResult {
 	case "ctrl+s":
 		return f.start()
 	case "ctrl+o":
+		if f.login {
+			return formStay
+		}
 		f.ov.show(f)
 		return formStay
 	case "tab", "down":
@@ -329,6 +338,9 @@ func (f *runForm) start() formResult {
 		f.note = "Not started: " + strings.Join(names, ", ") + " needs fixing."
 		return formStay
 	}
+	if f.login {
+		return formLogin
+	}
 	if err := f.check(); err != nil {
 		f.note = "Not started: " + err.Error()
 		return formStay
@@ -463,6 +475,9 @@ func (f *runForm) lines(v listView, width int) ([]string, int) {
 			}
 		}
 	}
+	if f.login {
+		return out, focus
+	}
 	out = append(out, "")
 	for i, l := range wordWrap(f.launch().command(), width-2) {
 		lead := "  "
@@ -512,6 +527,9 @@ func (f *runForm) value(v listView, fl formField, on bool) string {
 		}
 		return text
 	case fieldStart:
+		if f.login {
+			return v.out.Reverse(v.strong(ui.Green, "[ Sign in ]")) + v.out.Faint("  the inputs a server's address needs; no step runs")
+		}
 		if on {
 			return v.out.Reverse(v.strong(ui.Green, "[ Start run ]")) + v.out.Faint("  enter starts · ctrl+s starts from any field")
 		}
@@ -584,4 +602,14 @@ func (f *runForm) hint(fl formField) string {
 		hint += " · default " + confirm.ValueText(fl.in.Default)
 	}
 	return hint
+}
+
+// signIn makes the form a sign-in's: it takes the inputs alone, and its
+// button signs in to the looprail's servers with them (LRP-0046).
+func (f *runForm) signIn() {
+	f.login = true
+	f.fields = slices.DeleteFunc(f.fields, func(fl formField) bool {
+		return fl.kind != fieldInput && fl.kind != fieldStart
+	})
+	f.cur = 0
 }

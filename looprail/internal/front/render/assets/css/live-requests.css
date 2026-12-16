@@ -61,6 +61,13 @@ body[data-rail="on"] > .requests { max-height: 45vh; max-height: 45dvh; overflow
 .lrq-ask, .lrq-pre { color: var(--fg); background: var(--code); max-height: 16rem; overflow-y: auto }
 .lrq-ask.md { padding: .55rem .7rem; border-radius: 3px }
 .lrq-text, .lrq-desc { font-size: .9rem }
+.lrq-signin-about { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .7rem; font-size: .9rem; margin: 0 0 .7rem }
+.lrq-signin-about dt { font-weight: 650 }
+.lrq-signin-about dd { margin: 0; overflow-wrap: anywhere }
+.lrq-signin-steps { margin: 0; padding-left: 1.4rem; display: grid; gap: .7rem }
+.lrq-signin-steps .lrq-text { margin: .15rem 0 .35rem }
+.lrq-signin-open { display: inline-flex; min-height: 44px; align-items: center; text-decoration: none }
+.lrq-signin-error { font-size: .9rem; font-weight: 650; color: var(--fail) }
 .lrq-label { display: block; font-size: .85rem; font-weight: 600 }
 .lrq-label + .lrq-box { margin-top: .3rem }
 

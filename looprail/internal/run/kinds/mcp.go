@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
@@ -18,6 +19,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
@@ -30,6 +32,9 @@ func (MCP) Run(ctx context.Context, t *engine.Task) engine.Result {
 	sec, err := lookupSecrets(t.Step.EnvRefs)
 	if err != nil {
 		return engine.Result{Err: err}
+	}
+	if srv := t.Step.MCPServer; srv.OAuth() && t.MCPAuth != nil {
+		sec = sec.and(func() map[string]string { return t.MCPAuth.Secrets(srv.Name) })
 	}
 	t.Log.Hide(sec.Hide)
 	return sec.result(callTool(ctx, t, sec))
@@ -111,21 +116,11 @@ func callTool(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 // mcpTransport reaches the step's server, and names it for the log. Call
 // release once the session is closed.
 func mcpTransport(ctx context.Context, t *engine.Task, sc envScope, stderr io.Writer) (transport mcp.Transport, server string, release func(), err error) {
+	if srv := t.Step.MCPServer; srv != nil {
+		return serverTransport(t, srv, sc)
+	}
 	if t.Step.URLT != nil {
-		endpoint, err := t.Step.URLT.Plain(sc)
-		if err != nil {
-			return nil, "", nil, fmt.Errorf("url: %w", err)
-		}
-		headers := http.Header{}
-		for name, tpl := range t.Step.HeadersT {
-			v, err := tpl.Plain(sc)
-			if err != nil {
-				return nil, "", nil, fmt.Errorf("headers.%s: %w", name, err)
-			}
-			headers.Set(name, v)
-		}
-		client := &http.Client{Transport: headerTransport{base: http.DefaultTransport, headers: headers}, CheckRedirect: noRedirects}
-		return &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: client, DisableStandaloneSSE: true, MaxRetries: -1}, endpoint, func() {}, nil
+		return httpTransport(t.Step.URLT, t.Step.HeadersT, sc, nil, "")
 	}
 	argv := make([]string, len(t.Step.CommandT))
 	for i, tpl := range t.Step.CommandT {
@@ -144,6 +139,42 @@ func mcpTransport(ctx context.Context, t *engine.Task, sc envScope, stderr io.Wr
 	group.Join(cmd)
 	stopGroup(ctx, cmd, group, 0, nil)
 	return &mcp.CommandTransport{Command: cmd}, strings.Join(argv, " "), group.Release, nil
+}
+
+// serverTransport reaches the [mcp-servers.<name>] the step names, at its
+// url with its headers, with the grant signed in to before the steps
+// started when it sets auth (LRP-0046).
+func serverTransport(t *engine.Task, srv *spec.MCPServer, sc envScope) (mcp.Transport, string, func(), error) {
+	var handler auth.OAuthHandler
+	if srv.OAuth() {
+		if t.MCPAuth != nil {
+			handler = t.MCPAuth.Handler(srv.Name, t.Step.Name)
+		}
+		if handler == nil {
+			return nil, "", nil, fmt.Errorf("server %s sets auth, and the run signed in to it nowhere", srv.Name)
+		}
+	}
+	return httpTransport(srv.URLT, srv.HeadersT, sc, handler, "mcp-servers."+tmpl.QuoteName(srv.Name)+".")
+}
+
+// httpTransport reaches the server at url over streamable HTTP, with
+// headers on every request, authorized by handler when it is not nil.
+// field is where a template's error names it from.
+func httpTransport(url tmpl.Template, headersT map[string]tmpl.Template, sc envScope, handler auth.OAuthHandler, field string) (mcp.Transport, string, func(), error) {
+	endpoint, err := url.Plain(sc)
+	if err != nil {
+		return nil, "", nil, fmt.Errorf("%surl: %w", field, err)
+	}
+	headers := http.Header{}
+	for name, tpl := range headersT {
+		v, err := tpl.Plain(sc)
+		if err != nil {
+			return nil, "", nil, fmt.Errorf("%sheaders.%s: %w", field, name, err)
+		}
+		headers.Set(name, v)
+	}
+	client := &http.Client{Transport: headerTransport{base: http.DefaultTransport, headers: headers}, CheckRedirect: noRedirects}
+	return &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: client, DisableStandaloneSSE: true, MaxRetries: -1, OAuthHandler: handler}, endpoint, func() {}, nil
 }
 
 // noRedirects hands a redirect back as the answer. Following it would send

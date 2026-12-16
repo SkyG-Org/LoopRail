@@ -19,7 +19,9 @@ A file that does not load is listed with its errors and cannot start, and list
 still exits 0. A name more than one file has is marked as a clash, and starts by
 its path.
 
---json gives each input of a looprail in the shape of a --std inputs field.
+A looprail with an MCP server to sign in to says needs login or may need login,
+and l on its row signs in. --json gives each input as a --std inputs field, and
+such a looprail's login.
 
 Usage
   looprail list [flags]

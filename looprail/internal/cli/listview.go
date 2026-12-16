@@ -27,6 +27,10 @@ const (
 	statusBroken  = "not valid"
 	statusClash   = "name clash"
 	statusRunning = "running"
+	// statusLogin and statusMayLogin stand in place of ready for a looprail
+	// whose servers with auth have no grant, or may have none (LRP-0046).
+	statusLogin    = "needs login"
+	statusMayLogin = "may need login"
 )
 
 func (e listEntry) status() string {
@@ -37,16 +41,35 @@ func (e listEntry) status() string {
 		return statusRunning
 	case e.Clash:
 		return statusClash
+	case e.Login == catalog.LoginNeeded:
+		return statusLogin
+	case e.Login == catalog.LoginMayNeed:
+		return statusMayLogin
 	}
 	return statusReady
 }
 
-// loadLooprails lists the looprails as list does, and counts the runs of
-// each that go on now, from the project's run folders.
-func loadLooprails(project, home string, global bool) ([]listEntry, []catalog.Clash, error) {
+// loginMarks are the marks a looprail's name carries by its login.
+var loginMarks = map[string]string{catalog.LoginNeeded: "◆", catalog.LoginMayNeed: "◇"}
+
+// shownName is the name as its row shows it, with its login's mark.
+func (e listEntry) shownName() string {
+	if m := loginMarks[e.Login]; m != "" && e.Errors == nil {
+		return e.Name + " " + m
+	}
+	return e.Name
+}
+
+// loadLooprails lists the looprails as list does, marks them with mark,
+// and counts the runs of each that go on now, from the project's run
+// folders.
+func loadLooprails(project, home string, global bool, mark func(*catalog.Listing)) ([]listEntry, []catalog.Clash, error) {
 	res, err := catalog.List(project, home, global)
 	if err != nil {
 		return nil, nil, err
+	}
+	if mark != nil {
+		mark(&res)
 	}
 	live := map[string]int{}
 	runs, _ := listRuns(project)
@@ -87,7 +110,7 @@ var listSorts = []struct {
 		return cmpOr(strings.Compare(b.Scope, a.Scope), strings.Compare(a.Name, b.Name))
 	}},
 	{"status", func(a, b listEntry) int {
-		order := []string{statusRunning, statusReady, statusClash, statusBroken}
+		order := []string{statusRunning, statusLogin, statusMayLogin, statusReady, statusClash, statusBroken}
 		return cmpOr(slices.Index(order, a.status())-slices.Index(order, b.status()), strings.Compare(a.Name, b.Name))
 	}},
 }
@@ -107,6 +130,7 @@ const (
 	listQuit listNext = iota
 	listStart
 	listEdit
+	listLogin
 )
 
 // listView is looprail list at a terminal: the looprails as a table whose
@@ -133,10 +157,11 @@ type listView struct {
 
 	form *runForm
 
-	done   bool
-	next   listNext
-	file   string
-	launch launch
+	done    bool
+	next    listNext
+	file    string
+	launch  launch
+	signing signing
 }
 
 func newListView(project, home string, global bool, out *ui.Out, load func() ([]listEntry, []catalog.Clash, error)) listView {
@@ -269,6 +294,8 @@ func (v *listView) tableKey(k tea.KeyMsg) {
 		if e := v.current(); e != nil {
 			v.done, v.next, v.file = true, listEdit, e.File
 		}
+	case "l":
+		v.startLogin()
 	case "r":
 		v.reload()
 		v.note = v.summary()
@@ -350,6 +377,9 @@ func (v *listView) formKey(k tea.KeyMsg) {
 		v.form = nil
 	case formStart:
 		v.done, v.next, v.launch = true, listStart, v.form.launch()
+	case formLogin:
+		v.done, v.next, v.signing = true, listLogin, signing{entry: v.form.entry, inputs: v.form.inputs()}
+		v.form = nil
 	}
 }
 
@@ -382,6 +412,9 @@ func (v listView) View() string {
 		scope = catalog.ScopeGlobal
 	}
 	title += v.out.Faint(fmt.Sprintf(" · %d of %d · scope %s · sort %s", len(v.shown), len(v.all), scope, listSorts[v.sortBy].name))
+	if counts := v.loginCounts(); counts != "" {
+		title += v.out.Paint(ui.Yellow, counts)
+	}
 	b.WriteString(title + "\n")
 	widths := v.columns()
 	b.WriteString(v.out.Bold("  "+v.cells(widths, "NAME", "SCOPE", "INPUTS", "STEPS", "STATUS")) + "\n")
@@ -416,7 +449,7 @@ func (v listView) keys() string {
 	case v.typing:
 		return "type to filter · ↑/↓ move · enter keep · esc clear"
 	}
-	return "↑/↓ move · space open · enter run · / filter · f scope · s sort · e edit · r reload · q quit"
+	return "↑/↓ move · space open · enter run · l login · / filter · f scope · s sort · e edit · r reload · q quit"
 }
 
 func (v listView) status() string {
@@ -439,7 +472,7 @@ func (v listView) columns() listColumns {
 	c := listColumns{name: 4, scope: 7, inputs: 11, steps: 5}
 	for _, i := range v.shown {
 		e := v.all[i]
-		c.name = max(c.name, utf8.RuneCountInString(e.Name))
+		c.name = max(c.name, utf8.RuneCountInString(e.shownName()))
 		c.steps = max(c.steps, 2*len(e.Steps)-1)
 	}
 	c.name = min(c.name, 28)
@@ -507,7 +540,7 @@ func (v listView) row(e listEntry, c listColumns, on bool) string {
 	if e.live > 1 {
 		status = fmt.Sprintf("%s %d", status, e.live)
 	}
-	plain := v.cells(c, e.Name, e.Scope, inputs, strings.Repeat(" ", c.steps), "")
+	plain := v.cells(c, e.shownName(), e.Scope, inputs, strings.Repeat(" ", c.steps), "")
 	cut := len(plain) - c.steps - 2
 	line := plain[:cut] + v.pipeline(e, c.steps) + "  " + v.out.Paint(statusColor(e.status()), status)
 	mark := "  "
@@ -518,6 +551,9 @@ func (v listView) row(e listEntry, c listColumns, on bool) string {
 		}
 		line = v.out.Bold(plain[:cut]) + line[cut:]
 	}
+	if m := loginMarks[e.Login]; m != "" && e.Errors == nil {
+		line = strings.Replace(line, " "+m, " "+v.strong(ui.Yellow, m), 1)
+	}
 	return mark + line
 }
 
@@ -527,7 +563,7 @@ func statusColor(status string) ui.Color {
 		return ui.Good
 	case statusBroken:
 		return ui.Bad
-	case statusClash:
+	case statusClash, statusLogin, statusMayLogin:
 		return ui.Warn
 	}
 	return ui.Cyan
@@ -619,6 +655,7 @@ func (v listView) detail(e listEntry, width int) []string {
 		}
 		return append(out, v.out.Faint("It cannot start until the file is fixed: e edits it, r reads it again."))
 	}
+	out = append(out, v.loginLines(e, width)...)
 	out = append(out, wordWrap(e.Description, width)...)
 	out = append(out, v.out.Faint(e.File+" · "+e.Scope))
 	out = append(out, v.clashLines(e, width)...)

@@ -152,7 +152,7 @@ func toolSpecs() []toolSpec {
 			}},
 		{"Report every request a run waits for a person to answer, of any kind, each with the provide_looprail_input call that answers it.",
 			[]string{
-				"The kinds are migrate, confirm, inputs, question, checkpoint and proceed; a question carries the command it asks to run.",
+				"The kinds are migrate, confirm, inputs, question, checkpoint, proceed and authorize; a question carries the command it asks to run.",
 				"It is the same JSON as the resource looprail://run/<id>/requests.",
 			},
 			`{"run_id":"release-3f9a01c2","id":"confirm"}`, requestsIn{},
@@ -222,7 +222,7 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.inputs)
 			}},
-		{"Answer a run's pending request of any kind: the migrate offer, the confirmation, the input form, a question, a checkpoint or a proceed.",
+		{"Answer a run's pending request of any kind: the migrate offer, the confirmation, the input form, a question, a checkpoint, a proceed or a sign-in.",
 			[]string{
 				"Each kind takes its own arguments, and an argument another kind takes is refused, naming the request's kind. The migrate request takes action update, or cancel.",
 				"It answers a waiting run, one another process runs too, and changes no file itself: migrate_looprail is what rewrites files on disk.",

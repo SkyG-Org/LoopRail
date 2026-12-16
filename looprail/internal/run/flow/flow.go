@@ -192,6 +192,14 @@ type Config struct {
 	// so its signal waits wait until their timeout or a stop.
 	Signals *engine.Signals
 
+	// AuthDir is where the grants of the servers with auth are kept
+	// (LRP-0046), shared with the looprails the run runs. Empty is the auth
+	// folder beside the runs folder.
+	AuthDir string
+
+	// redirect is the address the browser comes back to after a sign-in,
+	// mcpauth.DefaultRedirect when empty. Only tests set it.
+	redirect string
 	// runners replace the runners of the kinds they name, in this run and
 	// the looprails it runs. Only tests set them.
 	runners map[string]engine.Runner
@@ -366,6 +374,10 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	if err != nil {
 		return 2, err
 	}
+	grants, err := signIn(ctx, cfg, inputs)
+	if err != nil {
+		return 2, err
+	}
 	if io, ok := cfg.Front.(InputsObserver); ok {
 		io.RunInputs("", inputs)
 	}
@@ -458,7 +470,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	runners[spec.KindLooprail] = &runBlock{
 		slots: slots, kinds: cfg.KindSlots, gate: cfg.Gate, tally: tally, runners: cfg.runners,
 		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output, track: track, operator: op,
-		gone: cfg.Gone, nobody: none,
+		gone: cfg.Gone, nobody: none, authDir: cfg.AuthDir, redirect: cfg.redirect,
 	}
 	ended := &last{}
 	obs := observers{rec, cfg.Front, ended}
@@ -492,6 +504,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Resolved: rec.Resolution,
 	}
 	e.Signals = openSignals(cfg, resume != nil)
+	if grants != nil {
+		e.MCPAuth = grants
+	}
 	if op != nil {
 		e.Operator = op
 	}

@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
+
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/tmpdirs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -563,6 +565,9 @@ type Task struct {
 	// Signals is the run's entry point for signals, which a wait step on
 	// until.signal waits on. It may be nil.
 	Signals *Signals
+	// MCPAuth authorizes the step's calls to a server with auth of its
+	// file. It may be nil.
+	MCPAuth MCPAuth
 	// Done lists the shell commands a checkpoint says already exited 0, and
 	// Prefill is the outputs file they left.
 	Done    []int
@@ -698,6 +703,9 @@ type Engine struct {
 	// Signals takes the signals sent to the run's wait steps on
 	// until.signal (LRP-0044). Nil takes none.
 	Signals *Signals
+	// MCPAuth authorizes the calls of the run's mcp steps to the servers
+	// with auth of its file (LRP-0046). Nil authorizes none.
+	MCPAuth MCPAuth
 	// Log is the run folder's log, which each unit's Task.Log writes to.
 	// Nil opens one in RunDir, closed when the run ends.
 	Log *logs.Log
@@ -781,4 +789,17 @@ func (e Event) MarshalJSON() ([]byte, error) {
 		out.Accepted = &e.Accepted
 	}
 	return json.Marshal(out)
+}
+
+// MCPAuth authorizes an mcp step's calls to a server with auth of its file
+// (LRP-0046), with the grant signed in to before the run's steps started.
+type MCPAuth interface {
+	// Handler is the OAuth handler of the calls to the server, which step
+	// names when a person is asked to sign in again; nil for a server it
+	// does not know.
+	Handler(server, step string) auth.OAuthHandler
+	// Secrets are the secrets of the server, its tokens and its client's
+	// secret, each to the label that hides it from what the step writes.
+	// They grow as the grant is renewed or signed in to again mid-step.
+	Secrets(server string) map[string]string
 }

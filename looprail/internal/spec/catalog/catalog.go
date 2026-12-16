@@ -114,8 +114,14 @@ type Listed struct {
 	Steps       []Step         `json:"steps,omitempty"`
 	Clash       bool           `json:"clash,omitempty"`
 	Errors      []LoadError    `json:"errors,omitempty"`
+	// Login is needed, may-need or signed-in for a looprail that names a
+	// server with auth, or runs one that does, and Servers those servers;
+	// Logins sets them (LRP-0046).
+	Login   string        `json:"login,omitempty"`
+	Servers []ServerLogin `json:"servers,omitempty"`
 
 	decls []spec.Input
+	file  *spec.File
 }
 
 // Decls are the static inputs of a listed looprail that loads, as its file
@@ -192,7 +198,7 @@ func scan(dir, scope, base string) ([]Listed, error) {
 		if errs != nil {
 			l.Name, l.Errors = NameOf(path), loadErrors(errs)
 		} else {
-			l.Name, l.Description, l.Inputs, l.Steps, l.decls = f.Name, f.Description, events.Fields(f.Static), steps(f), f.Static
+			l.Name, l.Description, l.Inputs, l.Steps, l.decls, l.file = f.Name, f.Description, events.Fields(f.Static), steps(f), f.Static, f
 		}
 		out = append(out, l)
 	}

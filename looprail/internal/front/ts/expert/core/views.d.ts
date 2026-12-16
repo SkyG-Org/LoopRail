@@ -471,6 +471,9 @@ interface LooprailRequestView {
   attachments?: LooprailAttachment[];
   proposal?: { value?: unknown; text?: string; evidence?: string };
   uploads?: string[];
+  // authorize is the sign-in form's (LRP-0046): the MCP servers to sign
+  // in to, where each stands, and the link of the one open.
+  authorize?: LooprailAuthorize;
   // elsewhere marks a request answered where the run was started, which no
   // server sends now; live-requests.js, live-failure.js and live-line.js
   // still show such a request read-only.
@@ -634,4 +637,26 @@ interface LooprailReplyBody {
 interface LooprailReply {
   status: number;
   body: LooprailReplyBody;
+}
+
+// LooprailAuthorize is the sign-in form: the authorize event as it came.
+interface LooprailAuthorize {
+  id: string;
+  file?: string;
+  step?: string;
+  redirect: string;
+  servers: LooprailAuthorizeServer[];
+}
+
+// LooprailAuthorizeServer is one server of the sign-in form. state is
+// pending, waiting, open, failed or signed-in; link is set while it is
+// open, and error says why it failed, or what it waits for.
+interface LooprailAuthorizeServer {
+  name: string;
+  url: string;
+  issuer?: string;
+  scopes?: string[];
+  state: string;
+  link?: string;
+  error?: string;
 }
