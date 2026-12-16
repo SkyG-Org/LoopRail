@@ -34,9 +34,6 @@ type Presence struct {
 	// two, and every server that follows the run marks it the same.
 	Updates string
 	Run     string
-	// Worries are what worries the operator, from its latest update, as
-	// plain text, clipped; the Gen view's attention lens lists them.
-	Worries []string
 }
 
 // Ring is the ring around the operator's mark, each part in whole
@@ -106,11 +103,6 @@ func (b *builder) presence(v *View) *Presence {
 		line = op.Note
 	}
 	p.Title = plain(line)
-	if op.Status != nil {
-		for _, w := range op.Status.Worries {
-			p.Worries = append(p.Worries, text.Clip(firstPlain(w), 200))
-		}
-	}
 	p.Line = text.Clip(p.Title, mostPresenceLine)
 	if !over {
 		p.Left = "unknown"

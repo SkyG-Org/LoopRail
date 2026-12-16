@@ -99,7 +99,7 @@ func init() {
 			"eta.source":     {Type: "string", What: "Who made the range: operator for the operator's own estimate, computed for the one looprail computes from the run's timings, which an update falls back on when the operator gives none."},
 			"eta.check":      {Type: "string", What: "For the operator's own estimate: a sentence with looprail's range, when the two ranges' middles are over 3 times apart, at most 300 characters. Absent when they are not, or looprail has none."},
 			"confidence":     {Type: "string", What: "For status: how sure the operator is of the update: high, medium or low."},
-			"report":         {Type: "object", What: "For report: the report as report.post kept it: v, title, why, lens, focus, names, marks, body, posted, notes and drawn. The page draws every value of it from the run. Absent for any other kind."},
+			"report":         {Type: "object", What: "For report: the report as report.post kept it: v, title, why, scene, marks, posted, notes and drawn; one of v 1 has lens, focus, names and body for scene. Absent for any other kind."},
 		},
 	})
 }

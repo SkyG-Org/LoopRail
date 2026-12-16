@@ -55,10 +55,6 @@ type Input struct {
 	// with an operator, in place of the stack and the Steps panel, when Gen
 	// is set.
 	View string
-	// Lens is the lens of the Gen view the page's address names, as its
-	// lens says: empty, or an unknown one, leaves the pick to the report and
-	// the rule.
-	Lens string
 	// Gen is the flag features.gen of the process that serves the page:
 	// off, the page offers no Gen view, and ViewGen draws the Simple page,
 	// even for a run that recorded reports.

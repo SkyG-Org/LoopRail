@@ -53,34 +53,31 @@ When the run has an operator, the page shows it as one control in the header's t
 
 ## The Gen view
 
-The Gen view is a preview, off by default, behind the [feature flag](configuration.md#feature-flags) `features.gen`. With it on, a run with an operator has a Gen view, and the selector reads Gen, Simple, Expert on every page. Gen, at `<address>simple?view=gen`, draws the run as live pictures in place of the cards and the Steps panel, so a person who has not watched the run reads it in seconds.
+The Gen view is a preview, off by default, behind the [feature flag](configuration.md#feature-flags) `features.gen`. With it on, a run with an operator has a Gen view, and the selector reads Gen, Simple, Expert on every page. Gen, at `<address>simple?view=gen`, draws one picture of what the run does now in place of the cards and the Steps panel, so a person who has not watched the run reads it in seconds.
 
 It is a view of the Simple page, drawn by its server and updated as it is, so the header, the run's state, the requests and Pause and Stop… are the same. With the flag off, for a run with no operator, and on a page `looprail render` wrote, there is no Gen entry, and the Gen address sends the browser to the Simple page. [Turning it on](progress-reports.md#turning-it-on) says how.
 
-The page draws every visual by rule, live, with or without a report. The operator's [report](progress-reports.md) is a caption on them: a headline, one sentence of why, the lens and focus to open on, labels for steps and a few stickers. With no report, only the operator's words are absent. Top to bottom:
+The picture is the scene of the operator's [report](progress-reports.md#the-scene), or the [scene by rule](progress-reports.md#the-scene-by-rule) before its first and while its scene is behind. The page puts every live value on it. Top to bottom, and nothing else:
 
 | Part | What it draws |
 | ---- | ------------- |
-| What asks you | Only while the run goes and one of these is there: each open request with its Answer button, each gate that sent the run back while its loop is live, round n of at most max, and the steps queued for a slot. A `do` sticker on a request or its step is that row's note. At most 5 rows, then a count. |
-| The hero | A ring of the run's steps done, the headline, the operator's sentence with "operator · n min ago", chips (running, asks you, on round n, failed, next step), the one estimate with the run's clock, the progress bar, and the lens tabs. |
-| The lens | Flow, Items, Time or Attention, below. |
-| What runs now | A card per live step: its icon, name and way down, a clock, its last line and how long ago, context tokens, tool calls, round, and a sticker as its note. Over 6, asking and failed first, then the longest running, then `+n more running`. A `for_each` step with over 6 live items is one card of cells. |
-| Totals | Lines changed, files edited, tokens and send-backs, each only when not zero; the report's facts shown as tiles; and what changed since the report as chips, as `1 passed · 1 sent back`. |
-| All steps | Folded: every step of the run as rows, by rule, then the body of a report written in the older format. |
+| What asks you | Only while the run goes: each open request with its Answer button, each failed part with its last lines, each gate that sent the run back while its loop is live, and the steps queued for a slot. A `do` sticker on a request is its note. At most 5 rows, then a count. |
+| The trail | A chip for each finished step on the way into the scene's frame, then the frame's name. |
+| The headline | The report's title and why, with who drew the scene and when, the one estimate and the run's clock. |
+| The scene | A column per place, a row per lane, and the pieces at the places they are at. |
+| The footer | How many of the run's steps are in a place; each live step on no card, off the picture or past what a row or a piece draws, as a link, at most 3 and a count of the rest that links to Simple; and links to Simple and Expert. |
 
-A lens is a link, `simple?view=gen&lens=<name>`, so switching needs no script, and a lens a person picked stays when a new report picks another; the operator's pick is tagged. With no `lens` in the address the report's lens leads, and with none the page picks: Attention while a request is open or a failure asks with nothing else running, Items while a `for_each` step has 8 or more items live, Time once the run ended, else Flow.
-
-- **Flow** is the rail map: one rail per level on the way to the live step, stacked, the top one the whole run, with a tie to the rail of what runs inside the live stop. Steps that do not need each other share a rank, stacked. A send-back is an arc with `sent back n times · round n of at most max`.
-- On Flow, a `for_each` step is a band of a cell per item up to 400, else one bar in proportion with every failed and asking item still a cell. A line names each other live item, at most 3. A level of over 9 steps folds its passed stretch to `✓ 12` and its far stretch to `6 to go`. At most 5 rails show, the levels between folded into one line, and a run of one level is one small rail.
-- **Items**, for the `for_each` step the report focuses on or the one with the most live items: a column per step each item runs, between not started and done, with the count in each and a cell per item in the column of its live step. The failed and asking items show in a row on top, a band shows how many items reached each column, and a line per gate says how many items it sent back. Past 60 cells a column shows its count, with failed and asking cells still drawn.
-- **Time**: a row per step on the run's clock, with one level of rows under the live looprail step, its rounds from the second on and the time waited for a person hatched. Beside it, the busy time summed over items and the tokens show, each on a scale of its own; the tokens are left out when no step used a model.
-- **Attention**: every row of what asks you, then every failed part with its stickers and last lines, and the operator's worries.
-
-- The open path of the rail map is the step that asks, else the one that failed, else the one running longest, or the report's `focus` while nothing asks or failed.
-- A sticker pins on whatever draws its ref: a stop, a cell, a time row, a card or a row of what asks you. One whose part changed state since the report fades and reads `as of the report`. One on a part no visual draws is listed under the lens, with that part's live state.
-- Clocks count on in the browser. A change of state reaches the page at once; the live steps' lines and counts reach it in batches of `gen.batch_seconds`, 2 seconds by default, every card's newest values together.
-- A row or a card links to its step on the Simple page, `simple?pin=`.
-- No text of a report reaches the page as markup: every value is escaped, and a web address shows only as a fact's value from the run's own inputs, outputs or state.
+- No report can remove a row of What asks you, and a failure or a request outside the frame is there too.
+- A place with a piece in it is drawn large, a place every piece has passed is a tick, and a place not reached is an outline. A place's state is its steps' joint state.
+- A piece is the live card: its name, a clock, its last line and how long ago, context tokens, tool calls, its round, a sticker as its note, and the Answer button of its request, which opens the same modal as the "needs you" row. A piece at a step of a place with several steps names the step. A piece with several live steps at once has a card at each, at most 3.
+- A piece whose live step is in no place is drawn between the places around it, dashed, with the step's own name.
+- A loop is the send-back arc, with `sent back n times · round n of at most max`.
+- A lane's row shows its name and the run bar's meter of its pieces passed, counted with the pieces' `noun`. At most 6 live lanes are drawn, asking and failed first; finished, waiting and further lanes fold into one line of names each by state. A lane draws at most 12 pieces, asking and failed first, and counts the rest by state, as "and 288 more chapters: 280 passed · 8 running", a link to the pieces' step.
+- Every place, piece, lane and trail chip links to that step's panel on the Simple page, `simple?pin=`, with no script.
+- A sticker pins on the place, piece or row of what asks you that draws its ref. One whose part changed state since the report fades and reads `as of the report`. One on a part the scene does not draw is listed under the headline, with that part's live state.
+- At a phone's width the places and the cells stack, each cell named by its place.
+- Clocks count on in the browser. A change of state reaches the page at once; the live steps' lines and counts reach it in batches of `gen.batch_seconds`, 2 seconds by default, every piece's newest values together.
+- No text of a report reaches the page as markup: every value is escaped.
 
 ## The Steps panel
 

@@ -377,12 +377,12 @@ func TestATranscriptHidesALongBlockByItsEnd(t *testing.T) {
 }
 
 // The brief asks the operator to title each looprail step's item's run
-// from its inputs, and again when what it is on changes, as the wave of a
-// ticket-waves run. A note turn's prompt names the item runs that run with
+// from its inputs, and again when what it is on changes, as the language
+// of a batch run. A note turn's prompt names the item runs that run with
 // no title, with their inputs, and those that run titled, to title again;
 // a title the journal records for one is an event on its step and item.
 func TestTheOperatorTitlesALooprailStepsItemRunsAndTitlesThemAgain(t *testing.T) {
-	for _, want := range []string{"`step`", "`#1563`", "`wave 3`", "title it again"} {
+	for _, want := range []string{"`step`", "`French`", "`batch 3`", "title it again"} {
 		if !strings.Contains(defaultBrief, want) {
 			t.Errorf("the default brief does not say %s", want)
 		}

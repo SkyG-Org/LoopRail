@@ -30,7 +30,8 @@ agent = 2
 - `web.first_page` is the page `run --web` and `runs status --web` open first: exactly `simple`, the [Simple page](glossary.md#simple-page), or `expert`, the [Expert page](glossary.md#expert-page). Each page links to the other, as [The Simple and Expert pages](running.md#the-simple-and-expert-pages) says. Any other value, `Expert` too, is refused, in the file, in `config set` and in `LOOPRAIL_WEB_FIRST_PAGE`, with an error that names the two.
 - If you ran `--web` before, you now land on the Simple page. `looprail config set web.first_page expert` keeps the Expert page first.
 - `web.theme_mode`, `web.theme_style` and `web.color_vision` are the look of the run pages, which their [Theme dialog](looprail-page.md#the-views) sets as you pick. `theme_mode` takes `auto`, which follows the device, `light` or `dark`. `theme_style` takes `autumn`, `hearth`, `oat`, `ink-and-cream`, `clay`, `moss`, `plum`, `harbour`, `tidewater`, `kingfisher` or `letterpress`. `color_vision` takes `none`, `protanopia`, `deuteranopia` or `tritanopia`. Any other value is refused, with an error that names the ones it takes. The dialog unsets a key you set back to its default.
-- `gen.*` are the settings of the [Gen view](progress-reports.md#when-the-operator-writes-one), used while `features.gen` is on. A run reads `report_after_updates`, `report_every_minutes`, `max_reports` and `redraw_every_minutes` as it starts: a report is due after that many updates or minutes since the last, at most `max_reports` a run, and a report may change the lens or focus once every `redraw_every_minutes`. `0` turns a trigger or the redraw limit off. `batch_seconds`, a whole number from 1 to 10, is read by the process that serves the page.
+- `gen.*` are the settings of the [Gen view](progress-reports.md#when-the-operator-writes-one), used while `features.gen` is on. A run reads `report_after_updates`, `report_every_minutes`, `max_reports` and `redraw_every_minutes` as it starts: a report is due after that many updates or minutes since the last, at most `max_reports` a run. A report may change the [scene](progress-reports.md#the-scene) once every `redraw_every_minutes`, and one inside that time keeps the last scene. `0` turns a trigger or the redraw limit off.
+- `gen.batch_seconds`, a whole number from 1 to 10, is read by the process that serves the page.
 
 ## Every setting
 
@@ -86,7 +87,7 @@ The table lists every flag looprail knows, live or retired, and a test keeps it 
 
 | Flag | Stage | What it turns on |
 | ---- | ----- | ---------------- |
-| `features.gen` | preview | The [Gen view](progress-reports.md): the operator writes a progress report on the run, drawn as a third page beside Simple and Expert. Off, the operator takes no report turn, and the pages offer no Gen. |
+| `features.gen` | preview | The [Gen view](progress-reports.md): the operator draws a picture of what the run does now, as a third page beside Simple and Expert. Off, the operator takes no report turn, and the pages offer no Gen. |
 
 A live flag's row gives its key, such as `features.<name>` in backticks, the stage `preview`, and what it turns on, with a link to its feature's page. When the flag is retired, its row stays, with the stage `retired` and what became of the feature in its last cell.
 

@@ -9,13 +9,13 @@
 // Operator control of the title row, which shows the Expert page's Ask
 // Operator view in place of the run, for a person who wants to know what
 // is happening and how long it will take. For a run with an operator, its
-// Gen view, simple?view=gen, draws the run as live visuals in place of the
-// stack and the Steps panel, by rule with or without a report: what asks a
-// person, a hero, one of four lenses (the rail map, the item flow, the time
-// spent, what needs attention), a card per live step and the totals; the
-// operator's report, front/gen's, adds only a headline, one sentence, the
-// lens and focus, names and stickers (gen.go and the gen*.go beside it).
-// The server batches the live steps' activity on it (ActivityParts).
+// Gen view, simple?view=gen, draws one picture of what the run does now
+// in place of the stack and the Steps panel: what asks a person, the trail
+// into the picture's frame, the operator's headline and sentence, and the
+// scene of the operator's report, front/gen's, or, before its first and
+// while it is behind, the scene by rule, with every live value put on it
+// by the page (gen.go and the gen*.go beside it). The server batches the
+// live steps' activity on it (ActivityParts).
 // The server renders the page from the run's model, and each change as
 // the HTML of the parts it changed, which the page's script swaps in. Its script is TypeScript, in
 // ../../ts/simple/, compiled to builtDir.
@@ -252,13 +252,22 @@ func untimed(v *View) {
 	v.Time.Elapsed = *untime(&v.Time.Elapsed)
 	v.Time.Waited = untime(v.Time.Waited)
 	v.Time.Held = untime(v.Time.Held)
-	if v.Gen != nil {
+	if v.Gen != nil && v.Gen.Scene != nil {
 		g := *v.Gen
-		g.Cards = slices.Clone(g.Cards)
-		for i := range g.Cards {
-			g.Cards[i].Clock = untime(g.Cards[i].Clock)
-			g.Cards[i].Ago = untime(g.Cards[i].Ago)
+		sc := *g.Scene
+		sc.Lanes = slices.Clone(sc.Lanes)
+		for i := range sc.Lanes {
+			sc.Lanes[i].Cells = slices.Clone(sc.Lanes[i].Cells)
+			for j := range sc.Lanes[i].Cells {
+				cards := slices.Clone(sc.Lanes[i].Cells[j].Cards)
+				for k := range cards {
+					cards[k].Clock = untime(cards[k].Clock)
+					cards[k].Ago = untime(cards[k].Ago)
+				}
+				sc.Lanes[i].Cells[j].Cards = cards
+			}
 		}
+		g.Scene = &sc
 		v.Gen = &g
 	}
 }

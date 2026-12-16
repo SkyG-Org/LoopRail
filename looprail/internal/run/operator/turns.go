@@ -48,7 +48,7 @@ func (k TurnKind) check() error {
 // tools that read close and ask it to respond. FixesTried is how many fix
 // steps the failure an investigation is about already ran. RedrawSeconds,
 // on a report turn, is how long after the report that last changed the
-// lens or the focus report.post holds the next change back, the setting
+// scene report.post holds the next change back, the setting
 // gen.redraw_every_minutes; zero for no limit.
 type Turn struct {
 	N             int      `json:"n"`

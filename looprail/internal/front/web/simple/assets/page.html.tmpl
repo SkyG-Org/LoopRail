@@ -188,75 +188,42 @@
 {{- end }}{{ end }}
 {{- define "itemrow" }}<li><a class="lv-item st-{{ .State }}" href="{{ .Href }}" data-pin{{ if .Current }} aria-current="true"{{ end }}><span class="lv-st st-{{ .State }}">{{ .Words }}</span> <span class="lv-name">{{ .Label }}</span>{{ with .Sub }} <span class="lv-note">{{ . }}</span>{{ end }}</a></li>{{ end }}
 {{- define "gen" }}{{ with .Gen }}
-<section class="gen" aria-label="Gen: the run in pictures">
+<section class="gen" aria-label="Gen: what the run does now">
 {{ if .Attention }}<section class="gn-att" aria-labelledby="gn-att-h"><h2 id="gn-att-h" class="sr">What asks you</h2><ul class="gn-attrows">{{ range .Attention }}{{ template "attrow" . }}{{ end }}</ul>{{ with .AttMore }}<p class="mut gn-more">and {{ . }} more</p>{{ end }}</section>{{ end }}
+{{ if .Trail }}<nav class="gn-trail" aria-label="The way into the picture"><ol>{{ range .Trail }}<li>{{ template "chip" . }}</li>{{ end }}</ol></nav>{{ end }}
 {{ with .Hero }}<section class="gn-hero{{ if .Reported }} reported{{ end }}" aria-labelledby="gn-title">
-<svg class="gn-ring" viewBox="0 0 48 48" width="56" height="56" role="img" aria-label="{{ .Done }} of {{ .Of }} steps done"><g transform="rotate(-90 24 24)"><circle class="rtrack" cx="24" cy="24" r="20" pathLength="100"/><circle class="rdone" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="{{ .Ring }}"/></g><text x="24" y="28" text-anchor="middle">{{ .Done }}/{{ .Of }}</text></svg>
-<div class="gn-herobody">
 <h2 id="gn-title" class="gn-title">{{ .Title }}</h2>
-{{ with .Why }}<p class="gn-why">{{ . }}</p>{{ end }}{{ with .By }}<p class="gn-by">{{ . }}</p>{{ end }}
-{{ if .Chips }}<p class="gn-chips">{{ range .Chips }}<span class="gn-chip {{ .Class }}">{{ .Text }}</span>{{ end }}</p>{{ end }}
-<p class="gn-eta"><span class="eta1" data-estimate>{{ template "etahead" $.Time }}</span> <span class="gn-clock">{{ if $.Time.Done }}took {{ end }}{{ template "clock" $.Time.Elapsed }}</span></p>
-</div>
-<div class="gn-meter">{{ template "bar" $.Bar }}</div>
+{{ with .Why }}<p class="gn-why">{{ . }}</p>{{ end }}
+<p class="gn-by{{ if .Rule }} rule{{ end }}"><span>{{ .By }}</span> <span class="eta1" data-estimate>{{ template "etahead" $.Time }}</span> <span class="gn-clock">{{ if $.Time.Done }}took {{ end }}{{ template "clock" $.Time.Elapsed }}</span></p>
 </section>{{ end }}
-<nav class="gn-tabs" aria-label="Lenses">{{ range .Tabs }}<a class="gn-tab{{ if .Current }} cur{{ end }}" href="{{ .Href }}"{{ if .Current }} aria-current="page"{{ end }}>{{ .Label }}{{ if .Picked }} <span class="gn-picked" title="The operator's pick">operator</span>{{ end }}</a>{{ end }}</nav>
-<section class="gn-lens gn-lens-{{ .Lens }}" aria-label="The {{ .Lens }} lens">
-{{ with .Flow }}{{ template "flow" . }}{{ end }}{{ with .Items }}{{ template "itemflow" . }}{{ end }}{{ with .Time }}{{ template "spend" . }}{{ end }}{{ with .Attn }}{{ template "attnlens" . }}{{ end }}
-</section>
-{{ if .Loose }}<ul class="gn-loose" aria-label="The operator's stickers on parts not drawn above">{{ range .Loose }}<li>{{ template "sticker" . }} <b>{{ .Where }}</b> <span class="lv-st st-{{ .State }}">{{ .Words }}</span></li>{{ end }}</ul>{{ end }}
+{{ if .Loose }}<ul class="gn-loose" aria-label="The operator's stickers on parts the picture does not draw">{{ range .Loose }}<li>{{ template "sticker" . }} <b>{{ .Where }}</b> <span class="lv-st st-{{ .State }}">{{ .Words }}</span></li>{{ end }}</ul>{{ end }}
 </section>
 {{- end }}{{ end }}
-{{- define "genlive" }}{{ with .Gen }}
-{{ if .Cards }}<section class="gn-cards" aria-label="What runs now">{{ range .Cards }}{{ template "card" . }}{{ end }}{{ with .CardsMore }}<p class="mut gn-more">{{ . }}</p>{{ end }}</section>{{ end }}
-{{ if or .Tiles .Facts .Since }}<section class="gn-tiles" aria-label="Totals">{{ range .Tiles }}<div class="gn-stat"><b>{{ .Value }}</b><span>{{ .Label }}</span>{{ with .Sub }}<small class="mut">{{ . }}</small>{{ end }}</div>{{ end }}{{ range .Facts }}<div class="gn-stat fact"><b>{{ if .Href }}<a href="{{ .Href }}" target="_blank" rel="noopener noreferrer">{{ .Value }}</a>{{ else }}{{ .Value }}{{ end }}</b><span>{{ .Label }}</span></div>{{ end }}{{ if .Since }}<p class="gn-sincechips"><span class="mut">since the report</span> {{ range .Since }}<span class="gn-chip">{{ . }}</span>{{ end }}</p>{{ end }}</section>{{ end }}
-{{- end }}{{ end }}
-{{- define "genrest" }}{{ with .Gen }}
-{{ if .Outline }}<details class="gn-rest" data-keep="gn-outline"><summary><h2 id="gn-rest-h">All steps</h2></summary>{{ range .Outline }}{{ template "genblock" . }}{{ end }}</details>{{ end }}
-{{ if .Body }}<section class="gn-report" aria-label="The operator's earlier report">{{ range .Body }}{{ template "genblock" . }}{{ end }}</section>{{ end }}
-{{- end }}{{ end }}
+{{- define "genlive" }}{{ with .Gen }}{{ with .Scene }}{{ $cols := .Cols }}
+<section class="gn-scene{{ if .One }} one{{ end }}" aria-label="The picture">
+{{ with .Empty }}<p class="mut">{{ . }}</p>{{ else }}
+<ol class="gn-places" style="{{ $cols }}">{{ range .Places }}<li class="gn-place {{ .State }}">{{ if .Href }}<a href="{{ .Href }}">{{ end }}<span class="gn-pico">{{ .Icon }}</span><b class="gn-plabel">{{ .Label }}</b>{{ if eq .State "done" }}<span class="gn-tick" aria-hidden="true">✓</span>{{ end }}{{ if .Href }}</a>{{ end }}<span class="sr">, {{ .Words }}</span>{{ if .Show }}<span class="gn-show">{{ with .ShowLabel }}{{ . }}: {{ end }}{{ .Show }}</span>{{ end }}{{ range .Marks }}{{ template "sticker" . }}{{ end }}</li>{{ end }}</ol>
+{{ if .Arcs }}<div class="gn-arcs" style="{{ $cols }}">{{ range .Arcs }}<span class="gn-arc" style="{{ .Style }}"><b>{{ .Label }}</b></span>{{ end }}</div>{{ end }}
+{{ range .Lanes }}<section class="gn-lane {{ .Class }}"{{ with .Name }} aria-label="{{ . }}"{{ end }}>
+{{ if .Name }}<p class="gn-lane-h">{{ if .Href }}<a href="{{ .Href }}"><b>{{ .Name }}</b></a>{{ else }}<b>{{ .Name }}</b>{{ end }}{{ with .Meter }} <span class="meter{{ if .Full }} full{{ end }}"><span class="mbar" aria-hidden="true"><span class="mfill" style="{{ .Fill }}"></span></span><span class="mcount">{{ .Used }}/{{ .Max }} {{ .Noun }}</span></span>{{ end }}</p>{{ end }}
+<div class="gn-row" style="{{ $cols }}">{{ range .Cells }}<div class="gn-cell {{ .State }}"{{ if .Cards }} data-place="{{ .Place }}"{{ end }}>{{ range .Cards }}{{ template "card" . }}{{ end }}</div>{{ end }}</div>
+{{ if .More }}<p class="gn-more mut">{{ if .MoreHref }}<a href="{{ .MoreHref }}">{{ .More }}</a>{{ else }}{{ .More }}{{ end }}</p>{{ end }}
+</section>{{ end }}
+{{ range .Folded }}<p class="gn-fold"><span class="mut">{{ .Words }}:</span> {{ range .Lanes }}{{ template "chip" . }} {{ end }}{{ if .More }}{{ if .Href }}<a class="mut" href="{{ .Href }}">+{{ .More }}</a>{{ else }}<span class="mut">+{{ .More }}</span>{{ end }}{{ end }}</p>{{ end }}
+{{ end }}
+</section>
+{{- end }}{{ end }}{{ end }}
+{{- define "genrest" }}{{ with .Gen }}{{ with .Foot }}
+<footer class="gn-foot"><span>{{ .On }} of {{ .Of }} steps of the run on the picture</span>{{ if .Off }}<span> · live, not drawn here: {{ range .Off }}{{ template "chip" . }} {{ end }}{{ with .More }}<a class="mut" href="simple">+{{ . }} more</a>{{ end }}</span>{{ end }}<span> · <a href="simple">Simple</a> · <a href="expert">Expert</a></span></footer>
+{{- end }}{{ end }}{{ end }}
+{{- define "chip" }}{{ if .Href }}<a class="gn-chip {{ .Class }}{{ if .Frame }} frame{{ end }}" href="{{ .Href }}"{{ if .Frame }} aria-current="location"{{ end }}>{{ .Name }}</a>{{ else }}<span class="gn-chip {{ .Class }}{{ if .Frame }} frame{{ end }}">{{ .Name }}</span>{{ end }}{{ end }}
 {{- define "sticker" }}<span class="gn-stk tag-{{ .Tag }}{{ if .Stale }} stale{{ end }}"{{ if .Stale }} title="as of the report"{{ end }}><b>{{ .Tag }}</b>{{ with .Why }} {{ . }}{{ end }}{{ if .Stale }} <i>as of the report</i>{{ end }}</span>{{ end }}
 {{- define "attrow" }}<li class="gn-attrow {{ .Class }}">{{ .Shape }}{{ if .Href }}<a href="{{ .Href }}"><b>{{ .Name }}</b></a>{{ else }}<b>{{ .Name }}</b>{{ end }} {{ with .Ask }}<span class="gn-att-t">{{ .Words }}</span>{{ if .Path }} <button type="button" class="btn primary lv-answer" data-path="{{ .Path }}"{{ with .Item }} data-item="{{ . }}"{{ end }}>{{ if .Fail }}Open the failure{{ else }}Answer{{ end }}</button>{{ end }}{{ else }}<span class="gn-att-t">{{ .Words }}</span>{{ end }}{{ with .Note }}<p class="gn-att-note">{{ template "sticker" . }}</p>{{ end }}{{ range .Marks }} {{ template "sticker" . }}{{ end }}{{ if .Lines }}<div class="lv-feed gn-flines">{{ range .Lines }}<div class="lv-l lv-{{ .Kind }}"><span>{{ .Text }}</span></div>{{ end }}</div>{{ end }}</li>{{ end }}
-{{- define "card" }}<article class="gn-card {{ .Class }}">
+{{- define "card" }}<article class="gn-card {{ .Class }}{{ if .Between }} between{{ end }}">
 <p class="gn-card-h">{{ .Shape }}{{ if .Href }}<a href="{{ .Href }}"><b>{{ .Name }}</b></a>{{ else }}<b>{{ .Name }}</b>{{ end }}{{ with .Round }} <span class="gn-badge">{{ . }}</span>{{ end }}{{ with .Clock }} <span class="gn-clock">{{ template "clock" . }}</span>{{ end }}</p>
 {{ with .Way }}<p class="gn-way mut">{{ . }}</p>{{ end }}
 {{ if .Line }}<p class="gn-line lv-{{ .LineKind }}"><span class="gn-linet">{{ .Line }}</span>{{ with .Ago }} <span class="mut gn-ago">{{ template "clock" . }} ago</span>{{ end }}</p>{{ end }}
-{{ if .Cells }}<p class="gn-cells">{{ range .Cells }}<i class="c {{ .Class }}" title="{{ .Title }}"></i>{{ end }}</p>{{ end }}
-{{ if or .Context .Tools .Count }}<p class="gn-card-f mut">{{ with .Count }}<span>{{ . }}</span>{{ end }}{{ with .Context }}<span>{{ . }}</span>{{ end }}{{ with .Tools }}<span>{{ . }}</span>{{ end }}</p>{{ end }}
+{{ with .Ask }}{{ if .Path }}<p class="gn-need"><button type="button" class="btn primary lv-answer" data-path="{{ .Path }}"{{ with .Item }} data-item="{{ . }}"{{ end }}>{{ if .Fail }}Open the failure{{ else }}Answer{{ end }}</button></p>{{ end }}{{ end }}
+{{ if or .Context .Tools }}<p class="gn-card-f mut">{{ with .Context }}<span>{{ . }}</span>{{ end }}{{ with .Tools }}<span>{{ . }}</span>{{ end }}</p>{{ end }}
 {{ with .Note }}<p class="gn-card-note">{{ template "sticker" . }}</p>{{ end }}
 </article>{{ end }}
-{{- define "flow" }}<div class="gn-flow{{ if .Small }} small{{ end }}">{{ with .Crumb }}<p class="gn-crumb mut">› {{ . }}</p>{{ end }}{{ range .Rails }}{{ template "flowrail" . }}{{ end }}</div>{{ end }}
-{{- define "flowrail" }}<div class="gn-rail">
-{{ with .Tie }}<p class="gn-tie mut">↳ {{ . }}</p>{{ else }}{{ with .Head }}<p class="gn-railh">{{ . }}</p>{{ end }}{{ end }}
-{{ if .Phases }}<div class="gn-phases" style="{{ .Cols }}">{{ range .Phases }}<span class="gn-phaseband" style="{{ .Style }}">{{ .Label }}</span>{{ end }}</div>{{ end }}
-{{ if .Arcs }}<div class="gn-arcs" style="{{ .Cols }}">{{ range .Arcs }}<span class="gn-arc" style="{{ .Style }}"><b>{{ .Label }}</b></span>{{ end }}</div>{{ end }}
-<ol class="gn-ranks" style="{{ .Cols }}">{{ range .Ranks }}<li class="gn-rank">{{ range .Stops }}{{ template "flowstop" . }}{{ end }}</li>{{ end }}</ol>
-{{ range .Bands }}{{ template "band" . }}{{ end }}
-</div>{{ end }}
-{{- define "flowstop" }}{{ if .Fold }}<span class="gn-stop fold st-{{ .State }}" title="{{ .Words }}">{{ .Fold }}</span>{{ else }}<span class="gn-stop st-{{ .State }}{{ if .Open }} open{{ end }}" title="{{ .Name }} · {{ .Words }}">{{ if .Href }}<a href="{{ .Href }}">{{ end }}<span class="gn-shape">{{ .Shape }}</span><span class="gn-sname">{{ .Name }}</span>{{ if .Href }}</a>{{ end }}<span class="sr">, {{ .Words }}</span>{{ with .Extra }}<span class="gn-extra mut">{{ . }}</span>{{ end }}{{ range .Marks }}{{ template "sticker" . }}{{ end }}</span>{{ end }}{{ end }}
-{{- define "band" }}<div class="gn-band"><p class="gn-band-h"><b>{{ .Name }}</b> <span class="mut">{{ .Counts }}</span></p>{{ if .Bar }}<p class="gn-share" role="img" aria-label="{{ .Counts }}">{{ range .Bar }}<span class="{{ .Class }}" style="{{ .Style }}" title="{{ .Title }}"></span>{{ end }}</p>{{ end }}{{ if .Cells }}<p class="gn-cells">{{ range .Cells }}{{ if .Href }}<a class="c {{ .Class }}" href="{{ .Href }}" title="{{ .Title }}"><span class="sr">{{ .Title }}</span></a>{{ else }}<i class="c {{ .Class }}" title="{{ .Title }}"></i>{{ end }}{{ range .Marks }}{{ template "sticker" . }}{{ end }}{{ end }}</p>{{ end }}{{ if .Lanes }}<ul class="gn-lanes">{{ range .Lanes }}<li>{{ . }}</li>{{ end }}</ul>{{ end }}{{ with .LanesMore }}<p class="mut">{{ . }}</p>{{ end }}</div>{{ end }}
-{{- define "itemflow" }}{{ if .Empty }}<p class="mut">{{ .Empty }}</p>{{ else }}<div class="gn-items">
-<p class="gn-railh">{{ .Name }}</p>
-{{ if .Top }}<p class="gn-top">{{ range .Top }}<span class="gn-topcell"><i class="c {{ .Class }}" title="{{ .Title }}"></i> {{ .Label }}{{ range .Marks }} {{ template "sticker" . }}{{ end }}</span>{{ end }}</p>{{ end }}
-<ol class="gn-cols">{{ range .Columns }}<li class="gn-col"><p class="gn-col-h">{{ .Shape }}<b>{{ .Label }}</b> <span class="gn-count">{{ .Count }}</span></p><span class="gn-reach"><i style="{{ .Reached }}"></i></span>{{ if .Bar }}<p class="gn-colbar mut">{{ .Count }} items</p>{{ end }}<p class="gn-cells">{{ range .Cells }}{{ if .Href }}<a class="c {{ .Class }}{{ if .Again }} again{{ end }}" href="{{ .Href }}" title="{{ .Title }}"><span class="sr">{{ .Title }}</span></a>{{ else }}<i class="c {{ .Class }}{{ if .Again }} again{{ end }}" title="{{ .Title }}"></i>{{ end }}{{ end }}</p></li>{{ end }}</ol>
-<p class="gn-legend mut">A cell is an item, in the column of the step it is at; ↺ marks one on round 2 or later.{{ if .Both }} An item with two steps running at once shows in both columns.{{ end }}</p>
-{{ range .Gates }}<p class="gn-gate">{{ . }}</p>{{ end }}
-</div>{{ end }}{{ end }}
-{{- define "spend" }}{{ if .Empty }}<p class="mut">{{ .Empty }}</p>{{ else }}<table class="gn-spend"><thead><tr><th scope="col">Step</th><th scope="col">On the run's clock, {{ .Span }}</th><th scope="col">Busy</th>{{ if .Tokens }}<th scope="col">Tokens</th>{{ end }}</tr></thead><tbody>{{ range .Rows }}<tr class="st-{{ .State }}{{ if .Under }} under{{ end }}"><th scope="row">{{ .Shape }}{{ .Name }}{{ range .Marks }} {{ template "sticker" . }}{{ end }}</th><td class="gn-clockrow"><span class="gn-track">{{ with .Bar }}<i class="gn-span" style="{{ . }}"></i>{{ end }}{{ with .Again }}<i class="gn-span again" style="{{ . }}" title="round 2 and later"></i>{{ end }}{{ with .Wait }}<i class="gn-span wait" style="{{ . }}" title="waited for a person"></i>{{ end }}{{ with $.Now }}<i class="gn-now" style="{{ . }}"></i>{{ end }}</span></td><td class="gn-sum"><span class="gn-sumbar"><i style="{{ .BusyW }}"></i></span>{{ .BusyText }}</td>{{ if $.Tokens }}<td class="gn-sum"><span class="gn-sumbar tok"><i style="{{ .TokW }}"></i></span>{{ .TokText }}</td>{{ end }}</tr>{{ end }}</tbody></table>{{ end }}{{ end }}
-{{- define "attnlens" }}{{ if .Rows }}<ul class="gn-attrows">{{ range .Rows }}{{ template "attrow" . }}{{ end }}</ul>{{ end }}{{ if .Failed }}<h3 class="gn-h3">Failed</h3><ul class="gn-attrows">{{ range .Failed }}{{ template "attrow" . }}{{ end }}</ul>{{ end }}{{ if .Worry }}<h3 class="gn-h3">The operator's worries</h3><ul class="gn-worries">{{ range .Worry }}<li>{{ . }}</li>{{ end }}</ul>{{ end }}{{ with .Empty }}<p class="mut">{{ . }}</p>{{ end }}{{ end }}
-{{- define "genlinks" }}{{ with . }} <a class="gn-links" href="{{ .Simple }}" title="Open it on the Simple page">open</a>{{ end }}{{ end }}
-{{- define "genstate" }}{{ with .Words }} <span class="lv-st st-{{ $.State }}">{{ . }}</span>{{ end }}{{ with .Count }} <span class="gn-count">{{ . }}</span>{{ end }}{{ with .Time }} <span class="gn-time">{{ . }}</span>{{ end }}{{ end }}
-{{- define "genblock" }}
-{{- if .Missing }}<div class="gn-block gn-missing">{{ with .Label }}<b>{{ . }}</b> {{ end }}{{ .MD }}<span class="gn-mark">{{ .Words }}</span>{{ range .Body }}{{ template "genblock" . }}{{ end }}</div>
-{{- else if eq .El "text" }}<div class="gn-block gn-text md">{{ .MD }}</div>
-{{- else if eq .El "section" }}<details class="gn-block gn-section st-{{ .State }}"{{ if not .Fold }} open{{ end }}><summary>{{ .Icon }}<b class="gn-label">{{ .Label }}</b>{{ template "genstate" . }}{{ template "genlinks" .Links }}</summary>
-{{ with .Note }}<p class="gn-note">{{ . }}</p>{{ end }}{{ with .OpNote }}<p class="gn-opnote mut">{{ .Text }} <span class="gn-mark">{{ .By }}</span></p>{{ end }}
-{{ range .Body }}{{ template "genblock" . }}{{ end }}</details>
-{{- else if eq .El "steps" }}<div class="gn-block gn-steps">{{ range .Phases }}<div class="gn-phase st-{{ .State }}"><p class="gn-phase-h">{{ .Icon }}<b>{{ .Label }}</b>{{ template "genstate" . }}{{ with .Live }} <span class="gn-live">now {{ . }}</span>{{ end }}</p>{{ template "genrows" .Rows }}</div>{{ end }}{{ template "genrows" .Rows }}</div>
-{{- else if eq .El "items" }}<div class="gn-block gn-items st-{{ .State }}"><p class="gn-phase-h">{{ .Icon }}<b>{{ .Label }}</b>{{ template "genstate" . }}{{ template "genlinks" .Links }}</p>{{ if .Bar }}<p class="gn-bar">{{ range .Rows }}<a class="c st-{{ .State }}" href="{{ with .Links }}{{ .Simple }}{{ end }}" title="{{ .Name }}: {{ .Words }}"><span class="sr">{{ .Name }}: {{ .Words }}</span></a>{{ end }}</p>{{ else }}{{ template "genrows" .Rows }}{{ end }}{{ with .More }}<p class="mut">{{ . }}</p>{{ end }}</div>
-{{- else if eq .El "rounds" }}<div class="gn-block gn-rounds st-{{ .State }}"><p class="gn-phase-h">{{ .Icon }}<b>{{ .Label }}</b>{{ template "genstate" . }}{{ template "genlinks" .Links }}</p>{{ template "genrows" .Rows }}</div>
-{{- else if eq .El "callout" }}<div class="gn-block gn-callout gn-{{ .Kind }}" role="note"><div class="md">{{ .MD }}</div>{{ with .Request }}<p class="gn-need">{{ .Words }}{{ if .Path }} <button type="button" class="btn primary lv-answer" data-path="{{ .Path }}"{{ with .Item }} data-item="{{ . }}"{{ end }}>{{ if .Fail }}Open the failure{{ else }}Answer{{ end }}</button>{{ end }}</p>{{ end }}{{ if .Words }}<p>{{ template "genstate" . }}{{ template "genlinks" .Links }}</p>{{ end }}{{ with .OpNote }}<p class="gn-opnote mut">{{ .Text }} <span class="gn-mark">{{ .By }}</span></p>{{ end }}</div>
-{{- else if eq .El "facts" }}<dl class="gn-block gn-facts">{{ range .Facts }}<dt>{{ .Label }}</dt><dd>{{ if .Href }}<a href="{{ .Href }}" target="_blank" rel="noopener noreferrer">{{ .Value }}</a>{{ else }}{{ .Value }}{{ end }}</dd>{{ end }}</dl>
-{{- end }}
-{{- end }}
-{{- define "genrows" }}{{ if . }}<ul class="gn-rows">{{ range . }}<li class="st-{{ .State }}">{{ .Shape }}<b>{{ .Name }}</b> <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ with .Sub }} <span class="gn-count">{{ . }}</span>{{ end }}{{ with .Time }} <span class="gn-time">{{ . }}</span>{{ end }}{{ range .Phases }} <span class="gn-dot st-{{ .State }}" title="{{ .Label }}: {{ .Words }}">{{ .Label }}</span>{{ end }}{{ template "genlinks" .Links }}</li>{{ end }}</ul>{{ end }}{{ end }}

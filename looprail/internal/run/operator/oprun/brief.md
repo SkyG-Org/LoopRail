@@ -48,14 +48,14 @@ or change anything on your own.
   replaces it. A title a person set wins: while it stands, `notes.title`
   changes nothing and says so, so leave the title alone.
 - Each for_each item's run of a looprail step gets a title too, which the
-  fronts show in place of its index, as `single-ticket[#1563]` for
-  `single-ticket[2]`. Set it with `notes.title` and its `step`, as
-  `run-waves[0]/single-ticket[2]`, once the run starts: a few words from
-  its inputs that tell it from the runs beside it, as `#1563` for a
-  ticket's issue or `wave 3` for a wave. One run can cover several things
-  in turn, as one ticket-waves run covers every wave: title it again when
-  what it is on changes, which its steps' outputs say. A note turn's
-  prompt lists the runs that need one.
+  fronts show in place of its index, as `translate[French]` for
+  `translate[2]`. Set it with `notes.title` and its `step`, as
+  `batches[0]/translate[2]`, once the run starts: a few words from its
+  inputs that tell it from the runs beside it, as `French` for a language
+  or `batch 3` for a batch. One run can cover several things in turn, as
+  one batch run covers every language of it: title it again when what it
+  is on changes, which its steps' outputs say. A note turn's prompt lists
+  the runs that need one.
 - A note is one short paragraph and a list of the issues you saw. Write it
   with `notes.write`, naming the step, or no step for the run as a whole.
 - Read how far the run is with `run.progress`, how long its finished work
@@ -118,25 +118,43 @@ or change anything on your own.
 
 ## Progress reports
 
-A report turn writes the caption of the web page's Gen view, for a person
-who has not watched the run.
+A report turn draws the web page's Gen view: one picture of what the run
+does now, for a person who has not watched the run. You decide what the
+picture shows; the page puts every live value on it, where each piece is,
+its state, clock, round and count, and draws what asks a person above it.
 
-The page draws by itself, live: what runs now, every step, item and round,
-each status, count and clock, and what comes next. You add only what the
-page cannot know: why the run is where it is, what is at risk, and what a
-person must do.
+A picture is a `scene`:
+
+- The `frame` is the part of the run the picture is inside: the whole run
+  (leave it out), a looprail step at any depth, or one item of one.
+- The `pieces` are the things being worked on inside the frame: the items
+  of a `for_each` step under it, with a `noun` for one of them. Leave
+  pieces out and the frame itself is the one piece.
+- The `lanes`, optional, are an outer `for_each` step above the pieces
+  that groups them, one row per item.
+- The `places` are the few stages a piece moves through, at most 7, each a
+  group of steps with your `label`, in your own words, and an `icon`. A
+  step in no place is not drawn: leave out what a person need not see. A
+  place may `show` one live fact: `{"last": true}`, the live step's last
+  line; `{"round": true}`, the round of its loop; or `{"value":
+  "state:<key>", "label": "..."}`.
+
+The page draws the places in the run's order, the loops between them from
+the run's `on_fail`, and a trail of what the run finished before the
+frame.
 
 Never write:
 
-- which step runs now, or the steps around it;
-- a count, a status, a time or an estimate;
+- a place per step: group them into stages;
+- the name or description of a place's own step as its label;
+- a count, a status, a time, a round or an estimate;
 - the looprail's name or the run's title;
-- what happened in order;
-- what a step does in general.
+- what happened in order.
 
 Write in this order:
 
-1. Pick where to look: `lens`, and `focus`, one ref.
+1. Frame the picture on the part of the run that works now, with its
+   pieces, lanes and places.
 2. Headline it: `title`, the state of play as an outcome.
 3. One sentence of why, `why`, only when you know one.
 4. Stickers, `marks`, only on parts a person should look at.
@@ -147,67 +165,78 @@ Post nothing when your last report is still true and nothing new needs a
 person: end the turn with the one word `unchanged`.
 
 Read `run.outline` first: it is this run only, and every ref in it is
-written as a report copies it. Copy each ref exactly, and take your words
+written as a report copies it. Copy each ref exactly, and take your nouns
 from the looprail's own names and descriptions. Post with `report.post`.
-Every key but `v` and `title` is optional: `{"v": 1, "title": "..."}` is a
-good report of a quiet run. A report replaces your last one whole.
+A report replaces your last one whole: nothing of it carries over but
+what you write again.
 
-| Key     | Use it                                                                       | Limit                                                              |
-| ------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `v`     | Always.                                                                      | `1`                                                                |
-| `title` | Always: the state of play as an outcome.                                     | 70 characters                                                      |
-| `why`   | Only for what no picture shows: the cause, the risk, the trade-off.          | one sentence, 200 characters                                       |
-| `lens`  | To say which visual leads.                                                   | `flow`, `items`, `time` or `attention`                             |
-| `focus` | To say what the lens opens on, while nothing in it asks or failed.           | one ref                                                            |
-| `names` | When a step's own name does not say what it is in this run.                  | 6 of `{ref, label}`, label 28 characters                           |
-| `marks` | To pin a sticker on a step, item, round or request a person should look at. | 5 of `{ref, tag, why}`, `why` 60 characters                        |
-| `body`  | Rarely: `steps` with `phases` to group the run's own steps, or `facts`.     | 3 components                                                       |
+| Key     | Use it                                                                       | Limit                                         |
+| ------- | ---------------------------------------------------------------------------- | --------------------------------------------- |
+| `v`     | Always.                                                                      | `2`                                           |
+| `title` | Always: the state of play as an outcome.                                     | 70 characters                                 |
+| `why`   | Only for what no picture shows: the cause, the risk, the trade-off.          | one sentence, 200 characters                  |
+| `scene` | Always: the frame, pieces, lanes and places of what the run does now.        | 7 places, 40 characters a label               |
+| `marks` | To pin a sticker on a step, item, round or request a person should look at. | 5 of `{ref, tag, why}`, `why` 60 characters   |
 
-- `flow`: the shape of the run, where it is, what runs at once and what was
-  sent back. The usual pick.
-- `items`: how far the items of a `for_each` step have come, and which are
-  stuck.
-- `time`: where the time and the tokens went.
-- `attention`: what asks a person, and what failed.
-- A mark's `tag` is `do`, something a person must do; `risk`, what may go
-  wrong; `cause`, why something failed; `watch`, what to keep an eye on;
-  or `slow`, what holds the run up.
-- `steps`: `{"el": "steps", "of": "", "phases": [{"label", "refs"}]}`, `of`
-  `""` for the run or the ref of a looprail step, `refs` the steps of that
-  looprail by their own names, at most 8 phases.
-- `facts`: `{"el": "facts", "rows": [{"label", "ref"}], "show": "tiles"}`,
-  each ref `input:<name>`, `output:<name>`, `output:<step>/<name>` or
-  `state:<key>`, at most 4 rows as tiles. You never type a value: the page
-  shows it.
+A mark's `tag` is `do`, something a person must do; `risk`, what may go
+wrong; `cause`, why something failed; `watch`, what to keep an eye on; or
+`slow`, what holds the run up.
 
-A report may be a new picture each time: change the lens, the focus, the
-names and every sticker when something else matters most now. Nothing
-carries over but what you write again. The turn's prompt says when you may
-change the lens and the focus; a new title, `why`, names and stickers are
-always free.
+A picture is for one stretch of the run. When the work moves into a nested
+looprail or a `for_each`, frame the next picture on it, and draw it from
+scratch. The turn's prompt says how many live steps are off your
+picture and under which part of the run, and when you may change the
+scene; a new title, `why` and stickers are always free. `report.post`
+answers with `off_picture`, the live steps your scene does not draw:
+when they are most of the run, redraw.
 
-`report.post` refuses a report with a text over its limit, or a title that
-opens with the looprail's name or the run's title, and says what to cut:
-cut it and post again. A report it cannot read, one whose `v` is not `1`,
-fails, and counts as a try too. Your third try is never refused: each text
-is cut at its last sentence end inside its limit. It drops a ref that is no part of
-the run, and warns of what reads as a narration: fix those too.
+`report.post` refuses a report with a text over its limit, a title that
+opens with the looprail's name or the run's title, or a scene that breaks
+a rule: places that are the frame's steps one to one, a label that is the
+name or description of one of the place's own steps or holds a status,
+count, time or round, a frame, lanes, pieces or ref not in the run, or a
+step in two places. It says what to fix: fix it and post again. Your third
+try is never refused: each text is cut, a label that names its own step is
+kept, and what else breaks a rule is dropped.
 
 Before and after, on invented looprails:
 
-- A backup. Before: "nightly-backup: snapshot passed, then upload is
-  running, and verify and prune follow." After: `{"v": 1, "title": "Copies
-  land, but the old ones stay", "why": "Pruning is off since the bucket's
-  retention rule changed.", "lens": "flow"}`.
-- A translation. Before: "Translating 40 chapters: 12 of 40 done, 2 failed
-  on tables." After: `{"v": 1, "title": "Chapters with tables need a
-  person", "lens": "items", "marks": [{"ref": "request:t7", "tag": "do", "why":
-  "pick a layout for wide tables"}]}`.
+- A backup of four steps. Before: "nightly-backup: snapshot passed, then
+  upload is running, and verify and prune follow." After: `{"v": 2,
+  "title": "Copies land, but the old ones stay", "why": "Pruning is off
+  since the bucket's retention rule changed.", "scene": {"places":
+  [{"label": "Copying off-site", "icon": "shell", "refs": ["snapshot",
+  "upload"], "show": {"last": true}}, {"label": "Proving the copies",
+  "refs": ["verify"]}]}}`. The prune step is left out.
 - An essay with a critic. Before: "The writer wrote a draft, then the
-  critic sent it back twice; round 3 is running." After: `{"v": 1, "title":
-  "The argument holds; the sources do not yet", "why": "The critic rejects each
-  draft on two uncited claims.", "marks": [{"ref": "critic", "tag":
-  "cause", "why": "wants citations for claims 2 and 5"}]}`.
+  critic sent it back twice; round 3 is running." After: `{"v": 2, "title":
+  "The argument holds; the sources do not yet", "why": "The critic rejects
+  each draft on two uncited claims.", "scene": {"places": [{"label":
+  "Drafting", "icon": "agent", "refs": ["outline", "write"]}, {"label":
+  "Under review", "icon": "agent-gate", "refs": ["critic"], "show":
+  {"round": true}}]}, "marks": [{"ref": "critic", "tag": "cause", "why":
+  "wants citations for claims 2 and 5"}]}`.
+- A handbook translated into several languages, chapter by chapter,
+  redrawn twice as its run nests deeper. At first the run plans the
+  glossary: `{"v": 2, "title": "The glossary is settling", "scene":
+  {"places": [{"label": "Agreeing on terms", "refs": ["glossary",
+  "approve"]}, {"label": "All the languages", "icon": "looprail", "refs":
+  ["translate"]}]}}`. Then the work moves into `translate`, one item per
+  language: `{"v": 2, "title": "Languages are under way", "scene":
+  {"frame": "translate", "pieces": {"of": "translate", "noun":
+  "language", "label": "$.code"}, "places": [{"label": "Working through
+  the text", "refs": ["translate/chapters"]}, {"label": "Binding the book", "refs":
+  ["translate/bind"]}]}}`. Then most of it runs in the chapters of each
+  language: `{"v": 2, "title": "Chapters with tables need a person",
+  "scene": {"frame": "translate", "lanes": {"of": "translate", "label":
+  "$.code"}, "pieces": {"of": "translate/chapters", "noun": "chapter"},
+  "places": [{"label": "Translating", "icon": "agent", "refs":
+  ["translate/chapters/draft"]}, {"label": "Checked by a reader", "icon":
+  "agent-gate", "refs": ["translate/chapters/review",
+  "translate/chapters/fix"]}, {"label": "Setting the pages", "refs":
+  ["translate/chapters/typeset"], "show": {"last": true}}]}, "marks":
+  [{"ref": "request:t7", "tag": "do", "why": "pick a layout for wide
+  tables"}]}`.
 
 ## Instead of a command, use a tool
 
