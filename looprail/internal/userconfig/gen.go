@@ -21,8 +21,8 @@ const (
 )
 
 // Gen is the Gen view's settings: when the operator's report turns are
-// due, how many a run takes, how soon a report may change the lens or the
-// focus, and how long the page batches the live steps' activity.
+// due, how many a run takes, how soon a report may change the scene, and
+// how long the page batches the live steps' activity.
 type Gen struct {
 	// ReportAfterUpdates makes a report turn due after that many updates
 	// since the last report turn started, and ReportEvery after that long;
@@ -32,8 +32,8 @@ type Gen struct {
 	// MaxReports is the most report turns a run takes, the one as it ends
 	// left out.
 	MaxReports int `json:"max_reports"`
-	// RedrawEvery is how long after a report that changed the lens or the
-	// focus the next change is held; zero for no limit.
+	// RedrawEvery is how long after a report that changed the scene the
+	// next change is held; zero for no limit.
 	RedrawEvery time.Duration `json:"redraw_every"`
 	// Batch is how long the page collects the live steps' activity before
 	// it sends it.
@@ -65,7 +65,7 @@ func genKeys() []Key {
 		{Name: KeyMaxReports, Type: Int, Default: strconv.Itoa(DefaultMaxReports), check: atLeast(0),
 			Doc: "With features.gen, the most report turns the operator takes in a run, beside the one as it ends."},
 		{Name: KeyRedrawEveryMinutes, Type: Int, Default: strconv.Itoa(DefaultRedrawEveryMinutes), check: atLeast(0),
-			Doc: "With features.gen, how many minutes after a report that changed the Gen view's lens or focus the next change is held; 0 for no limit."},
+			Doc: "With features.gen, how many minutes after a report that changed the Gen view's scene the next change of the scene is held; a report inside that time keeps the scene and may change its title, why and marks; 0 for no limit."},
 		{Name: KeyBatchSeconds, Type: Int, Default: strconv.Itoa(DefaultBatchSeconds), check: between(1, MostBatchSeconds),
 			Doc: "With features.gen, how many seconds, 1 to 10, the Gen view collects the live steps' lines and counts before it sends them together."},
 	}

@@ -1571,7 +1571,7 @@
         },
         "report": {
           "type": "object",
-          "description": "For report: the report as report.post kept it: v, title, why, lens, focus, names, marks, body, posted, notes and drawn. The page draws every value of it from the run. Absent for any other kind."
+          "description": "For report: the report as report.post kept it: v, title, why, scene, marks, posted, notes and drawn; one of v 1 has lens, focus, names and body for scene. Absent for any other kind."
         }
       },
       "description": "The run's operator did something, as kind says, or a person ran the fix step it proposed.",

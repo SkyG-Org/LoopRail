@@ -13,8 +13,8 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 )
 
-// keys checks the report's own keys, beside its body: title, why, lens,
-// focus, names and marks.
+// keys checks the report's own keys, beside its scene: title, why and
+// marks.
 func (c *checker) keys(r *Report, top map[string]json.RawMessage, run *model.Run) {
 	if t, ok := c.oneLine(top["title"], "title", MaxTitle); ok {
 		r.Title = c.unnamed(t, run)
@@ -27,35 +27,7 @@ func (c *checker) keys(r *Report, top map[string]json.RawMessage, run *model.Run
 		r.Why = w
 		c.stale("why", w)
 	}
-	if raw := top["lens"]; raw != nil {
-		var lens string
-		json.Unmarshal(raw, &lens)
-		if slices.Contains(Lenses, lens) {
-			r.Lens = lens
-		} else {
-			c.drop("lens: %q is none of %s; the page picks one by its rule", lens, strings.Join(Lenses, ", "))
-		}
-	}
-	if focus := c.ref(top["focus"], "focus"); focus != "" {
-		switch {
-		case !c.shape.part(focus):
-			c.drop("focus: %s is no step, item, round or request of this run; the page picks what to open on", focus)
-		case r.Lens != "" && !c.shape.fits(r.Lens, focus):
-			c.drop("focus: %s does not fit the lens %s (%s); the page picks what to open on", focus, r.Lens, lensFocus[r.Lens])
-		default:
-			r.Focus = focus
-		}
-	}
-	r.Names = c.names(top["names"])
 	r.Marks = c.marks(top["marks"])
-}
-
-// lensFocus says what each lens takes as its focus.
-var lensFocus = map[string]string{
-	LensFlow:      "a step or an item",
-	LensItems:     "a step with for_each, or an item of one",
-	LensTime:      "a step",
-	LensAttention: "a request, a step or an item",
 }
 
 // oneLine is the text at on one line, dropped when it holds a web address.
@@ -143,71 +115,6 @@ func (s *shape) part(ref string) bool {
 	return ok
 }
 
-// fits says ref is a focus the lens opens on, as lensFocus says.
-func (s *shape) fits(lens, ref string) bool {
-	request := strings.HasPrefix(ref, RefRequest)
-	r, _ := parseStep(ref)
-	switch lens {
-	case LensAttention:
-		return true
-	case LensFlow:
-		return !request
-	case LensTime:
-		return !request && r.segs[len(r.segs)-1].item < 0
-	case LensItems:
-		if request {
-			return false
-		}
-		key := ""
-		for _, sg := range r.segs {
-			key = join(key, sg.name)
-			if d, ok := s.designs[key]; ok && d.ForEach != "" {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// names checks the labels of names.
-func (c *checker) names(raw json.RawMessage) []Name {
-	if raw == nil {
-		return nil
-	}
-	var list []struct {
-		Ref   json.RawMessage `json:"ref"`
-		Label json.RawMessage `json:"label"`
-	}
-	if json.Unmarshal(raw, &list) != nil {
-		c.drop("names: a list of {ref, label}")
-		return nil
-	}
-	var out []Name
-	for i, n := range list {
-		at := fmt.Sprintf("names[%d]", i)
-		if i >= MaxNames {
-			c.drop("%s and what follows: a report has at most %d names", at, MaxNames)
-			break
-		}
-		ref := c.ref(n.Ref, at+".ref")
-		label, ok := c.oneLine(n.Label, at+".label", MaxNameLabel)
-		switch {
-		case !ok || ref == "":
-			c.drop("%s: a name needs a ref and a label", at)
-			continue
-		case strings.Contains(ref, ":") || strings.Contains(ref, "@") || !c.shape.part(ref):
-			c.drop("%s: %s is no step or item of this run", at, ref)
-			continue
-		case slices.ContainsFunc(out, func(x Name) bool { return x.Ref == ref }):
-			c.drop("%s: %s is named already", at, ref)
-			continue
-		}
-		c.stale(at+".label", label)
-		out = append(out, Name{Ref: ref, Label: label})
-	}
-	return out
-}
-
 // marks checks the stickers of marks.
 func (c *checker) marks(raw json.RawMessage) []Mark {
 	if raw == nil {
@@ -280,9 +187,6 @@ func (c *checker) lint(r Report, run *model.Run, last *Report) {
 	if run.Design != nil {
 		descs = append(descs, run.Design.Description)
 	}
-	if d, ok := c.shape.design(r.Focus); ok {
-		descs = append(descs, d.Description)
-	}
 	if r.Why != "" && (repeats(r.Why, r.Title) || slices.ContainsFunc(descs, func(d string) bool { return repeats(r.Why, d) })) {
 		c.warn("why says the title or a description again (%q): say only what neither says", r.Why)
 	}
@@ -295,9 +199,6 @@ func (c *checker) lint(r Report, run *model.Run, last *Report) {
 	all := []string{r.Title, r.Why}
 	for _, m := range r.Marks {
 		all = append(all, m.Why)
-	}
-	for _, n := range r.Names {
-		all = append(all, n.Label)
 	}
 	if ids := bareIDs(all); len(ids) > 2 {
 		c.warn("the report holds %d ids with no gloss (%s): say what each is in a word or two, as \"#123 (the parser fix)\", or leave them out", len(ids), quoted(ids))

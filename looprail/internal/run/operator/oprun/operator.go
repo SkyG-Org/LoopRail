@@ -28,6 +28,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/optools"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
@@ -255,7 +256,7 @@ type Operator struct {
 	// started and reportTurns how many started, the end's left out;
 	// reportWhys are the latest updates since, of reportUpdates in all, which
 	// make the next due, redrawEvery is how soon a report may change the
-	// lens or the focus after the last that did, and
+	// scene after the last that did, and
 	// reportTimer queues it once it may start. reportedNotes is how many
 	// of notes.md's notes the latest report posted was written after.
 	noReports     bool
@@ -272,6 +273,18 @@ type Operator struct {
 	// reportsOver says the run ended: no report turn is scheduled but the
 	// end's own.
 	reportsOver bool
+	// leaves are the steps that run no looprail live now, as the Gen page
+	// counts them (liveStatus), by their names in the events, and
+	// liveItems the live items of such steps, each to its step's name: a
+	// step with a live item is live. scene is the scene of the operator's
+	// last report, nil for none, and sceneDrawn when it was first drawn;
+	// offDue says a report turn is due at once, as more than half of the
+	// live steps are off that scene's picture.
+	leaves     map[string]bool
+	liveItems  map[string]string
+	scene      *optools.Scene
+	sceneDrawn time.Time
+	offDue     bool
 	// seq numbers the jobs, for their ids, and sessions the sessions.
 	seq, sessions int
 	// startFails counts the sessions that failed to start in a row, the
@@ -330,6 +343,7 @@ func New(cfg Config) (*Operator, error) {
 		o.statusTimer = time.AfterFunc(o.statusEvery, o.statusTick)
 		o.mu.Unlock()
 	}
+	o.loadScene()
 	o.mu.Lock()
 	o.reportStart = time.Now()
 	o.scheduleReport()
@@ -395,13 +409,13 @@ func newOperator(cfg Config) (*Operator, error) {
 	o.statusLimit = cmp.Or(cfg.StatusLimit, statusTurn)
 	o.statusGap = cmp.Or(cfg.StatusGap, statusGap)
 	o.noReports = !cfg.Reports
-	gen := userconfig.DefaultGen()
+	settings := userconfig.DefaultGen()
 	if cfg.GenSettings != nil {
-		gen = *cfg.GenSettings
+		settings = *cfg.GenSettings
 	}
 	o.reports = reportPlan{first: cmp.Or(cfg.ReportFirst, reportFirst), gap: cmp.Or(cfg.ReportGap, reportGap),
-		every: gen.ReportEvery, after: gen.ReportAfterUpdates, most: gen.MaxReports}
-	o.redrawEvery = gen.RedrawEvery
+		every: settings.ReportEvery, after: settings.ReportAfterUpdates, most: settings.MaxReports}
+	o.redrawEvery = settings.RedrawEvery
 	o.reportLimit = cmp.Or(cfg.ReportLimit, reportTurn)
 	return o, nil
 }
@@ -1190,6 +1204,21 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 		o.waits[key] = true
 	}
 	o.status[key] = ev.Status
+	if ev.Kind != spec.KindLooprail {
+		switch {
+		case ev.Item != nil && liveStatus(ev):
+			o.liveItems[key] = ev.Step
+		case ev.Item != nil:
+			delete(o.liveItems, key)
+		case liveStatus(ev):
+			o.leaves[key] = true
+		default:
+			delete(o.leaves, key)
+		}
+		if moved {
+			o.checkPicture()
+		}
+	}
 	if ev.Status == engine.Running {
 		o.arm(key, ev.Step)
 		if prev != engine.Running {
@@ -1222,6 +1251,13 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 		o.push(&job{kind: operator.TurnNote, step: ev.Step, ended: &ended}, false)
 	}
 	o.unitEnded(ev, key)
+}
+
+// liveStatus says the step or item of ev is live as the Gen page counts it
+// (gen.Live): it runs, asks or waits, or it failed other than by a gate's
+// rejection, which sends the run back.
+func liveStatus(ev engine.Event) bool {
+	return ev.Status == engine.Running || ev.Status == engine.Failed && ev.Outcome != engine.Rejected
 }
 
 // clean says ev is a step that passed on its first loop, with no retry and
@@ -1467,7 +1503,7 @@ func blank(cfg Config) *Operator {
 		stuckAfter: cfg.StuckAfter, turnLimit: cfg.TurnLimit, tokenCap: cfg.TokenCap, startBackoff: cmp.Or(cfg.StartBackoff, startBackoff),
 		plainWake: make(chan struct{}, 1), changed: make(chan struct{}),
 		loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}, asking: map[string]int{}, waits: map[string]bool{},
-		waited: map[string]time.Duration{}, openWaits: map[string]int{}, waitFrom: map[string]time.Time{}}
+		waited: map[string]time.Duration{}, openWaits: map[string]int{}, waitFrom: map[string]time.Time{}, leaves: map[string]bool{}, liveItems: map[string]string{}}
 	o.lanes = [3]*lane{
 		laneQuestions:      {workers: questionWorkers, fresh: true},
 		laneInvestigations: {workers: investigationWorkers, fresh: true},

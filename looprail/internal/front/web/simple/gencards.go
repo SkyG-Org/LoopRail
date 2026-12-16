@@ -2,21 +2,20 @@ package simple
 
 import (
 	"html/template"
-	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
-// Card is one live step: running, asking, waiting or failed. Its kind's
-// icon, its name and the way down to it, a clock that counts since it
-// started, its last line and how long ago it was written, its context
-// tokens, tool calls and round, and the report's sticker on it as its
-// note. A for_each step with more than mostCards live items is one card,
-// with a cell per item.
+// Card is one piece of a scene at its live step, or one live step of a
+// scene of one piece: its kind's icon, its name and the step it is at, a
+// clock that counts since it started, its last line and how long ago it
+// was written, its context tokens, tool calls and round, the report's
+// sticker on it as its note, and the Answer button of its open request.
+// Between says its live step is in no place: it is drawn between the
+// places around it, with the step's own name.
 type Card struct {
 	Class, Name, Way, Href string
 	Shape                  template.HTML
@@ -25,82 +24,19 @@ type Card struct {
 	Ago                    *Clock
 	Context, Tools, Round  string
 	Note                   *Sticker
-	Cells                  []BandCell
-	Count                  string
+	Ask                    *Asking
+	Between                bool
 	// key and rank order the cards, and name each in the live key.
 	key   string
 	rank  int
 	since time.Time
 }
 
-// cards are the live steps' cards, at most mostCards, asking and failed
-// first, then those running longest; the words that count the rest; and
-// the live key, the cards' names and states apart from their activity.
-func (d *genDraw) cards() ([]Card, string, string) {
-	b := d.b
-	if b.Over || b.ended {
-		return nil, "", ""
-	}
-	var out []Card
-	grouped := map[*progress.Node][]progress.Leaf{}
-	var order []*progress.Node
-	for _, l := range b.tree.Leaves {
-		if !progress.Live(l.Node.St) {
-			continue
-		}
-		if each := outerEach(l.Chain); each != nil {
-			if _, ok := grouped[each]; !ok {
-				order = append(order, each)
-			}
-			grouped[each] = append(grouped[each], l)
-			continue
-		}
-		out = append(out, d.card(l))
-	}
-	for _, each := range order {
-		leaves := grouped[each]
-		if liveItems(each) <= mostCards {
-			for _, l := range leaves {
-				out = append(out, d.card(l))
-			}
-			continue
-		}
-		out = append(out, d.eachCard(each, leaves))
-	}
-	slices.SortStableFunc(out, func(a, c Card) int {
-		if a.rank != c.rank {
-			return a.rank - c.rank
-		}
-		return a.since.Compare(c.since)
-	})
-	more := ""
-	if len(out) > mostCards {
-		more = "+" + strconv.Itoa(len(out)-mostCards) + " more running"
-		out = out[:mostCards]
-	}
-	keys := make([]string, len(out))
-	for i, c := range out {
-		keys[i] = c.key + ":" + c.Class + ":" + c.Round + ":" + c.Count
-	}
-	return out, more, strings.Join(keys, ",") + "\x00" + more
-}
-
-// outerEach is the outermost for_each looprail step on chain with two
-// items or more, nil when none is.
-func outerEach(chain []progress.Link) *progress.Node {
-	for _, k := range chain {
-		if len(k.Node.Items) > 1 {
-			return k.Node
-		}
-	}
-	return nil
-}
-
 // cardRank orders the cards: asking and failed first, then running, then
 // waiting on a condition.
 func cardRank(st string) int {
 	switch st {
-	case progress.Asking, progress.Failed:
+	case progress.Asking, progress.Failed, progress.Stopped:
 		return 0
 	case progress.Running:
 		return 1
@@ -108,23 +44,17 @@ func cardRank(st string) int {
 	return 2
 }
 
-// card is the card of the live leaf l.
-func (d *genDraw) card(l progress.Leaf) Card {
+// card is the card of the live leaf l, named name, of the piece it when it
+// is one: its link opens the piece, else the step.
+func (d *genDraw) card(l progress.Leaf, name string, it *progress.Item) Card {
 	b := d.b
 	n := l.Node
-	c := Card{Class: "st-" + n.St, Shape: mini(n.D.Kind, 18), Name: d.names.of(n, nil, n.Name), key: n.Loop, rank: cardRank(n.St), since: progress.Started(n)}
-	if len(l.Chain) > 0 {
-		parts := make([]string, 0, len(l.Chain))
-		for _, k := range l.Chain {
-			p := d.names.of(k.Node, nil, k.Node.Name)
-			if k.Item != nil && len(k.Node.Items) > 1 {
-				p += " · " + d.names.of(k.Node, k.Item, k.Item.Name)
-			}
-			parts = append(parts, p)
-		}
-		c.Way = strings.Join(parts, " › ")
+	c := Card{Class: "st-" + n.St, Shape: mini(n.D.Kind, 18), Name: name, key: n.Loop, rank: cardRank(n.St), since: progress.Started(n)}
+	loop := n.Loop
+	if it != nil {
+		loop = it.Loop
 	}
-	if ln := links(n.Loop); ln != nil {
+	if ln := links(loop); ln != nil {
 		c.Href = ln.Simple
 	}
 	if !c.since.IsZero() {
@@ -147,55 +77,32 @@ func (d *genDraw) card(l progress.Leaf) Card {
 			c.Round = "round " + strconv.Itoa(n.S.Loops)
 		}
 	}
-	if len(n.Items) > 1 {
-		live := 0
-		for _, it := range n.Items {
-			if progress.Live(it.St) {
-				live++
-			}
-			c.Cells = append(c.Cells, BandCell{Class: segClass(it.St), Title: d.names.of(n, it, it.Name) + " · " + stateWords[it.St], Marks: d.marks.item(it)})
-		}
-		c.Count = plural(live, "item live", "items live")
-	}
+	c.Ask = asking(n.Q)
 	c.Note = stickerNote(d.marks.node(n))
-	for _, k := range l.Chain {
-		if k.Item != nil && c.Note == nil {
-			c.Note = stickerNote(d.marks.item(k.Item))
+	if it != nil {
+		if note := stickerNote(d.marks.item(it)); note != nil {
+			c.Note = note
+		}
+		if c.Ask == nil {
+			c.Ask = asking(it.Q)
 		}
 	}
 	return c
 }
 
-// eachCard is the one card of the for_each step each, whose live leaves
-// are leaves: a cell per item, and the newest line of its live steps.
-func (d *genDraw) eachCard(each *progress.Node, leaves []progress.Leaf) Card {
-	b := d.b
-	c := Card{Class: "st-" + each.St, Shape: mini(each.D.Kind, 18), Name: d.names.of(each, nil, each.Name), key: each.Loop, rank: cardRank(each.St), since: progress.Started(each)}
-	if ln := links(each.Loop); ln != nil {
+// itemCard is the card of the live item it of a for_each step that runs
+// no looprail, named name.
+func (d *genDraw) itemCard(n *progress.Node, it *progress.Item, name string) Card {
+	c := Card{Class: "st-" + it.St, Shape: mini(n.D.Kind, 18), Name: name, key: it.Loop, rank: cardRank(it.St)}
+	if ln := links(it.Loop); ln != nil {
 		c.Href = ln.Simple
 	}
-	if !c.since.IsZero() {
-		c.Clock = b.sinceClock(c.since, true)
+	if it.It != nil && it.It.Started != nil {
+		c.since = *it.It.Started
+		c.Clock = d.b.sinceClock(c.since, it.St != progress.Failed)
 	}
-	var newest Line
-	for _, l := range leaves {
-		lines := b.Lines[l.Node.Key]
-		if len(lines) > 0 && lines[len(lines)-1].At.After(newest.At) {
-			newest = lines[len(lines)-1]
-		}
-	}
-	if newest.Text != "" {
-		c.Line, c.LineKind, c.Ago = text.Clip(text.OneLine(newest.Text), 160), newest.Kind, lineAgo(newest.At, b.now, true)
-	}
-	for _, it := range each.Items {
-		cell := BandCell{Class: segClass(it.St), Title: d.names.of(each, it, it.Name) + " · " + stateWords[it.St], Marks: d.marks.item(it)}
-		if ln := links(it.Loop); ln != nil {
-			cell.Href = ln.Simple
-		}
-		c.Cells = append(c.Cells, cell)
-	}
-	c.Count = plural(liveItems(each), "item live", "items live")
-	c.Note = stickerNote(d.marks.node(each))
+	c.Ask = asking(it.Q)
+	c.Note = stickerNote(d.marks.item(it))
 	return c
 }
 

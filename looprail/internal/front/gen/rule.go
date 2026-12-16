@@ -1,110 +1,132 @@
 package gen
 
 import (
+	"maps"
 	"slices"
+	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-// cover is what a report's references cover: each step they name, with
-// every part under it, and each item.
-type cover struct {
-	nodes map[*progress.Node]bool
-	items map[*progress.Item]bool
-}
-
-// coverOf is what the components of body cover in the run f reads.
-func (f *Finder) coverOf(body []Component) cover {
-	c := cover{nodes: map[*progress.Node]bool{}, items: map[*progress.Item]bool{}}
-	var walk func([]Component)
-	mark := func(ref string) {
-		ts, _ := f.Find(ref)
-		for _, t := range ts {
-			switch {
-			case t.Index >= 0 && t.Item != nil:
-				c.items[t.Item] = true
-			case t.Index < 0:
-				c.nodes[t.Node] = true
-			}
+// DefaultScene is the scene the page draws by rule, before the operator's
+// first scene and while its scene is behind. It reads the run's steps,
+// their needs and kinds, their for_each and their nested looprails only:
+//
+//   - the frame is the deepest part of the run that holds most of its live
+//     steps, or, on the way down to it, the for_each looprail step the
+//     pieces are under;
+//   - the pieces are the deepest for_each step on that way, and the lanes
+//     the for_each step above it on that way, if any;
+//   - the places are the steps a piece moves through, a stage ending at
+//     each gate and each human step.
+func DefaultScene(snap *progress.Snapshot) *Scene {
+	sh := shapeOf(snap.Run)
+	var live []string
+	for _, l := range snap.Tree.Leaves {
+		if Live(l.Node.St) {
+			live = append(live, l.Node.D.Step)
 		}
 	}
-	walk = func(list []Component) {
-		for _, comp := range list {
-			if comp.Missing {
+	// The way down: each looprail step that holds most of the live steps.
+	var way []string
+	key := ""
+	for {
+		counts := map[string]int{}
+		for _, k := range live {
+			if k == key || !under(k, key) {
 				continue
 			}
-			switch comp.El {
-			case ElSection:
-				mark(comp.Ref)
-				for _, r := range comp.Refs {
-					mark(r)
-				}
-				walk(comp.Body)
-			case ElSteps:
-				if fr, _, ok := f.Frame(comp.Of); ok {
-					for _, n := range fr.Nodes {
-						if len(comp.Only) == 0 || slices.Contains(comp.Only, n.Name) {
-							c.nodes[n] = true
-						}
-					}
-				}
-			case ElItems, ElRounds, ElCallout:
-				mark(comp.Ref)
-			case ElFacts:
-				for _, row := range comp.Rows {
-					mark(row.Ref)
-				}
+			rest := strings.TrimPrefix(k, key+"/")
+			if key == "" {
+				rest = k
+			}
+			first, _, deeper := strings.Cut(rest, "/")
+			if deeper {
+				counts[join(key, first)]++
+			}
+		}
+		next := ""
+		for _, child := range slices.Sorted(maps.Keys(counts)) {
+			if 2*counts[child] > len(live) {
+				next = child
+			}
+		}
+		if next == "" {
+			break
+		}
+		way = append(way, next)
+		key = next
+	}
+	var eachs []string
+	for _, k := range way {
+		if sh.designs[k].ForEach != "" {
+			eachs = append(eachs, k)
+		}
+	}
+	s := &Scene{}
+	switch n := len(eachs); {
+	case n >= 2:
+		s.Frame = eachs[n-2]
+		s.Lanes = &Group{Of: eachs[n-2]}
+		s.Pieces = &Group{Of: eachs[n-1]}
+	case n == 1:
+		s.Frame = eachs[0]
+		s.Pieces = &Group{Of: eachs[0]}
+	default:
+		s.Frame = key
+		// One step with for_each that runs no looprail, which every live
+		// step of the frame is: its items are the pieces.
+		steps := slices.Compact(slices.Sorted(slices.Values(slices.DeleteFunc(slices.Clone(live), func(k string) bool { return !under(k, key) }))))
+		if len(steps) == 1 {
+			if d := sh.designs[steps[0]]; d.ForEach != "" && d.Kind != spec.KindLooprail {
+				s.Pieces = &Group{Of: steps[0]}
 			}
 		}
 	}
-	walk(body)
-	return c
+	s.Places = rulePlaces(sh, s)
+	return s
 }
 
-// Uncovered are the components the page draws by rule for each part of the
-// run that no reference of body covers, as it stands now: the run's steps
-// it leaves out, in a row; each for_each step with two items or more as
-// its items; and each step that sent the run back as its rounds. With an
-// empty body it is the whole run, which is the outline before the first
-// report.
-func (f *Finder) Uncovered(body []Component) []Component {
-	c := f.coverOf(body)
-	var row []string
-	var more []Component
-	var walk func(fr *progress.Frame, root, held bool)
-	walk = func(fr *progress.Frame, root, held bool) {
-		for _, n := range fr.Nodes {
-			in := held || c.nodes[n]
-			if root && !in {
-				row = append(row, n.Name)
-			}
-			if !in && SendsBack(n) && n.Rej > 0 {
-				more = append(more, Component{El: ElRounds, Ref: n.Key})
-			}
-			if len(n.Items) > 1 {
-				all := true
-				for _, it := range n.Items {
-					all = all && c.items[it]
-				}
-				if !in && !all {
-					more = append(more, Component{El: ElItems, Ref: n.Key})
-				}
-				for _, it := range n.Items {
-					if it.Frame != nil {
-						walk(it.Frame, false, in || c.items[it])
-					}
-				}
-				continue
-			}
-			if n.Frame != nil {
-				walk(n.Frame, false, in)
-			}
+// rulePlaces are the places of a scene by rule: the steps of the looprail a
+// piece moves through, in the run's order, a stage ending at each gate and
+// each human step, at most MaxPlaces, the closest stages merged.
+func rulePlaces(sh *shape, s *Scene) []Place {
+	home := s.PieceKey()
+	if d := sh.designs[home]; s.Pieces != nil && d.Kind != spec.KindLooprail {
+		return []Place{{Label: d.Step[strings.LastIndex(d.Step, "/")+1:], Refs: []string{home}}}
+	}
+	var groups [][]string
+	var cur []string
+	for _, name := range sh.kids[home] {
+		k := join(home, name)
+		cur = append(cur, k)
+		if d := sh.designs[k]; strings.HasSuffix(d.Kind, "gate") || d.Kind == spec.KindHuman {
+			groups = append(groups, cur)
+			cur = nil
 		}
 	}
-	walk(f.snap.Root, true, false)
-	var out []Component
-	if len(row) > 0 {
-		out = append(out, Component{El: ElSteps, Only: row})
+	if len(cur) > 0 {
+		groups = append(groups, cur)
 	}
-	return append(out, more...)
+	for len(groups) > MaxPlaces {
+		best := 0
+		for i := range len(groups) - 1 {
+			if len(groups[i])+len(groups[i+1]) < len(groups[best])+len(groups[best+1]) {
+				best = i
+			}
+		}
+		groups[best] = append(groups[best], groups[best+1]...)
+		groups = slices.Delete(groups, best+1, best+2)
+	}
+	out := make([]Place, 0, len(groups))
+	for _, g := range groups {
+		name := func(k string) string { return k[strings.LastIndex(k, "/")+1:] }
+		label := name(g[0])
+		if len(g) > 1 {
+			label += " … " + name(g[len(g)-1])
+		}
+		out = append(out, Place{Label: label, Refs: g})
+	}
+	return out
 }

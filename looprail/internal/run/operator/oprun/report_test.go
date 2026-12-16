@@ -13,6 +13,8 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/optools"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -104,8 +106,15 @@ func TestWhatCountsAsAnUpdate(t *testing.T) {
 
 // report is the tool call of report.post with title: it journals the
 // report and adds it to reports.jsonl, as the tool does.
-func (r *fakeRun) report(title string) []acptest.PlayCall {
-	line := `{"v":1,"title":"` + title + `","body":[]}`
+func (r *fakeRun) report(title string) []acptest.PlayCall { return r.reportScene(title, "") }
+
+// reportScene is report with the scene scene, none when it is empty.
+func (r *fakeRun) reportScene(title, scene string) []acptest.PlayCall {
+	line := `{"v":2,"title":"` + title + `"`
+	if scene != "" {
+		line += `,"scene":` + scene
+	}
+	line += "}"
 	return []acptest.PlayCall{
 		r.journal("report_post", operator.Entry{Kind: operator.EntryReport, Report: []byte(line)}),
 		{Tool: "mcp__" + operator.ToolsServerName + "__report_post", Append: filepath.Join(r.dir, operator.Dir, "reports.jsonl"), Line: line},
@@ -318,5 +327,130 @@ func TestTheEndsReportLandsAfterNotesThatTakeTheirTurn(t *testing.T) {
 	}
 	if got := r.kinds(engine.OperatorReport); len(got) != 1 || got[0].Text != "Done" {
 		t.Errorf("report events %+v, want the end's", got)
+	}
+}
+
+// writeDesign gives the run an events.jsonl with the design of an
+// invented looprail: an outline, a writer, a critic that sends the draft
+// back, and the parts of a for_each looprail step.
+func (r *fakeRun) writeDesign() {
+	r.t.Helper()
+	lines := `{"event":"design","looprail":"essay","steps":[{"step":"outline","kind":"agent"},{"step":"write","kind":"agent","needs":["outline"]},` +
+		`{"step":"critic","kind":"agent-gate","needs":["write"],"on_fail":"write"},{"step":"w","kind":"looprail","for_each":"{{ inputs.parts }}"},{"step":"w/inner","kind":"agent"}]}` + "\n" +
+		`{"event":"run","state":"running","operator":true}` + "\n"
+	if err := os.WriteFile(filepath.Join(r.dir, rundir.EventsFile), []byte(lines), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// When more than half of the live steps are off the last scene's
+// picture, a report turn is due at once, and the prompt names how many and
+// under which part of the run; with none off it, the prompt asks for no
+// redraw.
+func TestStepsOffThePictureMakeAReportDue(t *testing.T) {
+	r := newFakeRun(t)
+	o := r.start(Config{ReportFirst: time.Hour})
+	defer o.End(context.Background(), 0)
+	o.mu.Lock()
+	o.scene = &optools.Scene{Places: []optools.Place{{Label: "Drafting", Refs: []string{"write"}}}}
+	o.mu.Unlock()
+	now := time.Now()
+	o.Changed(engine.Event{Step: "write", Kind: "agent", Status: engine.Running, Loops: 1, Started: &now}, nil)
+	if line := o.pictureLine(); !strings.Contains(line, "still shows where the run is") || strings.Contains(line, "Redraw") {
+		t.Errorf("with every running step on the picture: %q", line)
+	}
+	for _, step := range []string{"w[0]/inner", "w[1]/inner"} {
+		o.Changed(engine.Event{Step: step, Kind: "agent", Status: engine.Running, Loops: 1, Started: &now}, nil)
+	}
+	o.mu.Lock()
+	due, whys := o.offDue, strings.Join(o.reportWhys, " ")
+	o.mu.Unlock()
+	if !due || !strings.Contains(whys, "2 of the 3 live steps are off your picture") {
+		t.Errorf("off the picture: due %v, whys %q", due, whys)
+	}
+	if line := o.pictureLine(); !strings.Contains(line, "2 of the 3 live steps are off your picture: 2 under w.") || !strings.Contains(line, "Redraw from scratch") {
+		t.Errorf("the prompt's line: %q", line)
+	}
+}
+
+// The operator counts the live steps as the Gen page does: a step that
+// failed stays live, a gate whose rejection sends the run back does not,
+// and a step that runs no looprail is live while one of its items is.
+func TestTheOperatorCountsLiveStepsAsThePage(t *testing.T) {
+	r := newFakeRun(t)
+	o := r.start(Config{ReportFirst: time.Hour})
+	defer o.End(context.Background(), 0)
+	o.mu.Lock()
+	o.scene = &optools.Scene{Places: []optools.Place{{Label: "Drafting", Refs: []string{"write"}}}}
+	o.mu.Unlock()
+	now := time.Now()
+	item := 2
+	for _, ev := range []engine.Event{
+		{Step: "write", Kind: "agent", Status: engine.Running, Loops: 1, Started: &now},
+		{Step: "write", Kind: "agent", Status: engine.Failed, Loops: 1, Started: &now, Finished: &now},
+		{Step: "check", Kind: "agent-gate", Status: engine.Failed, Outcome: engine.Rejected, Loops: 1, Started: &now, Finished: &now},
+		{Step: "each", Kind: "shell", Status: engine.Running, Loops: 1, Item: &item, Started: &now},
+	} {
+		o.Changed(ev, nil)
+	}
+	o.mu.Lock()
+	off, live := o.offPicture()
+	o.mu.Unlock()
+	if live != 2 || !slices.Equal(off, []string{"each"}) {
+		t.Errorf("live %d, off the picture %q", live, off)
+	}
+	item2 := engine.Event{Step: "each", Kind: "shell", Status: engine.Passed, Loops: 1, Item: &item, Started: &now, Finished: &now}
+	o.Changed(item2, nil)
+	o.mu.Lock()
+	off, live = o.offPicture()
+	o.mu.Unlock()
+	if live != 1 || len(off) != 0 {
+		t.Errorf("once the item passed: live %d, off the picture %q", live, off)
+	}
+}
+
+// A report turn due as the run moves off the picture waits for the
+// minute between report turns and for the redraw limit since the scene
+// was drawn, and none is due once the run took its most.
+func TestAReportDueOffThePictureKeepsTheLimits(t *testing.T) {
+	p := reportPlan{first: reportFirst, gap: reportGap, most: 2}
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	if soon, ok := p.soon(at, at, 3*time.Minute, 1); !ok || !soon.Equal(at.Add(3*time.Minute)) {
+		t.Errorf("within the redraw limit: %v %v", soon, ok)
+	}
+	if soon, ok := p.soon(at, at.Add(-time.Hour), 3*time.Minute, 1); !ok || !soon.Equal(at.Add(reportGap)) {
+		t.Errorf("past the redraw limit: %v %v", soon, ok)
+	}
+	if _, ok := p.soon(at, at, 0, 2); ok {
+		t.Error("due past the most report turns")
+	}
+}
+
+// The same looprail run twice: the second run's first report prompt holds
+// its design and nothing of the first run's scene.
+func TestASecondRunStartsFromABlankSlate(t *testing.T) {
+	var firsts []string
+	for i := range 2 {
+		r := newFakeRun(t)
+		r.reports = true
+		r.writeDesign()
+		calls := r.report("Writing")
+		if i == 0 {
+			calls = r.reportScene("Writing", `{"places":[{"label":"Shaping the argument","refs":["write"]}]}`)
+		}
+		r.play(
+			acptest.Play{When: headRunStarted, Wait: r.gate, Calls: []acptest.PlayCall{r.note("", "The run started.")}},
+			acptest.Play{When: headReport, Calls: calls},
+		)
+		o := r.start(Config{ReportFirst: time.Millisecond, ReportGap: time.Millisecond})
+		r.open()
+		waitfor.WaitFor(t, "the first report", func() bool { return len(r.kinds(engine.OperatorReport)) == 1 })
+		o.End(context.Background(), 0)
+		firsts = append(firsts, r.reportPrompts()[0])
+	}
+	second := firsts[1]
+	if strings.Contains(second, "Shaping the argument") || !strings.Contains(second, "no report on this run yet") ||
+		!strings.Contains(second, "The run's design") || !strings.Contains(second, "- critic (agent-gate, sends back to write)") {
+		t.Errorf("the second run's first report prompt:\n%s", second)
 	}
 }

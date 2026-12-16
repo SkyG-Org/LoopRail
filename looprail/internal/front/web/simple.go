@@ -35,12 +35,12 @@ func (w *Web) isExpertFirst() bool {
 	return w.expertFirst
 }
 
-// simpleView is the Simple page as the run stands now, in its view view
-// on the lens lens, with the step or item pin pinned and the header's
-// sections open names open.
-func (w *Web) simpleView(view, lens, pin, open string) simple.View {
+// simpleView is the Simple page as the run stands now, in its view view,
+// with the step or item pin pinned and the header's sections open names
+// open.
+func (w *Web) simpleView(view, pin, open string) simple.View {
 	w.mu.Lock()
-	in := simple.Input{View: view, Lens: lens, Gen: w.gen, Pin: pin, Open: open, Retitle: w.mayRetitle(), Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
+	in := simple.Input{View: view, Gen: w.gen, Pin: pin, Open: open, Retitle: w.mayRetitle(), Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
 		Version: render.Version, UpdateURL: w.updateURL, Root: w.recorded}
 	if pin != "" || view == simple.ViewGen {
 		in.Lines = w.simpleLines()
@@ -124,7 +124,7 @@ func (w *Web) serveSimple(rw http.ResponseWriter, r *http.Request) {
 		http.Redirect(rw, r, to, http.StatusFound)
 		return
 	}
-	page, err := simple.Page(w.simpleView(view, q.Get("lens"), q.Get("pin"), q.Get("open")))
+	page, err := simple.Page(w.simpleView(view, q.Get("pin"), q.Get("open")))
 	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
@@ -150,7 +150,7 @@ func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store")
 	q := r.URL.Query()
-	pin, view, lens := q.Get("pin"), q.Get("view"), q.Get("lens")
+	pin, view := q.Get("pin"), q.Get("view")
 	// A page that draws only some of the parts, as the Expert page draws
 	// the header's Ask Operator control, inputs and status bar, names them.
 	var only []string
@@ -199,7 +199,7 @@ func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
 		w.mu.Lock()
 		redrawn, active = w.redrawn, w.active
 		w.mu.Unlock()
-		v := w.simpleView(view, lens, pin, "")
+		v := w.simpleView(view, pin, "")
 		u, err := simple.UpdateOf(v)
 		if err != nil {
 			return false, err

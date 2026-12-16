@@ -3,12 +3,14 @@ package oprun
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/optools"
 	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
@@ -101,6 +103,11 @@ func (o *Operator) scheduleReport() {
 		return
 	}
 	at, ok := o.reports.next(o.reportStart, o.reportLast, o.reportTurns, o.reportUpdates)
+	if o.offDue && !o.reportLast.IsZero() {
+		if soon, due := o.reports.soon(o.reportLast, o.sceneDrawn, o.redrawEvery, o.reportTurns); due && (!ok || soon.Before(at)) {
+			at, ok = soon, true
+		}
+	}
 	if !ok {
 		return
 	}
@@ -138,6 +145,7 @@ func (o *Operator) startReport(j *job) {
 	j.whys = append(j.whys, o.reportWhys...)
 	j.updates += o.reportUpdates
 	o.reportWhys, o.reportUpdates = nil, 0
+	o.offDue = false
 	o.reportLast = time.Now()
 	if !j.final && !j.counted {
 		o.reportTurns++
@@ -154,8 +162,12 @@ func (o *Operator) startReport(j *job) {
 // given are behind the next one.
 func (o *Operator) reported(j *job) {
 	o.mu.Lock()
-	defer o.mu.Unlock()
 	o.reportedNotes = max(o.reportedNotes, j.notesTo)
+	o.mu.Unlock()
+	o.loadScene()
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.checkPicture()
 }
 
 // update says ev is an update that counts toward the next report turn: a
@@ -193,33 +205,153 @@ func updateWhy(ev engine.Event) string {
 	return fmt.Sprintf("%s %s after a retry or a send-back.", unit, ev.Status)
 }
 
-// lastDrawn is the lens and the focus of the report r and when they were
-// first posted, as report.post stamps it.
-type lastDrawn struct {
-	Lens   string    `json:"lens"`
-	Focus  string    `json:"focus"`
-	Drawn  time.Time `json:"drawn"`
-	Posted time.Time `json:"posted"`
+// soon is when a report turn due at once may start, as more than half of
+// the run's live steps are off the picture: at least gap after the latest
+// report turn started at last, and redraw after the scene was drawn at
+// drawn; false once the run took its most.
+func (p reportPlan) soon(last, drawn time.Time, redraw time.Duration, taken int) (time.Time, bool) {
+	if taken >= p.most {
+		return time.Time{}, false
+	}
+	return later(last.Add(p.gap), drawn.Add(redraw)), true
 }
 
-// redrawLine says whether j's report may change the lens and the focus of
-// the last, as report.post holds it: one redraw once every redrawEvery.
-func (o *Operator) redrawLine(last json.RawMessage, now time.Time) string {
-	var d lastDrawn
-	json.Unmarshal(last, &d)
-	drawn := d.Drawn
-	if drawn.IsZero() {
-		drawn = d.Posted
+// loadScene reads the scene of the operator's last report on this run, and
+// when it was first drawn: none before the first. It reads this run's
+// folder alone: nothing of a scene is kept between runs.
+func (o *Operator) loadScene() {
+	reps, err := o.folder.Reports()
+	if err != nil || len(reps) == 0 {
+		return
 	}
-	if wait := drawn.Add(o.redrawEvery).Sub(now); o.redrawEvery > 0 && wait > 0 {
-		return fmt.Sprintf("Keep the lens and focus of your last report; you may redraw in %d min. A new title, why, names and stickers on the same lens and focus are free.\n", int((wait+time.Minute-1)/time.Minute))
+	scene, drawn, err := optools.LastScene(reps[len(reps)-1])
+	if err != nil {
+		return
 	}
-	return "You may redraw: pick another lens and focus if something else matters more now.\n"
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.scene, o.sceneDrawn = scene, drawn
 }
+
+// offPicture are the live steps that run no looprail the scene does not
+// draw, sorted, and how many steps are live; none while there is no scene.
+// A step is live while it or one of its items is, as the Gen page counts
+// it. o.mu must be held.
+func (o *Operator) offPicture() (off []string, live int) {
+	all := maps.Clone(o.leaves)
+	for _, step := range o.liveItems {
+		all[step] = true
+	}
+	if o.scene == nil {
+		return nil, len(all)
+	}
+	for k := range all {
+		if !o.scene.Shows(k) {
+			off = append(off, k)
+		}
+	}
+	slices.Sort(off)
+	return off, len(all)
+}
+
+// checkPicture makes a report turn due at once when more than half of the
+// live steps are off the scene's picture. o.mu must be held.
+func (o *Operator) checkPicture() {
+	off, live := o.offPicture()
+	if o.offDue || o.scene == nil || 2*len(off) <= live {
+		return
+	}
+	o.offDue = true
+	o.reportWhys = append(o.reportWhys, fmt.Sprintf("%d of the %d live steps are off your picture.", len(off), live))
+	if len(o.reportWhys) > mostWhys {
+		o.reportWhys = slices.Delete(o.reportWhys, 0, len(o.reportWhys)-mostWhys)
+	}
+	o.scheduleReport()
+}
+
+// pictureLine says, by rule, how many live steps are off the picture
+// of the last scene and under which part of the run, and asks for a redraw
+// from scratch around them; with none off it, it says the picture still
+// shows where the run is.
+func (o *Operator) pictureLine() string {
+	o.mu.Lock()
+	off, live := o.offPicture()
+	scene := o.scene
+	o.mu.Unlock()
+	switch {
+	case scene == nil:
+		return "Your last report drew no scene, so the page draws one by rule: draw one of the part of the run that works now.\n"
+	case len(off) == 0:
+		return "Your picture still shows where the run is: every live step is on it.\n"
+	}
+	parts := map[string]int{}
+	var order []string
+	for _, k := range off {
+		part := optools.PartOf(k)
+		if part == "" {
+			part = "the top of the run"
+		}
+		if parts[part] == 0 {
+			order = append(order, part)
+		}
+		parts[part]++
+	}
+	var where []string
+	for _, p := range order {
+		where = append(where, fmt.Sprintf("%d under %s", parts[p], p))
+	}
+	return fmt.Sprintf("%d of the %d live steps are off your picture: %s. Redraw from scratch around them: frame the part of the run they are in, its pieces and the places they move through.\n",
+		len(off), live, strings.Join(where, ", "))
+}
+
+// redrawLine says whether j's report may change the scene of the last, as
+// report.post holds it: one redraw once every redrawEvery.
+func (o *Operator) redrawLine(now time.Time) string {
+	o.mu.Lock()
+	scene, drawn := o.scene, o.sceneDrawn
+	o.mu.Unlock()
+	if wait := drawn.Add(o.redrawEvery).Sub(now); scene != nil && o.redrawEvery > 0 && wait > 0 {
+		return fmt.Sprintf("Keep the scene of your last report; you may redraw it in %d min. A new title, why and stickers on the same scene are free.\n", int((wait+time.Minute-1)/time.Minute))
+	}
+	return "You may draw a new scene from scratch.\n"
+}
+
+// designLines are the steps of the run's design, as the first report
+// turn's prompt gives them: each by its design key, with its kind, its
+// for_each and where its gate sends the run back.
+func designLines(dir string) string {
+	snap, err := optools.RunProgress(dir, time.Now())
+	if err != nil || snap.Run.Design == nil {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\nThe run's design, its steps by design key, for your first scene:\n\n")
+	for i, st := range snap.Run.Design.Steps {
+		if i >= mostDesignLines {
+			fmt.Fprintf(&b, "- (%d more steps; run.outline has them)\n", len(snap.Run.Design.Steps)-i)
+			break
+		}
+		line := "- " + st.Step + " (" + st.Kind
+		if st.ForEach != "" {
+			line += ", for_each"
+		}
+		if st.OnFail != "" {
+			line += ", sends back to " + st.OnFail
+		}
+		b.WriteString(line + ")\n")
+	}
+	return b.String()
+}
+
+// mostDesignLines is how many steps of the design the first report turn's
+// prompt lists.
+const mostDesignLines = 60
 
 // reportPrompt is the prompt of j, a report turn: what it is due for, the
 // notes added since the last report, at most notesBytes of the newest, the
-// last report it may keep or replace, and whether it may redraw.
+// last report it may keep or replace, or the run's design before the first,
+// what of the run is off the last scene's picture, and whether it may
+// redraw.
 func (o *Operator) reportPrompt(j *job) string {
 	var b strings.Builder
 	b.WriteString(headReport + "\n\n")
@@ -243,20 +375,24 @@ func (o *Operator) reportPrompt(j *job) string {
 	b.WriteString(notesSince(notes[from:]))
 	if reps, err := o.folder.Reports(); err == nil && len(reps) > 0 {
 		last := reps[len(reps)-1]
-		fmt.Fprintf(&b, "\nYour last report, for reference only: keep it, change it, or replace it whole with a different lens, focus and stickers when something else matters more now.\n\n```json\n%s\n```\n\n", last)
-		b.WriteString(o.redrawLine(last, time.Now()))
+		fmt.Fprintf(&b, "\nYour last report, for reference only: nothing of it carries over unless you write it again. Keep it, change it, or draw a new scene from scratch.\n\n```json\n%s\n```\n\n", last)
+		if !j.final {
+			b.WriteString(o.pictureLine())
+			b.WriteString(o.redrawLine(time.Now()))
+		}
 	} else {
 		b.WriteString("\nYou have posted no report on this run yet.\n")
+		b.WriteString(designLines(o.dir))
 	}
 	fmt.Fprintf(&b, `
 Write your report from these and run.outline, as the section "Progress
 reports" of your brief says: do not read the run again beyond the outline.
-Post it with report.post; it refuses a report over a limit and says what to
-cut, so cut and post once more. Post nothing when your last report is still
-true and nothing new needs a person: end the turn with the one word
-unchanged. This turn has a budget of its own, %d seconds and %d tokens:
-read the outline, post and end the turn. Never answer, cancel or resume
-anything.
+Post it with report.post; it refuses a report over a limit or a scene that
+breaks a rule and says what to fix, so fix it and post once more. Post
+nothing when your last report is still true and nothing new needs a
+person: end the turn with the one word unchanged. This turn has a budget
+of its own, %d seconds and %d tokens: read the outline, post and end the
+turn. Never answer, cancel or resume anything.
 `, int(o.reportLimit.Seconds()), reportTokens)
 	return b.String()
 }

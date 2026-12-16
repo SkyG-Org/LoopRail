@@ -2,7 +2,6 @@ package gen
 
 import (
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -183,10 +182,4 @@ func (s *shape) frameOf(of string) (string, bool) {
 		return "", false
 	}
 	return d.Step, true
-}
-
-// inFrame says name is a step, by its own name, of the looprail whose
-// design key is key.
-func (s *shape) inFrame(key, name string) bool {
-	return slices.Contains(s.kids[key], name)
 }

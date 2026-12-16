@@ -16,7 +16,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
-var update = flag.Bool("update", false, "rewrite testdata/no_operator.html")
+var update = flag.Bool("update", false, "rewrite the golden files of testdata: no_operator.html and gen_scenes.txt")
 
 // withEvents is an edit that adds evs after line n.
 func withEvents(n int, evs ...any) edit {
