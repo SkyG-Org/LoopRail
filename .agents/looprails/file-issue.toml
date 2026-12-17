@@ -200,6 +200,34 @@ schema = {
   }
 }
 
+# A finding of the evidence agent for one category of the state's scoping,
+# appended in the order the for_each ran, so entry i is category i of the
+# state's scoping; reset by categories before the evidence step runs again.
+[state.category_evidence]
+description = "The evidence agent's finding for each category of the state's scoping, in the same order: whether it found evidence, the quotes of it and what would clear the category."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["found"],
+    properties = {
+      found = { type = "boolean" },
+      evidence = {
+        type = "array",
+        items = {
+          type = "object",
+          required = ["quote", "source"],
+          properties = {
+            quote = { type = "string" },
+            source = { type = "string" }
+          }
+        }
+      },
+      missing = { type = "string" }
+    }
+  }
+}
+
 # ===============
 # Actual Loop
 # ===============
@@ -407,6 +435,7 @@ SCOPING=$(jq -c --arg type "$TYPE" \
     then [{key: "unclassified", label: "Unclassified"}] else . end
 ' "$LOOPRAIL_STATE")
 echo "scoping=$SCOPING" >> "$LOOPRAIL_STATE_UPDATES"
+echo "category_evidence=[]" >> "$LOOPRAIL_STATE_UPDATES"
 if [ "$SCOPING" != "[]" ]; then echo readiness=needs-scoping >> "$LOOPRAIL_STATE_UPDATES"; fi
 '''
 ]
@@ -424,29 +453,30 @@ for_each = "{{ state.scoping }}"
 agent = { name = "scoping-evidence" }
 brief = "briefs/file-issue-evidence.md"
 outputs = {
-  found = {
-    description = "Whether the agent quotes evidence for the category.",
-    schema = { type = "boolean" }
-  },
-  evidence = {
-    description = "The evidence, each a verbatim quote and where it is from: body, title, a path:line of the checkout or the full link of a GitHub issue or pull request; empty when found is false.",
+  finding = {
+    description = "Whether the agent quotes evidence for the category, the evidence, each a verbatim quote and where it is from: body, title, a path:line of the checkout or the full link of a GitHub issue or pull request; and what would clear the category. It goes into the state's evidence, in the order the categories run.",
     schema = {
-      type = "array",
-      items = {
-        type = "object",
-        required = ["quote", "source"],
-        properties = {
-          quote = { type = "string", minLength = 1 },
-          source = { type = "string", minLength = 1 }
-        }
+      type = "object",
+      required = ["found"],
+      properties = {
+        found = { type = "boolean" },
+        evidence = {
+          type = "array",
+          items = {
+            type = "object",
+            required = ["quote", "source"],
+            properties = {
+              quote = { type = "string", minLength = 1 },
+              source = { type = "string", minLength = 1 }
+            }
+          }
+        },
+        missing = { type = "string" }
       }
     }
-  },
-  missing = {
-    description = "One line saying what the agent looked for and did not find, and what would clear the category; empty when found is false.",
-    schema = { type = "string" }
   }
 }
+state_update = { append = [{ category_evidence = "{{ outputs.finding }}" }] }
 
 # cite keeps a quote only when it occurs, with its whitespace collapsed, in
 # the source it names: the title, the body, a file of the checkout, or the
@@ -462,7 +492,7 @@ run = [
 set -e
 TITLE={{ inputs.title }}
 BODY={{ inputs.body }}
-EVIDENCE={{ steps.evidence.outputs }}
+EVIDENCE=$(jq -c '.category_evidence // []' "$LOOPRAIL_STATE")
 DIR=$(mktemp -d)
 printf '%s' "$EVIDENCE" > "$DIR/evidence.json"
 : > "$DIR/sources.jsonl"
@@ -484,12 +514,13 @@ done
 SCOPING=$(jq -c --slurpfile evidence "$DIR/evidence.json" --slurpfile sources "$DIR/sources.jsonl" '
   def norm: gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ");
   ($sources | map({(.source): (.text | norm)}) | add // {}) as $texts
-  | [.scoping[] | . as $c
-    | ([$evidence[0][] | select(.key == $c.key and .found == true)] | first) as $e
+  | [.scoping | to_entries[] | .key as $i | .value as $c
+    | ($evidence[0][$i] // {}) as $e
     | [($e.evidence // [])[] | (.quote | norm) as $q
         | select($q != "" and ($texts[.source] // null) != null and ($texts[.source] | contains($q)))] as $kept
-    | $c + (if ($kept | length) == 0 then {found: false, evidence: [], missing: ""}
-            else {found: true, evidence: $kept, missing: ($e.missing // "")} end)]
+    | $c + (if ($e.found == true) and ($kept | length) > 0
+            then {found: true, evidence: $kept, missing: ($e.missing // "")}
+            else {found: false, evidence: [], missing: ""} end)]
 ' "$LOOPRAIL_STATE")
 echo "scoping=$SCOPING" >> "$LOOPRAIL_STATE_UPDATES"
 '''

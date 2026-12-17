@@ -78,7 +78,7 @@ The decision model rated the issue not complete enough to implement, or it was f
 
 ## What to give back
 
-End with a JSON object holding:
+End with a JSON object holding one key, `finding`, whose value holds:
 
 - `found`: `true` when you quote evidence for `{{ each.key }}`, `false` otherwise.
 - `evidence`: the evidence, each item an object with `quote`, the verbatim text, and `source`, where it is from: `body`, `title`, a `path:line` of the checkout, relative to it, or the full link of a GitHub issue or pull request. Empty when `found` is `false`.
