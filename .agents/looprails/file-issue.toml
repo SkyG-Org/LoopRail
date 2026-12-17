@@ -396,7 +396,7 @@ outputs = {
     schema = { type = "boolean" }
   },
   evidence = {
-    description = "The evidence, each a verbatim quote and where it is from: body, title, a path:line of the checkout or the full link of a GitHub issue or pull request; empty when found is false.",
+    description = "The evidence, each a verbatim quote and where it is from: body, title, a path:line of a committed code, docs or looprail file of the checkout or the full link of an issue or pull request of this repository the body links; empty when found is false.",
     schema = {
       type = "array",
       items = {
@@ -419,9 +419,18 @@ outputs = {
 # the source it names: the title, the body, a file of the checkout, or the
 # title and body of a GitHub issue or pull request it reads with gh. A quote
 # the agent made up, or one an issue body talked it into, is dropped.
+# The comment posts the kept quotes on the issue, and the title and body are
+# untrusted, so a source counts only when an author could have quoted it into
+# the issue anyway: an issue or pull request of the repository the issue is
+# filed in that the body links, or a regular file committed at HEAD, read from
+# git and never through the file system, so no symlink, untracked or ignored
+# file is read. A file must also pass an allowlist, not a list of secret
+# names: code, docs or looprail files, by their kind, in looprail, docs, nix,
+# .agents or .github, or a top-level doc or flake.nix, with no other dot
+# folder or dot file in the path and no name that speaks of secrets.
 [[step.cite]]
 kind = "shell"
-description = "Joins each category of the state's scoping with the evidence the agent found for it, keeping only the quotes found in their source, and keeps the result in the state's scoping; a category left with no quote reads as no evidence found. Skipped with evidence."
+description = "Joins each category of the state's scoping with the evidence the agent found for it, keeping only the quotes found in their source, which must be the title, the body, a committed code, docs or looprail file of the repository's own folders, or an issue or pull request of this repository the body links, and keeps the result in the state's scoping; a category left with no quote reads as no evidence found. Skipped with evidence."
 needs = ["evidence"]
 when = "{{ steps.evidence.status == 'passed' }}"
 run = [
@@ -433,18 +442,54 @@ EVIDENCE={{ steps.evidence.outputs }}
 DIR=$(mktemp -d)
 printf '%s' "$EVIDENCE" > "$DIR/evidence.json"
 : > "$DIR/sources.jsonl"
+REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+LOWER=$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')
+# The issues and pull requests the body links, as owner/repo#number: full
+# links, owner/repo#number and #number, which is one of this repository.
+{
+  printf '%s\n' "$BODY" | grep -oE 'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(issues|pull)/[0-9]+' | sed -E 's#^https://github\.com/([^/]+)/([^/]+)/[a-z]+/([0-9]+)$#\1/\2\#\3#' || true
+  printf '%s\n' "$BODY" | grep -oE '(^|[^A-Za-z0-9_./-])[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+' | sed -E 's#^[^A-Za-z0-9_.-]##' || true
+  printf '%s\n' "$BODY" | grep -oE '(^|[^A-Za-z0-9_./&-])#[0-9]+' | sed -E "s|^[^#]*#|$LOWER#|" || true
+} | tr '[:upper:]' '[:lower:]' | sort -u > "$DIR/linked"
 jq -r '[.[] | (.evidence // [])[] | .source] | unique | .[]' "$DIR/evidence.json" | while IFS= read -r SOURCE; do
   case "$SOURCE" in
     body) printf '%s' "$BODY" > "$DIR/text" ;;
     title) printf '%s' "$TITLE" > "$DIR/text" ;;
-    https://github.com/*/issues/*|https://github.com/*/pull/*)
-      API=$(printf '%s' "$SOURCE" | sed -E 's#^https://github\.com/([^/]+)/([^/]+)/(issues|pull)/([0-9]+).*$#repos/\1/\2/issues/\4#')
-      gh api "$API" --jq '.title + "\n" + (.body // "")' > "$DIR/text" 2> /dev/null || continue ;;
+    https://*)
+      LINK=$(printf '%s' "$SOURCE" | sed -nE 's#^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/(issues|pull)/([0-9]+)$#\1/\2 \4#p' | tr '[:upper:]' '[:lower:]')
+      [ -n "$LINK" ] || continue
+      [ "${LINK% *}" = "$LOWER" ] || continue
+      NUMBER=${LINK#* }
+      grep -qxF "$LOWER#$NUMBER" "$DIR/linked" || continue
+      gh api "repos/$REPO/issues/$NUMBER" --jq '.title + "\n" + (.body // "")' < /dev/null > "$DIR/text" 2> /dev/null || continue ;;
     *)
-      FILE=${SOURCE%%:[0-9]*}
-      case "$FILE" in /*|*..*) continue ;; esac
-      [ -f "$FILE" ] || continue
-      cp "$FILE" "$DIR/text" ;;
+      # A path, alone or with a colon and a line or a range of lines.
+      FILE=$(printf '%s' "$SOURCE" | sed -nE 's#^([^:]+)(:[0-9]+(-[0-9]+)?)?$#\1#p')
+      [ -n "$FILE" ] || continue
+      case "$FILE" in /*|*..*|-*|*//*|./*|*/./*|*/) continue ;; esac
+      # Only the code, docs and looprail files of the repository's own
+      # folders, by an allowlist of folders and kinds: no other dot folder
+      # than .agents and .github, and no name that speaks of secrets.
+      case "$FILE" in
+        looprail/*|docs/*|nix/*|.agents/*|.github/*|AGENTS.md|CONTRIBUTING.md|README.md|flake.nix) ;;
+        *) continue ;;
+      esac
+      case "$FILE" in
+        *.go|*.md|*.toml|*.nu|*.nix|*.ts|*.js|*.css|*.html|*.tmpl|*.sh|*.yml) ;;
+        *) continue ;;
+      esac
+      case "$FILE" in .agents/*) REL=${FILE#.agents/} ;; .github/*) REL=${FILE#.github/} ;; *) REL=$FILE ;; esac
+      case "/$REL" in */.*) continue ;; esac
+      case "$(printf '%s' "$FILE" | tr '[:upper:]' '[:lower:]')" in *secret*|*credential*|*password*|*private*key*) continue ;; esac
+      # One regular blob committed at HEAD at exactly that path: a symlink
+      # (120000), a directory or a path git does not hold is refused. The
+      # format puts a space between the mode, the object and the path, and
+      # neither the mode nor the object holds one.
+      ENTRY=$(git ls-tree -z --format='%(objectmode) %(objectname) %(path)' HEAD -- "$FILE" < /dev/null | tr '\0' '\n')
+      case "$ENTRY" in "100644 "*|"100755 "*) ;; *) continue ;; esac
+      REST=${ENTRY#* }
+      [ "${REST#* }" = "$FILE" ] || continue
+      git cat-file blob "${REST%% *}" < /dev/null > "$DIR/text" 2> /dev/null || continue ;;
   esac
   jq -n --arg source "$SOURCE" --rawfile text "$DIR/text" '{source: $source, text: $text}' >> "$DIR/sources.jsonl"
 done

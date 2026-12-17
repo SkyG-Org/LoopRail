@@ -16,7 +16,7 @@ The Jev decision model tagged the issue with the category `{{ each.key }}`, {{ e
 
 - The title and body above.
 - The checkout you run in, read-only, to check what the body names: whether a path, a function or an LRP exists, and what the code there does.
-- An issue or pull request the body links, with `gh issue view <n>` or `gh pr view <n>`.
+- An issue or pull request of this repository that the body links, with `gh issue view <n>` or `gh pr view <n>`.
 
 ## The categories
 
@@ -71,6 +71,9 @@ The decision model rated the issue not complete enough to implement, or it was f
 ## Rules
 
 - A quote is verbatim, from the body, the title, a file of the checkout, or the title or body of an issue or pull request the body links. Never paraphrase inside a quote.
+- A file counts only when it is a regular file committed in the repository: not a symlink, an untracked or ignored file.
+- A file counts only when it is code, a doc or a looprail file. That is a `.go`, `.md`, `.toml`, `.nu`, `.nix`, `.ts`, `.js`, `.css`, `.html`, `.tmpl`, `.sh` or `.yml` file under `looprail/`, `docs/`, `nix/`, `.agents/` or `.github/`, or one of `AGENTS.md`, `CONTRIBUTING.md`, `README.md` and `flake.nix`. Its path holds no other dot folder or dot file, and no name that speaks of secrets, credentials or passwords.
+- An issue or pull request counts only when it is in this repository and the body links it. A quote from any other source is dropped.
 - Each quote is checked against the source it names, and dropped when it is not found there. A path or a note of your own is not a quote: put it in `missing`.
 - No verbatim quote means `found` is `false`.
 - For a category that says something is missing, the evidence is the quote that shows what needs it, such as the change a user sees. Say in `missing` what you searched for and did not find.
@@ -81,5 +84,5 @@ The decision model rated the issue not complete enough to implement, or it was f
 End with a JSON object holding:
 
 - `found`: `true` when you quote evidence for `{{ each.key }}`, `false` otherwise.
-- `evidence`: the evidence, each item an object with `quote`, the verbatim text, and `source`, where it is from: `body`, `title`, a `path:line` of the checkout, relative to it, or the full link of a GitHub issue or pull request. Empty when `found` is `false`.
+- `evidence`: the evidence, each item an object with `quote`, the verbatim text, and `source`, where it is from: `body`, `title`, a `path:line` of the checkout, relative to it, or the full link of a GitHub issue or pull request, `https://github.com/<owner>/<repo>/issues/<n>` or `/pull/<n>` with nothing after the number. Empty when `found` is `false`.
 - `missing`: one line saying what you looked for and did not find, and what would clear the category, such as `No mockup or sample output; attach a mockup or the exact rendered output.`; empty when `found` is `false`.
