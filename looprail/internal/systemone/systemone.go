@@ -18,6 +18,8 @@ import (
 	"net/http"
 	"slices"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/httpx"
 )
 
 // The question types of the System One format.
@@ -324,11 +326,9 @@ func (c *Client) client() *http.Client {
 	if c.HTTP != nil {
 		hc = *c.HTTP
 	}
-	hc.CheckRedirect = noRedirects
+	hc.CheckRedirect = httpx.NoRedirects
 	return &hc
 }
-
-func noRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 func (c *Client) transportError(ctx context.Context, err error) error {
 	if ctxErr := ctx.Err(); ctxErr != nil {

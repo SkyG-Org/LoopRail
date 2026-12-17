@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -109,19 +110,26 @@ func TestAPreRegisteredClientAndItsIssuer(t *testing.T) {
 	for _, tt := range []struct {
 		name, issuer string
 		slash        bool
+		// slashLater names the issuer as it is on the first look, and with
+		// a trailing slash on the go-sdk's, which it takes as the same.
+		slashLater bool
 		// kept signs in first with no issuer, so a grant is kept when the
 		// file names one.
 		kept  bool
 		fails bool
+		// early fails before the sign-in waits for the redirect address,
+		// which another process holds.
+		early bool
 	}{
 		{name: "no issuer"},
 		{name: "the issuer", issuer: "same"},
-		{name: "a wrong issuer", issuer: "https://login.example.com", fails: true},
-		{name: "a trailing slash", issuer: "same", slash: true, fails: true},
-		{name: "a wrong issuer on a kept grant", issuer: "https://login.example.com", kept: true, fails: true},
+		{name: "a wrong issuer", issuer: "https://login.example.com", fails: true, early: true},
+		{name: "a trailing slash", issuer: "same", slash: true, fails: true, early: true},
+		{name: "a trailing slash on a later look", issuer: "same", slashLater: true, fails: true},
+		{name: "a wrong issuer on a kept grant", issuer: "https://login.example.com", kept: true, fails: true, early: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			srv := mcpauthtest.Start(t, mcpauthtest.Options{ClientID: "looprail-ci", ClientSecret: "s3cret", IssuerSlash: tt.slash})
+			srv := mcpauthtest.Start(t, mcpauthtest.Options{ClientID: "looprail-ci", ClientSecret: "s3cret", IssuerSlash: tt.slash, IssuerSlashLater: tt.slashLater})
 			if tt.issuer == "same" {
 				tt.issuer = srv.Issuer
 			}
@@ -132,7 +140,22 @@ func TestAPreRegisteredClientAndItsIssuer(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s, err := mcpauth.Open(context.Background(), []mcpauth.Server{{Name: "tracker", URL: srv.URL, Client: &mcpauth.Client{ID: "looprail-ci", Secret: "s3cret", Issuer: tt.issuer}}}, opts)
+			ctx := context.Background()
+			if tt.early {
+				u, err := url.Parse(opts.Redirect)
+				if err != nil {
+					t.Fatal(err)
+				}
+				held, err := net.Listen("tcp", u.Host)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer held.Close()
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+				defer cancel()
+			}
+			s, err := mcpauth.Open(ctx, []mcpauth.Server{{Name: "tracker", URL: srv.URL, Client: &mcpauth.Client{ID: "looprail-ci", Secret: "s3cret", Issuer: tt.issuer}}}, opts)
 			if tt.fails {
 				failed := person.failed()
 				if !errors.Is(err, mcpauth.ErrDeclined) || !strings.Contains(failed, tt.issuer) || !strings.Contains(failed, "authorization server is") {
@@ -403,6 +426,17 @@ func TestAFailedSignInHidesWhatTheServerSaid(t *testing.T) {
 	_, err = mcpauth.Open(context.Background(), []mcpauth.Server{{Name: "tracker", URL: srv.URL + "?key=" + key, Secrets: map[string]string{"TRACKER_KEY": key}}}, options(t, nil))
 	if err == nil || strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), "?key=[env.TRACKER_KEY]") {
 		t.Errorf("unattended: %v", err)
+	}
+	// An address that holds the value query-escaped, which the failure to
+	// reach it repeats, shows the variable too.
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	escaped := "k3y/Vb8n+Q2wE5rT"
+	person = &cancelOnFailure{}
+	_, err = mcpauth.Open(context.Background(), []mcpauth.Server{{Name: "tracker", URL: gone.URL + "/mcp?key=" + url.QueryEscape(escaped), Secrets: map[string]string{"TRACKER_KEY": escaped}}}, options(t, person))
+	failed = person.failed()
+	if !errors.Is(err, mcpauth.ErrDeclined) || strings.Contains(failed, "Vb8n") || !strings.Contains(failed, "?key=[env.TRACKER_KEY]") {
+		t.Errorf("err %v, failure %q", err, failed)
 	}
 }
 

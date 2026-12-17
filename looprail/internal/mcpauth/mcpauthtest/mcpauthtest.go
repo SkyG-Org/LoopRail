@@ -39,6 +39,9 @@ type Options struct {
 	// IssuerSlash ends the issuer the authorization server's metadata names
 	// with a slash, which the address it is found at lacks.
 	IssuerSlash bool
+	// IssuerSlashLater does so from the second fetch of the metadata on;
+	// the first names Issuer as it is.
+	IssuerSlashLater bool
 	// Scopes are the scopes the server asks for and needs.
 	Scopes []string
 	// TokenLife is how long an access token lasts; 0 is an hour.
@@ -67,7 +70,9 @@ type Server struct {
 	// client's secret.
 	Registrations, Refreshes, SignIns, Calls, Secrets atomic.Int64
 
-	fetches atomic.Int64
+	// fetches counts the fetches of the protected resource metadata, and
+	// metaFetches those of the authorization server metadata.
+	fetches, metaFetches atomic.Int64
 
 	opts Options
 	mu   sync.Mutex
@@ -188,7 +193,7 @@ func (s *Server) verify(_ context.Context, token string, _ *http.Request) (*auth
 
 func (s *Server) metadata(w http.ResponseWriter, _ *http.Request) {
 	issuer := s.Issuer
-	if s.opts.IssuerSlash {
+	if n := s.metaFetches.Add(1); s.opts.IssuerSlash || s.opts.IssuerSlashLater && n > 1 {
 		issuer += "/"
 	}
 	meta := oauthex.AuthServerMeta{
