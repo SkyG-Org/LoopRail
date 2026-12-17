@@ -2,22 +2,22 @@
 { nixpkgs, system, looprail, looprailDev }:
 let
   pkgs = nixpkgs.legacyPackages.${system};
-  # claude-agent-acp runs Claude Code, which is unfree.
-  claudeAgentAcp = import ../packages/claude-agent-acp.nix {
-    pkgs = import nixpkgs {
-      inherit system;
-      config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "claude-code";
-    };
+  # Claude Code, Command Code and Antigravity are unfree; allow only them.
+  unfreePkgs = import nixpkgs {
+    inherit system;
+    config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [
+      "claude-code"
+      "command-code"
+      "antigravity-cli"
+      "antigravity-acp"
+    ];
   };
+  agentHomeWrapper = import ../packages/agent-home-wrapper.nix { inherit pkgs; };
+  claudeAgentAcp = import ../packages/claude-agent-acp.nix { pkgs = unfreePkgs; };
+  antigravity = import ../packages/antigravity.nix { pkgs = unfreePkgs; };
   staticcheck = import ../packages/staticcheck.nix { inherit pkgs; };
   piAcp = import ../packages/pi-acp.nix { inherit pkgs; };
-  # Command Code's CLI, whose `cmd acp` the repo's operators run on, is unfree.
-  commandCode = import ../packages/command-code.nix {
-    pkgs = import nixpkgs {
-      inherit system;
-      config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "command-code";
-    };
-  };
+  commandCode = import ../packages/command-code.nix { pkgs = unfreePkgs; };
   # Each test's headless Chromium stays off the desktop's session bus: thousands
   # of launches leak memory in xdg-desktop-portal (flatpak/xdg-desktop-portal#1416).
   chromium = pkgs.symlinkJoin {
@@ -51,14 +51,17 @@ pkgs.mkShell {
     fish
     # The repo's looprail gates read $LOOPRAIL_STATE with jq.
     jq
-    # The doctor and acp tests talk to the real Claude Code agent. codex-acp,
-    # grok and goose stay out of the shell: the scheduled
-    # contract-tests workflow installs their latest releases, unpinned, and
+    # Agent CLIs and ACP harnesses. Logins stay isolated in
+    # <main-checkout>/.agent-subs/<agent> unless USE_GLOBAL_SUBSCRIPTIONS is
+    # set in the environment or .env. grok and goose stay out of the shell:
     # docs/contributing/checks.md lists them.
+    unfreePkgs.claude-code
     claudeAgentAcp
-    # pi-acp runs pi with Command Code's provider; the contract-tests
-    # workflow still tests the latest pi-acp. cmd's `cmd acp` is the harness
-    # the repo's operators run on.
+    codex
+    codex-acp
+    antigravity
+    # pi-acp runs pi with Command Code's provider; cmd's `cmd acp` is the
+    # harness the repo's operators run on.
     piAcp
     commandCode
     # looprail's pi extension is type-checked against this pi's declarations.
@@ -86,6 +89,32 @@ pkgs.mkShell {
     fi
     export FPATH="${looprailDev}/share/zsh/site-functions''${FPATH:+:$FPATH}"
     export XDG_DATA_DIRS="${looprailDev}/share''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+    # Keep agent logins and subscriptions in <main-checkout>/.agent-subs/<agent>
+    # (shared across linked git worktrees) so this checkout never touches $HOME.
+    # Set USE_GLOBAL_SUBSCRIPTIONS=1 (or true/yes/on) in the environment or
+    # <main-checkout>/.env to bypass isolation and use global subscriptions.
+    ${agentHomeWrapper.preamble}
+    if [ "$_agent_subs_global" -eq 1 ]; then
+      export USE_GLOBAL_SUBSCRIPTIONS="$_agent_subs_use_global"
+      case "''${AGENT_SUBS_DIR:-}" in
+        "$_agent_subs_root/.agent-subs"|"$_agent_subs_root/.agent-subs/"*) unset AGENT_SUBS_DIR ;;
+      esac
+      case "''${CLAUDE_CONFIG_DIR:-}" in
+        "$_agent_subs_root/.agent-subs"|"$_agent_subs_root/.agent-subs/"*) unset CLAUDE_CONFIG_DIR ;;
+      esac
+      case "''${CODEX_HOME:-}" in
+        "$_agent_subs_root/.agent-subs"|"$_agent_subs_root/.agent-subs/"*) unset CODEX_HOME ;;
+      esac
+    else
+      export AGENT_SUBS_DIR="$_agent_subs_root/.agent-subs"
+      export CLAUDE_CONFIG_DIR="$AGENT_SUBS_DIR/claude"
+      export CODEX_HOME="$AGENT_SUBS_DIR/codex"
+      mkdir -p "$CLAUDE_CONFIG_DIR" "$CODEX_HOME" "$AGENT_SUBS_DIR/antigravity" "$AGENT_SUBS_DIR/commandcode"
+      if [ -z "''${CI:-}" ] && [ ! -e "$CLAUDE_CONFIG_DIR/.credentials.json" ] && [ ! -e "$CLAUDE_CONFIG_DIR/.claude.json" ]; then
+        echo "note: no Claude login in $CLAUDE_CONFIG_DIR yet; run 'claude' and /login once (or set USE_GLOBAL_SUBSCRIPTIONS=1 in .env)." >&2
+      fi
+    fi
+    unset _agent_subs_common_dir _agent_subs_root _agent_subs_use_global _agent_subs_line _agent_subs_val _agent_subs_global
     # Register the repo's Git hooks (.githooks, docs/contributing/checks.md) when the shell
     # is entered inside a checkout of this repo. The path is relative, so each
     # worktree runs its own branch's hooks. An absolute path to this repo's

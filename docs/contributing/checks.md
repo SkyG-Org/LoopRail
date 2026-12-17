@@ -160,7 +160,7 @@ A contract test checks that an outside tool still behaves as looprail expects.
 | `TestACPContractGooseCompaction`                          | `goose acp`          |
 | `TestACPContractPiCompaction`                             | `pi-acp`             |
 
-- `nix develop` provides `claude-agent-acp`. The others come from your machine's PATH. A missing binary skips with `<binary> is not on PATH`, or fails when `LOOPRAIL_HARNESS_TESTS=1` is set.
+- `nix develop` provides `claude-agent-acp`, `codex-acp` and `pi-acp`. The others come from your machine's PATH. A missing binary skips with `<binary> is not on PATH`, or fails when `LOOPRAIL_HARNESS_TESTS=1` is set.
 - No CI job runs them. A job that runs them on a schedule would label the issue it opens for a failure `tests`.
 - The claude tests also send one prompt, to a fake Anthropic API. The others call no model, except the codex and grok blocking tool and read-only tests and the compaction tests.
 - The `*BlockingTool` tests give the session one MCP server, served by the test binary, whose tool blocks and then answers. The turn must end with that answer, after the block. [A tool call that waits for a person](../../site/mds/agent-setup.md#a-tool-call-that-waits-for-a-person) has what they found.
