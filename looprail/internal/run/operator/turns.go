@@ -48,14 +48,17 @@ func (k TurnKind) check() error {
 // tools that read close and ask it to respond. FixesTried is how many fix
 // steps the failure an investigation is about already ran. RedrawSeconds,
 // on a report turn, is how long after the report that last changed the
-// scene report.post holds the next change back, the setting
-// gen.redraw_every_minutes; zero for no limit.
+// picture report.post holds the next change back, the setting
+// gen.redraw_every_minutes, zero for no limit; QuietSeconds is how long a
+// live agent step may stay quiet when no report says, the setting
+// gen.quiet_ok_minutes.
 type Turn struct {
 	N             int      `json:"n"`
 	Kind          TurnKind `json:"kind"`
 	WrapUp        bool     `json:"wrap_up,omitempty"`
 	FixesTried    int      `json:"fixes_tried,omitempty"`
 	RedrawSeconds int      `json:"redraw_seconds,omitempty"`
+	QuietSeconds  int      `json:"quiet_seconds,omitempty"`
 }
 
 // currentFile marks the turn in progress of a session that names none, and

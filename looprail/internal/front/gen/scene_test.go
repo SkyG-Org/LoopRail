@@ -99,145 +99,104 @@ func nestedRun() *model.Run {
 	return runFrom(nestedDesign(), evs...)
 }
 
-// What a scene names is kept: its frame, lanes, pieces and places, each
-// place's label, icon, steps and live fact.
+// partsScene is a scene of testRun: each part a piece, through one place
+// that leaves the check out.
+const partsScene = `{"shape": "scene", "why": "Each part moves on its own.", "frame": "work", "pieces": {"of": "work", "noun": "part"}, "places": [{"label": "Making the change", "icon": "agent", "refs": ["work/do"], "show": {"last": true}}]}`
+
+// A focus of the shape scene is kept as written: its frame, lanes, pieces
+// and places, each place's label, icon, steps and live fact.
 func TestASceneIsKeptAsWritten(t *testing.T) {
-	res := checkWith(t, `{"v": 2, "title": "Parts wait on one answer", "scene": `+partsScene+`}`, Options{Refuse: true})
-	s := res.Report.Scene
+	res := checkWith(t, `{"v": 3, "now": "Parts wait on one answer", "focus": `+partsScene+`}`, Options{Refuse: true})
+	s := res.Report.Focus.Scene()
 	if len(res.Drops)+len(res.Refusals) > 0 || s == nil || s.Frame != "work" || s.Pieces == nil || s.Pieces.Of != "work" || s.Pieces.Noun != "part" ||
 		len(s.Places) != 1 || s.Places[0].Icon != "agent" || s.Places[0].Show == nil || !s.Places[0].Show.Last {
 		t.Fatalf("kept %+v, drops %q, refusals %q", s, res.Drops, res.Refusals)
 	}
-	raw := `{"v": 2, "title": "Languages move part by part", "scene": {"frame": "edition/langs", "lanes": {"of": "edition/langs", "label": "$.code"},
+	raw := `{"v": 3, "now": "Languages move part by part", "focus": {"shape": "scene", "why": "Lanes of parts.", "frame": "edition/langs", "lanes": {"of": "edition/langs", "label": "$.code"},
 		"pieces": {"of": "edition/langs[0]/parts", "noun": "part"}, "places": [{"label": "Drafting and review", "icon": "agent-gate", "refs": ["edition/langs/parts/write", "edition/langs/parts/check"]},
 		{"label": "Typesetting", "refs": ["edition/langs/parts/set"], "show": {"round": true}}]}}`
-	res, err := Check([]byte(raw), nestedRun(), Options{Refuse: true})
+	res, err := Check([]byte(raw), snapOf(nestedRun()), Options{Refuse: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s = res.Report.Scene
+	s = res.Report.Focus.Scene()
 	if len(res.Drops)+len(res.Refusals) > 0 || s == nil || s.Lanes == nil || s.Lanes.Label != "$.code" || s.Pieces.Of != "edition/langs/parts" || len(s.Places) != 2 {
 		t.Errorf("nested: kept %+v, drops %q, refusals %q", s, res.Drops, res.Refusals)
 	}
 }
 
-// What breaks a rule of the scene is refused on the first and second try,
-// and dropped, cut or kept in its first place on the third.
+// What breaks a rule of a scene is refused on the first and second try,
+// and dropped, cut or kept in its first place on the third, as a scene of
+// version 2 was.
 func TestASceneThatBreaksARuleIsRefusedThenDropped(t *testing.T) {
 	place := func(label string, refs ...string) string {
 		b, _ := json.Marshal(map[string]any{"label": label, "refs": refs})
 		return string(b)
 	}
+	scene := func(rest string) string { return `{"shape": "scene", "why": "Stages.", ` + rest + `}` }
 	eight := []string{}
 	for i, ref := range []string{"plan", "edition", "edition/collect", "edition/langs", "edition/langs/bind", "edition/langs/parts/write", "edition/langs/parts/set", "publish"} {
 		eight = append(eight, place("Stage "+string(rune('A'+i)), ref))
 	}
 	cases := []struct{ name, scene, refusal string }{
-		{"the steps one to one", `{"frame": "work", "pieces": {"of": "work"}, "places": [` + place("Making", "work/do") + `,` + place("Proving", "work/verify") + `]}`, "one to one"},
-		{"a step's name", `{"places": [` + place("Verify", "work/verify") + `]}`, "the name or the description of its step work/verify"},
-		{"a step's description", `{"places": [` + place("Does it.", "work/do") + `]}`, "the name or the description of its step work/do"},
-		{"a frame not in the run", `{"frame": "nowhere", "places": [` + place("Making", "work/do") + `]}`, "scene.frame: nowhere is no looprail step"},
-		{"pieces of no for_each", `{"pieces": {"of": "prepare"}, "places": [` + place("Making", "prepare") + `]}`, "prepare is no step with for_each"},
-		{"lanes with no pieces", `{"lanes": {"of": "work"}, "places": [` + place("Making", "work/do") + `]}`, "lanes need pieces"},
-		{"a ref not in the run", `{"places": [` + place("Making", "work/do", "work/nowhere") + `]}`, "work/nowhere is no step of this run"},
-		{"a ref outside the pieces", `{"frame": "work", "pieces": {"of": "work"}, "places": [` + place("Making", "work/do", "gate") + `]}`, "gate is not a step a piece moves through"},
-		{"a ref in two places", `{"places": [` + place("Making", "work/do") + `,` + place("Again", "work/do", "work/verify") + `]}`, "work/do is in places[0] already"},
-		{"a status", `{"places": [` + place("Checks passed", "work/verify") + `]}`, "a count or a status"},
-		{"a count", `{"places": [` + place("3 of 5 checks", "work/verify") + `]}`, "a count or a status"},
-		{"a time", `{"places": [` + place("Checks, 10 min", "work/verify") + `]}`, "a time or a round"},
-		{"a round", `{"places": [` + place("Review round 2", "work/verify") + `]}`, "a time or a round"},
-		{"a status in a noun", `{"frame": "work", "pieces": {"of": "work", "noun": "failed parts"}, "places": [` + place("Making", "work/do") + `]}`, "scene.pieces.noun: \"failed parts\" says"},
-		{"a count in a fact's label", `{"places": [{"label": "Making", "refs": ["work/do"], "show": {"value": "state:seen", "label": "3 of 5 seen"}}]}`, "scene.places[0].show.label: \"3 of 5 seen\" says"},
-		{"a time in a fact's label", `{"places": [{"label": "Making", "refs": ["work/do"], "show": {"value": "state:seen", "label": "seen 5 min ago"}}]}`, "a time or a round"},
+		{"the steps one to one", scene(`"frame": "work", "pieces": {"of": "work"}, "places": [` + place("Making", "work/do") + `,` + place("Proving", "work/verify") + `]`), "one to one"},
+		{"a step's name", scene(`"places": [` + place("Verify", "work/verify") + `]`), "the name or the description of its step work/verify"},
+		{"a step's description", scene(`"places": [` + place("Does it.", "work/do") + `]`), "the name or the description of its step work/do"},
+		{"a frame not in the run", scene(`"frame": "nowhere", "places": [` + place("Making", "work/do") + `]`), "focus.frame: nowhere is no looprail step"},
+		{"pieces of no for_each", scene(`"pieces": {"of": "prepare"}, "places": [` + place("Making", "prepare") + `]`), "prepare is no step with for_each"},
+		{"lanes with no pieces", scene(`"lanes": {"of": "work"}, "places": [` + place("Making", "work/do") + `]`), "lanes need pieces"},
+		{"a ref not in the run", scene(`"places": [` + place("Making", "work/do", "work/nowhere") + `]`), "work/nowhere is no step of this run"},
+		{"a ref outside the pieces", scene(`"frame": "work", "pieces": {"of": "work"}, "places": [` + place("Making", "work/do", "gate") + `]`), "gate is not a step a piece moves through"},
+		{"a ref in two places", scene(`"places": [` + place("Making", "work/do") + `,` + place("Again", "work/do", "work/verify") + `]`), "work/do is in places[0] already"},
+		{"a status", scene(`"places": [` + place("Checks passed", "work/verify") + `]`), "a count or a status"},
+		{"a time in a fact's label", scene(`"places": [{"label": "Making", "refs": ["work/do"], "show": {"value": "state:seen", "label": "seen 5 min ago"}}]`), "a time or a round"},
 	}
 	for _, c := range cases {
-		raw := `{"v": 2, "title": "Parts wait", "scene": ` + c.scene + `}`
+		raw := `{"v": 3, "now": "Parts wait", "focus": ` + c.scene + `}`
 		res := checkWith(t, raw, Options{Refuse: true})
-		if !strings.Contains(strings.Join(res.Refusals, "\n"), c.refusal) {
+		if !strings.Contains(refusals(res), c.refusal) {
 			t.Errorf("%s: refusals %q, want %q", c.name, res.Refusals, c.refusal)
 		}
 		if res = checkWith(t, raw, Options{}); len(res.Refusals) > 0 || len(res.Drops) == 0 {
 			t.Errorf("%s, the last try: refusals %q, drops %q", c.name, res.Refusals, res.Drops)
 		}
 	}
-	res := checkWith(t, `{"v": 2, "title": "Parts wait", "scene": {"places": [`+place("Making", "work/do")+`,`+place("Again", "work/do", "work/verify")+`]}}`, Options{})
-	if p := res.Report.Scene.Places; len(p) != 2 || !slices.Equal(p[0].Refs, []string{"work/do"}) || !slices.Equal(p[1].Refs, []string{"work/verify"}) {
+	res := checkWith(t, `{"v": 3, "now": "Parts wait", "focus": `+scene(`"places": [`+place("Making", "work/do")+`,`+place("Again", "work/do", "work/verify")+`]`)+`}`, Options{})
+	if p := res.Report.Focus.Places; len(p) != 2 || !slices.Equal(p[0].Refs, []string{"work/do"}) || !slices.Equal(p[1].Refs, []string{"work/verify"}) {
 		t.Errorf("a ref in two places is kept in the first: %+v", p)
 	}
-	// On the last try a noun or a fact's label that states a count or a
-	// status is dropped, and the rest of the scene kept.
-	res = checkWith(t, `{"v": 2, "title": "Parts wait", "scene": {"frame": "work", "pieces": {"of": "work", "noun": "failed parts"},
-		"places": [{"label": "Making", "refs": ["work/do"], "show": {"value": "state:seen", "label": "3 of 5 seen"}}]}}`, Options{})
-	if s := res.Report.Scene; s == nil || s.Pieces == nil || s.Pieces.Noun != "" || len(s.Places) != 1 || s.Places[0].Show == nil ||
-		s.Places[0].Show.Value != "state:seen" || s.Places[0].Show.Label != "" {
-		t.Errorf("a stale noun and fact's label on the last try: %+v", s)
-	}
-	// A label is checked against the place's own steps only: the name of
-	// a step in another place, or in none, is the operator's to use.
-	if res := checkWith(t, `{"v": 2, "title": "Parts wait", "scene": {"places": [`+place("Verify", "work/do")+`]}}`, Options{Refuse: true}); len(res.Refusals) > 0 {
-		t.Errorf("a label named after a step in no place is refused: %q", res.Refusals)
-	}
-	// On the last try a place named after its own step is kept, with a
-	// note.
-	res = checkWith(t, `{"v": 2, "title": "Parts wait", "scene": {"places": [`+place("Verify", "work/verify")+`]}}`, Options{})
-	if s := res.Report.Scene; s == nil || len(s.Places) != 1 || s.Places[0].Label != "Verify" || len(res.Drops) == 0 {
-		t.Errorf("a place named after its step on the last try: %+v, drops %q", s, res.Drops)
-	}
-	raw := `{"v": 2, "title": "Parts wait", "scene": {"places": [` + strings.Join(eight, ",") + `]}}`
-	nested := nestedRun()
-	if res, _ := Check([]byte(raw), nested, Options{Refuse: true}); !strings.Contains(strings.Join(res.Refusals, "\n"), "8 places, 1 over the limit of 7") {
+	raw := `{"v": 3, "now": "Parts wait", "focus": ` + scene(`"places": [`+strings.Join(eight, ",")+`]`) + `}`
+	nested := snapOf(nestedRun())
+	if res, _ := Check([]byte(raw), nested, Options{Refuse: true}); !strings.Contains(refusals(res), "8 places, 1 over the limit of 7") {
 		t.Errorf("8 places: refusals %q", res.Refusals)
 	}
-	if res, _ := Check([]byte(raw), nested, Options{}); res.Report.Scene == nil || len(res.Report.Scene.Places) != MaxPlaces {
-		t.Errorf("8 places on the last try: %+v", res.Report.Scene)
+	if res, _ := Check([]byte(raw), nested, Options{}); res.Report.Focus == nil || len(res.Report.Focus.Places) != MaxPlaces {
+		t.Errorf("8 places on the last try: %+v", res.Report.Focus)
 	}
 }
 
-// The scene by rule, on three shapes: a flat run is one piece through one
-// stage; a run with a loop ends a stage at its gate; a run whose live steps
-// are all in a for_each inside a for_each of a nested looprail is framed
-// inside it, the outer for_each its lanes and the inner its pieces.
-func TestTheSceneByRuleOfThreeShapes(t *testing.T) {
-	s := DefaultScene(snapOf(flatRun()))
-	if s.Frame != "" || s.Pieces != nil || s.Lanes != nil || len(s.Places) != 1 || !slices.Equal(s.Places[0].Refs, []string{"fetch", "sort", "send"}) {
-		t.Errorf("flat: %+v", s)
-	}
-	s = DefaultScene(snapOf(loopRun()))
-	if s.Frame != "" || s.Pieces != nil || len(s.Places) != 2 || !slices.Equal(s.Places[0].Refs, []string{"outline", "write", "critic"}) || !slices.Equal(s.Places[1].Refs, []string{"publish"}) {
-		t.Errorf("a loop: %+v", s)
-	}
-	s = DefaultScene(snapOf(nestedRun()))
-	if s.Frame != "edition/langs" || s.Lanes == nil || s.Lanes.Of != "edition/langs" || s.Pieces == nil || s.Pieces.Of != "edition/langs/parts" ||
-		len(s.Places) != 2 || !slices.Equal(s.Places[0].Refs, []string{"edition/langs/parts/write", "edition/langs/parts/check"}) {
-		t.Errorf("nested: %+v", s)
-	}
-	if off := s.OffPicture(snapOf(nestedRun())); len(off) != 0 {
-		t.Errorf("the scene by rule leaves %d live steps off its picture", len(off))
-	}
-}
-
-// A live step outside the frame or in no place is off the picture; more
-// than half of them off, the scene is behind.
+// What a report draws: the steps of its picture, at any depth, and its
+// agent step; the rest of the live steps are off its picture.
 func TestWhatIsOffThePicture(t *testing.T) {
 	snap := snapOf(nestedRun())
-	s := &Scene{Frame: "edition/langs[0]", Pieces: &Group{Of: "edition/langs/parts"}, Places: []Place{{Label: "Drafting", Refs: []string{"edition/langs/parts/write"}}}}
+	s := &Focus{Shape: ShapeScene, Frame: "edition/langs[0]", Pieces: &Group{Of: "edition/langs/parts"}, Places: []Place{{Label: "Drafting", Refs: []string{"edition/langs/parts/write"}}}}
+	r := Report{Focus: s}
 	for key, want := range map[string]bool{
 		"edition/langs[0]/parts[1]/write": true,
 		"edition/langs[1]/parts[1]/write": false,
 		"edition/langs[0]/parts[1]/set":   false,
 		"plan":                            false,
 	} {
-		if got := s.Shows(key); got != want {
-			t.Errorf("Shows(%s) = %v", key, got)
+		if got := r.Draws(key); got != want {
+			t.Errorf("Draws(%s) = %v", key, got)
 		}
 	}
-	if off := s.OffPicture(snap); len(off) != 2 || s.Behind(snap) {
-		t.Errorf("off the picture: %d, behind %v", len(off), s.Behind(snap))
+	if off := r.OffPicture(snap); len(off) != 2 {
+		t.Errorf("off the picture: %d", len(off))
 	}
-	s.Frame = "edition"
-	s.Places[0].Refs = []string{"edition/collect"}
-	if !s.Behind(snap) {
-		t.Error("a scene of no live step is not behind")
+	r = Report{Focus: &Focus{Shape: ShapeItems, Of: "edition/langs"}, Agent: &Agent{Ref: "plan"}}
+	if off := r.OffPicture(snap); len(off) != 0 || !r.Draws("plan") {
+		t.Errorf("items of the languages leave %d off", len(off))
 	}
 }
 

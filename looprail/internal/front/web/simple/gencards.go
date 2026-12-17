@@ -1,29 +1,28 @@
 package simple
 
 import (
+	"encoding/json"
 	"html/template"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/gen"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
 // Card is one piece of a scene at its live step, or one live step of a
 // scene of one piece: its kind's icon, its name and the step it is at, a
-// clock that counts since it started, its last line and how long ago it
-// was written, its context tokens, tool calls and round, the report's
-// sticker on it as its note, and the Answer button of its open request.
-// Between says its live step is in no place: it is drawn between the
-// places around it, with the step's own name.
+// clock that counts since it started, its round, and the Answer button of
+// its open request. Its last line, tokens and tool calls are the agent
+// card's. Between says its live step is in no place: it is drawn between
+// the places around it, with the step's own name.
 type Card struct {
 	Class, Name, Way, Href string
 	Shape                  template.HTML
 	Clock                  *Clock
-	Line, LineKind         string
-	Ago                    *Clock
-	Context, Tools, Round  string
-	Note                   *Sticker
+	Round                  string
 	Ask                    *Asking
 	Between                bool
 	// key and rank order the cards, and name each in the live key.
@@ -60,32 +59,12 @@ func (d *genDraw) card(l progress.Leaf, name string, it *progress.Item) Card {
 	if !c.since.IsZero() {
 		c.Clock = b.sinceClock(c.since, n.St != progress.Failed)
 	}
-	lines := b.Lines[n.Key]
-	if len(lines) > 0 {
-		last := lines[len(lines)-1]
-		c.Line, c.LineKind = text.Clip(text.OneLine(last.Text), 160), last.Kind
-		c.Ago = lineAgo(last.At, b.now, true)
-	}
-	if n.S != nil {
-		if t := n.S.Tokens; t != nil && t.Context > 0 {
-			c.Context = count(t.Context) + " context"
-		}
-		if n.S.Tools > 0 {
-			c.Tools = plural(n.S.Tools, "tool call", "tool calls")
-		}
-		if n.S.Loops > 1 {
-			c.Round = "round " + strconv.Itoa(n.S.Loops)
-		}
+	if n.S != nil && n.S.Loops > 1 {
+		c.Round = "round " + strconv.Itoa(n.S.Loops)
 	}
 	c.Ask = asking(n.Q)
-	c.Note = stickerNote(d.marks.node(n))
-	if it != nil {
-		if note := stickerNote(d.marks.item(it)); note != nil {
-			c.Note = note
-		}
-		if c.Ask == nil {
-			c.Ask = asking(it.Q)
-		}
+	if it != nil && c.Ask == nil {
+		c.Ask = asking(it.Q)
 	}
 	return c
 }
@@ -102,7 +81,6 @@ func (d *genDraw) itemCard(n *progress.Node, it *progress.Item, name string) Car
 		c.Clock = d.b.sinceClock(c.since, it.St != progress.Failed)
 	}
 	c.Ask = asking(it.Q)
-	c.Note = stickerNote(d.marks.item(it))
 	return c
 }
 
@@ -113,4 +91,35 @@ func (b *builder) sinceClock(since time.Time, running bool) *Clock {
 		c.Since = since.UTC().Format(time.RFC3339)
 	}
 	return &c
+}
+
+// value is what ref names: an output's or a state entry's value, in
+// words, false while it has none.
+func (d *genDraw) value(ref string) (string, bool) {
+	run := d.b.run
+	var v any
+	var ok bool
+	switch {
+	case strings.HasPrefix(ref, gen.RefOutput):
+		name := strings.TrimPrefix(ref, gen.RefOutput)
+		if step, out, isStep := gen.StepOutput(name); isStep {
+			if s := run.Step(step); s != nil {
+				v, ok = s.Outputs[out]
+			}
+		} else {
+			v, ok = run.Outputs[name]
+		}
+	case strings.HasPrefix(ref, gen.RefState):
+		if st := run.RunState(""); st != nil {
+			v, ok = st.Values[strings.TrimPrefix(ref, gen.RefState)]
+		}
+	}
+	if !ok {
+		return "", false
+	}
+	if s, isText := v.(string); isText {
+		return text.Clip(text.OneLine(s), 80), true
+	}
+	b, _ := json.Marshal(v)
+	return text.Clip(string(b), 80), true
 }

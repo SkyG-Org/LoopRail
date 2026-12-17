@@ -113,6 +113,9 @@ func TestThePageHoldsNoLooprailsWords(t *testing.T) {
 		// The header's CODE total, as the Expert page names it, counts the
 		// lines any looprail's agents change: no looprail's own word.
 		page = strings.ReplaceAll(page, `<span class="stat s-code" data-stat="code"><span class="slabel">code</span>`, "")
+		// A progress report's agent.plan, the parts an agent named of its own
+		// work, is a key of the report's format: no looprail's own word.
+		page = strings.NewReplacer(`json:"plan,`, "", `"plan"`, "", "agent.plan", "").Replace(page)
 		if strings.HasSuffix(name, ".css") {
 			page = codeElement.ReplaceAllString(page, "$1$2")
 		}

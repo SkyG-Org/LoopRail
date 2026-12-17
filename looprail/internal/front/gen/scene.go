@@ -3,7 +3,6 @@ package gen
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -136,66 +135,28 @@ func Live(st string) bool {
 	return progress.Live(st) || st == progress.Stopped || st == progress.Open
 }
 
-// OffPicture are the live steps of the run the scene does not draw: each
-// runs, asks, waits or failed outside its frame or in no place.
-func (s *Scene) OffPicture(snap *progress.Snapshot) []progress.Leaf {
-	var out []progress.Leaf
-	for _, l := range snap.Tree.Leaves {
-		if Live(l.Node.St) && !s.Shows(l.Node.Key) {
-			out = append(out, l)
-		}
-	}
-	return out
-}
-
-// Behind says more than half of the run's live steps are off the scene's
-// picture, so the page draws its scene by rule.
-func (s *Scene) Behind(snap *progress.Snapshot) bool {
-	live := 0
-	for _, l := range snap.Tree.Leaves {
-		if Live(l.Node.St) {
-			live++
-		}
-	}
-	return live > 0 && 2*len(s.OffPicture(snap)) > live
-}
-
 // labelPath is a path into an item's own value.
 var labelPath = regexp.MustCompile(`^\$(\.[A-Za-z0-9_-]+|\[\d+\])*$`)
 
-// scene checks the scene of a report: nil when it has none, or nothing of
-// it is kept.
-func (c *checker) scene(raw json.RawMessage) *Scene {
-	if raw == nil || string(raw) == "null" {
-		c.warn("the report has no scene: the page draws one by rule. A scene frames the part of the run that works now, its pieces and the few places they move through")
-		return nil
-	}
-	var m map[string]json.RawMessage
-	if json.Unmarshal(raw, &m) != nil || m == nil {
-		c.wrong("scene: an object with frame, lanes, pieces and places")
-		return nil
-	}
-	for _, k := range slices.Sorted(maps.Keys(m)) {
-		if !slices.Contains([]string{"frame", "lanes", "pieces", "places"}, k) {
-			c.drop("scene.%s: a scene has frame, lanes, pieces and places", k)
-		}
-	}
-	s := &Scene{Frame: c.ref(m["frame"], "scene.frame")}
+// scene checks a focus of the shape scene, its fields m: nil when nothing
+// of it is kept.
+func (c *checker) scene(m map[string]json.RawMessage) *Scene {
+	s := &Scene{Frame: c.ref(m["frame"], "focus.frame")}
 	if s.Frame != "" {
 		if _, ok := c.shape.frameOf(s.Frame); !ok {
-			c.wrong("scene.frame: %s is no looprail step of this run, nor an item of one; copy a ref from run.outline, or leave frame out for the whole run", s.Frame)
+			c.wrong("focus.frame: %s is no looprail step of this run, nor an item of one; copy a ref from run.outline, or leave frame out for the whole run", s.Frame)
 			s.Frame = ""
 		}
 	}
 	frame := s.FrameKey()
-	s.Pieces = c.group(m["pieces"], "scene.pieces", func(key string) string {
+	s.Pieces = c.group(m["pieces"], "focus.pieces", func(key string) string {
 		f, _ := parseStep(s.Frame)
 		if !under(key, frame) || key == frame && s.Frame != "" && f.segs[len(f.segs)-1].item >= 0 {
 			return "is not inside the frame"
 		}
 		return ""
 	})
-	s.Lanes = c.group(m["lanes"], "scene.lanes", func(key string) string {
+	s.Lanes = c.group(m["lanes"], "focus.lanes", func(key string) string {
 		switch {
 		case s.Pieces == nil:
 			return "groups no pieces: lanes need pieces"
@@ -208,7 +169,7 @@ func (c *checker) scene(raw json.RawMessage) *Scene {
 	})
 	s.Places = c.places(m["places"], s)
 	if len(s.Places) == 0 {
-		c.drop("scene: no place is kept, so the page draws its scene by rule")
+		c.drop("focus: no place of the scene is kept, so the page draws no picture")
 		return nil
 	}
 	return s
@@ -273,11 +234,11 @@ func (c *checker) places(raw json.RawMessage, s *Scene) []Place {
 		Show  json.RawMessage `json:"show"`
 	}
 	if raw == nil || json.Unmarshal(raw, &list) != nil {
-		c.wrong("scene.places: a list of {label, icon, refs, show}")
+		c.wrong("focus.places: a list of {label, icon, refs, show}")
 		return nil
 	}
 	if len(list) > MaxPlaces {
-		c.wrong("scene.places: %d places, %d over the limit of %d: group the steps into fewer stages", len(list), len(list)-MaxPlaces, MaxPlaces)
+		c.wrong("focus.places: %d places, %d over the limit of %d: group the steps into fewer stages", len(list), len(list)-MaxPlaces, MaxPlaces)
 		list = list[:MaxPlaces]
 	}
 	home := s.PieceKey()
@@ -291,7 +252,7 @@ func (c *checker) places(raw json.RawMessage, s *Scene) []Place {
 	var out []Place
 	taken := map[string]int{}
 	for i, p := range list {
-		at := fmt.Sprintf("scene.places[%d]", i)
+		at := fmt.Sprintf("focus.places[%d]", i)
 		label, ok := c.text(p.Label, at+".label", MaxPlaceLabel)
 		label = strings.Join(strings.Fields(label), " ")
 		if !ok {
@@ -326,7 +287,7 @@ func (c *checker) places(raw json.RawMessage, s *Scene) []Place {
 		}
 		if step := c.shape.namedBy(label, pl.Refs); step != "" {
 			if c.refuse {
-				c.refused("%s.label: %q is the name or the description of its step %s: name the stage in your own words", at, label, step)
+				c.wrong("%s.label: %q is the name or the description of its step %s: name the stage in your own words", at, label, step)
 				continue
 			}
 			c.drop("%s.label: %q is the name or the description of its step %s; it is kept on this last try, so name the stage in your own words next time", at, label, step)
@@ -335,7 +296,7 @@ func (c *checker) places(raw json.RawMessage, s *Scene) []Place {
 		out = append(out, pl)
 	}
 	if c.oneToOne(out, home) {
-		c.wrong("scene.places: they are the steps of %s one to one, which the Simple page draws already: group the steps into a few stages, and leave out what a person need not see", cmpOr(home, "the run"))
+		c.wrong("focus.places: they are the steps of %s one to one, which the Simple page draws already: group the steps into a few stages, and leave out what a person need not see", cmpOr(home, "the run"))
 	}
 	return out
 }
@@ -362,12 +323,27 @@ func (c *checker) oneToOne(places []Place, home string) bool {
 	return true
 }
 
-func cmpOr(a, b string) string {
-	if a == "" {
-		return b
+// icon is the icon at, empty when it is none of Icons.
+func (c *checker) icon(raw json.RawMessage, at string) string {
+	if raw == nil {
+		return ""
 	}
-	return a
+	var s string
+	json.Unmarshal(raw, &s)
+	if !slices.Contains(Icons, s) {
+		c.drop("%s: %q is none of the icons, %s", at, s, strings.Join(Icons, ", "))
+		return ""
+	}
+	return s
 }
+
+// states are the words that state a count or a status, and clocks those
+// that state a time or a round, which a scene's label never holds: the
+// page draws each live.
+var (
+	states = regexp.MustCompile(`(?i)\b(\d+\s*(/|of)\s*\d+|\d+\s+(steps?|items?|rounds?)|\d+\s*%|passed|failed|failing|running|finished|succeeded|completed?|pending|in progress)\b`)
+	clocks = regexp.MustCompile(`(?i)\b(\d+\s*(s|sec|secs|seconds?|m|min|mins|minutes?|h|hrs?|hours?|days?)|\d{1,2}:\d{2}|round\s+\d+)\b`)
+)
 
 // show checks the live fact of a place.
 func (c *checker) show(raw json.RawMessage, at string) *Show {

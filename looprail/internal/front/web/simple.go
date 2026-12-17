@@ -45,6 +45,10 @@ func (w *Web) simpleView(view, pin, open string) simple.View {
 	if pin != "" || view == simple.ViewGen {
 		in.Lines = w.simpleLines()
 	}
+	if view == simple.ViewGen {
+		in.Agents, in.Decisions = w.genAgents(), w.genDecisions()
+		in.QuietOK, in.RedrawEvery = w.genQuiet, w.genRedraw
+	}
 	if w.titled != nil {
 		title := *w.titled
 		in.Title = &title

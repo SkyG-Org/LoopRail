@@ -263,41 +263,108 @@ a.hlink[aria-current] .hlab { color: var(--fg); font-weight: 700 }
 
 .conf.op { color: var(--k-agent); border-color: color-mix(in srgb, var(--k-agent) 45%, var(--line)) }
 
-/* The Gen view: the operator's report, drawn with the page's own parts. */
+/* The Gen view: a quiet page the operator's report composes, with the
+   page's own tokens, icons and mini shapes. */
+.gen { display: grid; gap: .9rem }
+.gen > *, [data-part="genlive"] > *, .gn-pic > * { min-width: 0 }
+[data-part="genlive"] { display: grid; gap: .9rem }
+[data-part="genlive"]:empty { display: none }
+.gn-ic { display: inline-block; flex: none; vertical-align: -.14em; fill: none; stroke: var(--k, var(--muted)); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round }
+.gn-tosimple { margin-left: auto; font-size: .8rem; white-space: nowrap; text-decoration: none }
+.gn-ink { font-family: var(--mono); font-size: .86em; padding: 0 .3rem; border-radius: 5px; border: 1px solid color-mix(in srgb, var(--st-running) 30%, var(--line)); background: color-mix(in srgb, var(--st-running) 12%, var(--card)); white-space: nowrap; font-weight: 500 }
+.gn-pill { display: inline-flex; align-items: center; gap: .3rem; font-size: .76rem; padding: 0 .5rem; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--st, var(--muted)); white-space: nowrap }
+.gn-pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--st, var(--muted)) }
+.gn-pill.st-running i { animation: live-pulse 1.6s ease-in-out infinite }
+.gn-card { padding: .85rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card) }
+.gn-cap { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 .6rem; font-size: .78rem; color: var(--muted) }
+.gn-note { font-style: italic }
+/* What asks you */
+.gn-attn { padding: .8rem 1rem; border: 1px solid var(--st-asking); border-left-width: 5px; border-radius: 12px; background: color-mix(in srgb, var(--st-asking) 7%, var(--card)) }
+.gn-attn.stall { border-color: var(--sat); background: color-mix(in srgb, var(--sat) 8%, var(--card)) }
+.gn-attn.st-failed, .gn-attn.st-stopped { border-color: var(--st-failed) }
+.gn-attn[hidden] { display: none }
+.gn-kick { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; font-size: .8rem; color: var(--muted) }
+.gn-kick b { color: var(--fg) }
+.gn-crux { margin: .25rem 0 .55rem; font-size: 1.2rem; font-weight: 700; overflow-wrap: anywhere }
+.gn-stallnote { margin: 0 0 .25rem; overflow-wrap: anywhere }
+.gn-stallwhy { margin: 0 0 .5rem; color: var(--muted); font-size: .9rem }
+.gn-opts { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; padding: 0; list-style: none }
+.gn-opt { display: inline-block; max-width: 100%; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); text-align: left; text-decoration: none; font: inherit; overflow-wrap: anywhere }
+button.gn-opt { cursor: pointer }
+.gn-opt.lean { border-color: var(--st-asking); box-shadow: 0 0 0 2px color-mix(in srgb, var(--st-asking) 25%, transparent) }
+.gn-opt small { display: block; color: var(--muted); font-size: .72rem }
+.gn-answer { margin: .55rem 0 0 }
+.gn-fold { margin-top: .5rem; font-size: .85rem; color: var(--muted) }
+.gn-fold pre { margin: .4rem 0 0; max-height: 14rem; overflow: auto; white-space: pre-wrap; font: .78rem/1.5 var(--mono) }
+.gn-flines { margin-top: .5rem; max-height: 6rem; overflow: auto }
+/* Now */
+.gn-say { margin: .2rem 0 .3rem }
+.gn-now { margin: 0; font-size: 1.6rem; line-height: 1.24; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere }
+.gn-because { margin: .4rem 0 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.gn-stamp { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin: .5rem 0 0; font-size: .82rem; color: var(--muted) }
+/* The picture */
+.gn-fact { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem }
+.gn-big { font-size: 2.75rem; font-weight: 750; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap }
+.gn-big .u { margin: 0 .5em 0 .12em; font-size: .45em; font-weight: 600; letter-spacing: 0; color: var(--muted) }
+.gn-big .u:last-child { margin-right: 0 }
+.gn-lab { font-size: .95rem; color: var(--muted) }
+.gn-flow { display: flex; align-items: stretch; gap: .4rem; margin: 0; padding: 0; list-style: none }
+.gn-place { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); opacity: .62 }
+.gn-place a { display: block; padding: .55rem .7rem; color: inherit; text-decoration: none }
+.gn-place.run, .gn-place.ask { flex: 1.5; opacity: 1; border-color: var(--st-running); background: var(--card) }
+.gn-place.done { opacity: .85 }
+.gn-place.fail { opacity: 1; border-color: var(--st-failed) }
+.gn-pl { display: flex; align-items: center; gap: .45rem; font-weight: 650; overflow-wrap: anywhere }
+.gn-pf { display: block; margin-top: .2rem; font-size: .78rem; color: var(--muted) }
+.gn-arrow { align-self: center; color: var(--muted) }
+.gn-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .6rem }
+.gn-item { display: block; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: inherit; text-decoration: none }
+.gn-item.run, .gn-item.ask { border-color: var(--st-running); background: var(--card) }
+.gn-item.todo { opacity: .55 }
+.gn-ih { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .5rem }
+.gn-stops { display: flex; gap: .25rem }
+.gn-stop { flex: 1; min-width: 0; padding-top: .2rem; border-top: 4px solid var(--track-ahead); font-size: .72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.gn-stop.done { border-color: var(--track-done) }
+.gn-stop.run, .gn-stop.ask { border-color: var(--st-running); color: var(--fg); font-weight: 650 }
+.gn-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 5px }
+.gn-tiles.many { grid-template-columns: repeat(auto-fill, minmax(12px, 1fr)); gap: 3px }
+.gn-tiles.many .gn-tile { height: 12px; border-radius: 3px }
+.gn-tile { display: block; height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--track-ahead) }
+.gn-tile.done { background: var(--track-done); border-color: transparent }
+.gn-tile.run, .gn-tile.ask { background: color-mix(in srgb, var(--st-running) 55%, var(--card)); border-color: var(--st-running) }
+.gn-tile.run.s1 { background: color-mix(in srgb, var(--st-running) 25%, var(--card)) }
+.gn-tile.run.s3, .gn-tile.run.s5 { background: color-mix(in srgb, var(--st-running) 80%, var(--card)) }
+.gn-tile.fail { background: color-mix(in srgb, var(--st-failed) 45%, var(--card)); border-color: var(--st-failed) }
+.gn-tile:hover, .gn-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.gn-legend { display: flex; flex-wrap: wrap; gap: .9rem; margin: .55rem 0 0; font-size: .75rem; color: var(--muted) }
+.gn-legend i.gn-tile { display: inline-block; width: 10px; height: 10px; margin-right: .3rem; vertical-align: -1px; border-radius: 3px }
+.gn-loop { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; padding: 0; list-style: none }
+.gn-rnd { flex: 1; min-width: 9.5rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel) }
+.gn-rnd a { display: block; padding: .5rem .6rem; color: inherit; text-decoration: none }
+.gn-rnd.live { border-color: var(--st-running); background: var(--card) }
+.gn-rnd.back { border-left: 4px solid var(--st-failed) }
+.gn-rnd.pass { border-left: 4px solid var(--end-passed) }
+.gn-rh { display: flex; align-items: center; gap: .4rem; font-size: .85rem; font-weight: 650 }
+.gn-rnd q { display: -webkit-box; margin-top: .25rem; font-size: .78rem; color: var(--muted); quotes: none; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.gn-fork { display: grid; grid-template-columns: auto 1fr; gap: .5rem .9rem; align-items: center }
+.gn-gate { grid-row: span 2; display: grid; justify-items: center; gap: .2rem; max-width: 9rem; font-size: .78rem; color: var(--muted); text-align: center; overflow-wrap: anywhere }
+.gn-br { padding: .45rem .7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel) }
+.gn-br b { display: block; font-size: .75rem; font-weight: 600; color: var(--muted) }
+.took-pass .gn-br.pass, .took-fail .gn-br.fail { border-color: var(--end-passed); background: var(--card) }
+.took-pass .gn-br.fail, .took-fail .gn-br.pass { opacity: .45 }
+.gn-absorbed { margin-top: .6rem; padding-top: .5rem; border-top: 1px dashed var(--line) }
+.gn-absorbed .gn-arow { margin: 0; padding: 0; border: 0; background: none }
+/* A scene, inside the picture's card */
 .st-partly { --st: var(--st-running) }
-.gen { display: grid; gap: .7rem }
-.gen h2 { margin: 0 0 .4rem; font-size: 1rem }
-.gen > *, .gn-hero > *, .gn-scene > * { min-width: 0 }
-.gn-att { padding: .5rem .7rem; border: 1px solid var(--st-asking); border-left-width: 4px; border-radius: 4px; background: color-mix(in srgb, var(--st-asking) 6%, var(--card)) }
-.gn-attrows { margin: 0; padding: 0; list-style: none; display: grid; gap: .35rem }
-.gn-attrow { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; min-width: 0 }
-.gn-attrow.st-failed b, .gn-attrow.st-stopped b { color: var(--fail) }
-.gn-attrow a { color: inherit }
-.gn-att-t { overflow-wrap: anywhere }
-.gn-att-note { flex-basis: 100%; margin: 0 }
-.gn-flines { flex-basis: 100%; max-height: 6rem; overflow: auto }
-.gn-more { margin: .3rem 0 0; font-size: .82rem }
-.gn-trail ol { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0; padding: 0; list-style: none; font-size: .8rem }
-.gn-trail li + li::before { content: "›"; margin-right: .25rem; color: var(--muted) }
-.gn-chip { display: inline-block; padding: .05rem .5rem; border-radius: 999px; font-size: .78rem; border: 1px solid var(--st, var(--line)); background: color-mix(in srgb, var(--st, var(--line)) 12%, transparent); color: var(--fg); text-decoration: none; overflow-wrap: anywhere }
-.gn-chip.frame { font-weight: 650; border-width: 2px }
-.gn-hero { padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card) }
-.gn-hero .gn-title { margin: 0; font-size: 1.25rem; line-height: 1.25; overflow-wrap: anywhere }
-.gn-why { margin: .25rem 0 0; font-size: .95rem; overflow-wrap: anywhere }
-.gn-by { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .7rem; margin: .3rem 0 0; color: var(--muted); font-size: .8rem }
-.gn-by.rule > span:first-child { font-style: italic }
-.gn-clock { color: var(--muted); font-variant-numeric: tabular-nums }
-.gn-loose { display: flex; flex-wrap: wrap; gap: .3rem .8rem; margin: 0; padding: 0; list-style: none; font-size: .85rem }
-.gn-scene { display: grid; gap: .45rem; padding: .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card) }
+.gn-scene { display: grid; gap: .45rem }
 .gn-places, .gn-row, .gn-arcs { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none }
-.gn-place { display: flex; flex-direction: column; gap: .2rem; padding: .35rem .45rem; border: 2px solid var(--line); border-radius: 8px; min-width: 0; font-size: .85rem }
-.gn-place a { display: flex; align-items: center; gap: .3rem; color: inherit; text-decoration: none }
-.gn-place a:hover .gn-plabel, .gn-place a:focus-visible .gn-plabel { text-decoration: underline }
+.gn-splace { display: flex; flex-direction: column; gap: .2rem; padding: .35rem .45rem; border: 2px solid var(--line); border-radius: 8px; min-width: 0; font-size: .85rem }
+.gn-splace a { display: flex; align-items: center; gap: .3rem; color: inherit; text-decoration: none }
 .gn-pico { display: inline-grid; place-items: center; flex: none }
 .gn-plabel { overflow-wrap: anywhere }
-.gn-place.live { border-color: var(--st-running); background: color-mix(in srgb, var(--st-running) 10%, var(--card)); font-size: .95rem }
-.gn-place.done { border-color: var(--track-done); color: var(--muted); font-size: .8rem }
-.gn-place.ahead { border-style: dashed; color: var(--muted); background: transparent }
+.gn-splace.live { border-color: var(--st-running); background: color-mix(in srgb, var(--st-running) 10%, var(--card)); font-size: .95rem }
+.gn-splace.done { border-color: var(--track-done); color: var(--muted); font-size: .8rem }
+.gn-splace.ahead { border-style: dashed; color: var(--muted); background: transparent }
 .gn-tick { margin-left: auto; color: var(--st-passed); font-weight: 700 }
 .gn-show { font: .76rem var(--mono); color: var(--muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
 .gn-arc { display: block; padding: 0 .3rem; font-size: .72rem; text-align: center; border: 1px solid var(--st-asking); border-top: 0; border-radius: 0 0 10px 10px; color: var(--st-asking) }
@@ -306,31 +373,79 @@ a.hlink[aria-current] .hlab { color: var(--fg); font-weight: 700 }
 .gn-lane-h { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: 0; font-size: .88rem }
 .gn-lane-h a { color: inherit }
 .gn-lane-h .meter { display: inline-flex; align-items: center; gap: .3rem }
-.gn-lane.st-asking .gn-lane-h b, .gn-lane.st-failed .gn-lane-h b { color: var(--fail) }
-.gn-cell { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); align-content: start; gap: .35rem; min-width: 0 }
+.gn-cell { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); align-content: start; gap: .35rem; min-width: 0 }
 .gn-cell.done:empty::before { content: "✓"; color: var(--st-passed); justify-self: center; font-size: .8rem }
-.gn-card { display: grid; gap: .2rem; padding: .4rem .5rem; border: 1px solid var(--line); border-left: 4px solid var(--st, var(--line)); border-radius: 6px; background: var(--card); min-width: 0 }
-.gn-card.between { border-style: dashed; border-left-style: solid; opacity: .9 }
-.gn-card p { margin: 0 }
+.gn-scard { display: grid; gap: .2rem; padding: .4rem .5rem; border: 1px solid var(--line); border-left: 4px solid var(--st, var(--line)); border-radius: 6px; background: var(--card); min-width: 0 }
+.gn-scard.between { border-style: dashed; border-left-style: solid; opacity: .9 }
+.gn-scard p { margin: 0 }
 .gn-card-h { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; font-size: .88rem }
 .gn-card-h a { color: inherit; overflow-wrap: anywhere }
-.gn-card-h .gn-clock { margin-left: auto; font-size: .78rem }
+.gn-card-h .gn-clock { margin-left: auto; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums }
 .gn-badge { padding: 0 .35rem; border-radius: 3px; font-size: .72rem; background: color-mix(in srgb, var(--st-asking) 15%, transparent) }
 .gn-way { font-size: .76rem; overflow-wrap: anywhere }
-.gn-line { font: .78rem var(--mono); overflow-wrap: anywhere }
-.gn-linet { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
-.gn-ago { font: .72rem var(--sans) }
-.gn-card-f { display: flex; flex-wrap: wrap; gap: .2rem .7rem; font-size: .74rem }
-.gn-fold { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; font-size: .82rem }
-.gn-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; color: var(--muted); font-size: .8rem }
-.gn-foot a { color: inherit }
-.gn-stk { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .25rem; padding: .05rem .4rem; border-radius: 4px; font-size: .76rem; border: 1px solid var(--tag, var(--line)); background: color-mix(in srgb, var(--tag, var(--line)) 14%, var(--card)); color: var(--fg); max-width: 100% }
-.gn-stk b { text-transform: uppercase; font-size: .66rem; letter-spacing: .04em; color: var(--tag, var(--muted)) }
-.gn-stk.tag-do { --tag: var(--st-asking) } .gn-stk.tag-risk { --tag: var(--fail) } .gn-stk.tag-cause { --tag: var(--st-failed) }
-.gn-stk.tag-watch { --tag: var(--accent) } .gn-stk.tag-slow { --tag: var(--st-running) }
-.gn-stk.stale { opacity: .6 }
-.gn-stk.stale i { font-size: .7rem }
+.gn-folded { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; font-size: .82rem }
+.gn-lchip { display: inline-block; padding: .05rem .5rem; border-radius: 999px; font-size: .78rem; border: 1px solid var(--st, var(--line)); color: var(--fg); text-decoration: none }
+/* The agent card */
+.gn-agent { border-left: 4px solid var(--st-running) }
+.gn-agent.amber { border-left-color: var(--sat) }
+.gn-agent.ask { border-left-color: var(--st-asking) }
+.gn-ahd { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem }
+.gn-ahd p { margin: 0 }
+.gn-ring { display: inline-grid; place-items: center; padding: 3px; border-radius: 50%; box-shadow: 0 0 0 2px var(--st-running); --k: var(--k-agent) }
+.gn-agent.amber .gn-ring { box-shadow: 0 0 0 2px var(--sat) }
+.gn-agent.ask .gn-ring { box-shadow: 0 0 0 2px var(--st-asking) }
+.gn-nm { font-weight: 700; font-size: 1rem }
+.gn-meta { font-size: .78rem; color: var(--muted) }
+.gn-pulse { margin-left: auto !important; font-size: .78rem; color: var(--muted); text-align: right }
+.gn-pulse.amber { color: var(--sat); font-weight: 600 }
+.gn-doing { margin: .6rem 0 .1rem; font-size: 1.03rem; overflow-wrap: anywhere }
+.gn-claim { margin: 0; font-size: .75rem; color: var(--muted) }
+.gn-parts { display: flex; gap: 3px; margin: .5rem 0 .1rem; padding: 0; list-style: none }
+.gn-parts li { flex: 1; min-width: 0; padding-top: .15rem; border-top: 4px solid var(--track-ahead); font-size: .72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.gn-parts .done { border-color: var(--track-done) }
+.gn-parts .cur { border-color: var(--st-running); color: var(--fg); font-weight: 650 }
+.gn-quote { margin: .6rem 0 0; padding: .5rem .75rem; border-radius: 8px; background: var(--panel); font-size: .92rem }
+.gn-quote p { margin: 0 }
+.gn-qlab { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .75rem; color: var(--muted) }
+.gn-qlab b { color: var(--fg); font-weight: 650 }
+.gn-quote q { display: block; margin-top: .2rem; quotes: none; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto }
+.gn-qbec { margin-top: .25rem !important; font-size: .82rem }
+.gn-newer { margin-top: .4rem !important; padding-top: .3rem; border-top: 1px dashed var(--line); font-size: .78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.gn-beat { position: relative; height: 14px; margin: .75rem 0 .1rem; border-radius: 4px; background: var(--panel); overflow: hidden }
+.gn-fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--st-running) 14%, transparent) }
+.gn-beat i { position: absolute; top: 2px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--st-running) }
+.gn-beat i.f { top: 7px; background: var(--k-shell) }
+.gn-typ { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--muted) }
+.gn-next { margin: .5rem 0 0; font-size: .88rem; overflow-wrap: anywhere }
+.gn-facts { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .5rem; font-size: .78rem; color: var(--muted) }
+.gn-arow { display: flex; align-items: center; gap: .5rem; padding: .5rem .75rem; border-left: 3px solid var(--st-running); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--st-running) 6%, var(--card)); color: var(--muted); font-size: .82rem; text-decoration: none; white-space: nowrap; overflow: hidden; --k: var(--k-agent) }
+.gn-arow.ask { border-left-color: var(--st-asking) }
+.gn-arow.amber { border-left-color: var(--sat) }
+.gn-arow b { color: var(--fg) }
+.gn-ln { flex: 1; min-width: 5rem; overflow: hidden; text-overflow: ellipsis; color: var(--fg) }
+/* The chip row and its panels */
+.gn-chips { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .45rem; font-size: .8rem; color: var(--muted) }
+.gn-chip { max-width: 100% }
+.gn-chip > summary { display: inline-block; padding: 0 .65rem; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); cursor: pointer; list-style: none }
+.gn-chip > summary::-webkit-details-marker { display: none }
+.gn-chip[open] { flex-basis: 100% }
+.gn-chip[open] > summary { border-color: var(--fg); background: var(--panel); color: var(--fg) }
+.gn-panel { margin-top: .5rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); font-size: .86rem }
+.gn-ph { display: flex; gap: .5rem; margin: 0 0 .4rem; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
+.gn-ph .gn-tosimple { text-transform: none; letter-spacing: 0 }
+.gn-prow { display: flex; align-items: flex-start; gap: .5rem; margin: 0; padding: .1rem 0; overflow-wrap: anywhere }
+.gn-prow .g { flex: none; min-width: 6.5rem; font: .75rem var(--mono); color: var(--muted); white-space: nowrap }
+.gn-prow.sil { color: var(--sat); font-size: .75rem }
+.gn-panel .gn-pic { margin-top: .4rem }
+.gn-nd { font-size: .75rem }
 @media (max-width: 640px) {
+  .gn-now { font-size: 1.3rem }
+  .gn-because { white-space: normal }
+  .gn-flow { flex-direction: column }
+  .gn-arrow { transform: rotate(90deg) }
+  .gn-big { font-size: 2.1rem }
+  .gn-pulse { margin-left: 0 !important; text-align: left; width: 100% }
+  .gn-arow { flex-wrap: wrap; white-space: normal }
   .gn-places, .gn-row, .gn-arcs { grid-template-columns: 1fr !important }
   .gn-arcs { display: none }
   .gn-places { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)) !important }

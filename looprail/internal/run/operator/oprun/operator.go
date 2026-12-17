@@ -256,7 +256,7 @@ type Operator struct {
 	// started and reportTurns how many started, the end's left out;
 	// reportWhys are the latest updates since, of reportUpdates in all, which
 	// make the next due, redrawEvery is how soon a report may change the
-	// scene after the last that did, and
+	// picture after the last that did, and
 	// reportTimer queues it once it may start. reportedNotes is how many
 	// of notes.md's notes the latest report posted was written after.
 	noReports     bool
@@ -276,15 +276,27 @@ type Operator struct {
 	// leaves are the steps that run no looprail live now, as the Gen page
 	// counts them (liveStatus), by their names in the events, and
 	// liveItems the live items of such steps, each to its step's name: a
-	// step with a live item is live. scene is the scene of the operator's
-	// last report, nil for none, and sceneDrawn when it was first drawn;
-	// offDue says a report turn is due at once, as more than half of the
-	// live steps are off that scene's picture.
-	leaves     map[string]bool
-	liveItems  map[string]string
-	scene      *optools.Scene
-	sceneDrawn time.Time
-	offDue     bool
+	// step with a live item is live. report is the operator's last report
+	// on this run, nil for none; offDue says a report turn is due at once,
+	// as more than half of the live steps are neither in its picture nor
+	// its agent step.
+	leaves    map[string]bool
+	liveItems map[string]string
+	report    *optools.Report
+	offDue    bool
+	// agents are the live agent steps, by stepKey, each with when it last
+	// wrote a record, from its start while it wrote none; quiet are the
+	// timers of their silence and stalled those quiet past their quiet_ok.
+	// said is when one last wrote a thought or a message, and quietDue says
+	// a silence passed its quiet_ok, or ended, since the last report turn
+	// started: either makes a report turn due. quietOK is the setting
+	// gen.quiet_ok_minutes.
+	agents   map[string]time.Time
+	quiet    map[string]*time.Timer
+	stalled  map[string]bool
+	said     time.Time
+	quietDue bool
+	quietOK  time.Duration
 	// seq numbers the jobs, for their ids, and sessions the sessions.
 	seq, sessions int
 	// startFails counts the sessions that failed to start in a row, the
@@ -343,7 +355,7 @@ func New(cfg Config) (*Operator, error) {
 		o.statusTimer = time.AfterFunc(o.statusEvery, o.statusTick)
 		o.mu.Unlock()
 	}
-	o.loadScene()
+	o.loadReport()
 	o.mu.Lock()
 	o.reportStart = time.Now()
 	o.scheduleReport()
@@ -414,8 +426,9 @@ func newOperator(cfg Config) (*Operator, error) {
 		settings = *cfg.GenSettings
 	}
 	o.reports = reportPlan{first: cmp.Or(cfg.ReportFirst, reportFirst), gap: cmp.Or(cfg.ReportGap, reportGap),
-		every: settings.ReportEvery, after: settings.ReportAfterUpdates, most: settings.MaxReports}
+		every: settings.ReportEvery, after: settings.ReportAfterUpdates, agent: settings.AgentReport, most: settings.MaxReports}
 	o.redrawEvery = settings.RedrawEvery
+	o.quietOK = cmp.Or(settings.QuietOK, optools.DefaultQuietOK)
 	o.reportLimit = cmp.Or(cfg.ReportLimit, reportTurn)
 	return o, nil
 }
@@ -456,9 +469,11 @@ type job struct {
 	// final is the report turn of the run's end, and counted says a report
 	// turn was counted against the most a run takes, as a retry of it is
 	// not; notesFrom and notesTo are the notes of notes.md a report turn's
-	// prompt gives it.
+	// prompt gives it, and since is when the report turn before it
+	// started, from which it gives the agents' lines.
 	final, counted     bool
 	notesFrom, notesTo int
+	since              time.Time
 	// updates counts the updates a report turn carries, of which whys
 	// names the latest.
 	updates int
@@ -1215,6 +1230,9 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 		default:
 			delete(o.leaves, key)
 		}
+		if ev.Kind == spec.KindAgent || ev.Kind == spec.KindAgentGate {
+			o.agentChanged(key, ev)
+		}
 		if moved {
 			o.checkPicture()
 		}
@@ -1313,11 +1331,13 @@ func (o *Operator) plainNotes() {
 	}
 }
 
-// Live hears what a running unit does, which resets its stuck timer.
-func (o *Operator) Live(step string, item *int, _ engine.LiveKind, _ string) {
+// Live hears what a running unit does, which resets its stuck timer and,
+// for an agent step, ends its silence (heard).
+func (o *Operator) Live(step string, item *int, kind engine.LiveKind, _ string) {
 	key := stepKey(step, item)
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	o.heard(key, kind)
 	if t := o.timers[key]; t != nil {
 		t.Reset(o.stuckAfter)
 	}
@@ -1361,6 +1381,10 @@ func (o *Operator) stopTimers() {
 	if o.reviseTimer != nil {
 		o.reviseTimer.Stop()
 		o.reviseTimer = nil
+	}
+	for k, t := range o.quiet {
+		t.Stop()
+		delete(o.quiet, k)
 	}
 	if o.reportTimer != nil {
 		o.reportTimer.Stop()
@@ -1503,7 +1527,8 @@ func blank(cfg Config) *Operator {
 		stuckAfter: cfg.StuckAfter, turnLimit: cfg.TurnLimit, tokenCap: cfg.TokenCap, startBackoff: cmp.Or(cfg.StartBackoff, startBackoff),
 		plainWake: make(chan struct{}, 1), changed: make(chan struct{}),
 		loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}, asking: map[string]int{}, waits: map[string]bool{},
-		waited: map[string]time.Duration{}, openWaits: map[string]int{}, waitFrom: map[string]time.Time{}, leaves: map[string]bool{}, liveItems: map[string]string{}}
+		waited: map[string]time.Duration{}, openWaits: map[string]int{}, waitFrom: map[string]time.Time{}, leaves: map[string]bool{}, liveItems: map[string]string{},
+		agents: map[string]time.Time{}, quiet: map[string]*time.Timer{}, stalled: map[string]bool{}}
 	o.lanes = [3]*lane{
 		laneQuestions:      {workers: questionWorkers, fresh: true},
 		laneInvestigations: {workers: investigationWorkers, fresh: true},

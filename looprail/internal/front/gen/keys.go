@@ -1,325 +1,212 @@
 package gen
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
+	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 )
 
-// keys checks the report's own keys, beside its scene: title, why and
-// marks.
-func (c *checker) keys(r *Report, top map[string]json.RawMessage, run *model.Run) {
-	if t, ok := c.oneLine(top["title"], "title", MaxTitle); ok {
-		r.Title = c.unnamed(t, run)
-		c.stale("the title", r.Title)
-	}
-	if r.Title == "" {
-		c.warn("the report has no title: the page heads it with the run's own title. A title says the state of play as an outcome, at most %d characters", MaxTitle)
-	}
-	if w, ok := c.oneLine(top["why"], "why", MaxWhy); ok {
-		r.Why = w
-		c.stale("why", w)
-	}
-	r.Marks = c.marks(top["marks"])
-}
+// The patterns of the operator's text that say what the page says itself.
+var (
+	// glossed are the parts of a text a digit may stand in: a token, an
+	// id as #123, text in backticks, and a word with letters before its
+	// digits, as v2 or LRP-0046.
+	glossed = regexp.MustCompile("\\{[a-z]+:[^}]*\\}|#\\d+|`[^`]*`|[A-Za-z_.-]+\\d+[A-Za-z_.\\d-]*")
+	digit   = regexp.MustCompile(`\S*\d\S*`)
+	// spelled are the words that count or order in letters, which the page
+	// counts.
+	spelled = regexp.MustCompile(`(?i)\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twice|thrice|first|second|third|fourth|fifth|last round)\b`)
+)
 
-// oneLine is the text at on one line, dropped when it holds a web address.
-func (c *checker) oneLine(raw json.RawMessage, at string, most int) (string, bool) {
+// say is the operator's text at, on one line, checked by the rules every
+// text of a report follows: at most most characters, no web address, no
+// digit outside a token, an id or backticks, and each token one of Tokens
+// on a part of the run. It warns of a count spelled out. Empty when absent
+// or dropped.
+func (c *checker) say(raw json.RawMessage, at string, most int) string {
 	s, ok := c.text(raw, at, most)
 	if !ok {
-		return "", false
+		return ""
 	}
+	s = strings.Join(strings.Fields(s), " ")
 	if address(s) {
-		c.drop("%s: it holds a web address, which a report shows only as a fact's value from the run", at)
-		return "", false
+		c.drop("%s: it holds a web address, which a report never shows", at)
+		return ""
 	}
-	return strings.Join(strings.Fields(s), " "), true
-}
-
-// unnamed is the title t, refused while it opens with the looprail's name
-// or the run's title, and else with that name taken off.
-func (c *checker) unnamed(t string, run *model.Run) string {
-	var names []string
-	if run.Design != nil {
-		names = append(names, run.Design.Looprail)
-	}
-	names = append(names, run.Title)
-	for _, name := range names {
-		name = strings.TrimSpace(name)
-		after, ok := opensWith(t, name)
-		if utf8.RuneCountInString(name) < 3 || !ok {
-			continue
-		}
+	bare := glossed.ReplaceAllString(s, " ")
+	if m := digit.FindString(bare); m != "" {
+		c.wrong("%s: %q types a number (%q): the page computes every state, count, clock and round, so write a token such as {clock:REF} or {count:REF}, or leave it out", at, s, m)
 		if c.refuse {
-			c.refused("title: it opens with %q, the looprail's name or the run's title, which the page shows already: headline the state of play as an outcome", name)
-			return t
+			return s
 		}
-		rest := strings.TrimLeftFunc(after, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(":-–—,.;·|", r) })
-		if rest == "" {
-			return t
-		}
-		c.warn("title: it opened with %q, the looprail's name or the run's title, which was taken off", name)
-		first, size := utf8.DecodeRuneInString(rest)
-		return string(unicode.ToUpper(first)) + rest[size:]
+		return ""
 	}
-	return t
-}
-
-// opensWith says t opens with the whole of name, in any case, and gives
-// what follows it. The name must end at a word's end: "release" opens
-// "release: two wait" but not "Releases wait".
-func opensWith(t, name string) (string, bool) {
-	n := utf8.RuneCountInString(name)
-	end := 0
-	for i := range t {
-		if n == 0 {
-			break
-		}
-		n--
-		_, size := utf8.DecodeRuneInString(t[i:])
-		end = i + size
+	if m := spelled.FindString(bare); m != "" {
+		c.warn("%s spells out a count or an order (%q): the page counts, so write a token or leave it out", at, m)
 	}
-	if n > 0 || !strings.EqualFold(t[:end], name) {
-		return "", false
-	}
-	rest := t[end:]
-	if next, _ := utf8.DecodeRuneInString(rest); rest != "" && word(next) {
-		if last, _ := utf8.DecodeLastRuneInString(name); word(last) {
-			return "", false
+	for _, t := range tokensIn(s) {
+		if why := c.tokenWrong(t); why != "" {
+			c.wrong("%s: the token %s %s", at, t.Raw, why)
+			if !c.refuse {
+				return ""
+			}
 		}
 	}
-	return rest, true
+	return s
 }
 
-// word says r is part of a word.
-func word(r rune) bool {
-	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
-}
-
-// part says ref names a step, an item, a round or an open request.
-func (s *shape) part(ref string) bool {
-	if id, ok := strings.CutPrefix(ref, RefRequest); ok {
-		return s.requests[id]
-	}
-	if strings.Contains(ref, ":") {
-		return false
-	}
-	_, ok := s.design(ref)
-	return ok
-}
-
-// marks checks the stickers of marks.
-func (c *checker) marks(raw json.RawMessage) []Mark {
-	if raw == nil {
+// attention checks the notes on the rows of what asks a person.
+func (c *checker) attention(raw json.RawMessage, ag *Agent, last *Report) []Note {
+	if raw == nil || string(raw) == "null" {
 		return nil
 	}
-	var list []struct {
-		Ref json.RawMessage `json:"ref"`
-		Tag json.RawMessage `json:"tag"`
-		Why json.RawMessage `json:"why"`
-	}
+	var list []map[string]json.RawMessage
 	if json.Unmarshal(raw, &list) != nil {
-		c.drop("marks: a list of {ref, tag, why}")
+		c.wrong(`attention: a list of {"ref": "request:<id>", "crux": "...", "lean": "<option id>", "sure": "low|some|high", "why": "..."}`)
 		return nil
 	}
-	var out []Mark
+	var out []Note
 	for i, m := range list {
-		at := fmt.Sprintf("marks[%d]", i)
-		if i >= MaxMarks {
-			c.drop("%s and what follows: a report has at most %d marks", at, MaxMarks)
-			break
-		}
-		ref := c.ref(m.Ref, at+".ref")
-		if !c.shape.part(ref) {
-			c.drop("%s: %q is no step, item, round or request of this run", at, ref)
+		at := fmt.Sprintf("attention[%d]", i)
+		n := Note{Ref: c.ref(m["ref"], at+".ref")}
+		if why := c.open(n.Ref, ag, last); why != "" {
+			c.wrong("%s: %s", at, why)
 			continue
 		}
-		var tag string
-		json.Unmarshal(m.Tag, &tag)
-		if !slices.Contains(Tags, tag) {
-			c.drop("%s.tag: %q is none of %s; watch is used", at, tag, strings.Join(Tags, ", "))
-			tag = TagWatch
+		n.Crux = c.say(m["crux"], at+".crux", MaxCrux)
+		n.Why = c.say(m["why"], at+".why", MaxCrux)
+		var lean, sure string
+		json.Unmarshal(m["lean"], &lean)
+		json.Unmarshal(m["sure"], &sure)
+		if lean != "" {
+			id, _ := strings.CutPrefix(n.Ref, RefRequest)
+			opts := c.options(id)
+			switch {
+			case !strings.HasPrefix(n.Ref, RefRequest):
+				c.wrong("%s.lean: only a request has options to lean to", at)
+			case !slices.Contains(opts, lean):
+				c.wrong("%s.lean: %q is no option of %s, whose options are %s", at, lean, n.Ref, strings.Join(opts, ", "))
+			case !slices.Contains(Sures, sure) || n.Why == "":
+				c.wrong("%s: a lean needs sure, one of %s, and why", at, strings.Join(Sures, ", "))
+			default:
+				n.Lean, n.Sure = lean, sure
+			}
 		}
-		why, _ := c.oneLine(m.Why, at+".why", MaxMarkWhy)
-		c.stale(at+".why", why)
-		out = append(out, Mark{Ref: ref, Tag: tag, Why: why})
+		if n.Crux == "" && n.Lean == "" {
+			c.drop("%s: a note needs a crux, or a lean", at)
+			continue
+		}
+		out = append(out, n)
 	}
 	return out
 }
 
-// The patterns lint warns of.
-var (
-	sentenceEnd = regexp.MustCompile(`[.!?]+(\s+|$)`)
-	narration   = regexp.MustCompile(`(?i)\b(then|after that|afterwards|follows|followed by|once\b[^.!?]{0,60}?\b(has|have|is|are))\b`)
-	idPattern   = regexp.MustCompile(`#\d+|\b[0-9a-fA-F]{7,40}\b`)
-	wordChars   = regexp.MustCompile(`[\p{L}\p{N}]+`)
-)
-
-// lint warns of what reads as a narration or a list, never refusing: more
-// than one sentence in why, a sequence of step names, words that tell what
-// happened in order, a why or a mark that says the title or a step's
-// description again, ids with no gloss, over 50 words in all, and a report
-// that says what the last one said.
-func (c *checker) lint(r Report, run *model.Run, last *Report) {
-	if n := len(sentences(r.Why)); n > 1 {
-		c.warn("why has %d sentences (%s): keep one, only what no picture shows", n, quoted(sentences(r.Why)))
-	}
-	if names := c.stepNames(r.Why); len(names) >= WhySteps {
-		c.warn("why names the steps %s: the page draws the steps and their order, so say why rather than what runs", quoted(names))
-	}
-	texts := map[string]string{"the title": r.Title, "why": r.Why}
-	for i, m := range r.Marks {
-		texts[fmt.Sprintf("marks[%d].why", i)] = m.Why
-	}
-	for _, at := range slices.Sorted(maps.Keys(texts)) {
-		if m := narration.FindString(texts[at]); m != "" {
-			c.warn("%s narrates (%q): the page draws what ran and what comes next, so say why the run is where it is instead", at, m)
+// open says why ref is no row of what asks a person now, empty when it is
+// one: an open request, a live agent step quiet past its quiet_ok, or a
+// step that failed.
+func (c *checker) open(ref string, ag *Agent, last *Report) string {
+	switch {
+	case strings.HasPrefix(ref, RefRequest):
+		if c.run.Request(strings.TrimPrefix(ref, RefRequest)) == nil {
+			return ref + " is no open request of this run: run.outline lists the open ones"
 		}
-	}
-	descs := []string{}
-	if run.Design != nil {
-		descs = append(descs, run.Design.Description)
-	}
-	if r.Why != "" && (repeats(r.Why, r.Title) || slices.ContainsFunc(descs, func(d string) bool { return repeats(r.Why, d) })) {
-		c.warn("why says the title or a description again (%q): say only what neither says", r.Why)
-	}
-	for i, m := range r.Marks {
-		d, _ := c.shape.design(m.Ref)
-		if m.Why != "" && (repeats(m.Why, r.Title) || repeats(m.Why, d.Description)) {
-			c.warn("marks[%d].why says the title or the step's description again (%q): say what a person should see there", i, m.Why)
+	case strings.HasPrefix(ref, RefStall):
+		step := strings.TrimPrefix(ref, RefStall)
+		ok := cmp.Or(c.opts.QuietOK, DefaultQuietOK)
+		if q := quietOf(ag, last, step); q > 0 {
+			ok = q
 		}
+		ts, _ := c.find.Find(step)
+		l := c.find.Live(ts)
+		if l == nil || l.Node.St != progress.Running || c.opts.Logs == nil {
+			return ref + " is no live agent step"
+		}
+		a := c.opts.Logs(l.Node.Key)
+		if a == nil || a.Quiet(c.now, progress.Started(l.Node)) < ok {
+			return fmt.Sprintf("%s is not quiet past its quiet_ok of %s now", ref, Words(ok))
+		}
+	case strings.HasPrefix(ref, RefFault):
+		ts, _ := c.find.Find(strings.TrimPrefix(ref, RefFault))
+		if !slices.ContainsFunc(ts, func(t Target) bool { st := t.State(); return st == progress.Failed || st == progress.Stopped }) {
+			return ref + " is no step that failed"
+		}
+	default:
+		return fmt.Sprintf("%q is none of request:<id>, stall:<step> or fault:<step>", ref)
 	}
-	all := []string{r.Title, r.Why}
-	for _, m := range r.Marks {
-		all = append(all, m.Why)
-	}
-	if ids := bareIDs(all); len(ids) > 2 {
-		c.warn("the report holds %d ids with no gloss (%s): say what each is in a word or two, as \"#123 (the parser fix)\", or leave them out", len(ids), quoted(ids))
-	}
-	if n := len(strings.Fields(strings.Join(all, " "))); n > 50 {
-		c.warn("the report has %d words, over 50: a headline, one sentence and a few short stickers say enough", n)
-	}
-	if last != nil && r.Same(*last) {
-		c.warn("it says what your last report said: when it is still true, post nothing and end the turn with the one word unchanged")
-	}
+	return ""
 }
 
-// sentences are the sentences of s.
-func sentences(s string) []string {
-	var out []string
-	rest := strings.TrimSpace(s)
-	for rest != "" {
-		loc := sentenceEnd.FindStringIndex(rest)
-		if loc == nil {
-			out = append(out, rest)
-			break
-		}
-		out = append(out, strings.TrimSpace(rest[:loc[1]]))
-		rest = strings.TrimSpace(rest[loc[1]:])
-	}
-	return out
-}
-
-// stepNames are the step names of the looprail s names most of, as whole
-// words; one looprail's only.
-func (c *checker) stepNames(s string) []string {
-	if s == "" {
+// options are the ids of the options of the open request id.
+func (c *checker) options(id string) []string {
+	r := c.run.Request(id)
+	if r == nil {
 		return nil
 	}
-	var best []string
-	for _, key := range slices.Sorted(maps.Keys(c.shape.kids)) {
-		var found []string
-		for _, name := range c.shape.kids[key] {
-			if utf8.RuneCountInString(name) < 3 {
-				continue
-			}
-			if regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_-])` + regexp.QuoteMeta(name) + `($|[^\p{L}\p{N}_-])`).MatchString(s) {
-				found = append(found, name)
-			}
-		}
-		if len(found) > len(best) {
-			best = found
-		}
-	}
-	return best
-}
-
-// stop are the words repeats leaves out.
-var stop = map[string]bool{"the": true, "and": true, "for": true, "with": true, "that": true, "this": true, "its": true, "are": true, "was": true, "from": true, "into": true, "each": true, "one": true, "has": true, "have": true}
-
-// repeats says a says b again: one holds the other, or nearly every word of
-// the shorter, three at least, is in the longer.
-func repeats(a, b string) bool {
-	wa, wb := contentWords(a), contentWords(b)
-	if len(wa) == 0 || len(wb) == 0 {
-		return false
-	}
-	na, nb := strings.Join(wa, " "), strings.Join(wb, " ")
-	if strings.Contains(na, nb) || strings.Contains(nb, na) {
-		return min(len(wa), len(wb)) >= 2
-	}
-	short, long := wa, wb
-	if len(short) > len(long) {
-		short, long = long, short
-	}
-	if len(short) < 3 {
-		return false
-	}
-	in := 0
-	for _, w := range short {
-		if slices.Contains(long, w) {
-			in++
-		}
-	}
-	return in*5 >= len(short)*4
-}
-
-func contentWords(s string) []string {
 	var out []string
-	for _, w := range wordChars.FindAllString(strings.ToLower(s), -1) {
-		if utf8.RuneCountInString(w) >= 3 && !stop[w] {
-			out = append(out, w)
+	for _, o := range r.Options {
+		out = append(out, o.ID)
+	}
+	return append(out, r.Choices...)
+}
+
+// quietOf is the quiet_ok the report's agent, else the last report's,
+// gives the step, zero for none.
+func quietOf(ag *Agent, last *Report, step string) time.Duration {
+	for _, a := range []*Agent{ag} {
+		if a != nil && a.QuietOK != "" && (a.Ref == "" || within(step, a.Ref) || within(a.Ref, step)) {
+			return a.QuietFor()
 		}
+	}
+	if last != nil && last.Agent != nil && last.Agent.QuietOK != "" && (within(step, last.Agent.Ref) || within(last.Agent.Ref, step)) {
+		return last.Agent.QuietFor()
+	}
+	return 0
+}
+
+// more checks the earlier pictures to keep one click away: each as
+// shape:ref, the picture of an earlier report of this run, kept in the
+// report's shelf.
+func (c *checker) more(raw json.RawMessage, r *Report, pictures []Focus) []string {
+	if raw == nil || string(raw) == "null" {
+		return nil
+	}
+	var list []string
+	if json.Unmarshal(raw, &list) != nil {
+		c.wrong(`more: a list of "shape:ref", as "items:<step>"`)
+		return nil
+	}
+	if len(list) > MaxMore {
+		c.wrong("more: %d pictures, over the limit of %d", len(list), MaxMore)
+		list = list[:MaxMore]
+	}
+	var out []string
+	for i, m := range list {
+		m = strings.TrimSpace(m)
+		found := -1
+		for j := len(pictures) - 1; j >= 0; j-- {
+			if pictures[j].Name() == m {
+				found = j
+				break
+			}
+		}
+		if found < 0 {
+			var names []string
+			for _, p := range pictures {
+				if !slices.Contains(names, p.Name()) {
+					names = append(names, p.Name())
+				}
+			}
+			c.wrong("more[%d]: %q is no picture of an earlier report of this run; those are %s", i, m, cmpOr(strings.Join(names, ", "), "none"))
+			continue
+		}
+		out = append(out, m)
+		r.Shelf = append(r.Shelf, pictures[found])
 	}
 	return out
-}
-
-// bareIDs are the ids in texts, an issue's #123 or a long hex such as a
-// commit's, that no gloss in brackets follows.
-func bareIDs(texts []string) []string {
-	var out []string
-	for _, s := range texts {
-		for _, loc := range idPattern.FindAllStringIndex(s, -1) {
-			id := s[loc[0]:loc[1]]
-			if !strings.HasPrefix(id, "#") && !hexID(id) {
-				continue
-			}
-			if strings.HasPrefix(strings.TrimLeft(s[loc[1]:], " "), "(") {
-				continue
-			}
-			out = append(out, id)
-		}
-	}
-	return out
-}
-
-// hexID says a run of hex digits is an id rather than a word or a number:
-// it holds a digit and a letter.
-func hexID(s string) bool {
-	return strings.ContainsAny(s, "0123456789") && strings.ContainsFunc(s, unicode.IsLetter)
-}
-
-func quoted(list []string) string {
-	q := make([]string, len(list))
-	for i, s := range list {
-		q[i] = fmt.Sprintf("%q", s)
-	}
-	return strings.Join(q, ", ")
 }

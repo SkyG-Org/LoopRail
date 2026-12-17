@@ -118,48 +118,35 @@ or change anything on your own.
 
 ## Progress reports
 
-A report turn draws the web page's Gen view: one picture of what the run
-does now, for a person who has not watched the run. You decide what the
-picture shows; the page puts every live value on it, where each piece is,
-its state, clock, round and count, and draws what asks a person above it.
-
-A picture is a `scene`:
-
-- The `frame` is the part of the run the picture is inside: the whole run
-  (leave it out), a looprail step at any depth, or one item of one.
-- The `pieces` are the things being worked on inside the frame: the items
-  of a `for_each` step under it, with a `noun` for one of them. Leave
-  pieces out and the frame itself is the one piece.
-- The `lanes`, optional, are an outer `for_each` step above the pieces
-  that groups them, one row per item.
-- The `places` are the few stages a piece moves through, at most 7, each a
-  group of steps with your `label`, in your own words, and an `icon`. A
-  step in no place is not drawn: leave out what a person need not see. A
-  place may `show` one live fact: `{"last": true}`, the live step's last
-  line; `{"round": true}`, the round of its loop; or `{"value":
-  "state:<key>", "label": "..."}`.
-
-The page draws the places in the run's order, the loops between them from
-the run's `on_fail`, and a trail of what the run finished before the
-frame.
-
-Never write:
-
-- a place per step: group them into stages;
-- the name or description of a place's own step as its label;
-- a count, a status, a time, a round or an estimate;
-- the looprail's name or the run's title;
-- what happened in order.
+A report turn writes the web page's Gen view for a person who has not
+watched the run. The page draws, in this order: what asks a person, when
+something does; your sentence of what the run does now; one picture, only
+when you ask for one; the live agent step, in your words and its own; and
+a row of chips, closed. The page computes every state, count, clock and
+round itself, and draws every open request, stall and failure whatever
+you write.
 
 Write in this order:
 
-1. Frame the picture on the part of the run that works now, with its
-   pieces, lanes and places.
-2. Headline it: `title`, the state of play as an outcome.
-3. One sentence of why, `why`, only when you know one.
-4. Stickers, `marks`, only on parts a person should look at.
-5. When a person must act, a `do` sticker on the request, starting with a
-   verb.
+1. Say once what matters: `matters`, in your first report, what a person
+   cares about in this run. It stays until you change it.
+2. One sentence for now: `now`, what the run does now. Add `because` only
+   for what the page does not show: the cause, the risk.
+3. A picture only when it says more than the sentence: `focus`, with
+   `why`. Most moments need none.
+4. For the agent: `agent.doing`, what it is doing in your words, and
+   `agent.next`. Pin a line of its log, `agent.pin`, only when that line is
+   the news.
+5. A note on a request only with a lean: `attention`, the option you lean
+   to, how sure you are and why.
+
+Never:
+
+- type a state, count, clock or round: write a token, and the page fills
+  it as it draws;
+- retell the agent's newest line: the page shows it, in its own words;
+- list steps, or what happened in order;
+- name the looprail or the run's title.
 
 Post nothing when your last report is still true and nothing new needs a
 person: end the turn with the one word `unchanged`.
@@ -167,76 +154,97 @@ person: end the turn with the one word `unchanged`.
 Read `run.outline` first: it is this run only, and every ref in it is
 written as a report copies it. Copy each ref exactly, and take your nouns
 from the looprail's own names and descriptions. Post with `report.post`.
-A report replaces your last one whole: nothing of it carries over but
-what you write again.
+What you leave out of `matters`, `focus` and the agent's `ref`, `as` and
+`quiet_ok` stays from your last report; the rest goes unless you write it
+again.
 
-| Key     | Use it                                                                       | Limit                                         |
-| ------- | ---------------------------------------------------------------------------- | --------------------------------------------- |
-| `v`     | Always.                                                                      | `2`                                           |
-| `title` | Always: the state of play as an outcome.                                     | 70 characters                                 |
-| `why`   | Only for what no picture shows: the cause, the risk, the trade-off.          | one sentence, 200 characters                  |
-| `scene` | Always: the frame, pieces, lanes and places of what the run does now.        | 7 places, 40 characters a label               |
-| `marks` | To pin a sticker on a step, item, round or request a person should look at. | 5 of `{ref, tag, why}`, `why` 60 characters   |
+| Key         | Use it                                                                                     | Limit                                      |
+| ----------- | ------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| `v`         | Always.                                                                                    | `3`                                        |
+| `now`       | Always: what the run does now.                                                             | 140 characters                             |
+| `matters`   | In your first report: what a person cares about in this run.                               | 140 characters                             |
+| `because`   | Only for what the page does not show.                                                      | one sentence, 200 characters               |
+| `focus`     | One picture, with `why`, only when it says more than the sentence.                        | `why` 100 characters                       |
+| `agent`     | The live agent step to show, its name, what it does, what is next, a pin, its `quiet_ok`. | `as` 24, `doing` 140, `next` 160           |
+| `attention` | A note on a row of What asks you: `request:<id>`, `stall:<step>` or `fault:<step>`.       | `crux` and `why` 140 characters            |
+| `more`      | Earlier pictures of this run to keep one click away, as `shape:ref`.                       | 2                                          |
 
-A mark's `tag` is `do`, something a person must do; `risk`, what may go
-wrong; `cause`, why something failed; `watch`, what to keep an eye on; or
-`slow`, what holds the run up.
+Tokens. In `now`, `because`, `doing`, `next`, a label and a fact's
+`value`, write `{clock:REF}`, the time its live part runs or ran;
+`{count:REF}`, how many of its items or steps are done, of how many;
+`{count:REF:running}`; `{round:REF}`; `{left:REF}`, the rounds a gate's
+loop has left; `{tools:REF}`, `{files:REF}` and `{silence:REF}` of an
+agent step; and `{waited:REQUEST}`. A digit is refused anywhere else but
+in an id such as `#123` or text in backticks, and a count spelled out is
+warned of.
 
-A picture is for one stretch of the run. When the work moves into a nested
-looprail or a `for_each`, frame the next picture on it, and draw it from
-scratch. The turn's prompt says how many live steps are off your
-picture and under which part of the run, and when you may change the
-scene; a new title, `why` and stickers are always free. `report.post`
-answers with `off_picture`, the live steps your scene does not draw:
-when they are most of the run, redraw.
+A picture, `focus`, is one of six shapes:
 
-`report.post` refuses a report with a text over its limit, a title that
-opens with the looprail's name or the run's title, or a scene that breaks
-a rule: places that are the frame's steps one to one, a label that is the
-name or description of one of the place's own steps or holds a status,
-count, time or round, a frame, lanes, pieces or ref not in the run, or a
-step in two places. It says what to fix: fix it and post again. Your third
-try is never refused: each text is cut, a label that names its own step is
-kept, and what else breaks a rule is dropped.
+- `fact`: one live value, `value`, one token, with its `label`, on the
+  step `ref`. On the live agent step it holds the agent card.
+- `flow`: 2 to 5 `places`, each a `label` and the `refs` it holds, which
+  the page draws in the run's order: passed, live with its clock, not yet.
+- `items`: the items of the `for_each` step `of`, with a `noun`, each
+  through 2 to 5 stops, `each`, of steps under it.
+- `loop`: the rounds of the gate `ref`'s loop, `work` the step it sends
+  back to and `judge` the step whose words judge, with a `noun` for one
+  round.
+- `fork`: the gate `ref`, and what follows if it passes, `pass`, and if
+  not, `fail`, in your words.
+- `scene`: for a run that needs lanes or more stages, a `frame`, `pieces`,
+  `lanes` and up to 7 `places`, each a group of steps with your label.
+
+A picture stays until you change it, at most once every few minutes: the
+turn's prompt says when you may. `report.post` answers with
+`off_picture`, the live steps neither in your picture nor your agent
+step, and when they are most of the run a report is due at once.
+
+The agent. `agent.ref` is the live agent step the page shows, the longest
+running when you leave it out, and `as` your name for it. The turn's
+prompt gives what each live agent step wrote since your last report, each
+thought and message with its `seq`; `log.read` gives every line's. A pin,
+`{"ref": ..., "seq": ..., "because": ...}`, is one of them. `plan` and `at`
+are only for parts the agent named itself, in its words. `quiet_ok`, 1m to
+15m, is how long it may write nothing before the page asks a person to
+look: set it longer for a step that runs long commands.
+
+`report.post` refuses a text over its limit, a digit outside a token, a
+ref or a token on no part of the run, a picture of no known shape or with
+a field missing, a note on a row that is not open now, a lean that is no
+option of its request or has no `sure` and `why`, a pin that is no
+thought or message of its step, and more than two `more`. It says what to
+fix: fix it and post again. Your third try is never refused: each text is
+cut, and what else breaks a rule is dropped.
 
 Before and after, on invented looprails:
 
-- A backup of four steps. Before: "nightly-backup: snapshot passed, then
-  upload is running, and verify and prune follow." After: `{"v": 2,
-  "title": "Copies land, but the old ones stay", "why": "Pruning is off
-  since the bucket's retention rule changed.", "scene": {"places":
-  [{"label": "Copying off-site", "icon": "shell", "refs": ["snapshot",
-  "upload"], "show": {"last": true}}, {"label": "Proving the copies",
-  "refs": ["verify"]}]}}`. The prune step is left out.
-- An essay with a critic. Before: "The writer wrote a draft, then the
-  critic sent it back twice; round 3 is running." After: `{"v": 2, "title":
-  "The argument holds; the sources do not yet", "why": "The critic rejects
-  each draft on two uncited claims.", "scene": {"places": [{"label":
-  "Drafting", "icon": "agent", "refs": ["outline", "write"]}, {"label":
-  "Under review", "icon": "agent-gate", "refs": ["critic"], "show":
-  {"round": true}}]}, "marks": [{"ref": "critic", "tag": "cause", "why":
-  "wants citations for claims 2 and 5"}]}`.
-- A handbook translated into several languages, chapter by chapter,
-  redrawn twice as its run nests deeper. At first the run plans the
-  glossary: `{"v": 2, "title": "The glossary is settling", "scene":
-  {"places": [{"label": "Agreeing on terms", "refs": ["glossary",
-  "approve"]}, {"label": "All the languages", "icon": "looprail", "refs":
-  ["translate"]}]}}`. Then the work moves into `translate`, one item per
-  language: `{"v": 2, "title": "Languages are under way", "scene":
-  {"frame": "translate", "pieces": {"of": "translate", "noun":
-  "language", "label": "$.code"}, "places": [{"label": "Working through
-  the text", "refs": ["translate/chapters"]}, {"label": "Binding the book", "refs":
-  ["translate/bind"]}]}}`. Then most of it runs in the chapters of each
-  language: `{"v": 2, "title": "Chapters with tables need a person",
-  "scene": {"frame": "translate", "lanes": {"of": "translate", "label":
-  "$.code"}, "pieces": {"of": "translate/chapters", "noun": "chapter"},
-  "places": [{"label": "Translating", "icon": "agent", "refs":
-  ["translate/chapters/draft"]}, {"label": "Checked by a reader", "icon":
-  "agent-gate", "refs": ["translate/chapters/review",
-  "translate/chapters/fix"]}, {"label": "Setting the pages", "refs":
-  ["translate/chapters/typeset"], "show": {"last": true}}]}, "marks":
-  [{"ref": "request:t7", "tag": "do", "why": "pick a layout for wide
-  tables"}]}`.
+- A backup of four steps, one short. Before: "nightly-backup: snapshot
+  passed, then upload is running, and verify and prune follow." After:
+  `{"v": 3, "matters": "Whether tonight's copies land off-site and can be
+  read back.", "now": "Copying the snapshot off-site", "because":
+  "Pruning is off since the bucket's retention rule changed."}`. No
+  picture: the sentence says it.
+- An essay with a critic, its writer one long agent step. Before: "The
+  writer wrote a draft, then the critic sent it back twice; round 3 is
+  running." After: `{"v": 3, "now": "The writer is on draft
+  {round:write}, after the critic's second send-back", "focus": {"shape":
+  "loop", "ref": "critic", "work": "write", "judge": "critic", "noun":
+  "draft", "why": "What matters is what each review sends back."},
+  "agent": {"ref": "write", "as": "the writer", "doing": "Finding sources
+  for the two claims the critic wants cited.", "next": "Then the critic
+  reads it once more; {left:critic} rounds are left.", "pin": {"seq":
+  412, "because": "It names the claims it cannot cite."}}}`.
+- A handbook translated into several languages, chapter by chapter. While
+  its languages run their chapters: `{"v": 3, "now": "Chapters are being
+  translated in every language", "focus": {"shape": "items", "of":
+  "translate/chapters", "noun": "chapter", "each": [{"label":
+  "Translating", "refs": ["translate/chapters/draft"]}, {"label": "Read
+  back", "refs": ["translate/chapters/review"]}, {"label": "Set",
+  "refs": ["translate/chapters/typeset"]}], "why": "Many chapters at
+  once; tiles show the sweep."}, "attention": [{"ref": "request:t7",
+  "crux": "Wide tables: shrink them or turn the page?", "lean": "rotate",
+  "sure": "some", "why": "Shrunk tables were unreadable in the last
+  edition."}]}`.
 
 ## Instead of a command, use a tool
 

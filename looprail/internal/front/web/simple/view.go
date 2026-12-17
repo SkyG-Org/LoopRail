@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/gen"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
@@ -59,6 +60,17 @@ type Input struct {
 	// off, the page offers no Gen view, and ViewGen draws the Simple page,
 	// even for a run that recorded reports.
 	Gen bool
+	// Agents are what each agent step's log says, by its name in the
+	// events, and Decisions the questions the run asked that were answered,
+	// oldest first, as the server read them from the run's records: the
+	// Gen view's agent card, stall rows and decisions read them. QuietOK
+	// and RedrawEvery are the settings gen.quiet_ok_minutes and
+	// gen.redraw_every_minutes of the process that serves the page, zero
+	// for their defaults.
+	Agents      map[string]*gen.Activity
+	Decisions   []Decision
+	QuietOK     time.Duration
+	RedrawEvery time.Duration
 }
 
 // View is the page, as the templates draw it.

@@ -1,13 +1,16 @@
 // Package live is what every front end makes of a run's log records: the
 // kind of live line a record stands for, its text as lines or as one line,
 // and the bounds of what a view keeps of them. Each front end draws the
-// lines in its own way. It imports run/logs and nothing else under run/.
+// lines in its own way, and Sign gives a record as the Gen view's agent card
+// reads it. It imports run/logs and nothing else under run/.
 package live
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/gen"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 )
 
@@ -101,4 +104,41 @@ func Last[T any](lines []T, most int) []T {
 		return slices.Clone(lines[over:])
 	}
 	return lines
+}
+
+// Sign is the record r of an agent step's log as the Gen view's agent card
+// reads it, false for a record it does not read: a thought, a message, a
+// tool call and its result, and a file it edited or read.
+func Sign(r logs.Record) (gen.Sign, bool) {
+	if r.Source != logs.SourceAgent {
+		return gen.Sign{}, false
+	}
+	s := gen.Sign{Seq: r.Seq, At: r.At, Block: r.Block, Text: r.Text}
+	switch r.Kind {
+	case logs.KindThought:
+		s.Kind = gen.SignThought
+	case logs.KindMessage:
+		s.Kind = gen.SignMessage
+	case logs.KindCall:
+		s.Kind = gen.SignCall
+		var d logs.AgentCallData
+		if json.Unmarshal(r.Data, &d) == nil {
+			s.Tool = d.Name
+		}
+		if s.Tool == "" {
+			s.Tool, _, _ = strings.Cut(r.Text, " ")
+		}
+	case logs.KindResult:
+		s.Kind = gen.SignResult
+	case logs.KindFile:
+		s.Kind = gen.SignFile
+		var d logs.FileData
+		if json.Unmarshal(r.Data, &d) == nil {
+			s.Edited = d.Edited
+		}
+		s.Path = strings.TrimSpace(r.Text)
+	default:
+		return gen.Sign{}, false
+	}
+	return s, true
 }
