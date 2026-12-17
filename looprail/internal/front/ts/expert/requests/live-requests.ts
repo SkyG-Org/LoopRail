@@ -362,19 +362,19 @@ namespace looprail.requests {
   // back, the last with the box for the address the browser ended on. A
   // failed server says why in its place and offers to try again, with a new
   // link; one that waits says for what. It returns the modal's title and
-  // subtitle.
+  // subtitle, which says which server of how many this is.
   function signInParts(c: Asked, form: LooprailAuthorize, body: HTMLElement, acts: HTMLElement): { title: Part[]; sub: Part[] } {
     const pick = signIn(form);
     const s = pick.server;
-    const where = form.step ? ' before step ' + form.step + ' goes on' : ' before its steps start';
-    const sub: Part[] = [(pick.left === 1 ? 'One server is left to sign in to' : pick.left + ' servers are left to sign in to') + ', and the run waits' + where + '.'];
-    if (!s) return { title: ['Signing in'], sub };
+    if (!s) return { title: ['Signing in'], sub: ['Every server is signed in.'] };
+    const at = 'Server ' + (pick.index + 1) + ' of ' + pick.total;
+    const sub: Part[] = form.file ? [at + ' for ', el('code', '', form.file), '. '] : [at + '. '];
+    sub.push(form.step ? 'Step ' + form.step + ' goes on once you have signed in to each.' : 'Nothing runs until you have signed in to each.');
     const about = el('dl', 'lrq-signin-about');
     const fact = (k: string, v: string) => about.append(el('dt', '', k), el('dd', '', v));
     fact('Address', s.url);
     if (s.issuer) fact('Authorization server', s.issuer);
     fact('Scopes', s.scopes && s.scopes.length ? s.scopes.join(', ') : 'those the server asks for');
-    if (form.file) fact('Looprail', form.file);
     body.append(about);
     if (s.state === 'failed') {
       body.append(el('p', 'lrq-signin-error', 'The sign-in failed: ' + (s.error || 'no reason was given') + '.'));

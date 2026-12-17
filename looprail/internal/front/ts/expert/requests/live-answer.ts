@@ -32,8 +32,8 @@
 //                         it is elsewhere in sheet than on its close button.
 //   signIn(form)          Which server of the sign-in form the page shows,
 //                         one at a time: the one open, failed or waiting,
-//                         else the next pending; its index, and how many
-//                         servers are left to sign in to.
+//                         else the next not signed in; its index, and how
+//                         many servers the form has.
 namespace looprail.requests {
   // Answering is the request c a drawer answers: what live-requests.js
   // gives it, as its header says.
@@ -168,20 +168,20 @@ namespace looprail.requests {
 
 namespace looprail.requests {
   // SignIn is the server of the sign-in form the page shows, its index,
-  // and how many servers are not signed in to yet, it among them.
+  // and how many servers the form has.
   export interface SignIn {
     server: LooprailAuthorizeServer | null;
     index: number;
-    left: number;
+    total: number;
   }
 
-  // signIn picks the server of form the page shows: the one a person acts
-  // on now, open, failed or waiting, else the first pending one.
+  // signIn picks the server of form the page shows, as Acting does in
+  // protocol/events: the one a person acts on now, open, failed or
+  // waiting, else the first not signed in.
   export function signIn(form: LooprailAuthorize | undefined): SignIn {
     const servers = (form && form.servers) || [];
-    const left = servers.filter((s) => s.state !== 'signed-in').length;
     let index = servers.findIndex((s) => s.state === 'open' || s.state === 'failed' || s.state === 'waiting');
-    if (index < 0) index = servers.findIndex((s) => s.state === 'pending');
-    return { server: index < 0 ? null : servers[index], index, left };
+    if (index < 0) index = servers.findIndex((s) => s.state !== 'signed-in');
+    return { server: index < 0 ? null : servers[index], index, total: servers.length };
   }
 }

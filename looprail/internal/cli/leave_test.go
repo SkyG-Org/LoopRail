@@ -5,10 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -256,6 +259,38 @@ run = ["echo {{ inputs.slug }}"]
 	code := Run(context.Background(), []string{"run", "--detach", "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}"}, strings.NewReader(""), &stdout, &stderr)
 	if code != 2 || stdout.String() != "" || !strings.Contains(stderr.String(), "needs inputs") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+}
+
+// TestDetachRefusesASignInBeforeAskingTheServer checks run --detach of a
+// run whose server needs a sign-in is exit 2 before the server, or its
+// authorization server, is asked anything (LRP-0046).
+func TestDetachRefusesASignInBeforeAskingTheServer(t *testing.T) {
+	var asked atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	wf := writeLooprail(t, `
+[metadata]
+spec_version = "1.2.6"
+name = "finds"
+
+[mcp-servers.tracker]
+url = "`+srv.URL+`/mcp"
+auth = { type = "oauth" }
+
+[[step.find]]
+kind = "mcp"
+description = "Finds."
+server = "tracker"
+tool = "search"
+`)
+	var stdout, stderr lockedBuffer
+	code := Run(context.Background(), []string{"run", "--detach", "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}"}, strings.NewReader(""), &stdout, &stderr)
+	if code != 2 || stdout.String() != "" || !strings.Contains(stderr.String(), "tracker") || asked.Load() != 0 {
+		t.Errorf("exit %d, stdout %q, stderr %q, the server asked %d times", code, stdout.String(), stderr.String(), asked.Load())
 	}
 }
 

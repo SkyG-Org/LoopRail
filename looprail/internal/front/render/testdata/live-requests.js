@@ -3,8 +3,9 @@
 // each request opens by itself in a modal, once, in arrival order: a step's
 // question with focus in its box, a refused answer that shows again after a
 // close and a reopen, Ctrl+Enter, a checkpoint, a mismatch, the operator
-// queue, each with focus where it lands, and the operator's command,
-// edited; failed steps through the failure bar and the failure modal, with
+// queue, each with focus where it lands, the operator's command, edited,
+// and a sign-in, one server at a time: its three steps, a failure and the
+// pasted address; failed steps through the failure bar and the failure modal, with
 // its keys, its Feedback and Ask box, a
 // refused answer and two failures at once. With two open requests answering
 // the first shows the second, whatever its kind; a request the person
@@ -148,6 +149,29 @@ document.addEventListener('DOMContentLoaded', async function () {
  click(named(rsheet(), 'Run edited'));
  await answered({ id: 'o2', action: 'run_edited', text: cmd + ' -v' }, 'Run edited');
  await send({ type: 'closed', id: 'o2' });
+
+ // A sign-in shows one server at a time, which of how many: the three
+ // steps with the box for the address, a failure with Try again, and the
+ // next server once the first is signed in. Send the address posts the box.
+ const link = 'https://login.example.com/authorize?state=s1';
+ const signin = (a, b) => ({ type: 'request', request: { id: 'a1', kind: 'authorize', authorize: { id: 'a1', file: 'ship.toml', redirect: 'http://127.0.0.1:33418/callback', servers: [
+  Object.assign({ name: 'tracker', url: 'https://tracker.example.com/mcp', issuer: 'https://login.example.com', scopes: ['issues:read'] }, a),
+  Object.assign({ name: 'docs', url: 'https://docs.example.com/mcp' }, b)] } } });
+ const rsub = () => $('#lrc-sub').textContent;
+ const strongs = () => $$('.lrq-signin-steps > li > strong', rsheet()).map(s => s.textContent).join();
+ await send(signin({ state: 'open', link }, { state: 'pending' }));
+ check(rshown() && rtitle() === 'Sign in to tracker' && rsub() === 'Server 1 of 2 for ship.toml. Nothing runs until you have signed in to each.', 'the sign-in shows ' + rtitle() + ': ' + rsub());
+ check(strongs() === 'Open the sign-in,Sign in,Come back' && $('a.lrq-signin-open', rsheet()).href === link, 'the sign-in\'s steps are ' + strongs());
+ check($$('.lrq-signin-steps > li', rsheet())[2].contains(rbox()) && document.activeElement === rbox() && named(rsheet(), 'Send the address') && named(rsheet(), 'New link'), 'the paste box is not in the third step, with focus');
+ await send(signin({ state: 'failed', error: 'the code was refused' }, { state: 'pending' }));
+ check(rsub().startsWith('Server 1 of 2 ') && $('.lrq-signin-error', rsheet()).textContent === 'The sign-in failed: the code was refused.' && named(rsheet(), 'Try again') && !strongs() && !rbox(), 'the failed sign-in shows ' + rsheet().textContent);
+ await send(signin({ state: 'signed-in' }, { state: 'open', link }));
+ check(rtitle() === 'Sign in to docs' && rsub().startsWith('Server 2 of 2 ') && strongs() === 'Open the sign-in,Sign in,Come back', 'the second server shows ' + rtitle() + ': ' + rsub());
+ type(rbox(), 'http://127.0.0.1:33418/callback?code=c1&state=s1');
+ click(named(rsheet(), 'Send the address'));
+ await answered({ id: 'a1', authorize: {} }, 'Send the address');
+ check(JSON.stringify(last().authorize) === JSON.stringify({ action: 'paste', url: 'http://127.0.0.1:33418/callback?code=c1&state=s1' }), 'Send the address posted ' + JSON.stringify(last()));
+ await send({ type: 'closed', id: 'a1' });
 
  // With the body full the foot stays in view, on a phone too.
  await send(question('q0', { ask: Array.from({ length: 60 }, (_, i) => 'line ' + i).join('\n') }));

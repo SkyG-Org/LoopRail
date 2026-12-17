@@ -27,7 +27,7 @@ func signIn(ctx context.Context, cfg Config, inputs map[string]any) (*mcpauth.Se
 		return nil, &SetupError{Err: fmt.Errorf("%s: %w", f.Path, err)}
 	}
 	var ask mcpauth.Asker
-	if !cfg.Unattended {
+	if !cfg.Unattended && !cfg.NoSignIn {
 		ask = askerOf(cfg.Front)
 	}
 	s, err := mcpauth.Open(ctx, servers, mcpauth.Options{Store: mcpauth.Store{Dir: authDir(cfg)}, Redirect: cfg.redirect, Ask: ask, File: f.Path})

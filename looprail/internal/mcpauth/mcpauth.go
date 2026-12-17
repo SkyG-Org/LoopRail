@@ -46,10 +46,6 @@ type Server struct {
 	// Secrets are the values of the variables the server takes from
 	// looprail's environment, by name.
 	Secrets map[string]string
-	// Written is the url and client id as the file writes them when either
-	// comes from the inputs, which the grant keeps so the list knows it is
-	// signed in to; empty when neither does.
-	Written string
 }
 
 // Client is a server's auth.client, resolved.
@@ -137,7 +133,7 @@ func notSet(missing []string) error {
 // it takes.
 func resolveServer(s *spec.MCPServer, inputs map[string]any, env map[string]string) (Server, error) {
 	sc := scope{inputs: inputs, env: env}
-	r := Server{Name: s.Name, Headers: http.Header{}, Secrets: env, Written: written(s)}
+	r := Server{Name: s.Name, Headers: http.Header{}, Secrets: env}
 	var err error
 	if r.URL, err = plain(s.URLT, sc); err != nil {
 		return r, fmt.Errorf("mcp-servers.%s.url: %w", tmpl.QuoteName(s.Name), err)
@@ -205,14 +201,14 @@ func refsInputs(t tmpl.Template) bool {
 }
 
 // Kept says whether store keeps a usable grant that covers s's scopes for
-// an address and a client s can have. One whose address or client comes
-// from the inputs counts once a grant made or used for it with some inputs
-// is kept, as a sign-in from looprail list with them leaves. With a
-// variable it takes that is not set, none counts, and with
-// auth.client.issuer, only one that issuer gave.
+// its address and client. One whose address or client comes from the
+// inputs never counts: each address has a grant of its own, and which one
+// a run takes only its inputs say. With a variable it takes that is not
+// set, none counts, and with auth.client.issuer, only one that issuer
+// gave.
 func Kept(store Store, s *spec.MCPServer, env Env) bool {
 	values, missing := envValues(s, env)
-	if len(missing) > 0 {
+	if len(missing) > 0 || fromInputs(s) {
 		return false
 	}
 	now := time.Now()
@@ -221,9 +217,6 @@ func Kept(store Store, s *spec.MCPServer, env Env) bool {
 		issuer = c.Issuer
 	}
 	usable := func(g *Grant) bool { return g.From(issuer) && g.Covers(s.Auth.Scopes) && g.Usable(now) }
-	if w := written(s); w != "" {
-		return slices.ContainsFunc(store.all(), func(g *Grant) bool { return slices.Contains(g.Written, w) && usable(g) })
-	}
 	sc := scope{env: values}
 	srv := Server{}
 	var err error
@@ -240,15 +233,7 @@ func Kept(store Store, s *spec.MCPServer, env Env) bool {
 	return err == nil && usable(g)
 }
 
-// written is s's url and client id as the file writes them when either
-// comes from the inputs, and empty when neither does.
-func written(s *spec.MCPServer) string {
-	id, idT := "", tmpl.Template(nil)
-	if c := s.Auth.Client; c != nil {
-		id, idT = c.ID, c.IDT
-	}
-	if !refsInputs(s.URLT) && !refsInputs(idT) {
-		return ""
-	}
-	return s.URL + "\n" + id
+// fromInputs says s's url or client id comes from the inputs.
+func fromInputs(s *spec.MCPServer) bool {
+	return refsInputs(s.URLT) || s.Auth.Client != nil && refsInputs(s.Auth.Client.IDT)
 }

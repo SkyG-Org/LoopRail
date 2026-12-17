@@ -368,7 +368,9 @@ type From struct {
 
 // AppendReply appends reply, one JSON object, to the replies of the run in
 // dir, with From naming this process and mode. It refuses unless a runner
-// holds RunLock, since no process would take the reply.
+// holds RunLock, since no process would take the reply. An authorize reply
+// that pastes an address goes to the sign-in's redirect address in its
+// place, as deliverPasted says.
 func AppendReply(dir, mode string, reply []byte) error {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(reply, &fields); err != nil || fields == nil {
@@ -380,8 +382,7 @@ func AppendReply(dir, mode string, reply []byte) error {
 	if _, err := Owner(dir); err != nil {
 		return err
 	}
-	reply, err := deliverPasted(dir, reply, fields)
-	if err != nil {
+	if delivered, err := deliverPasted(dir, fields); err != nil || delivered {
 		return err
 	}
 	from, err := json.Marshal(From{PID: os.Getpid(), Mode: mode})
@@ -550,31 +551,28 @@ func (w *waker) close() error {
 
 // deliverPasted hands the address a browser ended on, which an authorize
 // reply pastes, to the redirect address of the form it answers, where the
-// run's sign-in waits for it (LRP-0046), and returns the reply without it:
-// the address holds a code, which the run folder never keeps.
-func deliverPasted(dir string, reply []byte, fields map[string]json.RawMessage) ([]byte, error) {
+// run's sign-in waits for it (LRP-0046). delivered says it was a paste with
+// an address, which then goes no further: the address holds a code, which
+// the run folder never keeps, and the form it ended has no answer to take.
+// Only a paste delivers: another action that carries an address is refused,
+// so it is neither taken for a paste nor kept with its address.
+func deliverPasted(dir string, fields map[string]json.RawMessage) (delivered bool, err error) {
 	raw, ok := fields["authorize"]
 	if !ok {
-		return reply, nil
+		return false, nil
 	}
 	var c events.AuthorizeChoice
 	if json.Unmarshal(raw, &c) != nil || c.URL == "" {
-		return reply, nil
+		return false, nil
+	}
+	if c.Action != events.AuthorizePaste {
+		return false, fmt.Errorf("authorize.url goes only with the action %s, not %q", events.AuthorizePaste, c.Action)
 	}
 	redirect, err := formRedirect(dir, c.Form)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
-	if err := mcpauth.Deliver(context.Background(), redirect, c.URL); err != nil {
-		return nil, err
-	}
-	c.URL = ""
-	b, err := json.Marshal(c)
-	if err != nil {
-		return nil, err
-	}
-	fields["authorize"] = b
-	return json.Marshal(fields)
+	return true, mcpauth.Deliver(context.Background(), redirect, c.URL)
 }
 
 // formRedirect is the redirect address of the authorize form id that the

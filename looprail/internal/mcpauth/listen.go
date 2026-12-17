@@ -13,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/httpx"
 )
 
 // DefaultRedirect is the address on this machine the browser comes back
@@ -23,8 +25,9 @@ const DefaultRedirect = "http://127.0.0.1:33418/callback"
 // callback is what the browser brought back.
 type callback struct {
 	code, state, iss string
-	// err is the authorization server's error, with its description.
-	err string
+	// err is the authorization server's error, with its description, and
+	// errCode the error alone.
+	err, errCode string
 }
 
 // listener takes the browser's return at the redirect address while one
@@ -72,6 +75,7 @@ func (l *listener) serve(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	cb := callback{code: q.Get("code"), state: q.Get("state"), iss: q.Get("iss")}
 	if e := q.Get("error"); e != "" {
+		cb.errCode = e
 		cb.err = strings.TrimSpace(e + ": " + q.Get("error_description"))
 		cb.err = strings.TrimSuffix(cb.err, ":")
 	}
@@ -135,7 +139,7 @@ func Deliver(ctx context.Context, redirect, pasted string) error {
 	if err != nil {
 		return err
 	}
-	client := &http.Client{CheckRedirect: noRedirects}
+	client := &http.Client{CheckRedirect: httpx.NoRedirects}
 	resp, err := client.Do(req)
 	if err != nil {
 		return errors.New("no looprail sign-in waits at " + redirect)
@@ -158,6 +162,8 @@ func pageTitle(body, fallback string) string {
 	return html.UnescapeString(title)
 }
 
-// noRedirects hands a redirect back as the answer: a grant, and the
-// requests of a sign-in, go only where they were meant for.
-func noRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+// answeredError is the error the authorization server sent the browser
+// back with.
+type answeredError struct{ code, text string }
+
+func (e *answeredError) Error() string { return "the authorization server answered " + e.text }

@@ -174,7 +174,7 @@
             },
             "url": {
               "type": "string",
-              "description": "With paste, the address the browser ended on."
+              "description": "The address the browser ended on. Required with paste."
             }
           },
           "description": "The answer.",

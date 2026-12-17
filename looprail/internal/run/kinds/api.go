@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/httpx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -182,7 +183,7 @@ func (r *apiRequest) send(ctx context.Context, t *engine.Task, attempt int, time
 		}
 		return err
 	}
-	resp, err := (&http.Client{Transport: r.transport, CheckRedirect: noRedirects}).Do(req)
+	resp, err := (&http.Client{Transport: r.transport, CheckRedirect: httpx.NoRedirects}).Do(req)
 	if err != nil {
 		err = timedOutAs(err)
 		res := logs.Entry{Source: logs.SourceAPI, Kind: logs.KindResult, Block: block, Text: r.sec.Hide(err.Error())}

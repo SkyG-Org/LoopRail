@@ -128,3 +128,33 @@ func TestServersAreSignedInToBeforeTheSteps(t *testing.T) {
 		t.Errorf("a missing variable: %d %v", code, err)
 	}
 }
+
+// TestNoSignInHoldsForALooprailStepsRun checks a run with NoSignIn, as
+// run --detach starts, has a looprail step whose looprail needs a sign-in
+// fail that step, with nobody asked and nothing sent to the server.
+func TestNoSignInHoldsForALooprailStepsRun(t *testing.T) {
+	srv := mcpauthtest.Start(t, mcpauthtest.Options{})
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "child.toml"), []byte(signInFile(srv.URL, "child", "")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	parent := filepath.Join(dir, "parent.toml")
+	text := "[metadata]\nspec_version = \"1.2.6\"\nname = \"parent\"\n\n[[step.child]]\nkind = \"looprail\"\ndescription = \"Runs the child.\"\nlooprail = \"child.toml\"\n"
+	if err := os.WriteFile(parent, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := spec.Load(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.LoadRuns(dir); err != nil {
+		t.Fatal(err)
+	}
+	person := &mcpauthtest.Person{}
+	var out bytes.Buffer
+	code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: filepath.Join(t.TempDir(), "run"), Mode: Fresh,
+		Front: signInFront{Person: person}, Output: &out, NoSignIn: true, AuthDir: filepath.Join(dir, "auth"), redirect: freeRedirect(t)})
+	if code == 0 || len(person.Forms()) != 0 || srv.Calls.Load() != 0 || srv.Registrations.Load() != 0 {
+		t.Errorf("exit %d, %v, forms %d, calls %d, registrations %d", code, err, len(person.Forms()), srv.Calls.Load(), srv.Registrations.Load())
+	}
+}

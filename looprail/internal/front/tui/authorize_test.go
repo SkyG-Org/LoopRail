@@ -1,14 +1,19 @@
 package tui
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/mcpauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 const (
@@ -73,6 +78,14 @@ func TestTheSignInScreenOfNoRunDrawsTheRunsForm(t *testing.T) {
 		}
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("3")})
+	if screen := m.View(); !strings.Contains(screen, "It starts with http://127.0.0.1:33418/callback") || !strings.Contains(screen, "· 0 of 2 done") {
+		t.Errorf("the paste field says not where the address starts, or the title not how many are done:\n%s", screen)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+	m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	if m.left {
+		t.Error("q in the paste field left the screen")
+	}
 	for _, r := range "http://127.0.0.1:9/callback?code=c&state=s1" {
 		m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 	}
@@ -92,5 +105,34 @@ func TestTheSignInScreenOfNoRunDrawsTheRunsForm(t *testing.T) {
 		}
 	default:
 		t.Error("cancel answered nothing")
+	}
+}
+
+// Esc, q or ctrl+c leave the list's sign-in screen at once while a server
+// does not answer, cancel the sign-in and count it as cancelled.
+func TestTheSignInScreenIsLeftWhileAServerDoesNotAnswer(t *testing.T) {
+	for _, key := range []string{"\x1b", "q", "\x03"} {
+		in, typed := io.Pipe()
+		t.Cleanup(func() { typed.Close() })
+		out := &syncBuffer{}
+		done := make(chan error, 1)
+		go func() {
+			done <- SignIn(t.Context(), "Sign in to the MCP servers of tracker", in, out, func(ctx context.Context, _ mcpauth.Asker) error {
+				<-ctx.Done()
+				return ctx.Err()
+			})
+		}()
+		waitfor.WaitFor(t, "the screen that looks for the servers", func() bool { return out.shows("Looking for the servers") })
+		if _, err := typed.Write([]byte(key)); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-done:
+			if !errors.Is(err, mcpauth.ErrDeclined) {
+				t.Errorf("%q: the sign-in gave %v, want it cancelled", key, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%q did not leave the screen", key)
+		}
 	}
 }

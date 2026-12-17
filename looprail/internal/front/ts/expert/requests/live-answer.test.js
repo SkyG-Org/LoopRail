@@ -47,14 +47,14 @@ test('post calls nothing once the drawer is no longer alive', async () => {
   assert.deepEqual((await reply(409, false)).calls, []);
 });
 
-test('signIn shows the server a person acts on, else the next pending, and counts those left', () => {
+test('signIn shows the server a person acts on, else the next not signed in, of all the servers', () => {
   const form = (...states) => ({ id: 'authorize-1', redirect: 'http://127.0.0.1:33418/callback', servers: states.map((state, i) => ({ name: 's' + i, url: 'https://s' + i + '.example.com/mcp', state })) });
-  assert.deepEqual(req.signIn(form('signed-in', 'failed', 'pending')).index, 1);
-  assert.equal(req.signIn(form('signed-in', 'failed', 'pending')).left, 2);
+  assert.equal(req.signIn(form('signed-in', 'failed', 'pending')).index, 1);
+  assert.equal(req.signIn(form('signed-in', 'failed', 'pending')).total, 3);
   assert.equal(req.signIn(form('signed-in', 'pending', 'pending')).index, 1);
   assert.equal(req.signIn(form('pending', 'waiting')).index, 1);
   const done = req.signIn(form('signed-in'));
   assert.equal(done.server, null);
-  assert.equal(done.left, 0);
-  assert.equal(req.signIn(undefined).left, 0);
+  assert.equal(done.index, -1);
+  assert.equal(req.signIn(undefined).total, 0);
 });

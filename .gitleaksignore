@@ -12,3 +12,8 @@ looprail/internal/front/web/operator_test.go:generic-api-key:198
 # A fake JWT in the fixture of the tests that check the operator's reads hide every secret.
 81165067f2b30eb74cf8410d599ce826c9f97dfc:looprail/internal/redact/redacttest/redacttest.go:jwt:21
 looprail/internal/redact/redacttest/redacttest.go:jwt:21
+# A fake token and key in a test that checks a failed sign-in hides what the server said.
+a38d834c2007b3cb62564068024a486942701546:looprail/internal/mcpauth/mcpauth_test.go:generic-api-key:394
+a38d834c2007b3cb62564068024a486942701546:looprail/internal/mcpauth/mcpauth_test.go:generic-api-key:402
+looprail/internal/mcpauth/mcpauth_test.go:generic-api-key:394
+looprail/internal/mcpauth/mcpauth_test.go:generic-api-key:402

@@ -43,6 +43,17 @@ type Options struct {
 	Scopes []string
 	// TokenLife is how long an access token lasts; 0 is an hour.
 	TokenLife time.Duration
+	// NoRefresh gives no refresh token.
+	NoRefresh bool
+	// MovesTo, when set, is the authorization server the server names from
+	// the second fetch of its metadata on; the first names Issuer.
+	MovesTo string
+	// Refuse, when set, is what the token endpoint says as it refuses every
+	// code, as its error_description.
+	Refuse string
+	// LateClientCheck has the authorize endpoint sign in any client, so
+	// only the token endpoint refuses one the server does not know.
+	LateClientCheck bool
 }
 
 // Server is the MCP server, at URL, and its authorization server, at
@@ -51,9 +62,12 @@ type Server struct {
 	URL    string
 	Issuer string
 	// Registrations counts the clients that registered themselves,
-	// Refreshes the tokens renewed, SignIns the codes given and Calls the
-	// tool calls the server answered.
-	Registrations, Refreshes, SignIns, Calls atomic.Int64
+	// Refreshes the tokens renewed, SignIns the codes given, Calls the tool
+	// calls the server answered and Secrets the requests that carried the
+	// client's secret.
+	Registrations, Refreshes, SignIns, Calls, Secrets atomic.Int64
+
+	fetches atomic.Int64
 
 	opts Options
 	mu   sync.Mutex
@@ -77,12 +91,10 @@ func Start(t testing.TB, opts Options) *Server {
 		s.clients[opts.ClientID] = nil
 	}
 	mux := http.NewServeMux()
-	hs := httptest.NewServer(mux)
+	hs := httptest.NewServer(s.counting(mux))
 	t.Cleanup(hs.Close)
 	s.Issuer, s.URL = hs.URL, hs.URL+"/mcp"
-	mux.Handle("/.well-known/oauth-protected-resource/mcp", auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
-		Resource: s.URL, AuthorizationServers: []string{s.Issuer}, ScopesSupported: opts.Scopes,
-	}))
+	mux.HandleFunc("/.well-known/oauth-protected-resource/mcp", s.resource)
 	mux.HandleFunc("/.well-known/oauth-authorization-server", s.metadata)
 	mux.HandleFunc("/authorize", s.authorize)
 	mux.HandleFunc("/token", s.token)
@@ -102,6 +114,42 @@ func Start(t testing.TB, opts Options) *Server {
 		ResourceMetadataURL: s.Issuer + "/.well-known/oauth-protected-resource/mcp", Scopes: opts.Scopes,
 	})(mcpHandler))
 	return s
+}
+
+// counting counts the requests that carry the client's secret, then
+// serves them with next.
+func (s *Server) counting(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if secret := s.opts.ClientSecret; secret != "" {
+			_, basic, _ := r.BasicAuth()
+			if r.ParseForm() == nil && (basic == secret || r.PostForm.Get("client_secret") == secret) {
+				s.Secrets.Add(1)
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// resource is the server's protected resource metadata.
+func (s *Server) resource(w http.ResponseWriter, r *http.Request) {
+	issuer := s.Issuer
+	if s.fetches.Add(1) > 1 && s.opts.MovesTo != "" {
+		issuer = s.opts.MovesTo
+	}
+	auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
+		Resource: s.URL, AuthorizationServers: []string{issuer}, ScopesSupported: s.opts.Scopes,
+	}).ServeHTTP(w, r)
+}
+
+// Forget forgets every client that registered itself.
+func (s *Server) Forget() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, redirects := range s.clients {
+		if redirects != nil {
+			delete(s.clients, id)
+		}
+	}
 }
 
 // Headers are the headers of the tool calls the server answered.
@@ -177,6 +225,9 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	redirects, known := s.clients[client]
 	s.mu.Unlock()
+	if !known && s.opts.LateClientCheck {
+		known, redirects = true, []string{redirect}
+	}
 	if !known || (redirects != nil && !slices.Contains(redirects, redirect)) || q.Get("code_challenge_method") != "S256" {
 		http.Error(w, "unknown client or redirect", http.StatusBadRequest)
 		return
@@ -209,9 +260,17 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, known := s.clients[client]; !known {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
 	scope := strings.Join(s.opts.Scopes, " ")
 	switch r.PostForm.Get("grant_type") {
 	case "authorization_code":
+		if s.opts.Refuse != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant", "error_description": s.opts.Refuse})
+			return
+		}
 		g, ok := s.codes[r.PostForm.Get("code")]
 		delete(s.codes, r.PostForm.Get("code"))
 		sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
@@ -237,10 +296,15 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	if life == 0 {
 		life = time.Hour
 	}
-	access, refresh := "access-"+rand.Text(), "refresh-"+rand.Text()
+	access := "access-" + rand.Text()
 	s.access[access] = time.Now().Add(life)
-	s.refresh[refresh] = true
-	writeJSON(w, http.StatusOK, map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": int(life.Seconds()), "refresh_token": refresh, "scope": scope})
+	answer := map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": int(life.Seconds()), "scope": scope}
+	if !s.opts.NoRefresh {
+		refresh := "refresh-" + rand.Text()
+		s.refresh[refresh] = true
+		answer["refresh_token"] = refresh
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -268,8 +332,9 @@ func Browse(link string) (string, error) {
 // Person answers authorize forms: on each server whose link is out, they
 // open it and come back, as a browser on this machine does, or paste the
 // address the browser ended on, with Paste. Cancel cancels every form.
+// With Retry, a person whose browser showed an error asks for a new link.
 type Person struct {
-	Paste, Cancel bool
+	Paste, Cancel, Retry bool
 
 	mu    sync.Mutex
 	forms []events.Authorize
@@ -305,16 +370,30 @@ func (p *Person) Authorize(ctx context.Context, form events.Authorize) (events.A
 	if p.Cancel {
 		return events.AuthorizeChoice{Form: form.ID, Action: events.AuthorizeCancel}, nil
 	}
+	failed := make(chan struct{}, len(form.Servers))
 	for _, srv := range form.Servers {
 		if srv.State == events.AuthorizeOpen {
-			go p.signIn(ctx, form.Redirect, srv.Link)
+			go func() {
+				if !p.signIn(ctx, form.Redirect, srv.Link) {
+					failed <- struct{}{}
+				}
+			}()
 		}
+	}
+	select {
+	case <-failed:
+		if p.Retry {
+			return events.AuthorizeChoice{Form: form.ID, Action: events.AuthorizeRetry}, nil
+		}
+	case <-ctx.Done():
+		return events.AuthorizeChoice{}, ctx.Err()
 	}
 	<-ctx.Done()
 	return events.AuthorizeChoice{}, ctx.Err()
 }
 
-func (p *Person) signIn(ctx context.Context, redirect, link string) {
+// signIn opens link and comes back, and says whether that went well.
+func (p *Person) signIn(ctx context.Context, redirect, link string) bool {
 	back, err := Browse(link)
 	if err == nil && p.Paste {
 		err = mcpauth.Deliver(ctx, redirect, back)
@@ -334,6 +413,7 @@ func (p *Person) signIn(ctx context.Context, redirect, link string) {
 		}
 		p.mu.Unlock()
 	}
+	return err == nil
 }
 
 func (p *Person) Authorized(id string) {

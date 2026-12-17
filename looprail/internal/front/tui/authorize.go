@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -52,10 +53,14 @@ func (p *requestsPane) authorizeChoices(r *runmodel.Request) ([]choice, []author
 	s, _ := r.Authorize.Acting()
 	switch s.State {
 	case events.AuthorizeOpen:
+		prompt := "Paste the whole address the browser ended on, then Enter hands it to looprail."
+		if r.Authorize.Redirect != "" {
+			prompt += "\nIt starts with " + r.Authorize.Redirect
+		}
 		return []choice{
 			{label: "Open the link in this machine's browser"},
 			{label: "Copy the link"},
-			{label: "Paste the address the browser ended on…", text: true, prompt: "Paste the whole address the browser ended on, then Enter hands it to looprail."},
+			{label: "Paste the address the browser ended on…", text: true, prompt: prompt},
 			{label: cancel},
 		}, []authorizeAction{authOpen, authCopy, authPaste, authCancel}
 	case events.AuthorizeFailed:
@@ -119,7 +124,18 @@ func authorizeTitle(r *runmodel.Request) string {
 	if r.Authorize.Step != "" {
 		title += " · step " + r.Authorize.Step
 	}
-	return title
+	return title + serversDone(r.Authorize)
+}
+
+// serversDone says how many servers of a form are signed in.
+func serversDone(a *events.Authorize) string {
+	done := 0
+	for _, s := range a.Servers {
+		if s.State == events.AuthorizeSignedIn {
+			done++
+		}
+	}
+	return fmt.Sprintf(" · %d of %d done", done, len(a.Servers))
 }
 
 // serverMarks are how the list of servers marks each state.

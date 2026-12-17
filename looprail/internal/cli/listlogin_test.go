@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 )
 
@@ -49,7 +50,7 @@ func TestTheListMarksALooprailThatNeedsALogin(t *testing.T) {
 	if line := lineWith(s, "tracker ◆"); !strings.Contains(line, "needs login") {
 		t.Errorf("the row of tracker: %q\n%s", line, s)
 	}
-	if !strings.Contains(strings.Split(s, "\n")[0], "1 need login") || !strings.Contains(s, "l login") {
+	if !strings.Contains(strings.Split(s, "\n")[0], "◆ 1 needs a login") || !strings.Contains(s, "l login") {
 		t.Errorf("the title or keys say nothing of the login:\n%s", s)
 	}
 	v = selectRow(t, v, "team.toml")
@@ -125,10 +126,75 @@ for_each = "{{ steps.plan.outputs.items }}"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(servers) != 1 || servers[0].URL != "https://issues.example.com/mcp" || servers[0].Written != "https://{{ inputs.host }}/mcp\n" {
+	if len(servers) != 1 || servers[0].URL != "https://issues.example.com/mcp" {
 		t.Errorf("servers %+v", servers)
 	}
 	if strings.Join(unknown, " ") != "each/tracker" {
 		t.Errorf("unknown %q", unknown)
+	}
+}
+
+// The list's sign-in form asks only for the inputs a server's address
+// needs, through a derived input too, and a required input it does not
+// need keeps nothing from signing in.
+func TestTheListsSignInAsksOnlyForTheInputsTheAddressNeeds(t *testing.T) {
+	f := newListFixture(t)
+	path := f.add(t, f.project, "tracker.toml", `[metadata]
+spec_version = "1.2.6"
+name = "tracker"
+
+[inputs.static]
+host = { description = "The host.", schema = { type = "string" } }
+org = { description = "The organisation.", schema = { type = "string" } }
+topic = { description = "What to find.", schema = { type = "string" } }
+
+[inputs.derived]
+base = "https://{{ inputs.host }}"
+
+[mcp-servers.tracker]
+url = "{{ inputs.base }}/mcp"
+headers = { X-Org = "{{ inputs.org }}" }
+auth = { type = "oauth" }
+
+[[step.find]]
+kind = "mcp"
+description = "Finds."
+server = "tracker"
+tool = "search"
+`)
+	e := listEntry{Listed: catalog.Listed{Name: "tracker", File: path}}
+	form, err := newRunForm(e, f.project, f.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	form.signIn()
+	var asked []string
+	for _, fl := range form.fields {
+		if fl.kind == fieldInput {
+			asked = append(asked, fl.in.Name)
+		}
+	}
+	if strings.Join(asked, " ") != "host org" {
+		t.Errorf("the form asks for %q, want host and org", asked)
+	}
+	v := listView{out: &ui.Out{}, width: 120, form: form}
+	if keys := v.keys(); strings.Contains(keys, "start") || !strings.Contains(keys, "ctrl+s sign in") {
+		t.Errorf("the keys of the sign-in form: %q", keys)
+	}
+	form.draft.Set("host", "issues.example.com")
+	form.draft.Set("org", "acme")
+	if got := form.start(); got != formLogin {
+		t.Fatalf("the sign-in did not start: %v, %q", got, form.note)
+	}
+	file, errs := catalog.LoadAll(path, f.project)
+	if errs != nil {
+		t.Fatal(errs)
+	}
+	servers, _, err := listServers(file, form.inputs(), environ{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(servers) != 1 || servers[0].URL != "https://issues.example.com/mcp" || servers[0].Headers.Get("X-Org") != "acme" {
+		t.Errorf("servers %+v", servers)
 	}
 }

@@ -18,9 +18,9 @@ func TestLiveRequestsAssets(t *testing.T) {
 	}
 }
 
-// The live page answers a question, a checkpoint, a proceed and failed
-// steps through the failure bar and modal, as testdata/live-requests.js
-// says.
+// The live page answers a question, a checkpoint, a proceed, a sign-in
+// and failed steps through the failure bar and modal, as
+// testdata/live-requests.js says.
 func TestLiveRequests(t *testing.T) {
 	browserTest(t)
 	liveScenario(t, "ship.toml", "live-requests.js")

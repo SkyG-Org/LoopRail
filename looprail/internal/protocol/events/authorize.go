@@ -1,6 +1,10 @@
 package events
 
-import "errors"
+import (
+	"errors"
+	"slices"
+	"strings"
+)
 
 // Authorize is the authorize event (LRP-0046): the servers with auth of a
 // looprail file a person signs in to before its steps start, or the one
@@ -86,6 +90,35 @@ type AuthorizeChoice struct {
 	URL string `json:"url,omitempty"`
 }
 
+// AuthorizeRefusal is what is wrong with an authorize reply, naming the
+// field of it that is wrong.
+type AuthorizeRefusal struct {
+	// Field is authorize.action or authorize.url.
+	Field  string
+	Reason string
+}
+
+func (r *AuthorizeRefusal) Error() string { return r.Field + ": " + r.Reason }
+
+// Check says what is wrong with c as the answer to an authorize form, the
+// rule every front end applies: its action is one of AuthorizeActions, and
+// a paste carries the address the browser ended on. It trims the address,
+// and drops it from any other action, so that only a paste delivers one.
+func (c *AuthorizeChoice) Check() *AuthorizeRefusal {
+	if !slices.Contains(AuthorizeActions, c.Action) {
+		return &AuthorizeRefusal{Field: "authorize.action", Reason: "action is " + strings.Join(AuthorizeActions, ", ")}
+	}
+	c.URL = strings.TrimSpace(c.URL)
+	if c.Action != AuthorizePaste {
+		c.URL = ""
+		return nil
+	}
+	if c.URL == "" {
+		return &AuthorizeRefusal{Field: "authorize.url", Reason: "paste the whole address the browser ended on"}
+	}
+	return nil
+}
+
 func init() {
 	register(entry{
 		order: 36, name: "authorize", direction: DirEvent,
@@ -122,7 +155,8 @@ func init() {
 		order: 25, name: "authorize", direction: DirReply, key: "authorize",
 		summary: "Answers an authorize event: hands over the address the browser ended on, signs in again with a new link, or cancels.",
 		details: []string{
-			"paste with url hands the address to the run's redirect address, as the browser would have: the reply that reaches the run carries no url.",
+			"paste hands url to the run's redirect address, as the browser would have. It goes to redirect, and never into replies.jsonl.",
+			"A paste with no url is refused on authorize.url.",
 			"retry signs in again, with a new link, to the server whose state is open or failed; the link that was out no longer ends the sign-in. cancel ends the run before any step, or fails the step that asked.",
 			"A reply whose form is no open authorize event gets not waiting.",
 		},
@@ -131,7 +165,7 @@ func init() {
 			"authorize":        {Type: "object", What: "The answer."},
 			"authorize.form":   {Type: "string", What: "The id of the authorize event it answers."},
 			"authorize.action": {Type: "string", What: "paste, retry or cancel."},
-			"authorize.url":    {Type: "string", What: "With paste, the address the browser ended on."},
+			"authorize.url":    {Type: "string", What: "The address the browser ended on. Required with paste."},
 		},
 	})
 }

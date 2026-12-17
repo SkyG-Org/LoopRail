@@ -15,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/httpx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/procgroup"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
@@ -117,7 +118,7 @@ func callTool(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 // release once the session is closed.
 func mcpTransport(ctx context.Context, t *engine.Task, sc envScope, stderr io.Writer) (transport mcp.Transport, server string, release func(), err error) {
 	if srv := t.Step.MCPServer; srv != nil {
-		return serverTransport(t, srv, sc)
+		return serverTransport(ctx, t, srv, sc)
 	}
 	if t.Step.URLT != nil {
 		return httpTransport(t.Step.URLT, t.Step.HeadersT, sc, nil, "")
@@ -144,11 +145,11 @@ func mcpTransport(ctx context.Context, t *engine.Task, sc envScope, stderr io.Wr
 // serverTransport reaches the [mcp-servers.<name>] the step names, at its
 // url with its headers, with the grant signed in to before the steps
 // started when it sets auth (LRP-0046).
-func serverTransport(t *engine.Task, srv *spec.MCPServer, sc envScope) (mcp.Transport, string, func(), error) {
+func serverTransport(ctx context.Context, t *engine.Task, srv *spec.MCPServer, sc envScope) (mcp.Transport, string, func(), error) {
 	var handler auth.OAuthHandler
 	if srv.OAuth() {
 		if t.MCPAuth != nil {
-			handler = t.MCPAuth.Handler(srv.Name, t.Step.Name)
+			handler = t.MCPAuth.Handler(ctx, srv.Name, t.Step.Name)
 		}
 		if handler == nil {
 			return nil, "", nil, fmt.Errorf("server %s sets auth, and the run signed in to it nowhere", srv.Name)
@@ -173,13 +174,9 @@ func httpTransport(url tmpl.Template, headersT map[string]tmpl.Template, sc envS
 		}
 		headers.Set(name, v)
 	}
-	client := &http.Client{Transport: headerTransport{base: http.DefaultTransport, headers: headers}, CheckRedirect: noRedirects}
+	client := &http.Client{Transport: headerTransport{base: http.DefaultTransport, headers: headers}, CheckRedirect: httpx.NoRedirects}
 	return &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: client, DisableStandaloneSSE: true, MaxRetries: -1, OAuthHandler: handler}, endpoint, func() {}, nil
 }
-
-// noRedirects hands a redirect back as the answer. Following it would send
-// the step's headers, which may hold secrets, and its body to another host.
-func noRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 type headerTransport struct {
 	base    http.RoundTripper

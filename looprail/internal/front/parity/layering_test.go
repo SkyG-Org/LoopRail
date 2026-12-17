@@ -357,6 +357,7 @@ var importRules = []importRule{
 	{"feature", "imports nothing of looprail", "fsx", ofLooprail},
 	{"fsx", "imports nothing of looprail", "feature", ofLooprail},
 	{"text", "imports nothing of looprail", "feature", ofLooprail},
+	{"httpx", "imports nothing of looprail", "feature", ofLooprail},
 	{"notify", "imports nothing under internal/run/", "run/logs", under("run")},
 	{"front/progress", "imports nothing under internal/run/", "run/rundir", under("run")},
 }
