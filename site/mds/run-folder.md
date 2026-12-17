@@ -8,6 +8,7 @@ This page covers what a run leaves on disk and the commands that read it: the ru
 
 - Unset or empty, `run.dir` in your [config file](configuration.md) names it, and with neither it is `.tmp/agents/looprail/runs`. A relative value is relative to the working directory.
 - Each run gets `<LOOPRAIL_RUN_DIR>/<looprail file name>-<hash>`. The hash also covers the working directory, with its symlinks resolved, so a project opened through a symlink and through its real path finds the same run folder.
+- The `auth` folder beside it holds the [grants](glossary.md#grant) of [MCP servers with `auth`](mcp-sign-in.md#where-grants-are-kept): one file per grant, keyed by the server's address and client, readable by its owner only. It follows `LOOPRAIL_RUN_DIR` and `run.dir` too, and clearing the runs leaves it.
 - A `looprail` [step](glossary.md#step)'s [looprail](glossary.md#looprail) gets its own run folder.
 - `run`, `runs`, `runs resume`, `runs status` by run id, `statusline`, `hook post-tool-use` and `mcp` all look for runs there.
 
@@ -284,8 +285,7 @@ Any number of these attach to one run, and a question one answers closes on the 
 ## Runs whose process died
 
 - The runner holds `run.lock`, with its PID in it, until its last event. A reply from another process is appended only while it is held, and refused while it is free, so a PID left behind never gets one. `looprail mcp` holds `mcp.lock` while the runner of a run it started lives.
-- A record with no exit code and no lock held belongs to a process that died. `runs status --watch` then says so, prints the command that continues the run, and exits 1.
-- `looprail mcp` lists the run as `interrupted`, and never while a process still holds `run.lock` or `mcp.lock`: such a run belonging to another process is reported as running.
+- A record with no exit code and no lock held belongs to a process that died. `runs status --watch` then says so, prints the command that continues the run, and exits 1. `looprail mcp` lists the run as `interrupted`, and never while a process still holds `run.lock` or `mcp.lock`: such a run belonging to another process is reported as running.
 
 ## Where the temp folders go
 
