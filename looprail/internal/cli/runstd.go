@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -351,12 +350,6 @@ func (f *detachFront) Event(_ []byte, line events.Line, _ error) {
 		f.refuse(v.Dir + " has a checkpoint from an earlier run, and --detach can't ask whether to continue from it: add --fresh to start over, or --continue to pick up from the checkpoint")
 	case *events.Proceed:
 		f.refuse("the checkpoint in " + v.Dir + " no longer matches: " + v.Why + "; --detach can't ask whether to continue from it anyway: add --fresh to start over, or --force to continue anyway")
-	case *events.Authorize:
-		names := make([]string, len(v.Servers))
-		for i, s := range v.Servers {
-			names[i] = s.Name + " (" + s.URL + ")"
-		}
-		f.refuse("the run must sign in to " + strings.Join(names, ", ") + ", and --detach can't ask anyone to: sign in from looprail list, or run it attended")
 	case *events.Error:
 		drawOn(f.stderr).Error(errorText(v))
 	}

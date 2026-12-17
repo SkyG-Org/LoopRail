@@ -21,6 +21,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/httpx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/redact"
 )
 
 // Asker shows the authorize form to a person and takes their answers.
@@ -143,7 +144,22 @@ func (e *entry) label() string {
 // url is the server's address as a person may read it: the values of the
 // variables it takes hidden, as [env.NAME].
 func (e *entry) url() string {
-	return hiding(e.server.Secrets, nil).Replace(e.server.URL)
+	hide, _ := redact.Exact(e.server.Secrets, nil)
+	return hide.Replace(e.server.URL)
+}
+
+// authServer is the authorization server e signs in at, as far as this
+// session knows it: none before its first look.
+func (e *entry) authServer() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.issuer
+}
+
+func (e *entry) setAuthServer(issuer string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.issuer = issuer
 }
 
 // Open resolves the sign-ins of servers: each server with no grant that
@@ -219,7 +235,7 @@ func (s *Session) check(ctx context.Context, e *entry) bool {
 func (s *Session) newForm(need []*entry, step string) events.Authorize {
 	f := events.Authorize{Event: "authorize", ID: fmt.Sprintf("authorize-%d", formIDs.Add(1)), File: s.opts.File, Step: step, Redirect: s.opts.Redirect}
 	for _, e := range need {
-		f.Servers = append(f.Servers, events.AuthorizeServer{Name: strings.Join(e.names, ", "), URL: e.url(), Issuer: e.issuer, Scopes: e.scopes, State: events.AuthorizePending})
+		f.Servers = append(f.Servers, events.AuthorizeServer{Name: strings.Join(e.names, ", "), URL: e.url(), Issuer: e.authServer(), Scopes: e.scopes, State: events.AuthorizePending})
 	}
 	return f
 }
@@ -290,14 +306,18 @@ func (s *Session) signInOne(ctx context.Context, form *events.Authorize, i int, 
 		e.mu.Unlock()
 		return nil
 	}
-	if e.issuer == "" {
-		if err := s.discover(ctx, e); err != nil {
+	if e.authServer() == "" {
+		issuer, err := s.discover(ctx, e)
+		if err != nil {
 			return err
 		}
-		form.Servers[i].Issuer = e.issuer
+		e.setAuthServer(issuer)
+		form.Servers[i].Issuer = issuer
 	}
-	if c := e.server.Client; c != nil && c.Issuer != "" && c.Issuer != e.issuer {
-		return fmt.Errorf("the server's authorization server is %q, and auth.client.issuer is %q; they must be the same, exactly", e.issuer, c.Issuer)
+	// A wrong pin fails here, before the sign-in waits for the redirect
+	// address; pinned checks the server the flow then uses.
+	if err := e.pin(e.authServer()); err != nil {
+		return err
 	}
 	var ln *listener
 	release, err := s.waitFor(ctx, form, i, "another looprail process waits at "+s.opts.Redirect+" for its sign-in; this run waits its turn", func(ctx context.Context, busy func()) (func(), error) {
@@ -423,8 +443,12 @@ func (s *Session) flow(ctx context.Context, form *events.Authorize, i int, e *en
 	}
 	switch c := e.server.Client; {
 	case c != nil:
-		cfg.PreregisteredClient = credentials(c.ID, c.Secret, c.Issuer)
+		// With no issuer: pin checks auth.client.issuer, exactly, where
+		// the go-sdk would take it with a trailing slash too.
+		cfg.PreregisteredClient = credentials(c.ID, c.Secret, "")
 	case reuse != nil:
+		// The go-sdk sends the registration only to the authorization
+		// server that gave it.
 		cfg.PreregisteredClient = credentials(reuse.ClientID, reuse.ClientSecret, kept.Issuer)
 	default:
 		cfg.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
@@ -456,14 +480,28 @@ func (s *Session) flow(ctx context.Context, form *events.Authorize, i int, e *en
 	return got, nil
 }
 
-// pinned takes issuer, the authorization server whose link the go-sdk's
-// flow is about to show, as e's, unless auth.client.issuer names another:
-// then the flow ends there, before anything is sent to it.
-func (s *Session) pinned(form *events.Authorize, i int, e *entry, issuer string) error {
+// pin is the one place a sign-in compares an authorization server with
+// auth.client.issuer. It compares exactly, as LRP-0046 says: an issuer
+// that differs by a trailing slash fails too, which the go-sdk takes as
+// the same, so the go-sdk is given no issuer to check. signInOne asks it
+// of the first look, so a wrong pin fails before the redirect address is
+// taken, and pinned of the server the flow uses, which may differ.
+func (e *entry) pin(issuer string) error {
 	if pin := e.server.Issuer(); pin != "" && issuer != pin {
 		return fmt.Errorf("the server's authorization server is %q, and auth.client.issuer is %q; they must be the same, exactly", issuer, pin)
 	}
-	e.issuer = issuer
+	return nil
+}
+
+// pinned takes issuer, the authorization server whose link the go-sdk's
+// flow is about to show, as e's, so the form shows it and the grant names
+// it, unless pin refuses it: then the flow ends there, before anything is
+// sent to it.
+func (s *Session) pinned(form *events.Authorize, i int, e *entry, issuer string) error {
+	if err := e.pin(issuer); err != nil {
+		return err
+	}
+	e.setAuthServer(issuer)
 	form.Servers[i].Issuer = issuer
 	return nil
 }
@@ -472,12 +510,12 @@ func (s *Session) pinned(form *events.Authorize, i int, e *entry, issuer string)
 // server e's sign-in goes to, for the redirect address, that kept holds,
 // nil when there is none or that server refused it in this session.
 func (s *Session) reusable(e *entry, kept *Grant) *Registration {
-	if e.server.Client != nil || kept == nil || kept.Registered == nil || kept.Registered.RedirectURL != s.opts.Redirect || kept.Issuer != e.issuer {
+	if e.server.Client != nil || kept == nil || kept.Registered == nil || kept.Registered.RedirectURL != s.opts.Redirect {
 		return nil
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if kept.Registered.ClientID == e.forgot {
+	if kept.Issuer != e.issuer || kept.Registered.ClientID == e.forgot {
 		return nil
 	}
 	return kept.Registered
@@ -630,7 +668,7 @@ func (s *Session) fetcher(form *events.Authorize, i int, ln *listener, check fun
 // client and endpoints the flow used.
 func (s *Session) grantOf(e *entry, c *oauth2.Config, tok *oauth2.Token) *Grant {
 	g := &Grant{
-		URL: e.server.URL, Issuer: e.issuer, TokenURL: c.Endpoint.TokenURL, AuthStyle: c.Endpoint.AuthStyle,
+		URL: e.server.URL, Issuer: e.authServer(), TokenURL: c.Endpoint.TokenURL, AuthStyle: c.Endpoint.AuthStyle,
 		Scopes: c.Scopes,
 		Token:  Token{Access: tok.AccessToken, Refresh: tok.RefreshToken, Type: tok.TokenType, Expiry: tok.Expiry},
 	}
@@ -663,12 +701,12 @@ func (s *Session) probe(ctx context.Context, e *entry) (*http.Request, *http.Res
 	return req, resp, nil
 }
 
-// discover finds e's authorization server, as the go-sdk's handler will,
-// so the form shows it before the link.
-func (s *Session) discover(ctx context.Context, e *entry) error {
+// discover is e's authorization server, as the go-sdk's handler will find
+// it, so the form shows it before the link.
+func (s *Session) discover(ctx context.Context, e *entry) (string, error) {
 	_, resp, err := s.probe(ctx, e)
 	if err != nil {
-		return err
+		return "", err
 	}
 	resp.Body.Close()
 	challenges, _ := oauthex.ParseWWWAuthenticate(resp.Header.Values("WWW-Authenticate"))
@@ -685,20 +723,19 @@ func (s *Session) discover(ctx context.Context, e *entry) error {
 	default:
 		u, err := url.Parse(e.server.URL)
 		if err != nil {
-			return err
+			return "", err
 		}
 		u.Path, u.RawQuery = "", ""
 		server = u.String()
 	}
 	asm, err := auth.GetAuthServerMetadata(ctx, server, s.client)
 	if err != nil {
-		return fmt.Errorf("the authorization server %s: %w", server, err)
+		return "", fmt.Errorf("the authorization server %s: %w", server, err)
 	}
-	e.issuer = server
 	if asm != nil {
-		e.issuer = asm.Issuer
+		return asm.Issuer, nil
 	}
-	return nil
+	return server, nil
 }
 
 type metadataURL struct{ url, resource string }

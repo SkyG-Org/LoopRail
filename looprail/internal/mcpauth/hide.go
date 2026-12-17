@@ -1,7 +1,6 @@
 package mcpauth
 
 import (
-	"cmp"
 	"errors"
 	"slices"
 	"strings"
@@ -71,31 +70,8 @@ func (s *Session) hidden(e *entry, err error) error {
 
 // hiding hides e's secrets: the values of the variables its server takes,
 // as [env.NAME], and its client's secret and the tokens it held, as
-// Secrets labels them.
+// Secrets labels them, each in every form redact.Exact hides.
 func (s *Session) hiding(e *entry) *strings.Replacer {
-	return hiding(e.server.Secrets, s.Secrets(e.names[0]))
-}
-
-// hiding hides each of values, a variable's name to its value, as
-// [env.NAME], and each of labelled, a value to its label, as [label]. A
-// longer value is hidden first, so one that holds another is hidden whole.
-func hiding(values, labelled map[string]string) *strings.Replacer {
-	shown := map[string]string{}
-	for v, label := range labelled {
-		shown[v] = "[" + label + "]"
-	}
-	for n, v := range values {
-		shown[v] = "[env." + n + "]"
-	}
-	delete(shown, "")
-	texts := make([]string, 0, len(shown))
-	for v := range shown {
-		texts = append(texts, v)
-	}
-	slices.SortFunc(texts, func(a, b string) int { return cmp.Or(cmp.Compare(len(b), len(a)), strings.Compare(a, b)) })
-	pairs := make([]string, 0, 2*len(texts))
-	for _, v := range texts {
-		pairs = append(pairs, v, shown[v])
-	}
-	return strings.NewReplacer(pairs...)
+	r, _ := redact.Exact(e.server.Secrets, s.Secrets(e.names[0]))
+	return r
 }
