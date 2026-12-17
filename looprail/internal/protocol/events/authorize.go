@@ -155,7 +155,8 @@ func init() {
 		order: 25, name: "authorize", direction: DirReply, key: "authorize",
 		summary: "Answers an authorize event: hands over the address the browser ended on, signs in again with a new link, or cancels.",
 		details: []string{
-			"paste with url hands the address to the run's redirect address, as the browser would have: the reply that reaches the run carries no url.",
+			"paste hands url to the run's redirect address, as the browser would have. It goes to redirect, and never into replies.jsonl.",
+			"A paste with no url is refused on authorize.url.",
 			"retry signs in again, with a new link, to the server whose state is open or failed; the link that was out no longer ends the sign-in. cancel ends the run before any step, or fails the step that asked.",
 			"A reply whose form is no open authorize event gets not waiting.",
 		},
@@ -164,7 +165,7 @@ func init() {
 			"authorize":        {Type: "object", What: "The answer."},
 			"authorize.form":   {Type: "string", What: "The id of the authorize event it answers."},
 			"authorize.action": {Type: "string", What: "paste, retry or cancel."},
-			"authorize.url":    {Type: "string", What: "With paste, the address the browser ended on."},
+			"authorize.url":    {Type: "string", What: "The address the browser ended on. Required with paste."},
 		},
 	})
 }
