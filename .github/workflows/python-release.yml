@@ -1,0 +1,173 @@
+name: python-release
+
+# Publishes the Python package. A protected tag python-vYYYY.M.D, or
+# python-vYYYY.M.D.postN, builds the wheel and sdist and attaches them to a
+# GitHub release that is not marked latest, so the latest release stays the
+# CLI. workflow_dispatch rehearses the same publish for a version you type.
+# The PyPI job stays disabled until the organization's account is unlocked.
+on:
+  push:
+    tags: ["python-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Public version YYYY.M.D or YYYY.M.D.postN"
+        required: true
+        type: string
+
+# The runners start under steam-run, which exports LD_PRELOAD (extest, 32-bit).
+env:
+  LD_PRELOAD: ""
+
+permissions:
+  contents: read
+
+jobs:
+  # No contents: write. This job builds and checks. It cannot publish.
+  verify:
+    name: build and verify
+    runs-on: [self-hosted, nixos]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate the public version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
+          else
+            version="${GITHUB_REF_NAME#python-v}"
+          fi
+          if ! [[ "$version" =~ ^[0-9]{4}\.[1-9][0-9]?\.[1-9][0-9]?(\.post[1-9][0-9]*)?$ ]]; then
+            echo "version must be YYYY.M.D or YYYY.M.D.postN, got: $version"
+            exit 1
+          fi
+          if [ "$EVENT_NAME" != "workflow_dispatch" ] && [ "$GITHUB_REF_NAME" != "python-v$version" ]; then
+            echo "tag $GITHUB_REF_NAME is not python-v$version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Python checks
+        run: |
+          nix develop --command bash -c 'set -euo pipefail
+          for name in python-lint python-format python-types python-unit python-dist; do
+            looprail-dev check "$name"
+          done'
+      - name: Build the release archives
+        env:
+          LOOPRAIL_PYTHON_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$LOOPRAIL_PYTHON_VERSION" =~ ^[0-9]{4}\.[1-9][0-9]?\.[1-9][0-9]?(\.post[1-9][0-9]*)?$ ]]; then
+            echo "refusing to build a version that is not public: $LOOPRAIL_PYTHON_VERSION"
+            exit 1
+          fi
+          out=$(nix build --impure --no-link --print-out-paths --expr '
+            let
+              flake = builtins.getFlake (toString ./.);
+              system = builtins.currentSystem;
+              pkgs = flake.inputs.nixpkgs.legacyPackages.${system};
+              pythonSrc = import ./nix/packages/looprail-python-src.nix { inherit pkgs; root = ./.; };
+              version = builtins.getEnv "LOOPRAIL_PYTHON_VERSION";
+            in
+            import ./nix/packages/looprail-python-dist.nix {
+              inherit pkgs pythonSrc version;
+              release = true;
+            }
+          ')
+          mkdir -p dist
+          cp "$out"/*.whl "$out"/*.tar.gz dist/
+          (cd dist && sha256sum ./*.whl ./*.tar.gz > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: python-dist
+          path: dist/
+          if-no-files-found: error
+
+  # The only job that can create a release. It publishes the bytes verify built.
+  publish:
+    name: GitHub release
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: python-dist
+          path: dist
+      - name: Check the digests
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS
+      - name: Publish the GitHub release
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION" =~ ^[0-9]{4}\.[1-9][0-9]?\.[1-9][0-9]?(\.post[1-9][0-9]*)?$ ]]; then
+            echo "refusing to publish a version that is not public: $VERSION"
+            exit 1
+          fi
+          tag="python-v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag already exists"
+            exit 1
+          fi
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then
+              echo "tag $tag already exists"
+              exit 1
+            fi
+          fi
+          gh release create "$tag" \
+            --title "looprail Python $VERSION" \
+            --latest=false \
+            --target "$GITHUB_SHA" \
+            --notes "Python package ${VERSION}. The wheel has no runtime dependency. Check SHA256SUMS, then install the wheel from this release." \
+            dist/*
+          gh release view "$tag" --json isLatest,tagName --jq 'if .isLatest then "marked latest" else "not latest" end'
+
+  # Disabled until the organization's PyPI account is unlocked. Delete `if: false`
+  # once a Trusted Publisher is pending for SkyG-Org/LoopRail, this workflow
+  # file and the protected pypi environment. The job stores no PyPI token.
+  # It publishes the same wheel and sdist the GitHub release attached.
+  pypi:
+    name: PyPI
+    if: false
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: pypi
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: python-dist
+          path: dist
+      - name: Check the digests
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS
+      - name: Leave the checksum file out of the upload
+        run: rm dist/SHA256SUMS
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist
+          attestations: true

@@ -507,18 +507,62 @@ def "test relevant takes a source and what is below a source folder, and nothing
 
 def "test nix-build builds the release and the site, from every file they read" [] {
   let top = ^git rev-parse --show-toplevel | str trim
-  assert equal (go-packages $top nix_build) [looprail looprail-release looprail-site]
+  assert equal (go-packages $top nix_build) [looprail looprail-release looprail-site looprail-python looprail-python-dist]
   let sources = go-packages $top nix_build_sources
   let inputs = [
     flake.nix flake.lock looprail/go.mod looprail/go.sum looprail/cmd/looprail/main.go looprail/looprail.schema.json
     nix/packages/looprail.nix nix/packages/looprail-release.nix nix/packages/release-targets.json
     nix/packages/looprail-site.nix nix/packages/version.nix nix/packages/install.sh looprail/sitegen/main.go
+    nix/packages/looprail-python.nix nix/packages/looprail-python-dist.nix nix/packages/looprail-python-src.nix
+    nix/packages/python-tools.nix python/pyproject.toml python/src/looprail/protocol.py
     site/templates/layout.html docs/examples/tidy/tidy.toml assets/diagrams/runs.svg
   ]
   for file in $inputs {
     assert ($top | path join $file | path exists) $"($file) is not in the checkout"
     assert (relevant $sources $file) $"nix-build skips a change to ($file)"
   }
+}
+
+def "test python fixers are in the go group before generated" [] {
+  let names = fixers-of (fixers) go
+  let at = {|name|
+    let hit = $names | enumerate | where {|e| $e.item == $name }
+    if ($hit | is-empty) { error make --unspanned { msg: $"($name) is not in the go group" } }
+    $hit.index | first
+  }
+  assert ((do $at python-lint) < (do $at python-format))
+  assert ((do $at python-format) < (do $at generated))
+  assert equal ((fixers).python-lint.group) go
+  assert equal ((fixers).python-lint.check) python-lint
+  assert equal ((fixers).python-format.check) python-format
+  assert equal ((registry).python-lint.tier) commit
+  assert equal ((registry).python-format.tier) commit
+  assert equal ((registry).python-types.tier) commit
+  assert equal ((registry).python-unit.tier) commit
+  assert equal ((registry).python-dist.tier) push
+}
+
+# A wheel tree the archive rules accept, then one wrong version and one extra file.
+def "test python-dist rejects a version mismatch and an unexpected file" [] {
+  let root = ^mktemp -d -t looprail-python-archive.XXXXXX | str trim
+  let info = $root | path join "looprail-2026.12.17.dist-info"
+  mkdir ($root | path join looprail) $info
+  "class X:\n    pass\n" | save ($root | path join looprail protocol.py)
+  "\n" | save ($root | path join looprail py.typed)
+  "__version__ = \"2026.12.17\"\n" | save ($root | path join looprail _version.py)
+  "" | save ($root | path join looprail __init__.py)
+  "License\n" | save ($info | path join LICENSE)
+  "Metadata-Version: 2.1\nName: looprail\nVersion: 2026.12.17\n" | save ($info | path join METADATA)
+  assert equal (python-archive-problems wheel $root "2026.12.17") []
+  "Metadata-Version: 2.1\nName: looprail\nVersion: 0.dev0\n" | save --force ($info | path join METADATA)
+  let mismatch = python-archive-problems wheel $root "2026.12.17" | str join "\n"
+  assert str contains $mismatch "version does not match"
+  "Metadata-Version: 2.1\nName: looprail\nVersion: 2026.12.17\n" | save --force ($info | path join METADATA)
+  mkdir ($root | path join docs)
+  "x\n" | save ($root | path join docs readme.md)
+  let extra = python-archive-problems wheel $root "2026.12.17" | str join "\n"
+  assert str contains $extra "docs/readme.md"
+  rm --recursive --force $root
 }
 
 def "test nix-build skips a change that reaches no source and refuses an untracked source" [] {
@@ -1638,6 +1682,8 @@ def main [] {
     { name: "every package in the packages file is in the checkout", run: { test every package in the packages file is in the checkout } }
     { name: "relevant takes a source and what is below a source folder, and nothing beside them", run: { test relevant takes a source and what is below a source folder, and nothing beside them } }
     { name: "nix-build builds the release and the site, from every file they read", run: { test nix-build builds the release and the site, from every file they read } }
+    { name: "python fixers are in the go group before generated", run: { test python fixers are in the go group before generated } }
+    { name: "python-dist rejects a version mismatch and an unexpected file", run: { test python-dist rejects a version mismatch and an unexpected file } }
     { name: "nix-build skips a change that reaches no source and refuses an untracked source", run: { test nix-build skips a change that reaches no source and refuses an untracked source } }
     { name: "nix-files finds the files of a worktree and skips the folders inside it", run: { test nix-files finds the files of a worktree and skips the folders inside it } }
     { name: "check --state records a failed result and exits 0", run: { test check --state records a failed result and exits 0 } }

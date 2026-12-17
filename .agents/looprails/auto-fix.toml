@@ -1,6 +1,6 @@
 [metadata]
 name = "Auto Fix"
-description = "Runs every auto-fix group at once: formats the code, tidies go.mod and regenerates the generated files."
+description = "Runs every auto-fix group at once: formats the code, tidies go.mod, formats Python and regenerates the generated files."
 spec_version = "1.0.0"
 
 [config]

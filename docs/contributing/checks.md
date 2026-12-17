@@ -26,6 +26,8 @@ Checks change nothing. To fix what they find (review the result yourself):
   | `go-format`   | `gofmt -w .` in `looprail/`                | `go`  | `go-format`    |
   | `tidy`        | `go mod tidy` in `looprail/`               | `go`  | `tidy`         |
   | `toml-format` | `tombi format --offline` on the TOML files | `go`  | `toml-format`  |
+  | `python-lint` | `ruff check --fix` on handwritten Python, not `protocol.py` | `go` | `python-lint` |
+  | `python-format` | `ruff format` on the same handwritten files | `go` | `python-format` |
   | `generated`   | `looprail-dev gen`                         | `go`  | `generated`    |
   | `nix-format`  | `nixpkgs-fmt` on the Nix files             | `nix` | `nix-format`   |
 
@@ -48,7 +50,11 @@ Checks change nothing. To fix what they find (review the result yourself):
 | `tidy`        | `go mod tidy -diff`, which rewrites nothing                                                                                                                                                                                                                                                                 |
 | `parity`      | The `internal/front/parity` tests but the page's replay: event coverage for each consumer, field provenance, replies, element coverage, the import rules and the MCP replay. [Front-end parity](#front-end-parity) says what each covers |
 | `structure`   | The `internal/structure` tests but `TestVocabulary*`: the copy census and the layer map. [The structure checks](structure.md) say what each fails on and how to answer it |
-| `generated`   | `TestSpecMatchesTheCommittedFiles` and three tests of the tracked files in `internal/cli`, and the `sitegen/guide` tests: the two schemas are current, the Spec page builds from the code and the guides, and the docs' links land. [The generated check](#the-generated-check) has the detail |
+| `python-lint` | `ruff check` on every file under `python/`, the generated module and the tests included, with annotation rules on functions |
+| `python-format` | `ruff format --check` on the same files |
+| `python-types` | `ty check` on `python/`, generated code and tests included, for Python 3.11, failing on a warning |
+| `python-unit` | `unittest` discovery under `python/tests/` on Python 3.11 and the Nix default interpreter |
+| `generated`   | Schema, guide and `docgen/python` tests: the schemas and `protocol.py` match their sources, and the Spec page builds. [The generated check](#the-generated-check) has the detail |
 | `format`      | `internal/docgen/specdoc`, `internal/spec`, `spec/rules`, `spec/tmpl`, `spec/schema` and `looprail/lrp` tests: schema matches loader, documented examples, load errors, field and rule coverage, LRP and migration parsing, and the breaking-LRP-needs-guide rule                                                        |
 | `std`         | The `internal/front/std`, `internal/protocol/events` and `internal/notify` tests: wire field coverage, accepted replies, the engine's JSON of a step and a failure, and what each recorded event notifies. The D-Bus sink's test starts a private `dbus-daemon`, and skips when it is not on `PATH` |
 | `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree, and a status shows the TUI's facts of each recorded run. `TestAnswersAreEveryToolAndRunResource`, `TestEachReplyGoesToALiveRunAsItsType` and the goldens of `testdata/runs/` are in [Front-end parity](#front-end-parity) |
@@ -58,7 +64,8 @@ Checks change nothing. To fix what they find (review the result yourself):
 | `structure-vocabulary` | `TestVocabulary*` in `internal/structure`, at the `push` tier because they type-check the packages they hold: the vocabulary owners. [The structure checks](structure.md#the-vocabulary-owners) say what it fails on |
 | `tooling`     | Runs every `*_test.nu` in `nix/dev/looprail-dev/`, which check the developer commands, the launcher's choice of scripts and its quoting of arguments, failure files, staged checks, Git hooks, completions, auto-fixes, package selection and LRP checks                                                                                 |
 | `looprails`   | Builds `looprail` from the checkout, then runs `looprail validate` from the root on every `*.toml` in `.agents/looprails/` and below `docs/examples/`, with the looprails each one runs. It names each file that does not load                                                                              |
-| `nix-build`   | `nix build --no-link --no-update-lock-file` of `…#looprail`, `…#looprail-release` and `…#looprail-site`, when what they are built from changed: the packages, the vendorHash, the cross-compiled release targets and the site, whose build gets the whole of `site/`, `docs/` and `assets/` |
+| `python-dist` | Builds the wheel and sdist in a temporary copy, checks their version and contents, and imports the wheel offline |
+| `nix-build`   | `nix build --no-link --no-update-lock-file` of `looprail`, `looprail-release`, `looprail-site`, `looprail-python` and `looprail-python-dist` when a file under `nix_build_sources` changed, `python/` included |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy                                                                                                                                                                                     |
 
 - The Go checks' packages and `-run` and `-skip` filters come from `nix/dev/go-packages.toml`, read from the checkout every time. A change that moves a Go package updates that file, with no need to re-enter `nix develop`. The `tooling` check fails when a path it lists is missing.
@@ -81,7 +88,7 @@ Checks change nothing. To fix what they find (review the result yourself):
 
 ### The generated check
 
-- The two JSON Schemas are the only generated files. `TestSpecMatchesTheCommittedFiles` fails when `looprail spec --json` or `looprail spec --std` does not print `looprail/looprail.schema.json` or `looprail/looprail-std.schema.json` byte for byte.
+- `looprail-gen` writes the two JSON Schemas and `python/src/looprail/protocol.py`. `TestSpecMatchesTheCommittedFiles` fails when `looprail spec --json` or `looprail spec --std` does not print its schema byte for byte. The tests in `internal/docgen/python` fail when `protocol.py` differs from a fresh generation, or a registered event or reply has no class.
 - The spec's pages and the reference (the MCP, protocol, telemetry and command line pages, the command line's an index and a section per command) are built in memory and written nowhere. The `sitegen/guide` tests build the Spec page from the checkout, so each failure [The spec page](site.md#the-spec-page) lists fails the check, a command's section that does not match its node's flags and exit codes among them.
 - `TestEveryGlossaryTermIsLinked` in `looprail/sitegen/guide/docs_test.go` checks every anchor of `site/mds/glossary.md` is linked from another guide, a page of `docs/` or `README.md`, and every such link names an anchor that exists. `TestRelativeLinksLeadToFiles`, in the same package, holds every relative link of `docs/`, `README.md` and `.agents/skills/` to a file that exists or a page the spec page holds, links in code blocks and absolute, other-site and pure-anchor targets excepted.
 - `TestNoTrackedFileHoldsTheRetiredName` fails when a tracked file holds the project's former name, in any case. `TestSourceDrawsOnTheOutputPackage` fails on a non-test file of `internal/cli` that writes an ANSI escape, imports lipgloss or writes a usage line of its own outside `help.go`, so the commands draw on `internal/front/ui`.
@@ -89,20 +96,11 @@ Checks change nothing. To fix what they find (review the result yourself):
 
 ### The web check
 
-- The page's own scripts are TypeScript, compiled in strict mode by the page's tsconfig when `go generate` runs.
-- `TestPageScriptsTypeCheck` type-checks the browser tests' scripts with `tsc --checkJs`. It checks them against the declarations `tsc` emits from the Expert page's TypeScript, and the tests' own globals in `testdata/test-globals.d.ts`. A script that calls what the root `looprail` does not have fails it, as `TestPageScriptsTypeCheckCatchesAnUnknownCall` shows. A missing `tsc` skips them, or fails them when `CI` is set.
-- `TestPagesDefineNoGlobalButTheRoot`: the pages `looprail render` writes and the live page define no global of their own but `looprail`, the root [ts/README.md](../../looprail/internal/front/ts/README.md#the-root) gives the reasons for.
-- `TestPageScriptsLint` and `TestPageScriptsLintCatchesEachRule` lint the pages' TypeScript under `looprail/internal/front/` with `biome` and `front/biome.json`: no `any` without a stated reason, no unused code, no floating promise, no `@ts-ignore`, namespace not `module`. The `html-sinks.grit` plugin holds every HTML sink to a static string and refuses `document.write`. `ts/common/markup.ts` is the one script it leaves out, and `TestEveryMarkupCallIsARowOfTheLintReadme` holds each call of it to a row of `front/lint/README.md`.
-- The tests hold the same files to the rules biome has no rule for: no `@ts-nocheck`, no source suppression but an `any` with its reason, `///` references only by path, and no literal character of the private use area, written as an escape such as `\uE000`. The rules live in `looprail/internal/front/lint/README.md`. A missing `biome` skips the tests, or fails them when `CI` is set. Like every test of the `web` check, CI runs them with the tests.
-- The page draws no graph, its links land, and its markup is balanced and carries every hook the scripts reach for.
-- In headless Chromium the page shows the Line view with its on_fail paths, the Setup view, step details, the filter, the chooser and the Theme dialog, whose choices survive a reload.
-- The live page draws the looprail from a `design` event and follows a faked run. It finds each element of the web inventory by its `data-el`. It shows a shell step's whole output, a `for_each` step's rows, the Setup limits and the status bar's Pause, Resume and Stop…, which asks first.
-- It covers the operator's note lines, trail and live work on a failure, and the failure bar and modal with its decision bar, keys and operator column. It also covers the shared modal shell (`TestLiveModal`), In and out (`TestLiveIO`), an editable fix, and Ask Operator and Self-reflect with their Stop. On the page `run --web` serves, the header shows the Simple page's Ask Operator control, which opens the Ask Operator view and, as Close Operator, leaves it (`TestLiveServedAskOperatorIsTheSimplePagesControl`).
-- Setup hides key values. The default live page shows recorded questions and failures, and draws a run whose looprail file was deleted.
-- The Simple page's tests replay trimmed real runs and check the Now strip, counts and time line at chosen points, the page drawn on the server, and the Steps panel of a pinned step of each kind and state. Edits of the replays add a failure that asks, a question while pinned and a resumed run with no earlier `output.log`. The panel's headings and classes must stay the Expert page's.
-- In headless Chromium, the Simple page's script swaps in a change and pins a stop with no reload, moving the focus to the panel and back. Fed events by render's `live-prelude.js`, the Expert page's scripts it carries open the request, failure, Stop and Outputs modals, and the value viewer and the `+n` inputs modal open above a modal: the header's row of inputs stays pressable above the scrim of an open modal. Render's `live-inputs.js` checks the same `+n` on the Expert page run `--web` serves, its inputs drawn from the view stream.
-- Each test binary runs its page tests in parallel tabs of one shared headless Chromium, as the doc comment of `internal/front/render/browsertest` says, which [Where code goes](development.md#where-code-goes) says how to read.
-- The site's tests are the tests of `looprail/sitegen/sitetest`, which build the site from `site/` and check every page: the header and footer, links, nothing loaded from another site, render's look, the release downloads, and each page in headless Chromium, as [The website](site.md#how-it-is-checked) says.
+- The page's scripts are TypeScript, compiled in strict mode when `go generate` runs. `TestPageScriptsTypeCheck` type-checks the browser tests with `tsc --checkJs` against the emitted declarations and `testdata/test-globals.d.ts`. A missing `tsc` skips them, or fails them when `CI` is set. `TestPageScriptsTypeCheckCatchesAnUnknownCall` shows a call the root does not have.
+- `TestPagesDefineNoGlobalButTheRoot` holds the pages to the root `looprail`. `TestPageScriptsLint` and `TestPageScriptsLintCatchesEachRule` lint `looprail/internal/front/` with `biome` and `front/biome.json`: no `any` without a reason, no unused code, no floating promise, no `@ts-ignore`, and static HTML sinks.
+- `ts/common/markup.ts` is left out. `TestEveryMarkupCallIsARowOfTheLintReadme` holds each call to a row of `front/lint/README.md`. The same files reject `@ts-nocheck`, any other suppression, a `///` reference that is not a path, and a private-use character. A missing `biome` skips them, or fails them when `CI` is set.
+- The page draws no graph, its links land, and its markup carries the hooks the scripts reach. In headless Chromium it shows the Line view, Setup, step details, the filter, the chooser and the Theme dialog, and the live page follows a faked run by `data-el`. It covers the operator, the failure bar and the modals `TestLiveModal`, `TestLiveIO` and `TestLiveServedAskOperatorIsTheSimplePagesControl`. Setup hides key values. One Chromium serves a binary's page tests in parallel, as `internal/front/render/browsertest` says.
+- The Simple page's tests replay trimmed runs and check the Now strip, the Steps panel and a pinned stop. The site's tests, in `looprail/sitegen/sitetest`, build the site and check every page, as [The website](site.md#how-it-is-checked) says.
 
 ## Front-end parity
 
@@ -255,7 +253,7 @@ A `core.hooksPath` that points at this repo's `.githooks` by an absolute path, t
 
 | Hook         | Runs                                                                                                                                                                                                  | On                                                  |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `naming`, `go-format`, `nix-format`, `toml-format`, `toml-lint`, `vet`, `staticcheck`, `tidy`, `parity` and `structure`, each with `--staged` | What is staged                                      |
+| `pre-commit` | `looprail-dev hook pre-commit` runs the `commit` tier with `--staged`, including `python-lint`, `python-format`, `python-types` and `python-unit` | What is staged |
 | `pre-push`   | `looprail-dev hook pre-push`: the `push` tier, every other check, then `looprail-dev test affected`                                                                                                   | The checkout as it is, uncommitted changes included |
 
 - Each check in the registry, `registry` in `nix/dev/looprail-dev/check.nu`, names its tier, and the registry is the only list of checks. The `tooling` check fails on a check with no tier or an unknown one, and so does each hook.
@@ -281,12 +279,12 @@ looprail-dev check tidy --staged
 
 **The Nix build.**
 
-- **What.** `nix-build` builds the packages `nix_build` names in `nix/dev/go-packages.toml`: `looprail`, `looprail-release` and `looprail-site`.
-- **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/`, `site/`, `docs/` and `assets/`, what the flake, the packages' filesets and the site generator's build read.
+- **What.** `nix-build` builds the packages `nix_build` names in `nix/dev/go-packages.toml`: `looprail`, `looprail-release`, `looprail-site`, `looprail-python` and `looprail-python-dist`.
+- **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/`, `python/`, `site/`, `docs/` and `assets/`.
 - **Compared to.** `--staged` compares what is staged to HEAD. Without it, as at pre-push, checks compare to the merge-base with origin/main plus local and untracked changes, falling back to HEAD.
 - **Staged.** The build uses a path flake of the export, with HEAD's commit timestamp as `lastModified` and the revision `dirty`.
 - **Standalone.** The check refuses an untracked file under those sources, because a Git-flake build would leave them out. Stage the inputs you have reviewed. Checks never stage for you.
-- **To build regardless,** run `nix build .#looprail .#looprail-release .#looprail-site`.
+- **To build regardless,** run `nix build .#looprail .#looprail-release .#looprail-site .#looprail-python .#looprail-python-dist`.
 - **Hash mismatch.** After a dependency change causes one, review the update, then set `vendorHash` in `flake.nix` to the reported `got:` hash.
 - **Tests.** Nix packaging skips them, so the contract and affected tests run separately.
 

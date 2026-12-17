@@ -2,6 +2,7 @@
 { nixpkgs, system, looprail, looprailDev }:
 let
   pkgs = nixpkgs.legacyPackages.${system};
+  pythonTools = import ../packages/python-tools.nix { inherit pkgs; };
   # claude-agent-acp runs Claude Code, which is unfree.
   claudeAgentAcp = import ../packages/claude-agent-acp.nix {
     pkgs = import nixpkgs {
@@ -69,6 +70,12 @@ pkgs.mkShell {
     biome
     # The pi extension's log readers run under node in its tests.
     nodejs
+    # Python 3.11 and the default interpreter, plus the build, lint and type
+    # checkers. The package derivations import python-tools.nix for the same ones.
+    pythonTools.python
+    pythonTools.python311
+    pythonTools.ruff
+    pythonTools.ty
   ] ++ lib.optionals stdenv.hostPlatform.isLinux [
     # The web check exercises the static and live pages in headless Chromium.
     chromium

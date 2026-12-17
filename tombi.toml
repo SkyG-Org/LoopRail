@@ -21,3 +21,9 @@ path = "https://skyg-org.github.io/LoopRail/looprail-1.schema.json"
 include = [
   ".agents/looprails/**/*.toml",
 ]
+
+# The bundled pyproject schema references hatch, ruff and ty schemas this
+# Tombi build does not ship. Offline lint treats that as an error.
+[[schemas]]
+path = "nix/dev/pyproject.schema.json"
+include = ["python/pyproject.toml"]

@@ -1,0 +1,6 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Stand-in for python/pyproject.toml. Tombi's bundled pyproject schema references the hatch, ruff and ty schemas, which that build does not ship, and offline lint fails on those references.",
+  "type": "object",
+  "additionalProperties": true
+}

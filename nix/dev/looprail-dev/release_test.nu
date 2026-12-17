@@ -16,11 +16,17 @@ def repo [] {
   $dir
 }
 
-# The versions version.nix gives a flake of DATE, its lastModifiedDate, and REV.
-def versions-of [date: string, rev: string] {
+# The versions version.nix gives a flake of DATE, its lastModifiedDate, and the
+# rev fields of REV, such as shortRev or dirtyShortRev. An empty REV is no rev.
+def versions-with [date: string, rev: record] {
   let file = $looprail_dev | path join .. .. packages version.nix | path expand
-  let expr = $"builtins.toJSON \(import ($file) { lastModifiedDate = \"($date)\"; shortRev = \"($rev)\"; }\)"
+  let body = $rev | columns | each {|key| $"($key) = \"($rev | get $key)\";" } | str join " "
+  let expr = $"builtins.toJSON \(import ($file) { lastModifiedDate = \"($date)\"; ($body) }\)"
   ^nix eval --impure --raw --expr $expr | from json
+}
+
+def versions-of [date: string, rev: string] {
+  versions-with $date { shortRev: $rev }
 }
 
 def "test both version forms are semver with no leading zeros, and dev sorts below stable" [] {
@@ -35,6 +41,13 @@ def "test both version forms are semver with no leading zeros, and dev sorts bel
   assert equal (semver-compare "2026.1.2+aaaaaaa" "2026.1.2+bbbbbbb") 0 "the commit does not count"
   assert error { semver "2026.01.02+e67c989" }
   assert error { semver "2026.11.24-145529-e0fc31b+" }
+  assert equal $v.python "2026.1.2.dev0+ge67c989"
+  let dirty = versions-with "20260102030405" { dirtyShortRev: "e67c989-dirty" }
+  assert equal $dirty.stable "2026.1.2+e67c989-dirty"
+  assert equal $dirty.python "2026.1.2.dev0+ge67c989.dirty"
+  let none = versions-with "20260102030405" {}
+  assert equal $none.stable "2026.1.2+dirty"
+  assert equal $none.python "2026.1.2.dev0+dirty"
 }
 
 def "test only a stable version of HEAD is a release version" [] {

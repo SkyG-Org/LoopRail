@@ -39,7 +39,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 ## Where code goes
 
 - `looprail/`: the Go code, and where `go` commands run. It is the repo's only Go module.
-- `looprail/cmd/`: the binaries, `looprail` and `looprail-gen`, which writes the two JSON Schemas.
+- `looprail/cmd/`: the binaries, `looprail` and `looprail-gen`, which writes the two JSON Schemas and the Python protocol module.
 - `looprail/internal/spec`: the looprail file format.
 - `looprail/internal/agent/`: the agent harnesses and sessions.
 - `looprail/internal/run/`: running a looprail, which `internal/runner` starts.
@@ -47,6 +47,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 - `looprail/lrp`: the LRPs and the migration guides, as [Proposals in the code](#proposals-in-the-code) says.
 - `looprail/sitegen/`: the site generator, which [The website](site.md) covers.
 - `looprail/bgtask` and `looprail/lrinfo`: outside `internal/`, because another repo imports them.
+- `python/`: the `looprail` Python package. Its layout, version and release are [The Python package](#the-python-package).
 - `nix/` and `flake.nix`: the Nix files. `nix/dev/looprail-dev/` is `looprail-dev`: one nushell module per use, and the helpers several uses share in `shared.nu`.
 - `.githooks/`: the Git hooks, which call `looprail-dev hook`, as [Git hooks](checks.md#git-hooks) says.
 - `README.md`, `CONTRIBUTING.md` and `docs/`: the pitch, the way in for human contributors, the maintainers' docs and the examples, as [Updating the docs](updating-docs.md#the-layout) lays out.
@@ -89,6 +90,18 @@ A version is semver: `YYYY.M.D+<short commit>` for a stable release, such as `20
 - `looprail-release` (`nix/packages/looprail-release.nix`) builds the static binary of each target in `nix/packages/release-targets.json`, stamped with the stable form, and their `SHA256SUMS`. The release attaches its output, and the site's page and `install.sh` download it from the latest release, as [The website](site.md) says.
 - Telemetry stays off for `dev`, a `-dev` version and one ending in `-dirty`.
 - Don't hardcode a version anywhere.
+
+### The Python package
+
+`python/` is the `looprail` distribution, in a src layout, so a test cannot import an uninstalled checkout. `python/src/looprail/__init__.py` exports `__version__`. `protocol.py` is generated. `py.typed` marks the package typed. It has no runtime dependency. The installed `looprail` command is a prerequisite for running a looprail. The client that drives a run is a later change.
+
+`nix/packages/version.nix` adds `python` beside the CLI versions, which stay as they are. A local build is `YYYY.M.D.dev0+g<shortrev>`. A dirty rev replaces `-` with `.`, so the label stays a PEP 440 local version. With no rev it is `YYYY.M.D.dev0+dirty`.
+
+A release is the commit's UTC date, `day`, as `YYYY.M.D`, then `.post1` and so on for another release that day. `nix/packages/looprail-python-dist.nix` takes that public version when `release` is true, and refuses a development stamp. The git copy of `_version.py` stays `0.dev0`. The stamp is written only in the temporary copy the archives are built from. The CLI's `+rev` is a local version a public upload rejects, so the Python release version omits it and the release keeps the commit.
+
+GitHub Releases is the channel. `.github/workflows/python-release.yml` runs on a protected `python-vYYYY.M.D` tag, and on a manual rehearsal. It builds the wheel and sdist, checks `SHA256SUMS`, and publishes a release titled `looprail Python <version>` that is not marked latest, so the latest release stays the CLI. Install from the asset URL, as [the package page](../../python/README.md) says.
+
+The PyPI job in that workflow is disabled until the organization's account is unlocked. It uses Trusted Publishing and attestations in the protected `pypi` environment, and it stores no token. A publisher has to be pending for this repository, the workflow file and that environment.
 
 ### Releasing
 
@@ -171,13 +184,14 @@ Tests stay small and few. What costs time is what a test starts: each fake agent
 
 ## Generated files
 
-The two JSON Schemas, `looprail/looprail.schema.json` and `looprail/looprail-std.schema.json`, are the only generated files. `looprail/cmd/looprail-gen` writes them, and `looprail-dev gen` runs it. Run it after a change to a schema's source, commit what it rewrites, and never edit a schema by hand.
+`looprail-gen` writes the generated files, and `looprail-dev gen` runs it. Run it after a change to a source, commit what it rewrites, and never edit a generated file by hand. The files are `looprail/looprail.schema.json`, `looprail/looprail-std.schema.json` and `python/src/looprail/protocol.py`.
 
 [`nix/dev/generated-files.toml`](../../nix/dev/generated-files.toml) lists each with the source it is generated from. `looprail-dev scope` reads it to refuse a plan that names a generated file, and `looprail-dev gen --help` points to it.
 
 - `TestTheManifestListsWhatTheGeneratorWrites`, in `looprail/cmd/looprail-gen/`, fails when the manifest and what the generator writes differ, or when it writes a page. A change that makes the generator write a new file adds its entry there.
-- `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one. [The generated check](checks.md#the-generated-check) holds each schema to what `looprail spec` prints.
-- `looprail/looprail-std.schema.json`, which `looprail spec --std` prints, is the JSON Schema of the protocol's lines, from the files of `internal/protocol/events` through its `schema.go`. Each line's type is reflected, and each field's doc becomes its description. A field with no doc, or a doc of no field, fails the generator. Run `nix/dev/std-schema-models.sh` by hand after a change to a line's shape. It needs `uv`, and fails when `datamodel-codegen` cannot make pydantic models from the schema, or types as `Any` a field the schema gives a shape. CI does not run it.
+- `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one. [The generated check](checks.md#the-generated-check) holds each schema to what `looprail spec` prints, and `protocol.py` to a fresh generation.
+- `looprail/looprail-std.schema.json`, which `looprail spec --std` prints, is the JSON Schema of the protocol's lines, from the files of `internal/protocol/events` through its `schema.go`. Each line's type is reflected, and each field's doc becomes its description. A field with no doc, or a doc of no field, fails the generator.
+- `looprail/internal/docgen/python` reads those bytes and writes `protocol.py`: one frozen dataclass for each event and reply. Its tests fail when the module drifts, when generation is not repeatable, or when a shaped field is typed as open JSON. An unsupported schema shape fails with the schema path.
 
 The spec and the reference are no files. `looprail spec` serves the spec's pages from memory, and the site's build makes both into its Spec page, as [The spec page](site.md#the-spec-page) says. Link either by its address on the site, such as `https://looprails.skyg.ca/guide/#cli`.
 
