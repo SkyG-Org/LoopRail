@@ -644,6 +644,19 @@ def "test python-dist rejects a version mismatch and an unexpected file" [] {
   rm --recursive --force $root
 }
 
+# The check itself builds a copy of python/ and the license, and fails when
+# the archives hold a file the rules do not name.
+def "test the python-dist check builds the package and fails on an unexpected file" [] {
+  let top = repo
+  let checkout = $looprail_dev | path join .. .. .. | path expand
+  ^cp -a ($checkout | path join python) ($top | path join python)
+  ^cp -a ($checkout | path join LICENSE) ($top | path join LICENSE)
+  assert equal (run-checks $top [python-dist]) []
+  "VALUE = 1\n" | save ($top | path join python/src/looprail/extra.py)
+  assert equal (run-checks $top [python-dist]) [python-dist]
+  rm --recursive --force $top
+}
+
 def "test nix-build skips a change that reaches no source and refuses an untracked source" [] {
   let top = repo
   mkdir ($top | path join nix/dev) ($top | path join site)
@@ -1766,6 +1779,7 @@ def main [] {
     { name: "a staged python check ignores an unstaged edit", run: { test a staged python check ignores an unstaged edit } }
     { name: "auto-fix rewrites handwritten python once and leaves protocol.py", run: { test auto-fix rewrites handwritten python once and leaves protocol.py } }
     { name: "python-dist rejects a version mismatch and an unexpected file", run: { test python-dist rejects a version mismatch and an unexpected file } }
+    { name: "the python-dist check builds the package and fails on an unexpected file", run: { test the python-dist check builds the package and fails on an unexpected file } }
     { name: "nix-build skips a change that reaches no source and refuses an untracked source", run: { test nix-build skips a change that reaches no source and refuses an untracked source } }
     { name: "nix-files finds the files of a worktree and skips the folders inside it", run: { test nix-files finds the files of a worktree and skips the folders inside it } }
     { name: "check --state records a failed result and exits 0", run: { test check --state records a failed result and exits 0 } }

@@ -625,57 +625,20 @@ def python-unit [c: record] {
   cd $back
 }
 
-# Builds the wheel and sdist from a stamped copy, then checks them. The
-# fixture version is public, so a dev stamp left in the copy fails the check.
+# Builds the wheel and sdist from a stamped copy, then checks them, with the
+# same python-archive.py build the Nix package runs. The fixture is a release
+# of its own day, so a dev stamp left in the copy fails the check.
 def python-dist [c: record] {
   let py = python-tool python3
   let version = "2026.12.17"
   let work = python-work dist
   let src = $work | path join src
-  mkdir $src ($work | path join home)
-  let py = $c.root | path join python
-  ^cp -a $"($py)/." $src
+  mkdir $src
+  ^cp -a $"($c.root | path join python)/." $src
   ^cp -a ($c.root | path join LICENSE) ($src | path join LICENSE)
-  let version_file = $src | path join src looprail _version.py
-  let before = open --raw $version_file
-  if not ($before | str contains '__version__ = "0.dev0"') {
-    error make --unspanned { msg: "_version.py has no 0.dev0 literal to stamp" }
+  with-env (python-env $work | merge { HOME: $work }) {
+    logged $c $py -P $python_archive_script build $src $version $version | ignore
   }
-  $before | str replace '__version__ = "0.dev0"' $"__version__ = \"($version)\"" | save --force $version_file
-  let smoke = '
-import sys
-import looprail
-import importlib.metadata as m
-reqs = m.requires("looprail")
-if reqs:
-    raise SystemExit("runtime requirement: %s" % reqs)
-got = looprail.__version__
-if got != sys.argv[1]:
-    raise SystemExit("imported %s, want %s" % (got, sys.argv[1]))
-'
-  $smoke | save ($work | path join smoke.py)
-  let back = $env.PWD
-  cd $src
-  try {
-    with-env (python-env $work | merge { HOME: ($work | path join home) }) {
-      logged $c $py -m build --no-isolation --sdist --outdir dist . | ignore
-      let tar = glob ($src | path join dist "*.tar.gz") | first
-      logged $c $py -m build --no-isolation --wheel --outdir dist $tar | ignore
-      logged $c $py -P $python_archive_script dist ($src | path join dist) $version | ignore
-      let site = $work | path join site
-      mkdir $site
-      let wheel = glob ($src | path join dist "*.whl") | first
-      cd ($work | path join home)
-      with-env { PYTHONPATH: $site } {
-        logged $c $py -m pip install --no-index --no-deps --target $site $wheel | ignore
-        logged $c $py -P ($work | path join smoke.py) $version | ignore
-      }
-    }
-  } catch {|e|
-    cd $back
-    error make --unspanned { msg: $e.msg }
-  }
-  cd $back
 }
 
 # The hook tiers, in the order the hooks run: the commit tier is fast and

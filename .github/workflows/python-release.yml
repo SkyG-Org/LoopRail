@@ -4,6 +4,7 @@ name: python-release
 # python-vYYYY.M.D.postN, builds the wheel and sdist and attaches them to a
 # GitHub release that is not marked latest, so the latest release stays the
 # CLI. workflow_dispatch rehearses the same publish for a version you type.
+# Either way the commit must be on main, so no other branch's code is released.
 # The PyPI job stays disabled until the organization's account is unlocked.
 on:
   push:
@@ -30,7 +31,6 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      actions: write
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -38,6 +38,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Check the commit is on main
+        run: |
+          set -euo pipefail
+          # fetch-depth 0 fetched every branch, so origin/main is here.
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "$GITHUB_SHA is not on main: release only commits main holds"
+            exit 1
+          fi
+      # python-release-version in release.nu is the one check of the version:
+      # it must be the commit's day, or the next .postN of it.
       - name: Validate the public version
         id: version
         env:
@@ -51,10 +61,6 @@ jobs:
             version="$INPUT_VERSION"
           else
             version="${GITHUB_REF_NAME#python-v}"
-          fi
-          if ! [[ "$version" =~ ^[0-9]{4}\.[1-9][0-9]?\.[1-9][0-9]?(\.post[1-9][0-9]*)?$ ]]; then
-            echo "version must be YYYY.M.D or YYYY.M.D.postN, got: $version"
-            exit 1
           fi
           if [ "$EVENT_NAME" != "workflow_dispatch" ] && [ "$GITHUB_REF_NAME" != "python-v$version" ]; then
             echo "tag $GITHUB_REF_NAME is not python-v$version"
@@ -72,20 +78,13 @@ jobs:
           for name in python-lint python-format python-types python-unit python-dist; do
             looprail-dev check "$name"
           done'
+      # The release derivation refuses a version that is not the day or a post of it.
       - name: Build the release archives
         env:
           LOOPRAIL_PYTHON_VERSION: ${{ steps.version.outputs.version }}
           LOOPRAIL_PYTHON_DAY: ${{ steps.version.outputs.day }}
         run: |
           set -euo pipefail
-          if ! [[ "$LOOPRAIL_PYTHON_VERSION" =~ ^[0-9]{4}\.[1-9][0-9]?\.[1-9][0-9]?(\.post[1-9][0-9]*)?$ ]]; then
-            echo "refusing to build a version that is not public: $LOOPRAIL_PYTHON_VERSION"
-            exit 1
-          fi
-          if [ "$LOOPRAIL_PYTHON_DAY" = "" ]; then
-            echo "refusing to build a release with no commit day"
-            exit 1
-          fi
           out=$(nix build --impure --no-link --print-out-paths --expr '
             let
               flake = builtins.getFlake (toString ./.);
@@ -133,10 +132,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          if ! [[ "$VERSION" =~ ^[0-9]{4}\.[1-9][0-9]?\.[1-9][0-9]?(\.post[1-9][0-9]*)?$ ]]; then
-            echo "refusing to publish a version that is not public: $VERSION"
-            exit 1
-          fi
           tag="python-v$VERSION"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "release $tag already exists"

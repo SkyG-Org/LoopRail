@@ -276,25 +276,25 @@ To run a hook's checks yourself:
 looprail-dev hook pre-commit
 looprail-dev check tidy --staged
 ```
+
 **The staged export.**
 
 - Each check exports the staged files with `git checkout-index` to an emptied folder, `looprail-staged/<checkout hash>/<check>` in `$XDG_CACHE_HOME` or `~/.cache`. Untracked files and unstaged edits cannot make it pass.
 - The folder is the same on every run, because `go vet` and `staticcheck` cache their results by path. Two staged runs of one check in one checkout at once share it.
 - The export changes nothing in your checkout and is removed afterwards. To test work in progress, run `looprail-dev check all`.
 - Stage new check tooling before you try its staged form. Do not change what is staged while a hook runs.
-- Ignored local caches and config are missing from the export, so checks must not need them.
-- Git submodules are not exported.
+- Ignored local caches, config and Git submodules are missing from the export, so checks must not need them.
+
 **The Nix build.**
 
-- **What.** `nix-build` builds the packages `nix_build` names in `nix/dev/go-packages.toml`: `looprail`, `looprail-release`, `looprail-site`, `looprail-python` and `looprail-python-dist`.
+- **What.** `nix-build` builds the packages `nix_build` names in `nix/dev/go-packages.toml`: `looprail`, `looprail-release`, `looprail-site`, `looprail-python` and `looprail-python-dist`. To build them regardless, run `nix build` on each.
 - **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/`, `python/`, `site/`, `docs/` and `assets/`.
 - **Compared to.** `--staged` compares what is staged to HEAD. Without it, as at pre-push, checks compare to the merge-base with origin/main plus local and untracked changes, falling back to HEAD.
 - **Staged.** The build uses a path flake of the export, with HEAD's commit timestamp as `lastModified` and the revision `dirty`.
 - **Standalone.** The check refuses an untracked file under those sources, because a Git-flake build would leave them out. Stage the inputs you have reviewed. Checks never stage for you.
-- **To build regardless,** run `nix build .#looprail .#looprail-release .#looprail-site .#looprail-python .#looprail-python-dist`.
 - **Hash mismatch.** After a dependency change causes one, review the update, then set `vendorHash` in `flake.nix` to the reported `got:` hash.
 - **Tests.** Nix packaging skips them, so the contract and affected tests run separately.
+
 **Limits.**
 
-- The first run may fetch a lot. It can be slow, or fail without network or cache access.
-- A successful build proves the current platform only. Hooks are local and can be skipped. They are not a server-side merge check or a security boundary.
+- The first run may fetch a lot. It can be slow, or fail without network or cache access. A successful build proves the current platform only. Hooks are local and can be skipped. They are not a server-side merge check or a security boundary.

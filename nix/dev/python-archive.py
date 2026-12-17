@@ -7,12 +7,36 @@ check both run this file, so the rules live in one place.
 
     python-archive.py dist DIST VERSION
         DIST holds one wheel and one sdist. Prints one problem per line.
+
+    python-archive.py build SRC VERSION [DAY]
+        SRC is a writable copy of python/ with the license beside
+        pyproject.toml. Stamps VERSION into its _version.py, builds the sdist
+        and then the wheel from the sdist into SRC/dist, checks both, installs
+        the wheel offline into a temporary target and imports it outside SRC.
+        With DAY, a release, VERSION must be DAY or DAY.postN.
 """
 
+import os
+import re
+import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path
+
+UNSTAMPED = '__version__ = "0.dev0"'
+
+SMOKE = """
+import sys
+import importlib.metadata as m
+import looprail
+reqs = m.requires("looprail")
+if reqs:
+    raise SystemExit("runtime requirement: %s" % reqs)
+if looprail.__version__ != sys.argv[1]:
+    raise SystemExit("imported %s, want %s" % (looprail.__version__, sys.argv[1]))
+"""
 
 
 def forbidden(name):
@@ -178,9 +202,50 @@ def dist_problems(dist, version):
     return found
 
 
+def release_problem(version, day):
+    if re.fullmatch(re.escape(day) + r"(\.post[1-9][0-9]*)?", version):
+        return None
+    return f"{version} is not {day} or {day}.postN"
+
+
+def run(*args, **kwargs):
+    subprocess.run([sys.executable, *args], check=True, **kwargs)
+
+
+def build(src, version, day=None):
+    if day is not None:
+        problem = release_problem(version, day)
+        if problem:
+            return [problem]
+    src = Path(src)
+    version_file = src / "src" / "looprail" / "_version.py"
+    text = version_file.read_text()
+    if UNSTAMPED not in text:
+        return [f"{version_file} has no {UNSTAMPED} literal to stamp"]
+    version_file.write_text(text.replace(UNSTAMPED, f'__version__ = "{version}"'))
+    dist = src / "dist"
+    run("-m", "build", "--no-isolation", "--sdist", "--outdir", str(dist), str(src))
+    sdists = list(dist.glob("*.tar.gz"))
+    if len(sdists) != 1:
+        return [f"want one sdist, got {sdists}"]
+    run("-m", "build", "--no-isolation", "--wheel", "--outdir", str(dist), str(sdists[0]))
+    found = dist_problems(dist, version)
+    if found:
+        return found
+    with tempfile.TemporaryDirectory() as away:
+        site = Path(away) / "site"
+        wheel = next(dist.glob("*.whl"))
+        run("-m", "pip", "install", "--no-index", "--no-deps", "--target", str(site), str(wheel))
+        env = dict(os.environ, PYTHONPATH=str(site), HOME=away)
+        run("-P", "-c", SMOKE, version, cwd=away, env=env)
+    return []
+
+
 def main(argv):
     if len(argv) == 4 and argv[0] == "files":
         found = tree_problems(argv[1], argv[2], argv[3])
+    elif len(argv) in (3, 4) and argv[0] == "build":
+        found = build(*argv[1:])
     elif len(argv) == 3 and argv[0] == "dist":
         found = dist_problems(argv[1], argv[2])
     else:

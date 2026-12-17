@@ -108,17 +108,9 @@ export def last-release [releases: list] {
 # DAY. The next is DAY.postN, one higher than the highest post of that day,
 # and a bare DAY counts as zero. A version of another day, or a skipped
 # post, fails. 2026.1.2 is not a prefix of 2026.1.20.
+# DAY comes from commit-date, so the next version is always well formed, and
+# VERSION must equal it: no pattern of the version is repeated here.
 export def python-release-version [version: string, day: string, tags: list<string>] {
-  if not ($day =~ '^[0-9]{4}\.[1-9][0-9]?\.[1-9][0-9]?$') {
-    error make --unspanned { msg: $"($day) is not a commit day." }
-  }
-  if not ($version =~ '^[0-9]{4}\.[1-9][0-9]?\.[1-9][0-9]?(\.post[1-9][0-9]*)?$') {
-    error make --unspanned { msg: $"($version) is not YYYY.M.D or YYYY.M.D.postN." }
-  }
-  let date = $version | str replace --regex '\.post[1-9][0-9]*$' ''
-  if $date != $day {
-    error make --unspanned { msg: $"($version) is not a release of ($day)." }
-  }
   let numbers = $tags | each {|tag|
     let bare = $tag | str replace --regex '^python-v' ''
     if $bare == $day { return 0 }
