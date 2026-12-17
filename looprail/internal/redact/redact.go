@@ -1,12 +1,16 @@
 // Package redact hides secrets from text the operator reads: the run's own
 // secret values, exactly, as [env.NAME], through the function a caller
-// gives, and text that looks like a secret, as [redacted]. It is best
-// effort: a secret in no known shape and not the run's own stays.
-// redacttest holds the fixture its callers' tests read.
+// gives, which Exact makes, and text that looks like a secret, as
+// [redacted]. It is best effort: a secret in no known shape and not the
+// run's own stays. redacttest holds the fixture its callers' tests read.
 package redact
 
 import (
+	"cmp"
+	"encoding/json"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -106,4 +110,50 @@ func secretValue(s string, sep, sepEnd int, v string) bool {
 		return false
 	}
 	return true
+}
+
+// Exact is the replacer that hides the run's own secrets: values, a
+// variable's name to its value, each as [env.NAME], and labelled, a value
+// to its label, each as [label], with the length of the longest text it
+// replaces. Each value is hidden as it is and in the forms JSON, a query
+// and a path escape it to, so text that repeats it escaped hides it too. A
+// value of both is hidden as the variable. A longer text is hidden first,
+// so a value that holds another is hidden whole.
+func Exact(values, labelled map[string]string) (*strings.Replacer, int) {
+	type form struct{ text, shown string }
+	var forms []form
+	add := func(v, shown string) {
+		if v == "" {
+			return
+		}
+		forms = append(forms, form{v, shown})
+		quoted, _ := json.Marshal(v)
+		for _, f := range []string{string(quoted[1 : len(quoted)-1]), url.QueryEscape(v), url.PathEscape(v)} {
+			if f != v {
+				forms = append(forms, form{f, shown})
+			}
+		}
+	}
+	env := map[string]bool{}
+	for n, v := range values {
+		add(v, "env."+n)
+		env[v] = true
+	}
+	for v, label := range labelled {
+		if !env[v] {
+			add(v, label)
+		}
+	}
+	slices.SortFunc(forms, func(a, b form) int {
+		return cmp.Or(cmp.Compare(len(b.text), len(a.text)), strings.Compare(a.text, b.text))
+	})
+	longest := 0
+	if len(forms) > 0 {
+		longest = len(forms[0].text)
+	}
+	pairs := make([]string, 0, 2*len(forms))
+	for _, f := range forms {
+		pairs = append(pairs, f.text, "["+f.shown+"]")
+	}
+	return strings.NewReplacer(pairs...), longest
 }
