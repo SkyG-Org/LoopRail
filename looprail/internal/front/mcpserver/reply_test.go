@@ -160,7 +160,10 @@ func TestEachReplyGoesToALiveRunAsItsType(t *testing.T) {
 				r.write(`{"event":"proceed","dir":"/runs/r-1","why":"the brief changed"}`)
 				return
 			}
-			r.write(`{"event":"run","state":"running","controls":true,"operator":true}`,
+			r.write(`{"event":"authorize","id":"authorize-1","file":"a.toml","redirect":"http://127.0.0.1:33418/callback","servers":[{"name":"tracker","url":"https://mcp.example.com/mcp","state":"failed","error":"access_denied"}]}`)
+		case *events.AuthorizeReply:
+			r.write(`{"event":"closed","id":"`+v.Authorize.Form+`"}`,
+				`{"event":"run","state":"running","controls":true,"operator":true}`,
 				`{"event":"operator_work","queue":[{"id":"t1","kind":"note",`+queued+`}]}`,
 				`{"event":"question","id":"q1","step":"a","ask":"Go on?"}`,
 				`{"event":"question","id":"q2","step":"b","ask":"Which?"}`)
@@ -277,7 +280,10 @@ func TestEachReplyGoesToALiveRunAsItsType(t *testing.T) {
 	if got := status("provide_looprail_input", with("id", "checkpoint", "continue", true)); pendingIDs(got) != "proceed" {
 		t.Errorf("after the checkpoint, pending %q", pendingIDs(got))
 	}
-	status("provide_looprail_input", with("id", "proceed", "continue", true))
+	if got := status("provide_looprail_input", with("id", "proceed", "continue", true)); pendingIDs(got) != "authorize-1" || got.Pending[0].Authorize == nil || !strings.Contains(got.Pending[0].Ask, "access_denied") {
+		t.Errorf("after the proceed, pending %q: %+v", pendingIDs(got), got.Pending)
+	}
+	status("provide_looprail_input", with("authorize", map[string]any{"action": "retry"}))
 	// The run event that starts the steps comes before the questions.
 	waitfor.WaitFor(t, "the questions", func() bool {
 		got := status("get_looprail_status", with("wait_seconds", 0))
@@ -335,7 +341,7 @@ func TestEachReplyGoesToALiveRunAsItsType(t *testing.T) {
 		kinds = append(kinds, fmt.Sprintf("%s %s", l.Name, reflect.TypeOf(l.Value).Elem().Name()))
 	}
 	want := []string{"migrate MigrateReply", "confirm ConfirmReply", "inputs InputsReply", "continue ContinueReply", "continue ContinueReply",
-		"answer AnswerReply", "answer AnswerReply", "control ControlReply", "control ControlReply", "title TitleReply",
+		"authorize AuthorizeReply", "answer AnswerReply", "answer AnswerReply", "control ControlReply", "control ControlReply", "title TitleReply",
 		"operator OperatorReply", "operator OperatorReply", "operator OperatorReply", "control ControlReply", "control ControlReply",
 		"signal SignalReply", "control ControlReply"}
 	if !reflect.DeepEqual(kinds, want) {
@@ -345,7 +351,10 @@ func TestEachReplyGoesToALiveRunAsItsType(t *testing.T) {
 		if c := got[1].Value.(*events.ConfirmReply).Confirm; c == nil || !c.Start || fmt.Sprint(c.Inputs["v"]) != "3" {
 			t.Errorf("the confirm reply holds %+v", c)
 		}
-		if c := got[12].Value.(*events.OperatorReply); c.Operator != events.OperatorReflect {
+		if c := got[5].Value.(*events.AuthorizeReply).Authorize; c == nil || c.Form != "authorize-1" || c.Action != events.AuthorizeRetry {
+			t.Errorf("the authorize reply holds %+v", c)
+		}
+		if c := got[13].Value.(*events.OperatorReply); c.Operator != events.OperatorReflect {
 			t.Errorf("reflect sent %+v", c)
 		}
 		if c := got[len(got)-1].Value.(*events.ControlReply); c.Control != events.ControlKill {

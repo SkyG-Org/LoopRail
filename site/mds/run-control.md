@@ -74,6 +74,7 @@ The runner takes the signal in `replies.jsonl`, as a `signal` reply with an id o
 - A step with `failover = "agent"` is still handed to its agent, and the agent's tool, its description and the note in its prompt are the same as in any run.
 - Each stopped step's error says it needs a person, and the run ends failed, exit 1. Its record keeps the step that asked, the question whole and the command that continues it: `looprail runs status` shows them, as [What a run folder holds](run-folder.md#what-a-run-folder-holds) says.
 - Inputs it was not given, and a checkpoint with neither `--continue` nor `--fresh`, are exit 2 rather than a question, and no confirmation is shown.
+- An MCP server to sign in to is exit 2 too, before any step, naming each server. Sign in from `looprail list` first, as [Signing in to MCP servers](mcp-sign-in.md#when-a-run-asks) says.
 - The flag holds for one invocation and is not stored. A continued run asks a person unless it is given again, to `run --continue` or to `runs resume`, and the command a run prints to continue it never carries it. The MCP tools `start_looprail` and `resume_looprail` take it as `unattended`.
 
 ## Changing a step for one run

@@ -21,11 +21,24 @@ func (v *validator) request(s *Step) {
 	if s.Kind != KindMCP {
 		return
 	}
+	var reached []string
+	for _, f := range []struct {
+		name string
+		set  bool
+	}{{"url", s.URL != ""}, {"command", s.Command != nil}, {"server", s.Server != ""}} {
+		if f.set {
+			reached = append(reached, f.name)
+		}
+	}
 	switch {
-	case s.URL == "" && s.Command == nil:
-		v.add(s.Field, ruleMCPServer, "needs url or command")
-	case s.URL != "" && s.Command != nil:
-		v.add(s.Field, ruleMCPServer, "sets both url and command; set one")
+	case len(reached) == 0:
+		v.add(s.Field, ruleMCPServer, "needs url, command or server")
+	case len(reached) == 2:
+		v.add(s.Field, ruleMCPServer, "sets both "+reached[0]+" and "+reached[1]+"; set one")
+	case len(reached) > 2:
+		v.add(s.Field, ruleMCPServer, "sets url, command and server; set one")
+	case s.Server != "":
+		v.stepServer(s)
 	case s.Command != nil && s.Headers != nil:
 		v.add(s.Field+".headers", ruleMCPHeaders)
 	case s.URL != "" && s.Env != nil:
@@ -55,6 +68,9 @@ func (v *validator) requestRefs(sc scope, s *Step) {
 		v.valueRefs(sc, s.Field+".arguments", s.Arguments)
 	}
 	s.EnvRefs = envRefs(s.templates[from:])
+	if s.MCPServer != nil {
+		s.EnvRefs = slices.Compact(slices.Sorted(slices.Values(append(s.EnvRefs, s.MCPServer.EnvRefs...))))
+	}
 }
 
 // requestTemplates parses the url, the headers and the body of a request

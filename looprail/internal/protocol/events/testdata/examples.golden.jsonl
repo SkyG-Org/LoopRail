@@ -351,6 +351,29 @@ event proceed	{
   "event": "proceed",
   "why": "the looprail file changed since the checkpoint"
 }
+event authorize	{
+  "event": "authorize",
+  "file": "triage.toml",
+  "id": "authorize-1",
+  "redirect": "http://127.0.0.1:33418/callback",
+  "servers": [
+    {
+      "issuer": "https://login.example.com",
+      "link": "https://login.example.com/authorize?client_id=c1\u0026state=s1",
+      "name": "tracker",
+      "scopes": [
+        "issues:read"
+      ],
+      "state": "open",
+      "url": "https://mcp.example.com/mcp"
+    },
+    {
+      "name": "notes",
+      "state": "pending",
+      "url": "https://notes.example.com/mcp"
+    }
+  ]
+}
 event step	{
   "accepted": true,
   "brief": "/w/briefs/check.md",
@@ -577,6 +600,13 @@ reply inputs	{
 reply continue	{
   "continue": true,
   "question": "checkpoint"
+}
+reply authorize	{
+  "authorize": {
+    "action": "paste",
+    "form": "authorize-1",
+    "url": "http://127.0.0.1:33418/callback?code=c2\u0026state=s1"
+  }
 }
 reply answer	{
   "action": "feedback",

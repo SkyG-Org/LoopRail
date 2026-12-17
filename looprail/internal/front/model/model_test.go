@@ -418,6 +418,16 @@ func TestTheRunsOwnRequests(t *testing.T) {
 	if got := ids(m.Requests); !slices.Equal(got, []string{KindProceed}) {
 		t.Errorf("open once the proceed question follows the inputs form %v", got)
 	}
+	m, _ = replay(t,
+		`{"event":"run","state":"starting"}`,
+		`{"event":"confirm","file":"example.toml"}`,
+		`{"event":"inputs","fields":[{"name":"slug","type":"string"}]}`,
+		`{"event":"question","id":"q1","ask":"Why?","about":"operator_queue"}`,
+		`{"event":"authorize","id":"authorize-1","file":"example.toml","servers":[{"name":"tracker","url":"https://mcp.example.com/mcp","state":"pending"}]}`,
+	)
+	if got := ids(m.Requests); !slices.Equal(got, []string{"q1", "authorize-1"}) {
+		t.Errorf("open once the sign-in follows the inputs form %v", got)
+	}
 }
 
 func TestCheckpointClosesConfirmation(t *testing.T) {

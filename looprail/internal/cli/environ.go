@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/mcpauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
@@ -30,12 +31,8 @@ func processEnviron() environ {
 
 // get is the value of key, or "" when it is unset.
 func (e environ) get(key string) string {
-	for i := len(e.vars) - 1; i >= 0; i-- {
-		if k, v, ok := strings.Cut(e.vars[i], "="); ok && k == key {
-			return v
-		}
-	}
-	return ""
+	v, _ := e.lookup(key)
+	return v
 }
 
 // home is the home folder, $HOME as os.UserHomeDir gives it on Linux and
@@ -61,4 +58,20 @@ func (e environ) abs(path string) (string, error) {
 func (e environ) runsDir() string {
 	home, _ := e.home()
 	return rundir.SharedRunsDirIn(rundir.ConfiguredRunDir(e.get(rundir.RunDirEnv), home), e.wd)
+}
+
+// lookup is the value of key, and whether it is set.
+func (e environ) lookup(key string) (string, bool) {
+	for i := len(e.vars) - 1; i >= 0; i-- {
+		if k, v, ok := strings.Cut(e.vars[i], "="); ok && k == key {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// grants is the folder that keeps the grants of the MCP servers looprail
+// signs in to (LRP-0046), beside the runs folder.
+func (e environ) grants() mcpauth.Store {
+	return mcpauth.Store{Dir: mcpauth.Dir(e.runsDir())}
 }

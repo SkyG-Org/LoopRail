@@ -2,9 +2,9 @@
 lrp: 46
 title: MCP servers with OAuth authorization
 author: Ariel Sosnovsky
-status: draft
+status: implemented
 type: feature
-since:
+since: 1.2.6
 supersedes:
 migration:
 ---

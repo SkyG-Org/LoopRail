@@ -3,6 +3,7 @@ An mcp step calls one tool on an MCP server. It needs no agent, so a scheduled l
 - **Server.** One of:
   - `url`: streamable HTTP, with `headers` on every request.
   - `command`: started by the step and spoken to over stdio, with `env` merged over its environment.
+  - `server`: an `[mcp-servers.<name>]` of the file, reached at its `url` with its `headers`, and signed in to before the steps start when it sets `auth`. See [MCP servers](#mcp-servers).
 - **Call.** `tool` with `arguments`, a table sent as a JSON object.
 - **Templates in `arguments`.** Each string is a template. A string that is one reference alone keeps the value's type, as in an [`api`](#api-steps) step's `body`.
 - **Failure.** A result marked as an error fails the step.

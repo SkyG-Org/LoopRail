@@ -233,6 +233,8 @@ func (m *Run) Apply(event any) Change {
 		m.checkpoint(ev, &c)
 	case *events.Proceed:
 		m.proceed(ev, &c)
+	case *events.Authorize:
+		m.authorize(ev, &c)
 	case *events.Question:
 		m.question(ev, &c)
 	case *events.Closed:

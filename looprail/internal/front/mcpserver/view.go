@@ -337,7 +337,7 @@ type RunOutput struct {
 	Tokens       *events.Tokens            `json:"tokens,omitempty" std:"step.tokens" jsonschema:"what the steps' agents spent so far, summed: input with cached tokens, output, the context of running turns; unknown: a cut-off turn went unreported"`
 	Changes      *events.Changes           `json:"changes,omitempty" std:"done.changes,step.run_changes" jsonschema:"the lines the run's agents added and removed, and the files they edited and read"`
 	Outputs      map[string]any            `json:"outputs,omitempty" std:"done.outputs" jsonschema:"the looprail's outputs by name, each value whole, once the run ended"`
-	Pending      []RequestOutput           `json:"pending" std:"question,inputs,confirm,migrate,checkpoint,proceed" jsonschema:"what the run waits for a person to answer, each with the call that answers it"`
+	Pending      []RequestOutput           `json:"pending" std:"question,inputs,confirm,migrate,checkpoint,proceed,authorize" jsonschema:"what the run waits for a person to answer, each with the call that answers it"`
 	Closed       []string                  `json:"closed,omitempty" std:"closed.id" jsonschema:"in a since answer, the ids of the requests answered or closed after the cursor"`
 	Waiting      []WaitOutput              `json:"waiting,omitempty" std:"question.waiting_on" jsonschema:"the wait steps waiting on their condition, apart from pending: show each as waiting for its description, never as a question; no answer ends one, and only signal_looprail ends one that takes_signal"`
 	Signals      []events.SignalKeeper     `json:"signals,omitempty" std:"run.signals" jsonschema:"on a stopped run, the steps on until.signal that keep a signal signal_looprail sends now, and the signal each keeps"`
@@ -442,7 +442,7 @@ type ItemOutput struct {
 // RequestOutput is one pending request of a RunOutput.
 type RequestOutput struct {
 	ID           string              `json:"id" std:"question.id"`
-	Kind         string              `json:"kind" std:"question,inputs,confirm,migrate,checkpoint,proceed"`
+	Kind         string              `json:"kind" std:"question,inputs,confirm,migrate,checkpoint,proceed,authorize"`
 	Step         string              `json:"step,omitempty" std:"question.step"`
 	Item         *int                `json:"item,omitempty" std:"question.item"`
 	Ask          string              `json:"ask,omitempty" std:"question.ask,checkpoint.saved,checkpoint.finished,proceed.why"`
@@ -450,6 +450,7 @@ type RequestOutput struct {
 	Command      *events.CommandAsk  `json:"command,omitempty" std:"question.command" jsonschema:"for a question about the operator's command, the command it asks to run and where"`
 	Confirm      *events.Confirm     `json:"confirm,omitempty" std:"confirm" jsonschema:"for the confirm request, the run's inputs, agents and limits to review"`
 	Migrate      *events.Migrate     `json:"migrate,omitempty" std:"migrate" jsonschema:"for the migrate request, the files it would update, each with its diff and the places it leaves by hand"`
+	Authorize    *events.Authorize   `json:"authorize,omitempty" std:"authorize" jsonschema:"for the authorize request, the MCP servers to sign in to, where each stands, the link to open in a browser while one is open, and the redirect address the browser comes back to"`
 	Schema       any                 `json:"schema,omitempty" std:"inputs.fields,inputs.fields.name,inputs.fields.description,inputs.fields.default,inputs.fields.schema,question.schema" jsonschema:"the input form's fields, or an agent's form question's schema"`
 	Errors       []events.Error      `json:"errors,omitempty" std:"error" jsonschema:"what is still wrong with the inputs or the last answer, one per field"`
 	Choices      []string            `json:"choices,omitempty" std:"question.choices"`
@@ -828,7 +829,7 @@ func retries(s *model.Step) []string {
 // that answer it.
 func requestOutput(rv runView, r *model.Request) RequestOutput {
 	id := rv.facts.ID
-	out := RequestOutput{ID: r.ID, Kind: requestKind(r), Step: r.Step, Item: r.Item, Ask: requestAsk(r), About: r.About, Command: r.Command, Confirm: r.Confirm, Migrate: r.Migrate,
+	out := RequestOutput{ID: r.ID, Kind: requestKind(r), Step: r.Step, Item: r.Item, Ask: requestAsk(r), About: r.About, Command: r.Command, Confirm: r.Confirm, Migrate: r.Migrate, Authorize: r.Authorize,
 		Errors: r.Errors, Choices: r.Choices,
 		Failure: r.Failure, Source: r.Source, Options: r.Options, Default: r.Default, Attachments: r.Attachments, Proposal: r.Proposal,
 		Answer: answerCall(id, r), Recommended: recommendedCall(id, r), Proposed: proposalCall(id, r)}
@@ -881,6 +882,8 @@ func requestAsk(r *model.Request) string {
 		return "The looprail files are of an older spec major: update them before the run starts, or stop?"
 	case model.KindConfirm:
 		return "Review the run's inputs, models and limits, then start it or cancel it."
+	case model.KindAuthorize:
+		return authorizeAsk(r.Authorize)
 	}
 	return r.Ask
 }
@@ -900,4 +903,20 @@ func readableOutput(lines []string) []string {
 		out = append(out, line)
 	}
 	return out
+}
+
+// authorizeAsk is what the authorize request a asks, in words: the server
+// open, with its link, or the one that failed, with why.
+func authorizeAsk(a *events.Authorize) string {
+	for _, s := range a.Servers {
+		switch s.State {
+		case events.AuthorizeOpen:
+			return fmt.Sprintf("Sign in to MCP server %s (%s): open %s in a browser and sign in. On this machine the run takes the sign-in itself; elsewhere, paste the address the browser ended on.", s.Name, s.URL, s.Link)
+		case events.AuthorizeFailed:
+			return fmt.Sprintf("The sign-in to MCP server %s (%s) failed: %s. Try again, which makes a new link, or cancel.", s.Name, s.URL, s.Error)
+		case events.AuthorizeWaiting:
+			return fmt.Sprintf("MCP server %s (%s): %s.", s.Name, s.URL, s.Error)
+		}
+	}
+	return "Sign in to the run's MCP servers before its steps start."
 }

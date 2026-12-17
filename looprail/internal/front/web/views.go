@@ -365,6 +365,9 @@ type request struct {
 	Saved    *time.Time   `json:"saved,omitempty"`
 	Finished []string     `json:"finished,omitempty"`
 	Why      string       `json:"why,omitempty"`
+	// Authorize is the sign-in form's (LRP-0046): the servers to sign in
+	// to, where each stands, and the link of the one open.
+	Authorize *events.Authorize `json:"authorize,omitempty"`
 	// Choices and Failure are a question's.
 	Choices []string        `json:"choices,omitempty"`
 	Failure *events.Failure `json:"failure,omitempty"`
@@ -750,7 +753,7 @@ func (w *Web) changedRequests(run *model.Run) {
 // held.
 func (w *Web) requestOf(r *model.Request) *request {
 	v := &request{ID: r.ID, Kind: r.Kind, Step: r.Step, Path: r.Path, Item: r.Item, Ask: r.Ask, Choices: r.Choices, Failure: r.Failure, About: r.About, Command: r.Command,
-		Dir: r.Dir, Saved: r.Saved, Finished: r.Finished, Why: r.Why}
+		Dir: r.Dir, Saved: r.Saved, Finished: r.Finished, Why: r.Why, Authorize: r.Authorize}
 	if r.Kind == model.KindMigrate && r.Migrate != nil {
 		migrateOf(v, r)
 		return v

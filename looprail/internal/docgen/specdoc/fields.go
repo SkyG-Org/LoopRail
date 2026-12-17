@@ -138,6 +138,18 @@ var tables = map[string]tableInfo{
 		Title: "Wait API test", Where: "`done` and `fail`, in `until.api`",
 		Desc: "A test on an answer. It holds when every part it sets holds.",
 	},
+	"mcp-server": {
+		Title: "MCP server", Where: "`[mcp-servers.<name>]`",
+		Desc: "An MCP server reached over streamable HTTP, which an mcp step of the file names in `server`.",
+	},
+	"mcp-auth": {
+		Title: "MCP server auth", Where: "`auth = { ... }`, on an `[mcp-servers.<name>]`",
+		Desc: "How looprail is authorized at the server. A person signs in before the steps of the file start, and looprail keeps the grant for later runs.",
+	},
+	"mcp-client": {
+		Title: "MCP server client", Where: "`auth.client`, on an `[mcp-servers.<name>]`",
+		Desc: "A client registered with the authorization server ahead of time.",
+	},
 	"input":    {Title: "Static input", Where: "`inputs.static.<name>`"},
 	"output":   {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output"},
 	"override": {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
@@ -211,6 +223,12 @@ var fields = map[string]field{
 		Desc:   "Decision-model providers the file adds, by name, beside the presets. An llm row of a decision model of the file names one in `provider`, and each must be named by such a row.",
 		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern, "not": map[string]any{"enum": spec.Providers}}},
 		Rules:  []string{"A name must not be empty, hold `\"`, `{` or `}`, or be the name of a preset."},
+	},
+	"mcp-servers": {
+		Key: "name", Def: "mcp-server",
+		Desc:   "MCP servers, by name, which mcp steps of the file reach with `server = \"<name>\"`. Each must be named by such a step. A looprail another one runs names its own. See [MCP servers](#mcp-servers).",
+		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern}},
+		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
 	},
 	"limits": {Desc: "How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](#limits)."},
 	"outputs": {
@@ -552,6 +570,9 @@ var fields = map[string]field{
 		Schema: map[string]any{"minItems": 1},
 		Elem:   map[string]any{"minLength": 1},
 	},
+	"step.server": {
+		Desc: "The `[mcp-servers.<name>]` of the file an mcp step calls, in place of `url` or `command`. The step reaches the server's `url` with its `headers`, and signs in where it sets `auth`. A step that names a server sets no `headers` and no `env` of its own.",
+	},
 	"step.tool": {Desc: "The tool an mcp step calls, by the name the server lists it under."},
 	"step.arguments": {
 		Key:  "argument",
@@ -665,6 +686,49 @@ var fields = map[string]field{
 		Desc:   "The environment variable that holds the key, sent as `Authorization: Bearer <key>`. Unset, no key is sent.",
 		Schema: map[string]any{"pattern": spec.EnvNamePattern},
 		Rules:  []string{"A name is letters, digits and `_`, not starting with a digit."},
+	},
+
+	"mcp-server.url": {
+		Required: true,
+		Desc:     "The server's address. A template rendered as plain text, which may reference `env` and `inputs`, static or derived, and nothing else. Looprail follows no redirect from it.",
+		Schema:   map[string]any{"pattern": `\S`},
+		Rules:    []string{"Must not be blank."},
+	},
+	"mcp-server.headers": {
+		Key:  "name",
+		Desc: "HTTP headers for every request to the server, as on an mcp step. Each value is a template with the same limits as `url`. A server with `auth` sets no `Authorization` header.",
+	},
+	"mcp-server.auth": {
+		Def:  "mcp-auth",
+		Desc: "How looprail is authorized at the server. Unset, it sends `headers` and nothing more. See [MCP servers](#mcp-servers).",
+	},
+	"mcp-auth.type": {
+		Required: true,
+		Desc:     "`oauth`, the only type: a person signs in through OAuth 2.1, as the MCP authorization specification says, and looprail keeps the grant.",
+		Schema:   map[string]any{"enum": []string{spec.AuthOAuth}},
+	},
+	"mcp-auth.scopes": {
+		Desc:  "The scopes asked for. Unset, those the server asks for.",
+		Elem:  map[string]any{"pattern": `\S`},
+		Rules: []string{"Each scope must not be blank."},
+	},
+	"mcp-auth.client": {
+		Def:  "mcp-client",
+		Desc: "A client registered with the authorization server ahead of time. Unset, looprail registers itself once, and the server must allow clients to register themselves.",
+	},
+	"mcp-client.id": {
+		Required: true,
+		Desc:     "The client's id: a template that may reference `env`.",
+		Schema:   map[string]any{"pattern": `\S`},
+		Rules:    []string{"Must not be blank."},
+	},
+	"mcp-client.secret": {
+		Desc: "The client's secret: a template that may reference `env`, hidden from all a step writes. Unset, the client has none.",
+	},
+	"mcp-client.issuer": {
+		Desc:   "The issuer the server's authorization server must have, compared exactly, a trailing slash included. Unset, any.",
+		Schema: map[string]any{"pattern": `^https://[^/?#\s]+[^?#]*$`},
+		Rules:  []string{"An `https` URL with a host, and neither a query nor a fragment."},
 	},
 
 	"question.type": {
@@ -790,6 +854,7 @@ var groupDescs = map[string]string{
 	"state":             "The `[state]` table: its entries' names and defaults, and the keys of a step's `state_update`.",
 	"human-input":       "A human step's `input`: its kind, its options, a form's schema, its default and its attachments.",
 	"wait-steps":        "A wait step's `until` and the condition it holds, its `timeout`, `retries` and `retry_delay`, and the outputs it may declare.",
+	"mcp-servers":       "The `[mcp-servers.<name>]` tables of a file, their `auth`, and the mcp steps that name them in `server`.",
 	"state-update":      "What a step's `state_update` names: the state, the one reference it puts, `for_each` and `append`.",
 	"state-types":       "Whether what a `state_update` puts fits the state: its type, the fields of its items and its enum values.",
 }

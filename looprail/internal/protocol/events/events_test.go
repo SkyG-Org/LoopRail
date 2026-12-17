@@ -22,7 +22,7 @@ func TestProtocolCoversEveryWireField(t *testing.T) {
 			t.Errorf("%s %s is incomplete", m.Direction, m.Name)
 		}
 	}
-	for _, name := range []string{"event run", "event migrate", "event migrated", "event confirm", "event inputs", "event error", "event checkpoint", "event step", "event state", "event question", "event signal", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply migrate", "reply confirm", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator", "reply title", "reply signal"} {
+	for _, name := range []string{"event run", "event migrate", "event migrated", "event confirm", "event inputs", "event error", "event checkpoint", "event step", "event state", "event question", "event signal", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply migrate", "reply confirm", "reply inputs", "reply continue", "reply authorize", "reply answer", "reply control", "reply operator", "reply title", "reply signal"} {
 		if seen[name] != 1 {
 			t.Errorf("%s appears %d times", name, seen[name])
 		}
@@ -38,7 +38,7 @@ func TestTheProtocolKeepsItsOrder(t *testing.T) {
 	for _, m := range msgs {
 		got = append(got, m.Direction+" "+m.Name)
 	}
-	want := []string{"event design", "event run", "event migrate", "event migrated", "event confirm", "event inputs", "event error", "event checkpoint", "event proceed", "event step", "event state", "event question", "event closed", "event signal", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply migrate", "reply confirm", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator", "reply title", "reply signal"}
+	want := []string{"event design", "event run", "event migrate", "event migrated", "event confirm", "event inputs", "event error", "event checkpoint", "event proceed", "event authorize", "event step", "event state", "event question", "event closed", "event signal", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply migrate", "reply confirm", "reply inputs", "reply continue", "reply authorize", "reply answer", "reply control", "reply operator", "reply title", "reply signal"}
 	if !slices.Equal(got, want) {
 		t.Errorf("order %q, want %q", got, want)
 	}
@@ -111,7 +111,7 @@ func TestDecodeRefusesWhatIsNoLine(t *testing.T) {
 }
 
 func TestReplyKeysAreTheReplies(t *testing.T) {
-	if got := ReplyKeys(); !slices.Equal(got, []string{"migrate", "confirm", "inputs", "continue", "answer", "control", "operator", "title", "signal"}) {
+	if got := ReplyKeys(); !slices.Equal(got, []string{"migrate", "confirm", "inputs", "continue", "authorize", "answer", "control", "operator", "title", "signal"}) {
 		t.Errorf("reply keys %q", got)
 	}
 }

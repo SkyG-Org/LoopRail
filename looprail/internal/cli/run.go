@@ -160,8 +160,8 @@ func init() {
 			"The looprail is a file path, or a bare name such as checks found in the project's or your home's .agents/looprails. When both have it, run asks which, and --std fails.",
 			"--web, --tui, --std and --detach pick how to follow the run, at most one. With none, a terminal asks which, or with CI set opens the terminal UI; no terminal or a looprail on stdin exits 2.",
 			"Every mode runs the looprail in a background process. With --std, events go to stdout and replies come from stdin as JSON lines, and the looprail comes from stdin when no file is given.",
-			"A new run in --web or the terminal UI first shows its inputs, models and limits, and starts once a person confirms them. --yes skips that; a continued run, --std and --detach never ask.",
-			"With --unattended or --detach, inputs it was not given and a checkpoint with neither --continue nor --fresh exit 2. --unattended holds for this call only, and runs status shows where it stopped.",
+			"A new run in --web or the terminal UI first has a person confirm its inputs, models and limits; --yes skips that, as do a continued run, --std and --detach. Any sign-in its MCP servers need is next.",
+			"With --unattended or --detach, missing inputs, a checkpoint with neither --continue nor --fresh and a sign-in exit 2. --unattended holds for this call only, and runs status shows where it stopped.",
 			"A looprail, or one it runs, of an older spec major, or that loads only once updated, gets the offer to update it before any step. --migrate updates unasked; --std offers only with --offer-migrate.",
 		},
 		arguments: []argument{
@@ -185,7 +185,7 @@ func init() {
 var exitsRun = []exitCode{
 	{0, "Every step passed or was skipped."},
 	{1, "A step failed and the file sent it nowhere else."},
-	{2, "The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start."},
+	{2, "The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start, as at a sign-in to MCP servers with nobody to ask, which fails before any step, naming each server."},
 	{130, "A person cancelled the run before any step: at the offer to update a looprail of an older spec major, at the confirmation of --web or --tui, or at its inputs, on the page, in the terminal UI or with a --std inputs reply that has \"cancel\": true."},
 }
 

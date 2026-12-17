@@ -70,13 +70,19 @@ type requestsPane struct {
 	// could not be appended.
 	sent map[string]string
 	said map[string]string
+	// noted is what came of the latest open or copy of a sign-in form's
+	// link, by request id.
+	noted map[string]string
+	// cancel, unless empty, is what the choice that cancels a sign-in form
+	// says, on a screen that shows no run.
+	cancel string
 	// focusLine is the line of the body the field being typed starts on,
 	// which a body cut to the box's height keeps in sight.
 	focusLine int
 }
 
 func newRequestsPane() *requestsPane {
-	return &requestsPane{forms: map[string]*requestForm{}, lists: map[string]*choiceList{}, confirms: map[string]*confirmState{}, asks: map[string]*agentAsk{}, sent: map[string]string{}, said: map[string]string{}}
+	return &requestsPane{forms: map[string]*requestForm{}, lists: map[string]*choiceList{}, confirms: map[string]*confirmState{}, asks: map[string]*agentAsk{}, sent: map[string]string{}, said: map[string]string{}, noted: map[string]string{}}
 }
 
 // requestForm is what a person types for the inputs form: a field per
@@ -342,6 +348,10 @@ func current(st *State) *runmodel.Request {
 }
 
 func (p *requestsPane) Update(msg tea.Msg, st *State) tea.Cmd {
+	if m, ok := msg.(authorizeOpened); ok {
+		p.opened(m)
+		return nil
+	}
 	if m, ok := msg.(requestSentMsg); ok {
 		if m.err != nil && p.sent[m.req] == m.id {
 			p.said[m.req] = "The reply was not sent: " + m.err.Error()
@@ -359,6 +369,8 @@ func (p *requestsPane) boxTyping(st *State) bool {
 	switch {
 	case r == nil, isFailure(r), r.Kind == runmodel.KindMigrate:
 		return false
+	case r.Kind == runmodel.KindAuthorize:
+		return p.authList(r).typing
 	case r.Kind == runmodel.KindConfirm:
 		return p.confirmOf(r).typing()
 	case r.Kind == runmodel.KindInputs:
@@ -378,6 +390,11 @@ func (p *requestsPane) boxKey(k tea.KeyMsg, st *State) (tea.Cmd, bool) {
 	}
 	if r.Kind == runmodel.KindMigrate {
 		return p.migrateKey(k, r, st)
+	}
+	if r.Kind == runmodel.KindAuthorize {
+		return p.authorizeKey(k, r, func(c events.AuthorizeChoice) tea.Cmd {
+			return p.send(st, r, func(m events.ReplyMeta) any { return events.AuthorizeReply{ReplyMeta: m, Authorize: &c} })
+		})
 	}
 	if r.Kind == runmodel.KindConfirm {
 		return p.confirmKey(k, r, st)
@@ -464,6 +481,7 @@ func (p *requestsPane) settle(run *runmodel.Run) {
 	for id := range p.lists {
 		if run.Request(id) == nil {
 			delete(p.lists, id)
+			delete(p.noted, id)
 		}
 	}
 	for id := range p.sent {
@@ -630,6 +648,8 @@ func (p *requestsPane) body(st *State, r *runmodel.Request, width, height int) [
 	switch {
 	case r.Kind == runmodel.KindMigrate:
 		body = p.migrateBody(r, width, max(height-len(tail), 1))
+	case r.Kind == runmodel.KindAuthorize:
+		body = p.authorizeBody(r, width, focused)
 	case r.Kind == runmodel.KindConfirm:
 		body = p.confirmBody(r, width, focused)
 	case r.Kind == runmodel.KindInputs:
@@ -686,6 +706,8 @@ func requestTitle(r *runmodel.Request) string {
 		return "Continue from the checkpoint?"
 	case r.Kind == runmodel.KindProceed:
 		return "The checkpoint does not match the looprail"
+	case r.Kind == runmodel.KindAuthorize:
+		return authorizeTitle(r)
 	case isFailure(r):
 		return "Step " + requestStep(r) + " failed"
 	case r.About == events.AboutOperatorQueue:
@@ -780,6 +802,9 @@ func (p *requestsPane) boxHints(st *State) []string {
 	}
 	if r.Kind == runmodel.KindConfirm {
 		return p.confirmHints(r)
+	}
+	if r.Kind == runmodel.KindAuthorize {
+		return listHints(p.authList(r))
 	}
 	if isTyped(r) {
 		return p.agentHints(r)

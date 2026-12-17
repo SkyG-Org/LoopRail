@@ -310,6 +310,85 @@
       ],
       "type": "object"
     },
+    "mcp-auth": {
+      "additionalProperties": false,
+      "description": "How looprail is authorized at the server. A person signs in before the steps of the file start, and looprail keeps the grant for later runs.",
+      "properties": {
+        "client": {
+          "$ref": "#/$defs/mcp-client",
+          "description": "A client registered with the authorization server ahead of time. Unset, looprail registers itself once, and the server must allow clients to register themselves."
+        },
+        "scopes": {
+          "description": "The scopes asked for. Unset, those the server asks for.",
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "description": "`oauth`, the only type: a person signs in through OAuth 2.1, as the MCP authorization specification says, and looprail keeps the grant.",
+          "enum": [
+            "oauth"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "mcp-client": {
+      "additionalProperties": false,
+      "description": "A client registered with the authorization server ahead of time.",
+      "properties": {
+        "id": {
+          "description": "The client's id: a template that may reference `env`.",
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "issuer": {
+          "description": "The issuer the server's authorization server must have, compared exactly, a trailing slash included. Unset, any.",
+          "pattern": "^https://[^/?#\\s]+[^?#]*$",
+          "type": "string"
+        },
+        "secret": {
+          "description": "The client's secret: a template that may reference `env`, hidden from all a step writes. Unset, the client has none.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "mcp-server": {
+      "additionalProperties": false,
+      "description": "An MCP server reached over streamable HTTP, which an mcp step of the file names in `server`.",
+      "properties": {
+        "auth": {
+          "$ref": "#/$defs/mcp-auth",
+          "description": "How looprail is authorized at the server. Unset, it sends `headers` and nothing more. See [MCP servers](#mcp-servers)."
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "HTTP headers for every request to the server, as on an mcp step. Each value is a template with the same limits as `url`. A server with `auth` sets no `Authorization` header.",
+          "type": "object"
+        },
+        "url": {
+          "description": "The server's address. A template rendered as plain text, which may reference `env` and `inputs`, static or derived, and nothing else. Looprail follows no redirect from it.",
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
     "named-agent": {
       "additionalProperties": false,
       "properties": {
@@ -822,6 +901,9 @@
                 "const": ""
               },
               "run": false,
+              "server": {
+                "const": ""
+              },
               "state": {
                 "const": ""
               },
@@ -891,6 +973,9 @@
               },
               "override": false,
               "questions": false,
+              "server": {
+                "const": ""
+              },
               "state": {
                 "const": ""
               },
@@ -950,6 +1035,9 @@
                 "const": ""
               },
               "run": false,
+              "server": {
+                "const": ""
+              },
               "state": {
                 "const": ""
               },
@@ -1019,6 +1107,9 @@
               },
               "override": false,
               "questions": false,
+              "server": {
+                "const": ""
+              },
               "state": {
                 "const": ""
               },
@@ -1089,6 +1180,9 @@
                 "const": ""
               },
               "run": false,
+              "server": {
+                "const": ""
+              },
               "state": {
                 "minLength": 1
               },
@@ -1163,6 +1257,9 @@
                 "const": ""
               },
               "run": false,
+              "server": {
+                "const": ""
+              },
               "state": {
                 "const": ""
               },
@@ -1227,6 +1324,9 @@
               "override": false,
               "questions": false,
               "run": false,
+              "server": {
+                "const": ""
+              },
               "state": {
                 "const": ""
               },
@@ -1368,6 +1468,9 @@
                 "const": ""
               },
               "run": false,
+              "server": {
+                "const": ""
+              },
               "state": {
                 "const": ""
               },
@@ -1440,6 +1543,9 @@
               "override": false,
               "questions": false,
               "run": false,
+              "server": {
+                "const": ""
+              },
               "state": {
                 "const": ""
               },
@@ -1715,6 +1821,10 @@
           },
           "minItems": 1,
           "type": "array"
+        },
+        "server": {
+          "description": "The `[mcp-servers.<name>]` of the file an mcp step calls, in place of `url` or `command`. The step reaches the server's `url` with its `headers`, and signs in where it sets `auth`. A step that names a server sets no `headers` and no `env` of its own.",
+          "type": "string"
         },
         "state": {
           "description": "What the decision model judges: a template, rendered as plain text.",
@@ -2150,6 +2260,16 @@
           "$ref": "#/$defs/limit",
           "description": "Caps shell and shell-gate steps."
         }
+      },
+      "type": "object"
+    },
+    "mcp-servers": {
+      "additionalProperties": {
+        "$ref": "#/$defs/mcp-server"
+      },
+      "description": "MCP servers, by name, which mcp steps of the file reach with `server = \"<name>\"`. Each must be named by such a step. A looprail another one runs names its own. See [MCP servers](#mcp-servers).",
+      "propertyNames": {
+        "pattern": "^[^\"{}]+$"
       },
       "type": "object"
     },

@@ -91,7 +91,7 @@ func (p *requestsPane) settleOffer(run *runmodel.Run) {
 // has the keys, and no design has come for the run view to show.
 func offerScreen(st *State, boxed bool) bool {
 	r := current(st)
-	return boxed && r != nil && r.Kind == runmodel.KindMigrate && st.Run.Design == nil
+	return boxed && r != nil && (r.Kind == runmodel.KindMigrate && st.Run.Design == nil || r.Kind == runmodel.KindAuthorize)
 }
 
 // migrateKey takes a key of the offer, or of the diff it shows. back says

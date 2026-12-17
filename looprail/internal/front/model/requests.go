@@ -18,6 +18,7 @@ const (
 	KindQuestion   = "question"
 	KindCheckpoint = events.QuestionCheckpoint
 	KindProceed    = events.QuestionProceed
+	KindAuthorize  = "authorize"
 )
 
 // Request is something the run waits for a person to answer: the offer to
@@ -70,6 +71,9 @@ type Request struct {
 	Saved    *time.Time
 	Finished []string
 	Why      string
+	// Authorize is the sign-in form (LRP-0046), as its latest event has
+	// it. Its ID is the form's.
+	Authorize *events.Authorize
 
 	// at is the status the question's step, or item, had when it was
 	// asked, and reply the id of the reply the inputs' Errors answer.
@@ -176,10 +180,21 @@ func (m *Run) proceed(ev *events.Proceed, c *Change) {
 	m.startup(&Request{ID: KindProceed, Kind: KindProceed, Dir: ev.Dir, Why: ev.Why}, c)
 }
 
+// authorize opens the sign-in form, or shows it anew under its id. It is
+// asked before the steps of the run's file, of a looprail one of its steps
+// runs, or of an mcp step whose grant stopped working, and only the closed
+// event of its id closes it. The run asks it once the requests before it
+// were answered, so it closes them, as startup does: the questions and the
+// other sign-in forms stay.
+func (m *Run) authorize(ev *events.Authorize, c *Change) {
+	m.drop(c, func(r *Request) bool { return r.Kind != KindQuestion && r.Kind != KindAuthorize })
+	m.open(&Request{ID: ev.ID, Kind: KindAuthorize, Step: ev.Step, Path: PathOf(ev.Step), Authorize: ev}, c)
+}
+
 // closeAsked closes the inputs form, the checkpoint question and the
 // proceed question, which are answered once the run's steps start.
 func (m *Run) closeAsked(c *Change) {
-	m.drop(c, func(r *Request) bool { return r.Kind != KindQuestion })
+	m.drop(c, func(r *Request) bool { return r.Kind != KindQuestion && r.Kind != KindAuthorize })
 }
 
 // question opens a question, or revises the open one of its id. A step
@@ -236,7 +251,7 @@ func (m *Run) settleQuestions(ev *events.Step, c *Change) {
 }
 
 func (m *Run) closed(ev *events.Closed, c *Change) {
-	m.drop(c, func(r *Request) bool { return r.Kind == KindQuestion && r.ID == ev.ID })
+	m.drop(c, func(r *Request) bool { return (r.Kind == KindQuestion || r.Kind == KindAuthorize) && r.ID == ev.ID })
 	m.dropWaits(c, func(w *Wait) bool { return w.ID == ev.ID })
 }
 

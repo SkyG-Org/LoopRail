@@ -36,6 +36,9 @@ type runBlock struct {
 	// nobody is the run's when it is unattended, which the looprail's runs
 	// inherit, and nil otherwise.
 	nobody *nobody
+	// authDir and redirect are the run's, which the looprail's runs sign
+	// in with.
+	authDir, redirect string
 }
 
 func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
@@ -74,6 +77,7 @@ func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
 		Front: prefixed{f: b.front, prefix: prefix + "/", looped: looped + "/", tally: b.tally, rec: b.rec, dir: engine.InRunDir(t.RunDir, dir)}, Output: b.output, Slots: b.slots, KindSlots: b.kinds, Gate: b.gate, Tally: b.tally,
 		Pool: t.Pool, Within: append(slices.Clone(t.Within), place), runners: b.runners, track: b.track, Gone: b.gone, Report: &report,
 		operator: op, child: true, tmpdirs: t.Tmpdirs, Unattended: b.nobody != nil, nobody: b.nobody.under(prefix + "/"),
+		AuthDir: b.authDir, redirect: b.redirect,
 	})
 	if err != nil {
 		return engine.Result{Err: fmt.Errorf("%s: %w", s.Looprail, err)}

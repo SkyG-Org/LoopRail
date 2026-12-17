@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
+	"github.com/SkyG-Org/Looprail/looprail/internal/mcpauth"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 // EventsFile is the first file of a run's events, the runner's stdout, one
@@ -378,6 +380,10 @@ func AppendReply(dir, mode string, reply []byte) error {
 	if _, err := Owner(dir); err != nil {
 		return err
 	}
+	reply, err := deliverPasted(dir, reply, fields)
+	if err != nil {
+		return err
+	}
 	from, err := json.Marshal(From{PID: os.Getpid(), Mode: mode})
 	if err != nil {
 		return err
@@ -540,4 +546,61 @@ func (w *waker) close() error {
 		return nil
 	}
 	return w.stop()
+}
+
+// deliverPasted hands the address a browser ended on, which an authorize
+// reply pastes, to the redirect address of the form it answers, where the
+// run's sign-in waits for it (LRP-0046), and returns the reply without it:
+// the address holds a code, which the run folder never keeps.
+func deliverPasted(dir string, reply []byte, fields map[string]json.RawMessage) ([]byte, error) {
+	raw, ok := fields["authorize"]
+	if !ok {
+		return reply, nil
+	}
+	var c events.AuthorizeChoice
+	if json.Unmarshal(raw, &c) != nil || c.URL == "" {
+		return reply, nil
+	}
+	redirect, err := formRedirect(dir, c.Form)
+	if err != nil {
+		return nil, err
+	}
+	if err := mcpauth.Deliver(context.Background(), redirect, c.URL); err != nil {
+		return nil, err
+	}
+	c.URL = ""
+	b, err := json.Marshal(c)
+	if err != nil {
+		return nil, err
+	}
+	fields["authorize"] = b
+	return json.Marshal(fields)
+}
+
+// formRedirect is the redirect address of the authorize form id that the
+// run in dir shows, the newest of that id.
+func formRedirect(dir, id string) (string, error) {
+	r := ReadEvents(dir, func() bool { return false })
+	defer r.Close()
+	redirect := ""
+	for {
+		line, err := r.Next(context.Background())
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		if !bytes.Contains(line, []byte(`"authorize"`)) {
+			continue
+		}
+		var form events.Authorize
+		if json.Unmarshal(line, &form) == nil && form.Event == "authorize" && form.ID == id {
+			redirect = form.Redirect
+		}
+	}
+	if redirect == "" {
+		return "", errors.New("the run shows no sign-in form " + id)
+	}
+	return redirect, nil
 }

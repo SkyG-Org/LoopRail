@@ -11,6 +11,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/text"
 )
 
@@ -133,6 +134,24 @@ func requestLine(r *runmodel.Request) string {
 		return "run  asks whether to continue from its checkpoint"
 	case runmodel.KindProceed:
 		return "run  asks whether to go on: " + text.FirstLine(r.Why)
+	case runmodel.KindAuthorize:
+		return authorizeLine(r.Authorize)
 	}
 	return fmt.Sprintf("%s asks: %s", cmp.Or(r.Step, "run"), text.FirstLine(r.Ask))
+}
+
+// authorizeLine says what the sign-in form waits for: the link of the
+// server open, or why one failed.
+func authorizeLine(a *events.Authorize) string {
+	s, i := a.Acting()
+	who := cmp.Or(a.Step, "run")
+	switch {
+	case i < 0:
+		return who + "  waits for a sign-in to its MCP servers"
+	case s.State == events.AuthorizeOpen:
+		return who + "  waits for a sign-in to " + s.Name + ": open " + s.Link
+	case s.State == events.AuthorizeFailed:
+		return who + "  sign-in to " + s.Name + " failed: " + text.FirstLine(s.Error)
+	}
+	return who + "  waits for a sign-in to " + s.Name
 }

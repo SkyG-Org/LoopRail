@@ -6,7 +6,7 @@ import (
 
 // Version is the spec version this looprail reads. It loads any file of the
 // same major whose version is no higher.
-const Version = "1.2.5"
+const Version = "1.2.6"
 
 // SpecVersion is a MAJOR.MINOR.PATCH spec version, which lrp parses and
 // orders.

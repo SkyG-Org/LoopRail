@@ -29,7 +29,7 @@ func init() {
 			"Enter opens the run form in the row: the inputs, checked against their schemas, the run mode and --unattended. It shows the looprail run command it starts, and a run started detached comes back.",
 			"Ctrl-O opens the overrides of one run: pin an agent's or a decision model's model, limits, an agent step's idle_limit and env, notify, --migrate and --dir. A secret env goes through a pipe.",
 			"A file that does not load is listed with its errors and cannot start, and list still exits 0. A name more than one file has is marked as a clash, and starts by its path.",
-			"--json gives each input of a looprail in the shape of a --std inputs field.",
+			"A looprail with an MCP server to sign in to says needs login or may need login, and l on its row signs in. --json gives each input as a --std inputs field, and such a looprail's login.",
 		},
 		values:     map[string]value{"project": {complete: completeFolder}, "dir": {complete: completeFolder}},
 		deprecated: []string{"dir"},
@@ -83,6 +83,7 @@ func listCmd(c *call) int {
 		errOut.Error(err.Error())
 		return 2
 	}
+	res.Logins(env.grants(), env.lookup)
 	if o.asJSON {
 		stdout.Write(res.JSON())
 		return 0
@@ -92,7 +93,7 @@ func listCmd(c *call) int {
 		writeListing(ui.New(stdout, env.get), res, project, home)
 		return 0
 	}
-	return browseLooprails(ctx, project, home, o.global, ui.New(out, env.get), in, out, errOut)
+	return browseLooprails(ctx, env, project, home, o.global, ui.New(out, env.get), in, out, errOut)
 }
 
 // writeListing prints the list as text: the looprails that load as a table,
@@ -115,7 +116,11 @@ func writeListing(o *ui.Out, res catalog.Listing, project, home string) {
 			broken = append(broken, ui.Check{State: ui.Failed, Name: file, Detail: strings.Join(listErrorLines(l.Errors), "\n")})
 			continue
 		}
-		t.Rows = append(t.Rows, []string{l.Name, l.Scope, inputsText(l), fmt.Sprint(len(l.Steps)), l.Description, file})
+		name := l.Name
+		if m := loginMarks[l.Login]; m != "" {
+			name += " " + m + " " + loginWords[l.Login]
+		}
+		t.Rows = append(t.Rows, []string{name, l.Scope, inputsText(l), fmt.Sprint(len(l.Steps)), l.Description, file})
 	}
 	if len(t.Rows) > 0 {
 		o.Table(t)
@@ -169,13 +174,15 @@ func shortPath(file, project, home string) string {
 // starts a run that takes the terminal. A run started detached, and a file
 // edited, come back to the list. project is the project's absolute path,
 // screen draws on the terminal out, and errOut writes errors.
-func browseLooprails(ctx context.Context, project, home string, global bool, screen *ui.Out, in, out *os.File, errOut *ui.Out) int {
+func browseLooprails(ctx context.Context, env environ, project, home string, global bool, screen *ui.Out, in, out *os.File, errOut *ui.Out) int {
 	stderr := errOut.W
-	load := func() ([]listEntry, []catalog.Clash, error) { return loadLooprails(project, home, global) }
+	mark := func(res *catalog.Listing) { res.Logins(env.grants(), env.lookup) }
+	load := func() ([]listEntry, []catalog.Clash, error) { return loadLooprails(project, home, global, mark) }
 	v := newListView(project, home, global, screen, load)
 	acts := listActs{
 		edit:  func(path string) error { return editFile(path, in, out, stderr) },
 		start: func(l launch, stdout, stderr io.Writer) int { return startListed(ctx, l, in, stdout, stderr) },
+		login: func(s signing) string { return signInListed(ctx, env, project, s, in, out) },
 	}
 	for {
 		final, err := tea.NewProgram(v, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
@@ -191,11 +198,15 @@ func browseLooprails(ctx context.Context, project, home string, global bool, scr
 	}
 }
 
-// listActs is what the list does off its screen: edit a looprail file, and
-// start a run of a launch, writing to stdout and stderr.
+// listActs is what the list does off its screen: edit a looprail file,
+// start a run of a launch, writing to stdout and stderr, and sign in to
+// the servers of a looprail.
 type listActs struct {
 	edit  func(path string) error
 	start func(l launch, stdout, stderr io.Writer) int
+	// login signs in to the servers of a looprail, and says what came of
+	// it.
+	login func(s signing) string
 }
 
 // after is what the list does once its screen ends, with acts. A file
@@ -209,6 +220,8 @@ func (v listView) after(acts listActs, stdout, stderr io.Writer) (_ listView, co
 		if err := acts.edit(v.file); err != nil {
 			v.note = "looprail: " + err.Error()
 		}
+	case listLogin:
+		v.note = acts.login(v.signing)
 	case listStart:
 		l := v.launch
 		v.form = nil

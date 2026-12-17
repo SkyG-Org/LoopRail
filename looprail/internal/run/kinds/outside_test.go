@@ -2,6 +2,7 @@ package kinds
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,20 @@ headers = { Authorization = "Bearer {{ env.OUTSIDE_TOKEN }} {{ env.OUTSIDE_UNSET
 	}
 	if got := HideEnv(nil)("s3cret-value"); got != "s3cret-value" {
 		t.Errorf("nothing to hide hid %q", got)
+	}
+}
+
+// A value given after the step started, as a token renewed mid-step, is
+// hidden from then on, and a variable's value stays hidden as the variable.
+func TestSecretsHideTheValuesGivenWhileTheStepRuns(t *testing.T) {
+	more := map[string]string{"t0ken-1": "oauth.tracker.access_token", "env-value": "oauth.tracker.client_secret"}
+	sec := newSecrets(map[string]string{"SECRET": "env-value"}).and(func() map[string]string { return maps.Clone(more) })
+	if got := sec.Hide("t0ken-1 t0ken-2 env-value"); got != "[oauth.tracker.access_token] t0ken-2 [env.SECRET]" {
+		t.Errorf("hidden %q", got)
+	}
+	more["t0ken-2"] = "oauth.tracker.access_token"
+	if got := sec.Hide("t0ken-1 t0ken-2"); got != "[oauth.tracker.access_token] [oauth.tracker.access_token]" {
+		t.Errorf("after a renewal, hidden %q", got)
 	}
 }
 

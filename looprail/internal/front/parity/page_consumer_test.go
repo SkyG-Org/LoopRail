@@ -102,6 +102,10 @@ var pageConsumer = Consumer{
 
 		"proceed", "proceed.event", "proceed.dir", "proceed.why",
 
+		"authorize", "authorize.event", "authorize.id", "authorize.file", "authorize.step", "authorize.redirect",
+		"authorize.servers", "authorize.servers.name", "authorize.servers.url", "authorize.servers.issuer", "authorize.servers.scopes",
+		"authorize.servers.state", "authorize.servers.link", "authorize.servers.error",
+
 		"step", "step.event", "step.step", "step.loop_path", "step.item", "step.status", "step.loops", "step.accepted", "step.error",
 		"step.outcome", "step.started_at", "step.finished_at", "step.model", "step.output",
 		"step.tokens", "step.tokens.in", "step.tokens.out", "step.tokens.context", "step.tokens.unknown",

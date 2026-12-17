@@ -26,7 +26,13 @@ import (
 // replaces each value with [env.<NAME>].
 type secrets struct {
 	values map[string]string
-	hide   *strings.Replacer
+	// more, unless it is nil, are values that may grow while the step
+	// runs, each to its label, as the tokens of a server's grant are
+	// (LRP-0046), and held how many of them hide holds.
+	more func() map[string]string
+	mu   sync.Mutex
+	held int
+	hide *strings.Replacer
 	// longest is the length of the longest text hide replaces.
 	longest int
 }
@@ -51,37 +57,81 @@ func lookupSecrets(names []string) (*secrets, error) {
 // newSecrets hides values, a variable's name to its value.
 func newSecrets(values map[string]string) *secrets {
 	s := &secrets{values: values}
+	s.hide, s.longest = hiding(values, nil)
+	return s
+}
+
+// and is s hiding the values more gives too, each value to its label, and
+// those it gives later, as the tokens of a server's grant renewed mid-step
+// are (LRP-0046). more only grows.
+func (s *secrets) and(more func() map[string]string) *secrets {
+	out := &secrets{values: s.values, more: more}
+	out.hide, out.longest = s.hide, s.longest
+	return out
+}
+
+// hiding is the replacer that hides values, each as [env.<NAME>], and
+// labelled, each value to the label it is hidden as, [<label>], with the
+// length of the longest text it replaces. A value of both is hidden as
+// the variable.
+func hiding(values, labelled map[string]string) (*strings.Replacer, int) {
 	type form struct{ text, name string }
 	var forms []form
-	for n, v := range s.values {
+	add := func(v, shown string) {
 		if v == "" {
-			continue
+			return
 		}
-		forms = append(forms, form{v, n})
+		forms = append(forms, form{v, shown})
 		quoted, _ := json.Marshal(v)
 		for _, f := range []string{string(quoted[1 : len(quoted)-1]), url.QueryEscape(v), url.PathEscape(v)} {
 			if f != v {
-				forms = append(forms, form{f, n})
+				forms = append(forms, form{f, shown})
 			}
+		}
+	}
+	env := map[string]bool{}
+	for n, v := range values {
+		add(v, "env."+n)
+		env[v] = true
+	}
+	for v, label := range labelled {
+		if !env[v] {
+			add(v, label)
 		}
 	}
 	// Longest first, so a value that holds another is hidden whole.
 	slices.SortFunc(forms, func(a, b form) int {
 		return cmp.Or(cmp.Compare(len(b.text), len(a.text)), strings.Compare(a.text, b.text))
 	})
+	longest := 0
 	if len(forms) > 0 {
-		s.longest = len(forms[0].text)
+		longest = len(forms[0].text)
 	}
 	pairs := make([]string, 0, 2*len(forms))
 	for _, f := range forms {
-		pairs = append(pairs, f.text, "[env."+f.name+"]")
+		pairs = append(pairs, f.text, "["+f.name+"]")
 	}
-	s.hide = strings.NewReplacer(pairs...)
-	return s
+	return strings.NewReplacer(pairs...), longest
 }
 
 func (s *secrets) Hide(text string) string {
-	return s.hide.Replace(text)
+	return s.replacer().Replace(text)
+}
+
+// replacer is the replacer that hides every value, those more gave since
+// it was made included.
+func (s *secrets) replacer() *strings.Replacer {
+	if s.more == nil {
+		return s.hide
+	}
+	more := s.more()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(more) != s.held {
+		s.hide, s.longest = hiding(s.values, more)
+		s.held = len(more)
+	}
+	return s.hide
 }
 
 func (s *secrets) hideValue(v any) any {

@@ -89,7 +89,7 @@ func listProject(t *testing.T) listFixture {
 func newTestListView(t *testing.T, f listFixture) listView {
 	t.Helper()
 	v := newListView(f.project, f.home, false, &ui.Out{}, func() ([]listEntry, []catalog.Clash, error) {
-		return loadLooprails(f.project, f.home, false)
+		return loadLooprails(f.project, f.home, false, nil)
 	})
 	v.width = 140
 	return v

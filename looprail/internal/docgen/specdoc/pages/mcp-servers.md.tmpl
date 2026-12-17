@@ -1,0 +1,27 @@
+`[mcp-servers.<name>]` names an MCP server reached over streamable HTTP, which an [mcp step](#mcp-steps) of the same file calls with `server = "<name>"` in place of `url` or `command`. A server started with `command` stays on its step. A looprail another one runs names servers of its own.
+
+{% table "mcp-server" %}
+
+`auth` holds:
+
+{% table "mcp-auth" %}
+
+`client` holds:
+
+{% table "mcp-client" %}
+
+## How a run signs in
+
+- **Before the steps.** Once the inputs of a file are known, and before any of its steps starts, looprail resolves each server with `auth` that a step names. An `env` variable that is not set fails the run then, naming it, where a step's own missing variable fails only that step. A looprail that a looprail step runs is resolved with that run's inputs, before its first step.
+- **Once per grant.** Servers with the same `url` and client are signed in to once, for all their scopes together. Unset `scopes` are those the server asks for.
+- **A person signs in.** For each server with no grant that covers its scopes, the run asks a person to sign in, with the `authorize` form: each server's name, address, authorization server and scopes, and the link to open. The person opens the link in a browser and signs in. Looprail takes the answer at its redirect address on this machine, or from the address the browser ended on, pasted into the form. The steps start once every server is signed in.
+- **No person.** Where no person can be asked, as with `--unattended` or `--detach`, the run's own file fails before any step, naming each server that needs a sign-in, and a looprail a looprail step runs fails that step.
+- **The grant is kept.** It is used by later runs of any looprail that reaches the same server with the same client. A grant that can be renewed needs no new sign-in, and the renewed token is kept. Two runs never sign in to, or renew, one grant at once: the second waits, then uses what the first kept.
+- **Client.** With no `client`, looprail registers itself with the authorization server once, and keeps the registration with the grant. With one, it uses that client, and when `issuer` is set, the sign-in fails unless the authorization server's issuer is that one, compared exactly.
+- **Where it is sent.** A grant is sent only to the server it was given for. No redirect is followed, and the requests of the sign-in carry none of the server's `headers`.
+- **Mid-run.** A grant that stops working during a run, and cannot be renewed, asks a person to sign in again where one can be asked, and otherwise fails the step as any mcp step fails.
+- **Secrets.** Tokens and `client.secret` are hidden from all a step writes, as `{{ env.<NAME> }}` values are: see [Secrets](#secrets).
+
+{% examples "mcp-servers" %}
+
+{% lrps 46 %}

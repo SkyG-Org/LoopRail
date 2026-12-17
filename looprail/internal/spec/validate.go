@@ -40,10 +40,12 @@ func validate(f *File) Errors {
 	v.decisionModels()
 	v.operator()
 	v.tmpdirs()
+	v.mcpServers()
 	for _, s := range f.Steps {
 		v.step(s)
 	}
 	v.unused()
+	v.unusedServers()
 	if !v.graph() {
 		return v.errs
 	}
@@ -130,7 +132,7 @@ var KindOptional = map[string][]string{
 	KindAgent:     {"env", "idle_limit"},
 	KindAgentGate: {"env", "idle_limit"},
 	KindAPI:       append([]string{"method", "headers", "body"}, AttemptFields...),
-	KindMCP:       {"url", "headers", "command", "env", "arguments"},
+	KindMCP:       {"url", "headers", "command", "server", "env", "arguments"},
 	KindLooprail:  {"override"},
 	KindHuman:     {"choices", "input"},
 	KindWait:      AttemptFields,
@@ -197,6 +199,7 @@ func setFields(s *Step) []string {
 		{"headers", s.Headers != nil},
 		{"body", s.Body != nil},
 		{"command", s.Command != nil},
+		{"server", s.Server != ""},
 		{"tool", s.Tool != ""},
 		{"arguments", s.Arguments != nil},
 		{"outputs", s.Outputs != nil},

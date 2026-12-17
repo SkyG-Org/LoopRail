@@ -95,6 +95,12 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 		"wait-api.wait_status", "wait-api.fail_status", "wait-api.max_unanswered", "wait-api.done", "wait-api.fail",
 		"wait-api-test.status", "wait-api-test.json", "wait-api-test.in",
 	},
+}, "1.2.6": {
+	46: {
+		"mcp-servers", "mcp-server.url", "mcp-server.headers", "mcp-server.auth",
+		"mcp-auth.type", "mcp-auth.scopes", "mcp-auth.client", "mcp-client.id", "mcp-client.secret", "mcp-client.issuer",
+		"step.server",
+	},
 }})
 
 // sinceByLRP turns the places each LRP brought in, by the spec version
@@ -146,6 +152,9 @@ var placeTables = map[string]string{
 	"wait-until.api":          "wait-api",
 	"wait-api.done":           "wait-api-test",
 	"wait-api.fail":           "wait-api-test",
+	"mcp-servers":             "mcp-server",
+	"mcp-server.auth":         "mcp-auth",
+	"mcp-auth.client":         "mcp-client",
 }
 
 func placeIn(table, key string) string {

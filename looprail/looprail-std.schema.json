@@ -55,6 +55,140 @@
         "answer"
       ]
     },
+    "authorize_event": {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "description": "Always authorize.",
+          "const": "authorize"
+        },
+        "id": {
+          "type": "string",
+          "description": "The form's id, which a reply names in form and the closed event that ends it carries."
+        },
+        "file": {
+          "type": "string",
+          "description": "The looprail file whose servers these are."
+        },
+        "step": {
+          "type": "string",
+          "description": "The looprail step a nested file runs under, as checks[1], or the mcp step whose grant stopped working. Absent for the run's own file before its steps."
+        },
+        "servers": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The server's name in the file, or the names of the servers that share it, joined by commas."
+              },
+              "url": {
+                "type": "string",
+                "description": "The server's address."
+              },
+              "issuer": {
+                "type": "string",
+                "description": "The server's authorization server, once looprail found it."
+              },
+              "scopes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The scopes asked for. Absent, those the server asks for."
+              },
+              "state": {
+                "type": "string",
+                "description": "Where the server stands: pending, waiting (another looprail process signs in), open (its link is out), failed or signed-in."
+              },
+              "link": {
+                "type": "string",
+                "description": "The address to open in a browser to sign in, while state is open."
+              },
+              "error": {
+                "type": "string",
+                "description": "Why the sign-in failed, while state is failed, or what the run waits for, while it is waiting."
+              }
+            },
+            "required": [
+              "name",
+              "url",
+              "state"
+            ]
+          },
+          "description": "One entry per server to sign in to, or per servers that share a url and client."
+        },
+        "redirect": {
+          "type": "string",
+          "description": "The address on this machine the browser comes back to."
+        }
+      },
+      "description": "Before a file's steps start, when a server with auth one of them names has no grant that covers its scopes, and when a grant stops working mid-run.",
+      "required": [
+        "event",
+        "id",
+        "servers",
+        "redirect"
+      ]
+    },
+    "authorize_reply": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Optional, on any reply: the sender's name for it, such as r1. The run repeats it as reply on the error event the reply causes and on the outcome that names it, so its writer knows its own."
+        },
+        "from": {
+          "type": "object",
+          "properties": {
+            "pid": {
+              "type": "integer",
+              "description": "The pid of the process that appended the reply."
+            },
+            "mode": {
+              "type": "string",
+              "description": "The mode that process runs in, such as web or tui."
+            }
+          },
+          "description": "Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it.",
+          "required": [
+            "pid",
+            "mode"
+          ]
+        },
+        "authorize": {
+          "type": "object",
+          "properties": {
+            "form": {
+              "type": "string",
+              "description": "The id of the authorize event it answers."
+            },
+            "action": {
+              "type": "string",
+              "description": "paste, retry or cancel."
+            },
+            "url": {
+              "type": "string",
+              "description": "With paste, the address the browser ended on."
+            }
+          },
+          "description": "The answer.",
+          "required": [
+            "form",
+            "action"
+          ]
+        }
+      },
+      "description": "Answers an authorize event: hands over the address the browser ended on, signs in again with a new link, or cancels.",
+      "required": [
+        "authorize"
+      ]
+    },
     "checkpoint_event": {
       "type": "object",
       "properties": {
@@ -1035,6 +1169,9 @@
         },
         {
           "$ref": "#/$defs/proceed_event"
+        },
+        {
+          "$ref": "#/$defs/authorize_event"
         },
         {
           "$ref": "#/$defs/step_event"
@@ -2398,6 +2535,9 @@
         },
         {
           "$ref": "#/$defs/continue_reply"
+        },
+        {
+          "$ref": "#/$defs/authorize_reply"
         },
         {
           "$ref": "#/$defs/answer_reply"

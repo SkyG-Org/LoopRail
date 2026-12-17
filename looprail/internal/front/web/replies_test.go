@@ -924,6 +924,7 @@ func TestOnlyTheInputsFormTakesCancel(t *testing.T) {
 		{"confirm", events.Confirm{Event: "confirm", File: "x.toml"}, takesConfirm},
 		{"checkpoint", events.Checkpoint{Event: "checkpoint", Dir: "/runs/x", Saved: time.Now().UTC()}, takesCheckpoint},
 		{"proceed", events.Proceed{Event: "proceed", Dir: "/runs/x", Why: "the file changed"}, takesProceed},
+		{"authorize-1", events.Authorize{Event: "authorize", ID: "authorize-1", Servers: []events.AuthorizeServer{{Name: "tracker", State: events.AuthorizePending}}}, takesAuthorize},
 	} {
 		a := attachTo(t, t.TempDir())
 		a.feed(t, events.Run{Event: "run", State: events.RunStarting}, c.ev)
@@ -934,5 +935,42 @@ func TestOnlyTheInputsFormTakesCancel(t *testing.T) {
 		if a.replied() != 0 {
 			t.Errorf("a cancel of %s went to the run", c.id)
 		}
+	}
+}
+
+// The sign-in form takes paste with an address, retry or cancel, as an
+// authorize reply that names the form, answered once the form changes. The
+// paste's address goes in the reply, which rundir.AppendReply hands to the
+// run's redirect address and keeps out of the run folder.
+func TestTheSignInIsAnAuthorizeReply(t *testing.T) {
+	a := attachTo(t, t.TempDir())
+	form := events.Authorize{Event: "authorize", ID: "authorize-3", Redirect: "http://127.0.0.1:33418/callback",
+		Servers: []events.AuthorizeServer{{Name: "tracker", URL: "https://mcp.example.com/mcp", State: events.AuthorizeFailed, Error: "access_denied"}}}
+	a.feed(t, events.Run{Event: "run", State: events.RunStarting}, form)
+	reqs := a.snapshot(t)["requests"].([]any)
+	if r := reqs[0].(map[string]any); r["kind"] != "authorize" || r["authorize"].(map[string]any)["id"] != "authorize-3" {
+		t.Fatalf("the page's request %v", r)
+	}
+	for _, bad := range []string{`{"id":"authorize-3"}`, `{"id":"authorize-3","authorize":{"action":"jump"}}`, `{"id":"authorize-3","authorize":{"action":"paste"}}`} {
+		if p := answer(t, a.post("answer", bad, nil)); p.code != http.StatusBadRequest || a.replied() != 0 {
+			t.Errorf("%s: %d %v", bad, p.code, p.body)
+		}
+	}
+	got := a.post("answer", `{"id":"authorize-3","authorize":{"action":"retry","url":"ignored"}}`, nil)
+	if r := a.reply(t, 1)["authorize"].(map[string]any); r["form"] != "authorize-3" || r["action"] != "retry" || r["url"] != nil {
+		t.Errorf("the retry reply %v", r)
+	}
+	form.Servers[0].State, form.Servers[0].Link = events.AuthorizeOpen, "https://login.example.com/authorize?state=s2"
+	a.feed(t, form)
+	if p := answer(t, got); p.code != http.StatusOK {
+		t.Errorf("the retry: %d %v", p.code, p.body)
+	}
+	got = a.post("answer", `{"id":"authorize-3","authorize":{"action":"paste","url":" http://127.0.0.1:33418/callback?code=c&state=s2 "}}`, nil)
+	if r := a.reply(t, 2)["authorize"].(map[string]any); r["action"] != "paste" || r["url"] != "http://127.0.0.1:33418/callback?code=c&state=s2" {
+		t.Errorf("the paste reply %v", r)
+	}
+	a.feed(t, events.Closed{Event: "closed", ID: "authorize-3"})
+	if p := answer(t, got); p.code != http.StatusOK {
+		t.Errorf("the paste: %d %v", p.code, p.body)
 	}
 }

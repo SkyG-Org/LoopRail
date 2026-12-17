@@ -118,7 +118,13 @@ func callTool(t *testing.T, cs *mcp.ClientSession, name string, args map[string]
 	t.Helper()
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
 	if err != nil || res.IsError {
-		t.Fatalf("%s: %v %v", name, err, res)
+		msg := ""
+		if res != nil && len(res.Content) > 0 {
+			if tc, ok := res.Content[0].(*mcp.TextContent); ok {
+				msg = tc.Text
+			}
+		}
+		t.Fatalf("%s: %v %v %s", name, err, res, msg)
 	}
 	return res
 }
