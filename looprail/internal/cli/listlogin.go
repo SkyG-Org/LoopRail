@@ -13,6 +13,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/mcpauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
 // The sign-in of looprail list (LRP-0046): l on a row whose looprail names
@@ -64,7 +65,7 @@ func (v listView) loginLines(e listEntry, width int) []string {
 }
 
 // loginCounts is what the title says of the logins: how many looprails
-// need one, and how many may.
+// need one, and how many may, each behind the mark its rows carry.
 func (v listView) loginCounts() string {
 	need, may := 0, 0
 	for _, i := range v.shown {
@@ -75,17 +76,23 @@ func (v listView) loginCounts() string {
 			may++
 		}
 	}
-	var parts []string
+	out := ""
 	if need > 0 {
-		parts = append(parts, fmt.Sprintf("%d need login", need))
+		words := fmt.Sprintf(" %d need a login", need)
+		if need == 1 {
+			words = " 1 needs a login"
+		}
+		out += v.loginCount(catalog.LoginNeeded, words)
 	}
 	if may > 0 {
-		parts = append(parts, fmt.Sprintf("%d may need login", may))
+		out += v.loginCount(catalog.LoginMayNeed, fmt.Sprintf(" %d may need one", may))
 	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return " · " + strings.Join(parts, " · ")
+	return out
+}
+
+// loginCount is one count of the title, behind the mark of login.
+func (v listView) loginCount(login, words string) string {
+	return v.out.Faint(" · ") + v.strong(ui.Yellow, loginMarks[login]) + v.out.Paint(ui.Yellow, words)
 }
 
 // startLogin starts the sign-in of the selected looprail: in the run form
@@ -144,7 +151,7 @@ func signInListed(ctx context.Context, env environ, project string, s signing, i
 	if len(servers) == 0 {
 		return "Nothing to sign in to from the list:" + after
 	}
-	err = tui.SignIn("Sign in to the MCP servers of "+s.entry.Name, in, out, func(ask mcpauth.Asker) error {
+	err = tui.SignIn(ctx, "Sign in to the MCP servers of "+s.entry.Name, in, out, func(ctx context.Context, ask mcpauth.Asker) error {
 		_, err := mcpauth.Open(ctx, servers, mcpauth.Options{Store: env.grants(), Ask: ask, File: s.entry.File})
 		return err
 	})
@@ -202,13 +209,79 @@ func listServers(f *spec.File, inputs map[string]any, env environ) (servers []mc
 	return servers, unknown, err
 }
 
-// allInputs are f's inputs from given, derived ones included.
+// allInputs are f's inputs from given, with each derived input whose
+// inputs given holds. Only an input a server's address needs must be
+// given, as the sign-in's form asks for no other.
 func allInputs(f *spec.File, given map[string]any) (map[string]any, error) {
 	values, errs := f.CheckInputs(given)
-	if len(errs) > 0 {
-		return nil, errs[0]
+	need := addressInputs(f)
+	for _, e := range errs {
+		if !e.Missing || need[e.Field] {
+			return nil, e
+		}
 	}
-	return f.Derive(values)
+	known := *f
+	known.Derived = slices.DeleteFunc(slices.Clone(f.Derived), func(d spec.Derived) bool {
+		return slices.ContainsFunc(inputRefs(d.T), func(name string) bool { _, ok := values[name]; return !ok })
+	})
+	return known.Derive(values)
+}
+
+// addressInputs are the static inputs a server's address needs, of f or of
+// a looprail it runs once with the inputs of the same names: those its
+// url, headers and client read, and those a derived input they read is
+// made of.
+func addressInputs(f *spec.File) map[string]bool {
+	read := map[string]bool{}
+	for _, s := range f.AuthServers() {
+		for _, name := range serverInputs(s) {
+			read[name] = true
+		}
+	}
+	for _, st := range f.Steps {
+		if st.Kind != spec.KindLooprail || st.Child == nil || st.ForEach != "" {
+			continue
+		}
+		for name := range addressInputs(st.Child) {
+			read[name] = true
+		}
+	}
+	need := map[string]bool{}
+	for _, in := range f.Static {
+		need[in.Name] = read[in.Name]
+	}
+	for _, d := range f.Derived {
+		if read[d.Name] {
+			for _, name := range inputRefs(d.T) {
+				need[name] = true
+			}
+		}
+	}
+	return need
+}
+
+// serverInputs are the inputs the url, the headers and the client of s
+// read.
+func serverInputs(s *spec.MCPServer) []string {
+	names := inputRefs(s.URLT)
+	for _, t := range s.HeadersT {
+		names = append(names, inputRefs(t)...)
+	}
+	if c := s.Auth.Client; c != nil {
+		names = append(append(names, inputRefs(c.IDT)...), inputRefs(c.SecretT)...)
+	}
+	return names
+}
+
+// inputRefs are the inputs t reads.
+func inputRefs(t tmpl.Template) []string {
+	var names []string
+	for _, r := range t.Refs() {
+		if len(r.Parts) == 2 && r.Parts[0] == "inputs" {
+			names = append(names, r.Parts[1])
+		}
+	}
+	return names
 }
 
 // addressesNeedInputs says a server with auth of f takes its address from

@@ -30,6 +30,9 @@ func TestAuthorizeWaitsForItsReply(t *testing.T) {
 		t.Errorf("another form: %v", ev)
 	}
 	io.WriteString(in, `{"authorize":{"form":"authorize-7","action":"paste"}}`+"\n")
+	if ev := out.next(); ev["error"] != "bad input" || ev["field"] != "authorize.url" {
+		t.Errorf("a paste with no address: %v", ev)
+	}
 	io.WriteString(in, `{"authorize":{"form":"authorize-7","action":"retry"}}`+"\n")
 	if c := <-got; c.Action != events.AuthorizeRetry {
 		t.Errorf("Authorize took %+v", c)

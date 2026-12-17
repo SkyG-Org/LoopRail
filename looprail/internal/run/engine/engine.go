@@ -796,8 +796,8 @@ func (e Event) MarshalJSON() ([]byte, error) {
 type MCPAuth interface {
 	// Handler is the OAuth handler of the calls to the server, which step
 	// names when a person is asked to sign in again; nil for a server it
-	// does not know.
-	Handler(server, step string) auth.OAuthHandler
+	// does not know. A renewal it waits for ends with ctx, the step's.
+	Handler(ctx context.Context, server, step string) auth.OAuthHandler
 	// Secrets are the secrets of the server, its tokens and its client's
 	// secret, each to the label that hides it from what the step writes.
 	// They grow as the grant is renewed or signed in to again mid-step.

@@ -3,8 +3,6 @@ package web
 import (
 	"errors"
 	"net/http"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
@@ -26,22 +24,22 @@ const authorizeWait = 10 * time.Second
 // address goes to the run's redirect address as it is appended, and never
 // into the run folder; one nobody waits for is refused with why.
 func (w *Web) answerAuthorize(rw http.ResponseWriter, r *http.Request, req *request, p post) {
-	a := p.Authorize
-	if a == nil || !slices.Contains(events.AuthorizeActions, a.Action) {
+	if p.Authorize == nil {
 		respond(rw, http.StatusBadRequest, reply{Error: takesAuthorize})
 		return
 	}
-	url := strings.TrimSpace(a.URL)
-	if a.Action == events.AuthorizePaste && url == "" {
-		respond(rw, http.StatusBadRequest, reply{Error: "paste the whole address the browser ended on"})
+	choice := &events.AuthorizeChoice{Form: req.ID, Action: p.Authorize.Action, URL: p.Authorize.URL}
+	if r := choice.Check(); r != nil {
+		msg := r.Reason
+		if r.Field == "authorize.action" {
+			msg = takesAuthorize
+		}
+		respond(rw, http.StatusBadRequest, reply{Error: msg})
 		return
-	}
-	if a.Action != events.AuthorizePaste {
-		url = ""
 	}
 	id := attach.NewID()
 	var refused error
-	answer := events.AuthorizeReply{ReplyMeta: events.ReplyMeta{ID: id}, Authorize: &events.AuthorizeChoice{Form: req.ID, Action: a.Action, URL: url}}
+	answer := events.AuthorizeReply{ReplyMeta: events.ReplyMeta{ID: id}, Authorize: choice}
 	err := w.await(r.Context(), answer, authorizeWait, func(line *events.Line) bool {
 		if line == nil {
 			return w.open(req.ID) == nil

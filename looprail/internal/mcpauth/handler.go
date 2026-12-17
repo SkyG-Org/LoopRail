@@ -17,14 +17,15 @@ import (
 // Handler is the OAuth handler of the calls a step makes to the server
 // name, which step names on a form; nil when no server of the session has
 // that name. Its token is the grant's, renewed and kept as it expires, and
-// a grant the server stops taking is renewed, or signed in to again where
-// a person can be asked.
-func (s *Session) Handler(name, step string) auth.OAuthHandler {
+// a grant the server stops taking, or that cannot be renewed, is renewed,
+// or signed in to again where a person can be asked. A renewal it waits
+// for, while another process holds the grant, ends with ctx, the step's.
+func (s *Session) Handler(ctx context.Context, name, step string) auth.OAuthHandler {
 	e := s.byName[name]
 	if e == nil {
 		return nil
 	}
-	return &stepHandler{s: s, e: e, step: step}
+	return &stepHandler{s: s, e: e, step: step, ctx: ctx}
 }
 
 // Secrets are the secrets of the server name, each to the label that hides
@@ -53,11 +54,14 @@ type stepHandler struct {
 	s    *Session
 	e    *entry
 	step string
+	ctx  context.Context
 }
 
 func (h *stepHandler) TokenSource(context.Context) (oauth2.TokenSource, error) { return h, nil }
 
-// Token is the grant's token, renewed when it expired.
+// Token is the grant's token, renewed when it expired. One that cannot
+// be renewed is no token: the go-sdk sends the call with none, and the
+// server's refusal has Authorize ask for the sign-in again.
 func (h *stepHandler) Token() (*oauth2.Token, error) {
 	h.e.mu.Lock()
 	g := h.e.grant
@@ -65,7 +69,14 @@ func (h *stepHandler) Token() (*oauth2.Token, error) {
 	if g != nil && g.Token.Valid(time.Now()) {
 		return g.Token.OAuth2(), nil
 	}
-	return h.s.renew(context.Background(), h.e, "")
+	tok, err := h.s.renew(h.ctx, h.e, "")
+	if h.ctx.Err() != nil {
+		return nil, h.ctx.Err()
+	}
+	if err != nil {
+		return nil, nil
+	}
+	return tok, nil
 }
 
 // Authorize is called when the server refused the token the request sent:
@@ -122,7 +133,7 @@ func (s *Session) renew(ctx context.Context, e *entry, refused string) (*oauth2.
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, s.client)
 	tok, err := c.TokenSource(ctx, &oauth2.Token{RefreshToken: g.Token.Refresh}).Token()
 	if err != nil {
-		return nil, fmt.Errorf("renewing the grant of %s: %w", e.label(), err)
+		return nil, s.hidden(e, fmt.Errorf("renewing the grant of %s: %w", e.label(), err))
 	}
 	g.Token = Token{Access: tok.AccessToken, Refresh: cmp.Or(tok.RefreshToken, g.Token.Refresh), Type: tok.TokenType, Expiry: tok.Expiry}
 	if err := s.opts.Store.Save(e.key, g); err != nil {

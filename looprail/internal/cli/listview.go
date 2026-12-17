@@ -412,9 +412,7 @@ func (v listView) View() string {
 		scope = catalog.ScopeGlobal
 	}
 	title += v.out.Faint(fmt.Sprintf(" · %d of %d · scope %s · sort %s", len(v.shown), len(v.all), scope, listSorts[v.sortBy].name))
-	if counts := v.loginCounts(); counts != "" {
-		title += v.out.Paint(ui.Yellow, counts)
-	}
+	title += v.loginCounts()
 	b.WriteString(title + "\n")
 	widths := v.columns()
 	b.WriteString(v.out.Bold("  "+v.cells(widths, "NAME", "SCOPE", "INPUTS", "STEPS", "STATUS")) + "\n")
@@ -444,6 +442,8 @@ func (v listView) View() string {
 
 func (v listView) keys() string {
 	switch {
+	case v.form != nil && v.form.login:
+		return "tab ↑/↓ field · enter next · ctrl+s sign in · esc back"
 	case v.form != nil:
 		return "tab ↑/↓ field · ←/→ choose · space toggle · enter next · ctrl+o overrides · ctrl+s start · esc back"
 	case v.typing:

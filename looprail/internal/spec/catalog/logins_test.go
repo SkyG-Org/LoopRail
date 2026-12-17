@@ -58,15 +58,15 @@ func TestTheListMarksTheLooprailsThatNeedALogin(t *testing.T) {
 		}
 	}
 	// A grant signed in to for the server with some inputs, as a sign-in
-	// from the list leaves, clears its mark; kept's grant, which an address
-	// the inputs give could match, does not.
-	given := mcpauth.Server{URL: "https://issues.example.com/mcp", Written: "https://{{ inputs.host }}/mcp\n"}
-	if err := store.Save(given.Key(), &mcpauth.Grant{URL: given.URL, Written: []string{given.Written}, Token: mcpauth.Token{Access: "g", Expiry: time.Now().Add(time.Hour)}}); err != nil {
+	// from the list leaves, keeps its mark: a run with other inputs signs in
+	// to another address.
+	given := mcpauth.Server{URL: "https://issues.example.com/mcp"}
+	if err := store.Save(given.Key(), &mcpauth.Grant{URL: given.URL, Token: mcpauth.Token{Access: "g", Expiry: time.Now().Add(time.Hour)}}); err != nil {
 		t.Fatal(err)
 	}
 	res.Logins(store, func(string) (string, bool) { return "", false })
 	for _, l := range res.Looprails {
-		if l.Name == "inputs" && l.Login != LoginSignedIn {
+		if l.Name == "inputs" && l.Login != LoginMayNeed {
 			t.Errorf("with a grant for an address the inputs give, inputs is %q", l.Login)
 		}
 	}

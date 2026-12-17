@@ -1,6 +1,10 @@
 package events
 
-import "errors"
+import (
+	"errors"
+	"slices"
+	"strings"
+)
 
 // Authorize is the authorize event (LRP-0046): the servers with auth of a
 // looprail file a person signs in to before its steps start, or the one
@@ -84,6 +88,35 @@ type AuthorizeChoice struct {
 	Action string `json:"action"`
 	// URL is the address the browser ended on, with a paste.
 	URL string `json:"url,omitempty"`
+}
+
+// AuthorizeRefusal is what is wrong with an authorize reply, naming the
+// field of it that is wrong.
+type AuthorizeRefusal struct {
+	// Field is authorize.action or authorize.url.
+	Field  string
+	Reason string
+}
+
+func (r *AuthorizeRefusal) Error() string { return r.Field + ": " + r.Reason }
+
+// Check says what is wrong with c as the answer to an authorize form, the
+// rule every front end applies: its action is one of AuthorizeActions, and
+// a paste carries the address the browser ended on. It trims the address,
+// and drops it from any other action, so that only a paste delivers one.
+func (c *AuthorizeChoice) Check() *AuthorizeRefusal {
+	if !slices.Contains(AuthorizeActions, c.Action) {
+		return &AuthorizeRefusal{Field: "authorize.action", Reason: "action is " + strings.Join(AuthorizeActions, ", ")}
+	}
+	c.URL = strings.TrimSpace(c.URL)
+	if c.Action != AuthorizePaste {
+		c.URL = ""
+		return nil
+	}
+	if c.URL == "" {
+		return &AuthorizeRefusal{Field: "authorize.url", Reason: "paste the whole address the browser ended on"}
+	}
+	return nil
 }
 
 func init() {

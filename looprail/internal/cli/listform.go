@@ -336,6 +336,9 @@ func (f *runForm) start() formResult {
 		}
 		f.cur = first
 		f.note = "Not started: " + strings.Join(names, ", ") + " needs fixing."
+		if f.login {
+			f.note = "Not signed in: " + strings.Join(names, ", ") + " needs fixing."
+		}
 		return formStay
 	}
 	if f.login {
@@ -527,8 +530,11 @@ func (f *runForm) value(v listView, fl formField, on bool) string {
 		}
 		return text
 	case fieldStart:
+		if f.login && on {
+			return v.out.Reverse(v.strong(ui.Green, "[ Sign in ]")) + v.out.Faint("  enter signs in · no step runs")
+		}
 		if f.login {
-			return v.out.Reverse(v.strong(ui.Green, "[ Sign in ]")) + v.out.Faint("  the inputs a server's address needs; no step runs")
+			return v.strong(ui.Green, "[ Sign in ]") + v.out.Faint("  ctrl+s signs in · no step runs")
 		}
 		if on {
 			return v.out.Reverse(v.strong(ui.Green, "[ Start run ]")) + v.out.Faint("  enter starts · ctrl+s starts from any field")
@@ -604,12 +610,16 @@ func (f *runForm) hint(fl formField) string {
 	return hint
 }
 
-// signIn makes the form a sign-in's: it takes the inputs alone, and its
-// button signs in to the looprail's servers with them (LRP-0046).
+// signIn makes the form a sign-in's: it takes only the inputs a server's
+// address needs, and its button signs in to the looprail's servers with
+// them (LRP-0046).
 func (f *runForm) signIn() {
 	f.login = true
+	need := addressInputs(f.file)
 	f.fields = slices.DeleteFunc(f.fields, func(fl formField) bool {
-		return fl.kind != fieldInput && fl.kind != fieldStart
+		return fl.kind == fieldInput && !need[fl.in.Name] || fl.kind != fieldInput && fl.kind != fieldStart
 	})
+	f.draft.Ev.Inputs = slices.DeleteFunc(f.draft.Ev.Inputs, func(in events.ConfirmInput) bool { return !need[in.Name] })
+	f.draft.Check()
 	f.cur = 0
 }

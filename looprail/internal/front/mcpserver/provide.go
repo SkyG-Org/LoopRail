@@ -120,7 +120,7 @@ func answerArgs(r *model.Request) string {
 func (a answer) fit(rv runView, r *model.Request) error {
 	given := a.given()
 	if len(given) == 0 {
-		return errors.New("give the answer: inputs (for the input form), text, action, values or files (for a question), continue (for a checkpoint), confirm (for the confirmation) , action update or cancel (for the offer to update the files) or authorize (for a sign-in)")
+		return errors.New("give the answer: inputs for the input form; text, action, values or files for a question; continue for a checkpoint; confirm for the confirmation; action update or cancel for the offer to update the files; or authorize for a sign-in")
 	}
 	ok := false
 	switch r.Kind {
@@ -187,6 +187,11 @@ func (t *tracker) provide(ctx context.Context, runID, id string, a answer) (runV
 	if q.Kind == model.KindQuestion {
 		if err := a.check(q); err != nil {
 			return runView{}, err
+		}
+	}
+	if q.Kind == model.KindAuthorize {
+		if r := a.Authorize.Check(); r != nil {
+			return runView{}, r
 		}
 	}
 	files, err := storeFiles(rv.facts.Dir, q.ID, a.Files)

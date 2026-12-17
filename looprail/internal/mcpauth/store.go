@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"syscall"
 	"time"
 
@@ -35,10 +34,6 @@ type Grant struct {
 	// Registered is the client looprail registered itself, kept for the
 	// next sign-in.
 	Registered *Registration `json:"registered,omitempty"`
-	// Written are the urls and client ids, as the files write them, of the
-	// servers whose address or client comes from the inputs that were
-	// signed in to with this grant, or used it, which looprail list reads.
-	Written []string `json:"written,omitempty"`
 }
 
 // Token is a grant's tokens.
@@ -128,18 +123,6 @@ func (s Store) Load(key string) (*Grant, error) {
 		return nil, fmt.Errorf("the grant in %s: %w", s.path(key), err)
 	}
 	return &g, nil
-}
-
-// all are the grants the folder keeps, those it cannot read left out.
-func (s Store) all() []*Grant {
-	names, _ := filepath.Glob(filepath.Join(s.Dir, "*.json"))
-	var out []*Grant
-	for _, n := range names {
-		if g, err := s.Load(strings.TrimSuffix(filepath.Base(n), ".json")); err == nil && g != nil {
-			out = append(out, g)
-		}
-	}
-	return out
 }
 
 // Save keeps g as the grant key.

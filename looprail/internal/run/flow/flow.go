@@ -176,6 +176,10 @@ type Config struct {
 	// asked it. engine.NobodyError answers it. A looprail step's run
 	// inherits it.
 	Unattended bool
+	// NoSignIn has the sign-in before the first step ask nobody, as an
+	// unattended run's does, in a run that is not unattended otherwise. A
+	// looprail step's run inherits it, so its sign-in asks nobody either.
+	NoSignIn bool
 	// Resume is the command that continues the run, attended, which an
 	// unattended run records with the question it stopped at.
 	Resume string
@@ -470,7 +474,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	runners[spec.KindLooprail] = &runBlock{
 		slots: slots, kinds: cfg.KindSlots, gate: cfg.Gate, tally: tally, runners: cfg.runners,
 		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output, track: track, operator: op,
-		gone: cfg.Gone, nobody: none, authDir: cfg.AuthDir, redirect: cfg.redirect,
+		gone: cfg.Gone, nobody: none, noSignIn: cfg.NoSignIn, authDir: cfg.AuthDir, redirect: cfg.redirect,
 	}
 	ended := &last{}
 	obs := observers{rec, cfg.Front, ended}

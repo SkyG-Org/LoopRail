@@ -318,8 +318,8 @@ func TestRepliesFollowerSkipsWhatWasThere(t *testing.T) {
 }
 
 // A pasted address goes to the redirect address of the form it answers,
-// and to no other address, and the reply that reaches the runner carries
-// none of it (LRP-0046).
+// and to no other address, and no reply reaches the runner: the form it
+// ended has no answer to take, and the address holds a code (LRP-0046).
 func TestAPastedAddressGoesToItsRedirectAndNotToTheReplies(t *testing.T) {
 	dir := t.TempDir()
 	holdRunLock(t, dir)
@@ -349,8 +349,18 @@ func TestAPastedAddressGoesToItsRedirectAndNotToTheReplies(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, RepliesFile))
-	if q, _ := got.Load().(string); q != "code=c0de&state=s1" || bytes.Contains(b, []byte("c0de")) || !bytes.Contains(b, []byte(`"action":"paste"`)) {
+	if q, _ := got.Load().(string); q != "code=c0de&state=s1" || len(b) != 0 {
 		t.Errorf("the redirect got %q, and the replies hold %s", q, b)
+	}
+	for _, action := range []string{events.AuthorizeCancel, events.AuthorizeRetry} {
+		other := `{"authorize":{"form":"authorize-1","action":"` + action + `","url":"` + srv.URL + `/callback?code=c1de&state=s1"}}`
+		if err := AppendReply(dir, "test", []byte(other)); err == nil {
+			t.Errorf("a %s that carries an address was taken", action)
+		}
+	}
+	b, _ = os.ReadFile(filepath.Join(dir, RepliesFile))
+	if q, _ := got.Load().(string); q != "code=c0de&state=s1" || len(b) != 0 {
+		t.Errorf("a cancel or retry with an address reached the redirect with %q, or the replies with %s", q, b)
 	}
 	srv.Close()
 	if err := AppendReply(dir, "test", []byte(reply)); err == nil {

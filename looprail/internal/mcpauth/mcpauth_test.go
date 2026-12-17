@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -39,13 +40,18 @@ func options(t *testing.T, ask mcpauth.Asker) mcpauth.Options {
 // call calls the server's tool once, through the session's handler.
 func call(t *testing.T, s *mcpauth.Session, url string) error {
 	t.Helper()
+	return callCtx(context.Background(), s, url)
+}
+
+// callCtx is call for a step whose context is ctx.
+func callCtx(ctx context.Context, s *mcpauth.Session, url string) error {
 	client := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "1"}, nil)
-	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{Endpoint: url, OAuthHandler: s.Handler("tracker", "find"), DisableStandaloneSSE: true, MaxRetries: -1}, nil)
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: url, OAuthHandler: s.Handler(ctx, "tracker", "find"), DisableStandaloneSSE: true, MaxRetries: -1}, nil)
 	if err != nil {
 		return err
 	}
 	defer session.Close()
-	_, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "search", Arguments: map[string]any{"query": "open"}})
+	_, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "search", Arguments: map[string]any{"query": "open"}})
 	return err
 }
 
@@ -249,27 +255,6 @@ func TestAnExpiredGrantRenewsWithNoQuestion(t *testing.T) {
 	}
 }
 
-// A grant keeps the address, as the file writes it, of each server whose
-// address comes from the inputs that signed in to it or took it, so the
-// list knows that server is signed in to.
-func TestTheGrantKeepsTheWrittenAddressesOfItsServers(t *testing.T) {
-	srv := mcpauthtest.Start(t, mcpauthtest.Options{})
-	opts := options(t, &mcpauthtest.Person{})
-	first := mcpauth.Server{Name: "tracker", URL: srv.URL, Written: "{{ inputs.url }}\n"}
-	if _, err := mcpauth.Open(context.Background(), []mcpauth.Server{first}, opts); err != nil {
-		t.Fatal(err)
-	}
-	opts.Ask = nil
-	second := mcpauth.Server{Name: "issues", URL: srv.URL, Written: "{{ inputs.issues }}\n"}
-	if _, err := mcpauth.Open(context.Background(), []mcpauth.Server{second}, opts); err != nil {
-		t.Fatal(err)
-	}
-	g, _ := opts.Store.Load(first.Key())
-	if strings.Join(g.Written, " | ") != first.Written+" | "+second.Written {
-		t.Errorf("the grant keeps %q", g.Written)
-	}
-}
-
 // Each token a server's grant held in a session stays a secret, those of
 // a sign-in mid-step too, and so does the client's secret.
 func TestTheSecretsHoldEveryTokenAndTheClientsSecret(t *testing.T) {
@@ -377,5 +362,145 @@ func TestASignInNobodyCanAnswerEnds(t *testing.T) {
 	_, err := mcpauth.Open(context.Background(), []mcpauth.Server{{Name: "tracker", URL: srv.URL}}, options(t, gone{}))
 	if err == nil || !strings.Contains(err.Error(), "nobody can answer the sign-in: stdin is closed") {
 		t.Errorf("err %v", err)
+	}
+}
+
+// An authorization server named after the first look, as the go-sdk's own
+// look finds it, is checked against auth.client.issuer before the client's
+// secret is sent anywhere.
+func TestThePinnedIssuerHoldsForTheServerTheSignInUses(t *testing.T) {
+	other := mcpauthtest.Start(t, mcpauthtest.Options{ClientID: "looprail-ci", ClientSecret: "s3cret"})
+	srv := mcpauthtest.Start(t, mcpauthtest.Options{ClientID: "looprail-ci", ClientSecret: "s3cret", MovesTo: other.Issuer})
+	person := &cancelOnFailure{}
+	opts := options(t, person)
+	servers := []mcpauth.Server{{Name: "tracker", URL: srv.URL, Client: &mcpauth.Client{ID: "looprail-ci", Secret: "s3cret", Issuer: srv.Issuer}}}
+	_, err := mcpauth.Open(context.Background(), servers, opts)
+	failed := person.failed()
+	if !errors.Is(err, mcpauth.ErrDeclined) || !strings.Contains(failed, srv.Issuer) || !strings.Contains(failed, other.Issuer) {
+		t.Fatalf("err %v, failure %q", err, failed)
+	}
+	if n := other.Secrets.Load(); n != 0 {
+		t.Errorf("the other authorization server got the client's secret %d times", n)
+	}
+	if g, _ := opts.Store.Load(servers[0].Key()); g != nil {
+		t.Errorf("a grant is kept: %+v", g)
+	}
+}
+
+// What a failed sign-in shows names the token endpoint's status and error
+// code, and none of the rest it said, and an address built from a
+// variable shows the variable.
+func TestAFailedSignInHidesWhatTheServerSaid(t *testing.T) {
+	const said = "token=Zq9xV3cR7tP1mW8yL2kD was refused"
+	srv := mcpauthtest.Start(t, mcpauthtest.Options{Refuse: said})
+	person := &cancelOnFailure{}
+	_, err := mcpauth.Open(context.Background(), []mcpauth.Server{{Name: "tracker", URL: srv.URL}}, options(t, person))
+	failed := person.failed()
+	if !errors.Is(err, mcpauth.ErrDeclined) || !strings.Contains(failed, "400 Bad Request invalid_grant") || strings.Contains(failed, "Zq9x") {
+		t.Errorf("err %v, failure %q", err, failed)
+	}
+	key := "k3y-Vb8nQ2wE5rT"
+	_, err = mcpauth.Open(context.Background(), []mcpauth.Server{{Name: "tracker", URL: srv.URL + "?key=" + key, Secrets: map[string]string{"TRACKER_KEY": key}}}, options(t, nil))
+	if err == nil || strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), "?key=[env.TRACKER_KEY]") {
+		t.Errorf("unattended: %v", err)
+	}
+}
+
+// A grant whose token expired with no refresh token raises the form again
+// mid-step, and fails the step when nobody can be asked.
+func TestAGrantThatCannotBeRenewedAsksAgainOrFails(t *testing.T) {
+	srv := mcpauthtest.Start(t, mcpauthtest.Options{NoRefresh: true})
+	person := &mcpauthtest.Person{}
+	opts := options(t, person)
+	servers := []mcpauth.Server{{Name: "tracker", URL: srv.URL}}
+	if _, err := mcpauth.Open(context.Background(), servers, opts); err != nil {
+		t.Fatal(err)
+	}
+	expire := func() {
+		t.Helper()
+		g, _ := opts.Store.Load(servers[0].Key())
+		g.Token.Expiry = time.Now().Add(-time.Minute)
+		if err := opts.Store.Save(servers[0].Key(), g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expire()
+	if err := call(t, mcpauth.New(servers, opts), srv.URL); err != nil {
+		t.Fatalf("attended: %v (%v)", err, person.Err())
+	}
+	if n := len(person.Ended()); n != 2 {
+		t.Errorf("%d forms, want a second", n)
+	}
+	expire()
+	opts.Ask = nil
+	if err := call(t, mcpauth.New(servers, opts), srv.URL); err == nil || !strings.Contains(err.Error(), "nobody can be asked") {
+		t.Errorf("unattended: %v", err)
+	}
+}
+
+// A kept registration the authorization server refuses, in the browser
+// or at its token endpoint, has the next sign-in register once again.
+func TestARegistrationTheServerForgotIsMadeAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		late bool
+	}{{name: "in the browser"}, {name: "at the token endpoint", late: true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := mcpauthtest.Start(t, mcpauthtest.Options{LateClientCheck: tc.late})
+			opts := options(t, &mcpauthtest.Person{Retry: true})
+			servers := []mcpauth.Server{{Name: "tracker", URL: srv.URL}}
+			if _, err := mcpauth.Open(context.Background(), servers, opts); err != nil {
+				t.Fatal(err)
+			}
+			srv.Forget()
+			g, _ := opts.Store.Load(servers[0].Key())
+			g.Token = mcpauth.Token{Access: "gone", Expiry: time.Now().Add(-time.Minute)}
+			if err := opts.Store.Save(servers[0].Key(), g); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if _, err := mcpauth.Open(ctx, servers, opts); err != nil {
+				t.Fatal(err)
+			}
+			if n := srv.Registrations.Load(); n != 2 {
+				t.Errorf("%d clients registered, want 2", n)
+			}
+			if kept, _ := opts.Store.Load(servers[0].Key()); kept == nil || kept.Registered.ClientID == g.Registered.ClientID {
+				t.Error("the refused registration is kept")
+			}
+		})
+	}
+}
+
+// A step stopped while it waits for another process's renewal of its
+// grant stops then.
+func TestAStoppedStepStopsWaitingToRenew(t *testing.T) {
+	srv := mcpauthtest.Start(t, mcpauthtest.Options{})
+	opts := options(t, &mcpauthtest.Person{})
+	servers := []mcpauth.Server{{Name: "tracker", URL: srv.URL}}
+	if _, err := mcpauth.Open(context.Background(), servers, opts); err != nil {
+		t.Fatal(err)
+	}
+	key := servers[0].Key()
+	g, _ := opts.Store.Load(key)
+	g.Token.Expiry = time.Now().Add(-time.Minute)
+	if err := opts.Store.Save(key, g); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := opts.Store.Lock(context.Background(), key, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	stop := time.AfterFunc(100*time.Millisecond, cancel)
+	defer stop.Stop()
+	start := time.Now()
+	if err := callCtx(ctx, mcpauth.New(servers, opts), srv.URL); err == nil {
+		t.Error("the call went on")
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("the step took %v to stop", took)
 	}
 }

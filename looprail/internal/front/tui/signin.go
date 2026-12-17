@@ -18,24 +18,33 @@ import (
 // title. Each authorize form is drawn as a run's screen draws it, with the
 // same choices, and the choice that cancels says Cancel. open makes the
 // sign-in with the Asker that shows its forms; the screen ends once open
-// returns, with what it returned.
-func SignIn(title string, in io.Reader, out io.Writer, open func(mcpauth.Asker) error) error {
+// returns, with what it returned. Esc, q or ctrl+c leave the screen at
+// once, even while a server does not answer: open's context is cancelled,
+// and the sign-in counts as cancelled.
+func SignIn(ctx context.Context, title string, in io.Reader, out io.Writer, open func(context.Context, mcpauth.Asker) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	m := &signIn{title: title, pane: newRequestsPane()}
 	m.pane.cancel = "Cancel"
 	p := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen())
 	ask := &signInAsker{p: p, gone: make(chan struct{})}
 	ended := make(chan error, 1)
 	go func() {
-		err := open(ask)
+		err := open(ctx, ask)
 		ended <- err
 		p.Send(signInEnded{})
 	}()
 	_, err := p.Run()
 	close(ask.gone)
-	if opened := <-ended; err == nil {
-		err = opened
+	cancel()
+	opened := <-ended
+	switch {
+	case err != nil:
+		return err
+	case m.left:
+		return mcpauth.ErrDeclined
 	}
-	return err
+	return opened
 }
 
 // signInAsker shows each authorize form on the sign-in screen, and waits
@@ -78,6 +87,8 @@ type signIn struct {
 	answers chan events.AuthorizeChoice
 	width   int
 	height  int
+	// left says the person left the screen before the sign-in ended.
+	left bool
 }
 
 // signInForm is a form to show, and where its choice goes.
@@ -119,20 +130,29 @@ func (m *signIn) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		delete(m.pane.said, msg.req)
 		m.pane.noted[msg.req] = "Looprail has the address."
 	case tea.KeyMsg:
-		if msg.String() == "ctrl+c" {
-			m.choose(events.AuthorizeChoice{Action: events.AuthorizeCancel})
-			return m, nil
+		if m.leaves(msg) {
+			m.left = true
+			return m, tea.Quit
 		}
 		if m.req == nil {
 			return m, nil
 		}
-		cmd, back := m.pane.authorizeKey(msg, m.req, m.choose)
-		if back {
-			m.choose(events.AuthorizeChoice{Action: events.AuthorizeCancel})
-		}
+		cmd, _ := m.pane.authorizeKey(msg, m.req, m.choose)
 		return m, cmd
 	}
 	return m, nil
+}
+
+// leaves says k leaves the screen: ctrl+c always, and esc or q unless an
+// address is being pasted, where esc goes back to the choices.
+func (m *signIn) leaves(k tea.KeyMsg) bool {
+	switch k.String() {
+	case "ctrl+c":
+		return true
+	case "esc", "q":
+		return m.req == nil || !m.pane.authList(m.req).typing
+	}
+	return false
 }
 
 // choose hands c to the form that waits, and a pasted address to the
@@ -157,11 +177,12 @@ func (m *signIn) choose(c events.AuthorizeChoice) tea.Cmd {
 
 func (m *signIn) View() string {
 	width := max(m.width, 60)
-	lines := []string{askStyle.Render(m.title) + faint.Render(" · no step runs"), ""}
 	if m.req == nil {
-		lines = append(lines, faint.Render("Looking for the servers that need a sign-in…"))
+		lines := []string{askStyle.Render(m.title) + faint.Render(" · no step runs"), "",
+			faint.Render("Looking for the servers that need a sign-in…"), "", faint.Render("esc cancels")}
 		return strings.Join(lines, "\n")
 	}
+	lines := []string{askStyle.Render(m.title) + faint.Render(" · no step runs"+serversDone(m.req.Authorize)), ""}
 	body := m.pane.body(&State{Focus: "requests"}, m.req, width, max(m.height-4, 10))
 	lines = append(append(lines, body...), "", faint.Render("↑/↓ choose · enter confirms · esc cancels"))
 	return strings.Join(lines, "\n")

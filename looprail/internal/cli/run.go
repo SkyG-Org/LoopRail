@@ -96,7 +96,7 @@ func (o runOptions) run() runner.Options {
 	return runner.Options{
 		Path: o.path, Inputs: o.inputs, Dir: o.dir, Mode: o.mode, Force: o.force, Redo: o.redo,
 		Limits: o.limits, Kinds: o.kinds, Sets: o.sets, Via: o.via(), Loaded: o.loaded, Confirm: o.confirm,
-		Unattended: o.unattended, Migrate: o.migrateMode(),
+		Unattended: o.unattended, NoSignIn: o.detach, Migrate: o.migrateMode(),
 		Notify: o.notifySettings(), KillAfter: o.stopWithParent, Gen: o.gen, GenSettings: &o.genSettings,
 	}
 }

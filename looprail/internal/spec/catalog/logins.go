@@ -80,11 +80,11 @@ func ServerLogins(f *spec.File, store mcpauth.Store, env mcpauth.Env) []ServerLo
 }
 
 // serverLogin is the login of s: signed-in once a grant is kept for an
-// address and a client it can have, else needed when they need no input,
-// else may-need. One whose address or client comes from the inputs counts
-// as signed in once a grant is kept for an address they gave it, as after
-// a sign-in from looprail list with those inputs. One that takes a
-// variable that is not set may need a login.
+// address and a client it has, else needed when they need no input,
+// else may-need. One whose address or client comes from the inputs always
+// may need one: each address has a grant of its own, and which one a run
+// takes only its inputs say. One that takes a variable that is not set
+// may need a login.
 func serverLogin(s *spec.MCPServer, step string, store mcpauth.Store, env mcpauth.Env) ServerLogin {
 	l := ServerLogin{Name: s.Name, Step: step, Login: LoginMayNeed}
 	if mcpauth.Static(s) {

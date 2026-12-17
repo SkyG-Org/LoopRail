@@ -3,8 +3,6 @@ package std
 import (
 	"context"
 	"encoding/json"
-	"slices"
-	"strings"
 	"sync"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/mcpauth"
@@ -70,8 +68,8 @@ func (s *Std) authorizeReply(raw json.RawMessage, line []byte) {
 		s.refuseReply(line, badInput("authorize", "authorize is an object with form, action and, with paste, url"))
 		return
 	}
-	if !slices.Contains(events.AuthorizeActions, c.Action) {
-		s.refuseReply(line, badInput("authorize.action", "action is "+strings.Join(events.AuthorizeActions, ", ")))
+	if r := c.Check(); r != nil {
+		s.refuseReply(line, badInput(r.Field, r.Reason))
 		return
 	}
 	s.authorize.mu.Lock()
@@ -85,7 +83,7 @@ func (s *Std) authorizeReply(raw json.RawMessage, line []byte) {
 		s.refuseReply(line, notWaiting("no authorize form "+c.Form+" is open"))
 	case c.Action != events.AuthorizePaste:
 		form.answers <- c
-	case c.URL != "":
+	default:
 		go func() {
 			if err := mcpauth.Deliver(s.ctx, form.redirect, c.URL); err != nil {
 				s.refuseReply(line, badInput("authorize.url", err.Error()))

@@ -69,6 +69,10 @@ type Options struct {
 	// it instead, as flow.Config.Unattended says. It holds for this
 	// invocation only, and the command that continues the run leaves it out.
 	Unattended bool `json:"unattended,omitempty"`
+	// NoSignIn has the sign-in before the run's first step ask nobody, as
+	// an unattended run's does: one it needs fails the run before any server
+	// is asked anything. run --detach, which nothing can answer, sets it.
+	NoSignIn bool `json:"no_sign_in,omitempty"`
 	// Migrate says what a run does when the looprail, or a looprail it runs,
 	// declares an older spec major: MigrateNever fails naming the command
 	// that updates the files, MigrateAsk offers the update when the front end
@@ -373,7 +377,7 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 	}
 	code, err := flow.Run(ctx, flow.Config{
 		File: f, Static: static, Sets: opts.Sets, Dir: dir, Mode: opts.Mode, Force: opts.Force, Redo: opts.Redo,
-		Unattended: opts.Unattended, Resume: resume, Reports: opts.Gen, GenSettings: opts.GenSettings,
+		Unattended: opts.Unattended, NoSignIn: opts.NoSignIn, Resume: resume, Reports: opts.Gen, GenSettings: opts.GenSettings,
 		Limits:    spec.ResolveLimits(f.Limits, f.ChildLimits(), opts.Limits),
 		KindSlots: KindSlots(opts.Kinds),
 		Gate:      ctl.gate,

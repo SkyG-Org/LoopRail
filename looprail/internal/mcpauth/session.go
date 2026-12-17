@@ -3,8 +3,10 @@ package mcpauth
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -17,6 +19,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"golang.org/x/oauth2"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/httpx"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
@@ -92,8 +95,6 @@ type entry struct {
 	// is set when one of them asks for those the server asks for.
 	scopes       []string
 	serverScopes bool
-	// written are the Written of its servers that have one.
-	written []string
 
 	mu     sync.Mutex
 	grant  *Grant
@@ -101,6 +102,9 @@ type entry struct {
 	// refused is the access token the server refused, which a grant kept
 	// with it does not count as signed in.
 	refused string
+	// forgot is the client id of the registration the authorization server
+	// refused, which e does not reuse.
+	forgot string
 	// held are the secrets of each grant e held in this session, each to
 	// what it is, which stay hidden from what a step writes when the grant
 	// is renewed or signed in to again.
@@ -133,7 +137,13 @@ func (e *entry) refusedToken() string {
 }
 
 func (e *entry) label() string {
-	return strings.Join(e.names, ", ") + " (" + e.server.URL + ")"
+	return strings.Join(e.names, ", ") + " (" + e.url() + ")"
+}
+
+// url is the server's address as a person may read it: the values of the
+// variables it takes hidden, as [env.NAME].
+func (e *entry) url() string {
+	return hiding(e.server.Secrets, nil).Replace(e.server.URL)
 }
 
 // Open resolves the sign-ins of servers: each server with no grant that
@@ -149,7 +159,7 @@ func Open(ctx context.Context, servers []Server, opts Options) (*Session, error)
 		}
 	}
 	if len(need) == 0 {
-		return s, s.remember(ctx)
+		return s, nil
 	}
 	if opts.Ask == nil {
 		names := make([]string, len(need))
@@ -158,49 +168,7 @@ func Open(ctx context.Context, servers []Server, opts Options) (*Session, error)
 		}
 		return s, &NeedError{Servers: names}
 	}
-	if err := s.signIn(ctx, need, opts.Step); err != nil {
-		return s, err
-	}
-	return s, s.remember(ctx)
-}
-
-// remember adds to the grant of each entry the Written of its servers it
-// does not hold yet, as when a server whose address comes from the inputs
-// takes a grant kept for another, so looprail list knows it is signed in.
-func (s *Session) remember(ctx context.Context) error {
-	for _, e := range s.entries {
-		e.mu.Lock()
-		g := e.grant
-		e.mu.Unlock()
-		if g == nil || len(union(g.Written, e.written)) == len(g.Written) {
-			continue
-		}
-		if err := s.addWritten(ctx, e); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// addWritten adds e.written to its grant, under the grant's lock.
-func (s *Session) addWritten(ctx context.Context, e *entry) error {
-	unlock, err := s.opts.Store.Lock(ctx, e.key, nil)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	g, err := s.opts.Store.Load(e.key)
-	if err != nil || g == nil {
-		return err
-	}
-	g.Written = union(g.Written, e.written)
-	if err := s.opts.Store.Save(e.key, g); err != nil {
-		return fmt.Errorf("keeping the grant: %w", err)
-	}
-	e.mu.Lock()
-	e.hold(g)
-	e.mu.Unlock()
-	return nil
+	return s, s.signIn(ctx, need, opts.Step)
 }
 
 // New is a Session of servers that signs in to nothing until a call needs
@@ -213,7 +181,7 @@ func New(servers []Server, opts Options) *Session {
 	if transport == nil {
 		transport = http.DefaultTransport
 	}
-	s := &Session{opts: opts, client: &http.Client{Transport: transport, CheckRedirect: noRedirects, Timeout: time.Minute}, byName: map[string]*entry{}}
+	s := &Session{opts: opts, client: &http.Client{Transport: transport, CheckRedirect: httpx.NoRedirects, Timeout: time.Minute}, byName: map[string]*entry{}}
 	for _, srv := range servers {
 		key := srv.Key()
 		i := slices.IndexFunc(s.entries, func(e *entry) bool { return e.key == key })
@@ -227,9 +195,6 @@ func New(servers []Server, opts Options) *Session {
 			e.serverScopes = true
 		}
 		e.scopes = union(e.scopes, srv.Scopes)
-		if srv.Written != "" {
-			e.written = union(e.written, []string{srv.Written})
-		}
 		s.byName[srv.Name] = e
 	}
 	return s
@@ -254,7 +219,7 @@ func (s *Session) check(ctx context.Context, e *entry) bool {
 func (s *Session) newForm(need []*entry, step string) events.Authorize {
 	f := events.Authorize{Event: "authorize", ID: fmt.Sprintf("authorize-%d", formIDs.Add(1)), File: s.opts.File, Step: step, Redirect: s.opts.Redirect}
 	for _, e := range need {
-		f.Servers = append(f.Servers, events.AuthorizeServer{Name: strings.Join(e.names, ", "), URL: e.server.URL, Issuer: e.issuer, Scopes: e.scopes, State: events.AuthorizePending})
+		f.Servers = append(f.Servers, events.AuthorizeServer{Name: strings.Join(e.names, ", "), URL: e.url(), Issuer: e.issuer, Scopes: e.scopes, State: events.AuthorizePending})
 	}
 	return f
 }
@@ -279,7 +244,7 @@ func (s *Session) signIn(ctx context.Context, need []*entry, step string) error 
 			if errors.Is(err, errRetry) {
 				continue
 			}
-			form.Servers[i] = settled(form.Servers[i], events.AuthorizeFailed, err.Error())
+			form.Servers[i] = settled(form.Servers[i], events.AuthorizeFailed, s.say(e, err))
 			c, err := s.opts.Ask.Authorize(ctx, clone(form))
 			if err != nil && ctx.Err() == nil {
 				return &askError{err}
@@ -404,16 +369,43 @@ func (s *Session) waitFor(ctx context.Context, form *events.Authorize, i int, wh
 	return release, err
 }
 
-// authorize runs the go-sdk's authorization code flow for e, with the
-// link on the form, and keeps the grant it ends with. kept is the grant e
-// had, whose scopes and registration it reuses.
+// authorize signs in to e, and keeps the grant it ends with. kept is the
+// grant e had, whose scopes it reuses, and whose registration it reuses
+// too. An authorization server that refuses that registration, at its
+// token endpoint or in the browser's return, or a person who asks for a
+// new link because the browser showed an error, has e register again, once.
 func (s *Session) authorize(ctx context.Context, form *events.Authorize, i int, e *entry, ln *listener, kept *Grant) error {
+	reuse := s.reusable(e, kept)
+	got, err := s.flow(ctx, form, i, e, ln, kept, reuse)
+	if reuse != nil && refusesClient(err) {
+		e.mu.Lock()
+		e.forgot = reuse.ClientID
+		e.mu.Unlock()
+		got, err = s.flow(ctx, form, i, e, ln, kept, nil)
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.opts.Store.Save(e.key, got); err != nil {
+		return fmt.Errorf("keeping the grant: %w", err)
+	}
+	e.mu.Lock()
+	e.hold(got)
+	e.mu.Unlock()
+	return nil
+}
+
+// flow runs the go-sdk's authorization code flow for e, with the link on
+// the form, as the client reuse names, or one it registers with no reuse.
+func (s *Session) flow(ctx context.Context, form *events.Authorize, i int, e *entry, ln *listener, kept *Grant, reuse *Registration) (*Grant, error) {
+	seen := &seenMetadata{next: s.client.Transport}
+	client := &http.Client{Transport: seen, CheckRedirect: httpx.NoRedirects, Timeout: s.client.Timeout}
 	var got *Grant
 	cfg := &auth.AuthorizationCodeHandlerConfig{
 		RedirectURL:              s.opts.Redirect,
-		Client:                   s.client,
+		Client:                   client,
 		RequestRefreshToken:      true,
-		AuthorizationCodeFetcher: s.fetcher(form, i, ln),
+		AuthorizationCodeFetcher: s.fetcher(form, i, ln, func(link string) error { return s.pinned(form, i, e, seen.issuerOf(link)) }),
 		ScopeFilter: func(discovered []string) []string {
 			asked := e.scopes
 			if e.serverScopes || len(asked) == 0 {
@@ -431,9 +423,9 @@ func (s *Session) authorize(ctx context.Context, form *events.Authorize, i int, 
 	}
 	switch c := e.server.Client; {
 	case c != nil:
-		cfg.PreregisteredClient = credentials(c.ID, c.Secret)
-	case kept != nil && kept.Registered != nil && kept.Registered.RedirectURL == s.opts.Redirect:
-		cfg.PreregisteredClient = credentials(kept.Registered.ClientID, kept.Registered.ClientSecret)
+		cfg.PreregisteredClient = credentials(c.ID, c.Secret, c.Issuer)
+	case reuse != nil:
+		cfg.PreregisteredClient = credentials(reuse.ClientID, reuse.ClientSecret, kept.Issuer)
 	default:
 		cfg.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
 			RedirectURIs:            []string{s.opts.Redirect},
@@ -445,50 +437,151 @@ func (s *Session) authorize(ctx context.Context, form *events.Authorize, i int, 
 	}
 	h, err := auth.NewAuthorizationCodeHandler(cfg)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req, resp, err := s.probe(ctx, e)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden {
 		resp.Body.Close()
-		return fmt.Errorf("%s answered %s, and asked for no sign-in", e.server.URL, resp.Status)
+		return nil, fmt.Errorf("%s answered %s, and asked for no sign-in", e.url(), resp.Status)
 	}
 	if err := h.Authorize(ctx, req, resp); err != nil {
-		return err
+		return nil, err
 	}
 	if got == nil {
-		return errors.New("the sign-in ended with no token")
+		return nil, errors.New("the sign-in ended with no token")
 	}
-	if kept != nil {
-		got.Written = kept.Written
+	return got, nil
+}
+
+// pinned takes issuer, the authorization server whose link the go-sdk's
+// flow is about to show, as e's, unless auth.client.issuer names another:
+// then the flow ends there, before anything is sent to it.
+func (s *Session) pinned(form *events.Authorize, i int, e *entry, issuer string) error {
+	if pin := e.server.Issuer(); pin != "" && issuer != pin {
+		return fmt.Errorf("the server's authorization server is %q, and auth.client.issuer is %q; they must be the same, exactly", issuer, pin)
 	}
-	got.Written = union(got.Written, e.written)
-	if err := s.opts.Store.Save(e.key, got); err != nil {
-		return fmt.Errorf("keeping the grant: %w", err)
-	}
-	e.mu.Lock()
-	e.hold(got)
-	e.mu.Unlock()
+	e.issuer = issuer
+	form.Servers[i].Issuer = issuer
 	return nil
 }
 
-func credentials(id, secret string) *oauthex.ClientCredentials {
-	c := &oauthex.ClientCredentials{ClientID: id}
+// reusable is the client looprail registered itself at the authorization
+// server e's sign-in goes to, for the redirect address, that kept holds,
+// nil when there is none or that server refused it in this session.
+func (s *Session) reusable(e *entry, kept *Grant) *Registration {
+	if e.server.Client != nil || kept == nil || kept.Registered == nil || kept.Registered.RedirectURL != s.opts.Redirect || kept.Issuer != e.issuer {
+		return nil
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if kept.Registered.ClientID == e.forgot {
+		return nil
+	}
+	return kept.Registered
+}
+
+// refusesClient says err is a sign-in that may have ended because the
+// authorization server does not know the client: the server said so, at
+// its token endpoint or in the browser's return, or the person asked for a
+// new link, as after a browser that showed the server's error page.
+func refusesClient(err error) bool {
+	var re *oauth2.RetrieveError
+	var ae *answeredError
+	switch {
+	case errors.Is(err, errRetry):
+		return true
+	case errors.As(err, &re):
+		return clientError(re.ErrorCode)
+	case errors.As(err, &ae):
+		return clientError(ae.code)
+	}
+	return false
+}
+
+func clientError(code string) bool {
+	return code == "invalid_client" || code == "unauthorized_client"
+}
+
+func credentials(id, secret, issuer string) *oauthex.ClientCredentials {
+	c := &oauthex.ClientCredentials{ClientID: id, Issuer: issuer}
 	if secret != "" {
 		c.ClientSecretAuth = &oauthex.ClientSecretAuth{ClientSecret: secret}
 	}
 	return c
 }
 
-// fetcher shows the link on the form, and waits for the browser's return
-// at the redirect address, a paste that goes there, or the person's retry
-// or cancel.
-func (s *Session) fetcher(form *events.Authorize, i int, ln *listener) auth.AuthorizationCodeFetcher {
+// seenMetadata sends the requests of the go-sdk's flow, and keeps the
+// authorization server metadata it fetched, so the sign-in knows which
+// authorization server the link it shows, and so the token, is of.
+type seenMetadata struct {
+	next  http.RoundTripper
+	mu    sync.Mutex
+	metas []oauthex.AuthServerMeta
+}
+
+func (m *seenMetadata) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := m.next.RoundTrip(req)
+	if err != nil || req.Method != http.MethodGet || resp.StatusCode != http.StatusOK || !isAuthServerMetadata(req.URL.Path) {
+		return resp, err
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	resp.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(b))
+	var meta oauthex.AuthServerMeta
+	if json.Unmarshal(b, &meta) == nil && meta.Issuer != "" {
+		m.mu.Lock()
+		m.metas = append(m.metas, meta)
+		m.mu.Unlock()
+	}
+	return resp, nil
+}
+
+func isAuthServerMetadata(path string) bool {
+	return strings.Contains(path, "/.well-known/oauth-authorization-server") || strings.Contains(path, "/.well-known/openid-configuration")
+}
+
+// issuerOf is the authorization server whose authorization endpoint link
+// is at: that of the newest metadata fetched there, else, as the go-sdk
+// falls back to with no metadata, the address that endpoint is /authorize
+// of.
+func (m *seenMetadata) issuerOf(link string) string {
+	at := endpoint(link)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, meta := range slices.Backward(m.metas) {
+		if endpoint(meta.AuthorizationEndpoint) == at {
+			return meta.Issuer
+		}
+	}
+	return strings.TrimSuffix(at, "/authorize")
+}
+
+// endpoint is raw with no query and no fragment.
+func endpoint(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	u.RawQuery, u.Fragment = "", ""
+	return u.String()
+}
+
+// fetcher shows the link on the form, once check takes it, and waits for
+// the browser's return at the redirect address, a paste that goes there,
+// or the person's retry or cancel.
+func (s *Session) fetcher(form *events.Authorize, i int, ln *listener, check func(link string) error) auth.AuthorizationCodeFetcher {
 	return func(ctx context.Context, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
 		link, err := url.Parse(args.URL)
 		if err != nil {
+			return nil, err
+		}
+		if err := check(args.URL); err != nil {
 			return nil, err
 		}
 		ln.expect(link.Query().Get("state"))
@@ -517,7 +610,7 @@ func (s *Session) fetcher(form *events.Authorize, i int, ln *listener) auth.Auth
 		select {
 		case cb := <-ln.got:
 			if cb.err != "" {
-				return nil, fmt.Errorf("the authorization server answered %s", cb.err)
+				return nil, &answeredError{code: cb.errCode, text: cb.err}
 			}
 			return &auth.AuthorizationResult{Code: cb.code, State: cb.state, Iss: cb.iss}, nil
 		case err := <-cannot:
