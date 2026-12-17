@@ -25,13 +25,29 @@ worktree = {
   default = "."
 }
 feedback = {
-  description = "What to fix in work already done in the checkout, such as a merge's conflicts or a review's findings; empty implements the task.",
+  description = "What to fix in work already done in the checkout, such as a merge's conflicts or a review's findings, each finding with its category, the files it concerns and its evidence quotes; empty implements the task.",
   schema = {
     type = "array",
     items = {
       type = "object",
       required = ["title", "body"],
-      properties = { title = { type = "string" }, body = { type = "string" } }
+      properties = {
+        title = { type = "string" },
+        body = { type = "string" },
+        category = { type = "string" },
+        files = { type = "array", items = { type = "string" } },
+        evidence = {
+          type = "array",
+          items = {
+            type = "object",
+            required = ["quote", "source"],
+            properties = {
+              quote = { type = "string" },
+              source = { type = "string" }
+            }
+          }
+        }
+      }
     }
   },
   default = []

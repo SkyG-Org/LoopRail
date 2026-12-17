@@ -1512,7 +1512,7 @@ const nested_commands = [
   "planned scope" "planned scope list" "planned scope apply"
   "release" "release check" "release docs" "release build" "release publish"
   "fix-main" "fix-main status" "fix-main pending" "fix-main watch" "fix-main check" "fix-main push" "fix-main report" "scratch"
-  "decide" "decide diff" "decide review-diff" "decide audit-slice" "decide audit" "decide docs"
+  "decide" "decide diff" "decide review-diff" "decide audit-slice" "decide audit" "decide cite" "decide docs"
 ]
 
 # The commands looprail-dev had before it was cut down, none of which is left.
