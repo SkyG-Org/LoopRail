@@ -167,7 +167,7 @@ func IsolatedEnv(home string) []string {
 const ClosedCatalog = "http://127.0.0.1:0/models"
 
 var (
-	homeVars        = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"}
+	homeVars        = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "AGENT_SUBS_DIR", "USE_GLOBAL_SUBSCRIPTIONS"}
 	harnessPrefixes = []string{"ANTHROPIC", "CLAUDE", "OPENAI", "CODEX", "GOOSE", "GROK", "XAI", "PI_", "COMMANDCODE", "COMMAND_CODE"}
 )
 
