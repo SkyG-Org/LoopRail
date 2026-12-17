@@ -34,7 +34,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 - A change to the scripts in the main checkout, pulled or edited, committed or not, takes effect on the next call.
 - A worktree runs main's scripts too, which match main's looprail files, and its own edits do not change the checks that judge it. To try a branch's scripts, set `LOOPRAIL_DEV_SRC=<worktree>/nix/dev/looprail-dev`. A folder with no `main.nu` fails the call.
 - `LOOPRAIL_DEV_SRC=store` runs the build from when the shell was entered. So does a call in a checkout whose main checkout has no `nix/dev/looprail-dev/main.nu`, such as another repo, or outside any checkout.
-- Adding a tool to the dev shell still needs `nix develop` re-entered, or `direnv reload`.
+- Adding a tool to the dev shell still needs `nix develop` re-entered, or `direnv reload`. The Python checks call `ruff`, `ty`, `python3` and `python3.11`, and when the shell was entered before `shell.nix` added them they build that same set from the flake.
 
 ## Where code goes
 
@@ -97,7 +97,9 @@ A version is semver: `YYYY.M.D+<short commit>` for a stable release, such as `20
 
 `nix/packages/version.nix` adds `python` beside the CLI versions, which stay as they are. A local build is `YYYY.M.D.dev0+g<shortrev>`. A dirty rev replaces `-` with `.`, so the label stays a PEP 440 local version. With no rev it is `YYYY.M.D.dev0+dirty`.
 
-A release is the commit's UTC date, `day`, as `YYYY.M.D`, then `.post1` and so on for another release that day. `nix/packages/looprail-python-dist.nix` takes that public version when `release` is true, and refuses a development stamp. The git copy of `_version.py` stays `0.dev0`. The stamp is written only in the temporary copy the archives are built from. The CLI's `+rev` is a local version a public upload rejects, so the Python release version omits it and the release keeps the commit.
+A release is the commit's UTC date, `day`, as `YYYY.M.D`, then `.post1` and so on for another release that day. `nix/packages/looprail-python-dist.nix` takes that public version and `day` when `release` is true, and refuses a development stamp or a date that is not `day`.
+
+The release workflow allows only the next version of that commit's day, the bare day or `.postN` one higher than any Python release already published that day. The git copy of `_version.py` stays `0.dev0`. The stamp is written only in the temporary copy the archives are built from. The CLI's `+rev` is a local version a public upload rejects, so the Python release version omits it and the release keeps the commit.
 
 GitHub Releases is the channel. `.github/workflows/python-release.yml` runs on a protected `python-vYYYY.M.D` tag, and on a manual rehearsal. It builds the wheel and sdist, checks `SHA256SUMS`, and publishes a release titled `looprail Python <version>` that is not marked latest, so the latest release stays the CLI. Install from the asset URL, as [the package page](../../python/README.md) says.
 

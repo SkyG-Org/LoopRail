@@ -1,6 +1,7 @@
 # Read-only named checks. One registry backs listing and running them.
 use shared.nu *
 use looprail_state_handlers.nu *
+use python-tools.nu [python-tool]
 
 # Whether FILE is one of SOURCES, the nix-build check's sources in the
 # packages file, or below a folder of them. Both are relative to the checkout.
@@ -559,101 +560,28 @@ def python-env [work: path] {
   }
 }
 
-def python-require [bin: string] {
-  if (which $bin | is-empty) { error make --unspanned { msg: $"($bin) is not on PATH" } }
-}
-
-# A path the archives must not carry: Go, the site, the docs, the generator
-# or the schema. ROOT is the archive's own root, so a leading name counts.
-def python-path-forbidden [name: string] {
-  let text = $name | str replace --all "\\" "/"
-  ($text | str ends-with ".go") or ($text | str contains "schema.json") or ($text | str contains "looprail-gen") or ($text | str starts-with "site/") or ($text | str contains "/site/") or ($text | str starts-with "docs/") or ($text | str contains "/docs/") or ($text | str starts-with "docgen/") or ($text | str contains "/docgen/")
-}
-
-def python-meta-problems [root: path, rel: string, version: string, kind: string] {
-  let text = open --raw ($root | path join $rel)
-  mut found = []
-  if not ($text | lines | any {|l| $l == $"Version: ($version)" }) {
-    $found ++= [$"($kind) version does not match ($version)"]
-  }
-  if ($text | str contains "Requires-Dist:") {
-    $found ++= [$"($kind) declares a runtime requirement"]
-  }
-  $found
-}
-
-def python-version-literal [root: path, rel: string, version: string, kind: string] {
-  let text = open --raw ($root | path join $rel)
-  if ($text | str contains $"__version__ = \"($version)\"") { [] } else { [$"($kind) _version.py is not ($version)"] }
-}
-
-def python-wheel-problems [root: path, names: list<string>, version: string] {
-  let ok = ["looprail/__init__.py" "looprail/_version.py" "looprail/protocol.py" "looprail/py.typed"]
-  mut found = []
-  for need in ["looprail/protocol.py" "looprail/py.typed" "looprail/_version.py"] {
-    if $need not-in $names { $found ++= [$"wheel is missing ($need)"] }
-  }
-  if not ($names | any {|n| "LICENSE" in $n }) { $found ++= ["wheel is missing the license"] }
-  let unexpected = $names | where {|n| $n not-in $ok and not (".dist-info/" in $n) }
-  if ($unexpected | is-not-empty) { $found ++= [$"unexpected wheel files: ($unexpected | str join ' ')"] }
-  let metas = $names | where {|n| $n | str ends-with ".dist-info/METADATA" }
-  if ($metas | is-empty) {
-    $found ++= ["wheel is missing METADATA"]
-  } else {
-    $found ++= (python-meta-problems $root ($metas | first) $version "wheel")
-  }
-  if "looprail/_version.py" in $names {
-    $found ++= (python-version-literal $root "looprail/_version.py" $version "wheel")
-  }
-  $found
-}
-
-def python-sdist-problems [root: path, names: list<string>, version: string] {
-  let ok = [
-    "PKG-INFO" "pyproject.toml" "README.md" "LICENSE"
-    "src/looprail/__init__.py" "src/looprail/_version.py" "src/looprail/protocol.py" "src/looprail/py.typed"
-  ]
-  mut found = []
-  for need in ["pyproject.toml" "README.md" "LICENSE" "src/looprail/protocol.py"] {
-    if $need not-in $names { $found ++= [$"sdist is missing ($need)"] }
-  }
-  if not ($names | any {|n| ($n | str starts-with "tests/") and ($n | str ends-with ".py") }) {
-    $found ++= ["sdist is missing the tests"]
-  }
-  let unexpected = $names | where {|n| $n not-in $ok and not (($n | str starts-with "tests/") and ($n | str ends-with ".py")) }
-  if ($unexpected | is-not-empty) { $found ++= [$"unexpected sdist files: ($unexpected | str join ' ')"] }
-  if "PKG-INFO" in $names { $found ++= (python-meta-problems $root "PKG-INFO" $version "sdist") }
-  if "src/looprail/_version.py" in $names {
-    $found ++= (python-version-literal $root "src/looprail/_version.py" $version "sdist")
-  }
-  $found
-}
+# The one archive checker. Nix runs the same file on the built dist.
+const python_archive_script = path self | path dirname | path join .. python-archive.py
 
 # Problems in an extracted wheel or sdist at ROOT for VERSION. KIND is wheel
 # or sdist. Paths are relative to that root: an sdist's inner directory, not
 # the looprail-VERSION prefix. Empty means the archive matches the rules.
 export def python-archive-problems [kind: string, root: path, version: string] {
-  let files = if ($root | path exists) {
-    try { glob ($root | path join "**" "*") } catch { [] }
-  } else { [] }
-  let names = $files | where {|p| ($p | path type) == file } | each {|p| $p | path relative-to $root } | sort
-  mut found = $names | where {|n| python-path-forbidden $n } | each {|n| $"forbidden: ($n)" }
-  if $kind == "wheel" {
-    $found ++= (python-wheel-problems $root $names $version)
-  } else if $kind == "sdist" {
-    $found ++= (python-sdist-problems $root $names $version)
-  } else {
-    $found ++= [$"unknown archive kind ($kind)"]
+  let py = python-tool python3
+  let run = ^$py $python_archive_script files $kind $root $version | complete
+  if $run.exit_code > 1 {
+    error make --unspanned { msg: $"python-archive: ($run.stderr)" }
   }
-  $found
+  $run.stdout | lines | where {|l| ($l | str trim) != "" }
 }
 
 def python-lint [c: record] {
   cd $c.root
   let files = python-files $c.root
   let work = python-work lint
+  let bin = python-tool ruff
   with-env (python-env $work) {
-    logged $c ruff check --no-cache ...$files | ignore
+    logged $c $bin check --no-cache ...$files | ignore
   }
 }
 
@@ -661,22 +589,24 @@ def python-format [c: record] {
   cd $c.root
   let files = python-files $c.root
   let work = python-work format
+  let bin = python-tool ruff
   with-env (python-env $work) {
-    logged $c ruff format --check --no-cache ...$files | ignore
+    logged $c $bin format --check --no-cache ...$files | ignore
   }
 }
 
 def python-types [c: record] {
   let work = python-work types
+  let bin = python-tool ty
   cd ($c.root | path join python)
   with-env (python-env $work) {
-    logged $c ty check | ignore
+    logged $c $bin check | ignore
   }
 }
 
 def python-unit [c: record] {
-  python-require python3.11
-  python-require python3
+  let py311 = python-tool python3.11
+  let py = python-tool python3
   let work = python-work unit
   let src = $c.root | path join python src | path expand
   let tests = $c.root | path join python tests | path expand
@@ -684,7 +614,7 @@ def python-unit [c: record] {
   cd $work
   try {
     with-env (python-env $work | merge { PYTHONPATH: $src }) {
-      for bin in [python3.11 python3] {
+      for bin in [$py311 $py] {
         logged $c $bin -P -m unittest discover -s $tests -t $tests | ignore
       }
     }
@@ -698,7 +628,7 @@ def python-unit [c: record] {
 # Builds the wheel and sdist from a stamped copy, then checks them. The
 # fixture version is public, so a dev stamp left in the copy fails the check.
 def python-dist [c: record] {
-  python-require python3
+  let py = python-tool python3
   let version = "2026.12.17"
   let work = python-work dist
   let src = $work | path join src
@@ -712,48 +642,6 @@ def python-dist [c: record] {
     error make --unspanned { msg: "_version.py has no 0.dev0 literal to stamp" }
   }
   $before | str replace '__version__ = "0.dev0"' $"__version__ = \"($version)\"" | save --force $version_file
-  let extract = '
-import sys, tarfile, zipfile
-from pathlib import Path
-
-dist = Path(sys.argv[1])
-dest = Path(sys.argv[2])
-version = sys.argv[3]
-wheels = list(dist.glob("*.whl"))
-sdists = list(dist.glob("*.tar.gz"))
-if len(wheels) != 1 or len(sdists) != 1:
-    raise SystemExit("want one wheel and one sdist, got %s %s" % (wheels, sdists))
-wheel_out = dest / "wheel"
-wheel_out.mkdir(parents=True)
-with zipfile.ZipFile(wheels[0]) as z:
-    z.extractall(wheel_out)
-forms = {version, version.replace("+", "_")}
-prefixes = ["looprail-%s/" % form for form in sorted(forms)]
-with tarfile.open(sdists[0]) as t:
-    names = [m.name for m in t.getmembers() if m.isfile()]
-    prefix = None
-    for item in prefixes:
-        if names and all(name.startswith(item) for name in names):
-            prefix = item
-            break
-    if prefix is None:
-        raise SystemExit("sdist directory is not %s" % " or ".join(prefixes))
-    sdist_out = dest / "sdist"
-    sdist_out.mkdir(parents=True)
-    for member in t.getmembers():
-        if not member.isfile():
-            continue
-        rel = member.name[len(prefix):]
-        if rel.startswith("/") or ".." in Path(rel).parts:
-            raise SystemExit("sdist path escapes: %s" % member.name)
-        target = sdist_out / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        extracted = t.extractfile(member)
-        if extracted is None:
-            raise SystemExit("missing %s" % member.name)
-        target.write_bytes(extracted.read())
-'
-  $extract | save ($work | path join extract.py)
   let smoke = '
 import sys
 import looprail
@@ -770,24 +658,17 @@ if got != sys.argv[1]:
   cd $src
   try {
     with-env (python-env $work | merge { HOME: ($work | path join home) }) {
-      logged $c python3 -m build --no-isolation --sdist --outdir dist . | ignore
+      logged $c $py -m build --no-isolation --sdist --outdir dist . | ignore
       let tar = glob ($src | path join dist "*.tar.gz") | first
-      logged $c python3 -m build --no-isolation --wheel --outdir dist $tar | ignore
-      logged $c python3 -P ($work | path join extract.py) ($src | path join dist) ($work | path join out) $version | ignore
-      let problems = [
-        ...(python-archive-problems wheel ($work | path join out wheel) $version)
-        ...(python-archive-problems sdist ($work | path join out sdist) $version)
-      ]
-      if ($problems | is-not-empty) {
-        error make --unspanned { msg: ($problems | str join "\n") }
-      }
+      logged $c $py -m build --no-isolation --wheel --outdir dist $tar | ignore
+      logged $c $py -P $python_archive_script dist ($src | path join dist) $version | ignore
       let site = $work | path join site
       mkdir $site
       let wheel = glob ($src | path join dist "*.whl") | first
       cd ($work | path join home)
       with-env { PYTHONPATH: $site } {
-        logged $c python3 -m pip install --no-index --no-deps --target $site $wheel | ignore
-        logged $c python3 -P ($work | path join smoke.py) $version | ignore
+        logged $c $py -m pip install --no-index --no-deps --target $site $wheel | ignore
+        logged $c $py -P ($work | path join smoke.py) $version | ignore
       }
     }
   } catch {|e|

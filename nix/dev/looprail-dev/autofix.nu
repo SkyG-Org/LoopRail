@@ -2,6 +2,7 @@
 # One registry backs listing and running them, as check.nu's does for checks.
 use shared.nu *
 use gen.nu ["main gen"]
+use python-tools.nu [python-tool]
 
 # Every fixer, in the order its group runs them. Each holds what it runs, in
 # the checkout at the path it is given; the group it belongs to; and the check
@@ -29,8 +30,9 @@ export def fixers [] {
       run: {|top|
         cd $top
         let files = python-handwritten $top
+        let bin = python-tool ruff
         # With no file, ruff reads stdin. The generated module is not here.
-        if ($files | is-not-empty) { ^ruff check --fix --no-cache ...$files }
+        if ($files | is-not-empty) { ^$bin check --fix --no-cache ...$files }
       }
     }
     python-format: {
@@ -39,7 +41,8 @@ export def fixers [] {
       run: {|top|
         cd $top
         let files = python-handwritten $top
-        if ($files | is-not-empty) { ^ruff format --no-cache ...$files }
+        let bin = python-tool ruff
+        if ($files | is-not-empty) { ^$bin format --no-cache ...$files }
       }
     }
     generated: { group: go, check: generated, run: {|top| cd $top; main gen } }

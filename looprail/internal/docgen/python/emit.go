@@ -25,6 +25,11 @@ func Module(schema []byte) ([]byte, error) {
 		return nil, fmt.Errorf("$defs: unsupported schema shape %q", "$defs")
 	}
 	c := &compiler{defs: defs, seen: map[string]bool{}}
+	owned, err := replyFromPaths(defs)
+	if err != nil {
+		return nil, err
+	}
+	c.owned = owned
 	events, err := c.union("$defs.event", defs["event"], "oneOf", kindEvent)
 	if err != nil {
 		return nil, err
@@ -58,6 +63,9 @@ type compiler struct {
 	defs    map[string]any
 	classes []*classDef
 	seen    map[string]bool
+	// owned marks a reply's from field by its schema path. The description
+	// is not the marker: rewording it must not start serialising from.
+	owned map[string]bool
 }
 
 type classDef struct {
@@ -187,14 +195,48 @@ func (c *compiler) compileObject(node map[string]any, path, className, kind stri
 	return class, nil
 }
 
+// replyFromPaths is the from property of each reply in $defs.reply.anyOf.
+// A nested field that is also named from, such as an event's eta, is not one.
+func replyFromPaths(defs map[string]any) (map[string]bool, error) {
+	reply, ok := object(defs["reply"])
+	if !ok {
+		return nil, unsupported("$defs.reply", "anyOf")
+	}
+	raw, ok := reply["anyOf"].([]any)
+	if !ok {
+		return nil, unsupported("$defs.reply", "anyOf")
+	}
+	owned := map[string]bool{}
+	for _, item := range raw {
+		ref, ok := object(item)
+		if !ok {
+			return nil, unsupported("$defs.reply", "$ref")
+		}
+		name, err := localRef(ref, "$defs.reply")
+		if err != nil {
+			return nil, err
+		}
+		def, ok := object(defs[name])
+		if !ok {
+			return nil, unsupported("$defs."+name, name)
+		}
+		props, ok := object(def["properties"])
+		if !ok {
+			return nil, unsupported("$defs."+name, "properties")
+		}
+		if _, ok := props["from"]; !ok {
+			continue
+		}
+		owned["$defs."+name+".properties.from"] = true
+	}
+	return owned, nil
+}
+
 func (c *compiler) compileField(name string, prop map[string]any, path, parent string, required bool) (fieldDef, error) {
 	if err := unknownKeys(prop, path); err != nil {
 		return fieldDef{}, err
 	}
-	field := fieldDef{jsonName: name, pyName: pyIdent(name), required: required}
-	if desc, _ := prop["description"].(string); strings.Contains(desc, "a sender never sets it") {
-		field.senderOwned = true
-	}
+	field := fieldDef{jsonName: name, pyName: pyIdent(name), required: required, senderOwned: c.owned[path]}
 	if _, ok := prop["const"]; ok {
 		val, ok := prop["const"].(string)
 		if !ok {

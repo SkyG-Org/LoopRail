@@ -96,11 +96,20 @@ Checks change nothing. To fix what they find (review the result yourself):
 
 ### The web check
 
-- The page's scripts are TypeScript, compiled in strict mode when `go generate` runs. `TestPageScriptsTypeCheck` type-checks the browser tests with `tsc --checkJs` against the emitted declarations and `testdata/test-globals.d.ts`. A missing `tsc` skips them, or fails them when `CI` is set. `TestPageScriptsTypeCheckCatchesAnUnknownCall` shows a call the root does not have.
-- `TestPagesDefineNoGlobalButTheRoot` holds the pages to the root `looprail`. `TestPageScriptsLint` and `TestPageScriptsLintCatchesEachRule` lint `looprail/internal/front/` with `biome` and `front/biome.json`: no `any` without a reason, no unused code, no floating promise, no `@ts-ignore`, and static HTML sinks.
-- `ts/common/markup.ts` is left out. `TestEveryMarkupCallIsARowOfTheLintReadme` holds each call to a row of `front/lint/README.md`. The same files reject `@ts-nocheck`, any other suppression, a `///` reference that is not a path, and a private-use character. A missing `biome` skips them, or fails them when `CI` is set.
-- The page draws no graph, its links land, and its markup carries the hooks the scripts reach. In headless Chromium it shows the Line view, Setup, step details, the filter, the chooser and the Theme dialog, and the live page follows a faked run by `data-el`. It covers the operator, the failure bar and the modals `TestLiveModal`, `TestLiveIO` and `TestLiveServedAskOperatorIsTheSimplePagesControl`. Setup hides key values. One Chromium serves a binary's page tests in parallel, as `internal/front/render/browsertest` says.
-- The Simple page's tests replay trimmed runs and check the Now strip, the Steps panel and a pinned stop. The site's tests, in `looprail/sitegen/sitetest`, build the site and check every page, as [The website](site.md#how-it-is-checked) says.
+- The page's own scripts are TypeScript, compiled in strict mode by the page's tsconfig when `go generate` runs.
+- `TestPageScriptsTypeCheck` type-checks the browser tests' scripts with `tsc --checkJs`. It checks them against the declarations `tsc` emits from the Expert page's TypeScript, and the tests' own globals in `testdata/test-globals.d.ts`. A script that calls what the root `looprail` does not have fails it, as `TestPageScriptsTypeCheckCatchesAnUnknownCall` shows. A missing `tsc` skips them, or fails them when `CI` is set.
+- `TestPagesDefineNoGlobalButTheRoot`: the pages `looprail render` writes and the live page define no global of their own but `looprail`, the root [ts/README.md](../../looprail/internal/front/ts/README.md#the-root) gives the reasons for.
+- `TestPageScriptsLint` and `TestPageScriptsLintCatchesEachRule` lint the pages' TypeScript under `looprail/internal/front/` with `biome` and `front/biome.json`: no `any` without a stated reason, no unused code, no floating promise, no `@ts-ignore`, namespace not `module`. The `html-sinks.grit` plugin holds every HTML sink to a static string and refuses `document.write`. `ts/common/markup.ts` is the one script it leaves out, and `TestEveryMarkupCallIsARowOfTheLintReadme` holds each call of it to a row of `front/lint/README.md`.
+- The tests hold the same files to the rules biome has no rule for: no `@ts-nocheck`, no source suppression but an `any` with its reason, `///` references only by path, and no literal character of the private use area, written as an escape such as `\uE000`. The rules live in `looprail/internal/front/lint/README.md`. A missing `biome` skips the tests, or fails them when `CI` is set. Like every test of the `web` check, CI runs them with the tests.
+- The page draws no graph, its links land, and its markup is balanced and carries every hook the scripts reach for.
+- In headless Chromium the page shows the Line view with its on_fail paths, the Setup view, step details, the filter, the chooser and the Theme dialog, whose choices survive a reload.
+- The live page draws the looprail from a `design` event and follows a faked run. It finds each element of the web inventory by its `data-el`. It shows a shell step's whole output, a `for_each` step's rows, the Setup limits and the status bar's Pause, Resume and Stop…, which asks first.
+- It covers the operator's note lines, trail and live work on a failure, and the failure bar and modal with its decision bar, keys and operator column. It also covers the shared modal shell (`TestLiveModal`), In and out (`TestLiveIO`), an editable fix, and Ask Operator and Self-reflect with their Stop. On the page `run --web` serves, the header shows the Simple page's Ask Operator control, which opens the Ask Operator view and, as Close Operator, leaves it (`TestLiveServedAskOperatorIsTheSimplePagesControl`).
+- Setup hides key values. The default live page shows recorded questions and failures, and draws a run whose looprail file was deleted.
+- The Simple page's tests replay trimmed real runs and check the Now strip, counts and time line at chosen points, the page drawn on the server, and the Steps panel of a pinned step of each kind and state. Edits of the replays add a failure that asks, a question while pinned and a resumed run with no earlier `output.log`. The panel's headings and classes must stay the Expert page's.
+- In headless Chromium, the Simple page's script swaps in a change and pins a stop with no reload, moving the focus to the panel and back. Fed events by render's `live-prelude.js`, the Expert page's scripts it carries open the request, failure, Stop and Outputs modals, and the value viewer and the `+n` inputs modal open above a modal: the header's row of inputs stays pressable above the scrim of an open modal. Render's `live-inputs.js` checks the same `+n` on the Expert page run `--web` serves, its inputs drawn from the view stream.
+- Each test binary runs its page tests in parallel tabs of one shared headless Chromium, as the doc comment of `internal/front/render/browsertest` says, which [Where code goes](development.md#where-code-goes) says how to read.
+- The site's tests are the tests of `looprail/sitegen/sitetest`, which build the site from `site/` and check every page: the header and footer, links, nothing loaded from another site, render's look, the release downloads, and each page in headless Chromium, as [The website](site.md#how-it-is-checked) says.
 
 ## Front-end parity
 
@@ -253,7 +262,7 @@ A `core.hooksPath` that points at this repo's `.githooks` by an absolute path, t
 
 | Hook         | Runs                                                                                                                                                                                                  | On                                                  |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `pre-commit` | `looprail-dev hook pre-commit` runs the `commit` tier with `--staged`, including `python-lint`, `python-format`, `python-types` and `python-unit` | What is staged |
+| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `naming`, `go-format`, `nix-format`, `toml-format`, `toml-lint`, `vet`, `staticcheck`, `tidy`, `parity`, `structure`, `python-lint`, `python-format`, `python-types` and `python-unit`, each with `--staged` | What is staged |
 | `pre-push`   | `looprail-dev hook pre-push`: the `push` tier, every other check, then `looprail-dev test affected`                                                                                                   | The checkout as it is, uncommitted changes included |
 
 - Each check in the registry, `registry` in `nix/dev/looprail-dev/check.nu`, names its tier, and the registry is the only list of checks. The `tooling` check fails on a check with no tier or an unknown one, and so does each hook.
@@ -267,7 +276,6 @@ To run a hook's checks yourself:
 looprail-dev hook pre-commit
 looprail-dev check tidy --staged
 ```
-
 **The staged export.**
 
 - Each check exports the staged files with `git checkout-index` to an emptied folder, `looprail-staged/<checkout hash>/<check>` in `$XDG_CACHE_HOME` or `~/.cache`. Untracked files and unstaged edits cannot make it pass.
@@ -276,7 +284,6 @@ looprail-dev check tidy --staged
 - Stage new check tooling before you try its staged form. Do not change what is staged while a hook runs.
 - Ignored local caches and config are missing from the export, so checks must not need them.
 - Git submodules are not exported.
-
 **The Nix build.**
 
 - **What.** `nix-build` builds the packages `nix_build` names in `nix/dev/go-packages.toml`: `looprail`, `looprail-release`, `looprail-site`, `looprail-python` and `looprail-python-dist`.
@@ -287,7 +294,6 @@ looprail-dev check tidy --staged
 - **To build regardless,** run `nix build .#looprail .#looprail-release .#looprail-site .#looprail-python .#looprail-python-dist`.
 - **Hash mismatch.** After a dependency change causes one, review the update, then set `vendorHash` in `flake.nix` to the reported `got:` hash.
 - **Tests.** Nix packaging skips them, so the contract and affected tests run separately.
-
 **Limits.**
 
 - The first run may fetch a lot. It can be slow, or fail without network or cache access.

@@ -43,6 +43,8 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
@@ -58,7 +60,12 @@ jobs:
             echo "tag $GITHUB_REF_NAME is not python-v$version"
             exit 1
           fi
+          tags="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          export PYTHON_RELEASE_VERSION="$version"
+          export PYTHON_RELEASE_TAGS="$tags"
+          day="$(nix develop --command nu --no-config-file -c 'use nix/dev/looprail-dev/release.nu *; let day = commit-date . HEAD; let tags = ($env.PYTHON_RELEASE_TAGS | lines | where {|l| ($l | str trim) != ""}); python-release-version $env.PYTHON_RELEASE_VERSION $day $tags | ignore; print $day')"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "day=$day" >> "$GITHUB_OUTPUT"
       - name: Python checks
         run: |
           nix develop --command bash -c 'set -euo pipefail
@@ -68,10 +75,15 @@ jobs:
       - name: Build the release archives
         env:
           LOOPRAIL_PYTHON_VERSION: ${{ steps.version.outputs.version }}
+          LOOPRAIL_PYTHON_DAY: ${{ steps.version.outputs.day }}
         run: |
           set -euo pipefail
           if ! [[ "$LOOPRAIL_PYTHON_VERSION" =~ ^[0-9]{4}\.[1-9][0-9]?\.[1-9][0-9]?(\.post[1-9][0-9]*)?$ ]]; then
             echo "refusing to build a version that is not public: $LOOPRAIL_PYTHON_VERSION"
+            exit 1
+          fi
+          if [ "$LOOPRAIL_PYTHON_DAY" = "" ]; then
+            echo "refusing to build a release with no commit day"
             exit 1
           fi
           out=$(nix build --impure --no-link --print-out-paths --expr '
@@ -81,9 +93,10 @@ jobs:
               pkgs = flake.inputs.nixpkgs.legacyPackages.${system};
               pythonSrc = import ./nix/packages/looprail-python-src.nix { inherit pkgs; root = ./.; };
               version = builtins.getEnv "LOOPRAIL_PYTHON_VERSION";
+              day = builtins.getEnv "LOOPRAIL_PYTHON_DAY";
             in
             import ./nix/packages/looprail-python-dist.nix {
-              inherit pkgs pythonSrc version;
+              inherit pkgs pythonSrc version day;
               release = true;
             }
           ')
@@ -117,6 +130,7 @@ jobs:
           VERSION: ${{ needs.verify.outputs.version }}
           EVENT_NAME: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           if ! [[ "$VERSION" =~ ^[0-9]{4}\.[1-9][0-9]?\.[1-9][0-9]?(\.post[1-9][0-9]*)?$ ]]; then

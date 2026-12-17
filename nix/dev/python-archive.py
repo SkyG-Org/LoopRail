@@ -1,0 +1,196 @@
+"""Rules for the looprail wheel and sdist. The Nix build and the python-dist
+check both run this file, so the rules live in one place.
+
+    python-archive.py files KIND ROOT VERSION
+        KIND is wheel or sdist. ROOT is the extracted tree, an sdist with its
+        looprail-VERSION prefix already removed. Prints one problem per line.
+
+    python-archive.py dist DIST VERSION
+        DIST holds one wheel and one sdist. Prints one problem per line.
+"""
+
+import sys
+import tarfile
+import zipfile
+from pathlib import Path
+
+
+def forbidden(name):
+    text = name.replace("\\", "/")
+    return (
+        text.endswith(".go")
+        or "schema.json" in text
+        or "looprail-gen" in text
+        or text.startswith("site/")
+        or "/site/" in text
+        or text.startswith("docs/")
+        or "/docs/" in text
+        or text.startswith("docgen/")
+        or "/docgen/" in text
+    )
+
+
+def meta_problems(text, version, kind):
+    found = []
+    lines = text.splitlines()
+    if f"Version: {version}" not in lines:
+        found.append(f"{kind} version does not match {version}")
+    if "Requires-Dist:" in text:
+        found.append(f"{kind} declares a runtime requirement")
+    return found
+
+
+def version_literal(text, version, kind):
+    if f'__version__ = "{version}"' in text:
+        return []
+    return [f"{kind} _version.py is not {version}"]
+
+
+def wheel_problems(names, read, version):
+    ok = {
+        "looprail/__init__.py",
+        "looprail/_version.py",
+        "looprail/protocol.py",
+        "looprail/py.typed",
+    }
+    found = []
+    for need in ("looprail/protocol.py", "looprail/py.typed", "looprail/_version.py"):
+        if need not in names:
+            found.append(f"wheel is missing {need}")
+    if not any("LICENSE" in name for name in names):
+        found.append("wheel is missing the license")
+    unexpected = [n for n in names if n not in ok and ".dist-info/" not in n]
+    if unexpected:
+        found.append("unexpected wheel files: " + " ".join(unexpected))
+    metas = [n for n in names if n.endswith(".dist-info/METADATA")]
+    if not metas:
+        found.append("wheel is missing METADATA")
+    else:
+        found.extend(meta_problems(read(metas[0]), version, "wheel"))
+    if "looprail/_version.py" in names:
+        found.extend(version_literal(read("looprail/_version.py"), version, "wheel"))
+    return found
+
+
+def sdist_problems(names, read, version):
+    ok = {
+        "PKG-INFO",
+        "pyproject.toml",
+        "README.md",
+        "LICENSE",
+        "src/looprail/__init__.py",
+        "src/looprail/_version.py",
+        "src/looprail/protocol.py",
+        "src/looprail/py.typed",
+    }
+    found = []
+    for need in (
+        "pyproject.toml",
+        "README.md",
+        "LICENSE",
+        "src/looprail/protocol.py",
+        "src/looprail/_version.py",
+    ):
+        if need not in names:
+            found.append(f"sdist is missing {need}")
+    if not any(n.startswith("tests/") and n.endswith(".py") for n in names):
+        found.append("sdist is missing the tests")
+    unexpected = [
+        n
+        for n in names
+        if n not in ok and not (n.startswith("tests/") and n.endswith(".py"))
+    ]
+    if unexpected:
+        found.append("unexpected sdist files: " + " ".join(unexpected))
+    if "PKG-INFO" in names:
+        found.extend(meta_problems(read("PKG-INFO"), version, "sdist"))
+    if "src/looprail/_version.py" in names:
+        found.extend(version_literal(read("src/looprail/_version.py"), version, "sdist"))
+    return found
+
+
+def tree_problems(kind, root, version):
+    root = Path(root)
+    names = sorted(
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*")
+        if path.is_file()
+    ) if root.is_dir() else []
+    found = [f"forbidden: {name}" for name in names if forbidden(name)]
+
+    def read(name):
+        return (root / name).read_text()
+
+    if kind == "wheel":
+        found.extend(wheel_problems(names, read, version))
+    elif kind == "sdist":
+        found.extend(sdist_problems(names, read, version))
+    else:
+        found.append(f"unknown archive kind {kind}")
+    return found
+
+
+def sdist_members(tar, version):
+    members = [m.name for m in tar.getmembers() if m.isfile()]
+    forms = {version, version.replace("+", "_")}
+    prefixes = [f"looprail-{form}/" for form in sorted(forms)]
+    prefix = next(
+        (item for item in prefixes if members and all(name.startswith(item) for name in members)),
+        None,
+    )
+    if prefix is None:
+        raise SystemExit("sdist directory is not " + " or ".join(prefixes))
+    rels = []
+    blobs = {}
+    for member in tar.getmembers():
+        if not member.isfile():
+            continue
+        rel = member.name[len(prefix):]
+        if rel.startswith("/") or ".." in Path(rel).parts:
+            raise SystemExit(f"sdist path escapes: {member.name}")
+        extracted = tar.extractfile(member)
+        if extracted is None:
+            raise SystemExit(f"missing {member.name}")
+        rels.append(rel)
+        blobs[rel] = extracted.read().decode()
+    return rels, blobs
+
+
+def dist_problems(dist, version):
+    dist = Path(dist)
+    wheels = list(dist.glob("*.whl"))
+    sdists = list(dist.glob("*.tar.gz"))
+    if len(wheels) != 1 or len(sdists) != 1:
+        raise SystemExit(f"want one wheel and one sdist, got {wheels} {sdists}")
+    found = []
+    with zipfile.ZipFile(wheels[0]) as zipped:
+        names = [n for n in zipped.namelist() if not n.endswith("/")]
+        found.extend(f"forbidden: {n}" for n in names if forbidden(n))
+
+        def read(name, archive=zipped):
+            return archive.read(name).decode()
+
+        found.extend(wheel_problems(names, read, version))
+    with tarfile.open(sdists[0]) as tar:
+        rels, blobs = sdist_members(tar, version)
+        found.extend(f"forbidden: {n}" for n in rels if forbidden(n))
+        found.extend(sdist_problems(rels, blobs.get, version))
+    return found
+
+
+def main(argv):
+    if len(argv) == 4 and argv[0] == "files":
+        found = tree_problems(argv[1], argv[2], argv[3])
+    elif len(argv) == 3 and argv[0] == "dist":
+        found = dist_problems(argv[1], argv[2])
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    if found:
+        print("\n".join(found))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
