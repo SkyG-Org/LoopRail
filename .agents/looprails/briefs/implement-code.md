@@ -6,7 +6,7 @@ The task is between the markers.
 {{ inputs.task }}
 </task>
 
-The feedback on work already done in this checkout is between the markers. An empty list means there is none.
+The feedback on work already done in this checkout is between the markers. An empty list means there is none. A review's finding may hold `evidence`: quotes, each found verbatim in its `source`, a `path:line` of this checkout as the review read it, or the task, your summary or the decisions.
 
 <feedback>
 {{ inputs.feedback }}

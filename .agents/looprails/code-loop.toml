@@ -59,24 +59,56 @@ agent = { name = "operator" }
 # ===============
 #
 [state.feedback]
-description = "What the merge and the review left for the coder, each with a title and a body; round hands it to implement and empties it."
+description = "What the merge and the review left for the coder, each with a title and a body, and a review finding with its category, the files it concerns and its evidence; round hands it to implement, so the coder sees the quotes, and empties it."
 schema = {
   type = "array",
   items = {
     type = "object",
     required = ["title", "body"],
-    properties = { title = { type = "string" }, body = { type = "string" } }
+    properties = {
+      title = { type = "string" },
+      body = { type = "string" },
+      category = { type = "string" },
+      files = { type = "array", items = { type = "string" } },
+      evidence = {
+        type = "array",
+        items = {
+          type = "object",
+          required = ["quote", "source"],
+          properties = {
+            quote = { type = "string" },
+            source = { type = "string" }
+          }
+        }
+      }
+    }
   }
 }
 
 [state.optional_fix]
-description = "The findings each review sorted into optional_fix, each with a title and a body, left for a follow-up."
+description = "The findings each review sorted into optional_fix, each with a title, a body, its category, the files it concerns and its evidence; no follow-up files them."
 schema = {
   type = "array",
   items = {
     type = "object",
     required = ["title", "body"],
-    properties = { title = { type = "string" }, body = { type = "string" } }
+    properties = {
+      title = { type = "string" },
+      body = { type = "string" },
+      category = { type = "string" },
+      files = { type = "array", items = { type = "string" } },
+      evidence = {
+        type = "array",
+        items = {
+          type = "object",
+          required = ["quote", "source"],
+          properties = {
+            quote = { type = "string" },
+            source = { type = "string" }
+          }
+        }
+      }
+    }
   }
 }
 
@@ -138,7 +170,20 @@ outputs = {
               required = ["title", "body"],
               properties = {
                 title = { type = "string" },
-                body = { type = "string" }
+                body = { type = "string" },
+                category = { type = "string" },
+                files = { type = "array", items = { type = "string" } },
+                evidence = {
+                  type = "array",
+                  items = {
+                    type = "object",
+                    required = ["quote", "source"],
+                    properties = {
+                      quote = { type = "string" },
+                      source = { type = "string" }
+                    }
+                  }
+                }
               }
             }
           },
@@ -241,9 +286,9 @@ on_fail = "round"
 max_loops = 2
 
 [outputs.must_fix]
-description = "The must_fix findings the last review left after the coder's two rounds to fix them, each with a title and a body; empty when it left none."
+description = "The must_fix findings the last review left after the coder's two rounds to fix them, each with a title, a body, its category, the files it concerns and its evidence; empty when it left none."
 from = "{{ state.feedback }}"
 
 [outputs.optional_fix]
-description = "The findings the reviews sorted into optional_fix, each with a title and a body, left for a follow-up."
+description = "The findings the reviews sorted into optional_fix, each with a title, a body, its category, the files it concerns and its evidence; no follow-up files them, and what the coder leaves of them is accepted."
 from = "{{ state.optional_fix }}"

@@ -137,9 +137,13 @@ cwd = "{{ inputs.worktree }}"
 run = [
   "looprail-dev merge settle {{ inputs.merge_main }} {{ steps.merge.outputs.conflicted }} --remote {{ inputs.remote }} > $LOOPRAIL_OUTPUTS"
 ]
+# code-loop.toml appends this feedback to its state's feedback, whose items
+# also hold a review finding's files and evidence, and a looprail loads only
+# when each field the state's items declare is declared here too. So the
+# schema declares them, though a merge never sets either.
 outputs = {
   feedback = {
-    description = "What the coder must fix in the open merge, each with a title, a body and an optional category, which a merge leaves out; empty when the merge was committed or there was none.",
+    description = "What the coder must fix in the open merge, each with a title, a body and an optional category, which a merge leaves out; empty when the merge was committed or there was none. It never sets files or evidence, which the schema declares only so code-loop can add it to its state's feedback.",
     schema = {
       type = "array",
       items = {
@@ -148,7 +152,19 @@ outputs = {
         properties = {
           title = { type = "string", minLength = 1 },
           body = { type = "string", minLength = 1 },
-          category = { type = "string" }
+          category = { type = "string" },
+          files = { type = "array", items = { type = "string" } },
+          evidence = {
+            type = "array",
+            items = {
+              type = "object",
+              required = ["quote", "source"],
+              properties = {
+                quote = { type = "string" },
+                source = { type = "string" }
+              }
+            }
+          }
         }
       }
     }

@@ -12,7 +12,7 @@
 # project (https://github.com/orgs/SkyG-Org/projects/15).
 [metadata]
 name = "File Issue"
-description = "Files one GitHub issue: looks for open duplicates, rates its effort, priority and readiness and tags the categories it still needs scoping in with the jev decision model, creates it with its issue type and label, sets its Priority and Effort issue fields, puts it on the Looprails: Roadmap project with the Status Community, Follow Up, Needs Scoping or Ready for Work, and comments on it with each tagged category and the evidence an agent found for it."
+description = "Files one GitHub issue: looks for open duplicates, rates its effort, priority and readiness and tags the categories it still needs scoping in with the jev decision model, creates it with its issue type and label and the labels it is given, creating any the repository lacks, sets its Priority and Effort issue fields, puts it on the Looprails: Roadmap project with the Status Community, Follow Up, Needs Scoping or Ready for Work, and comments on it with each tagged category and the evidence an agent found for it, and with the evidence of the review findings it is given."
 spec_version = "1.2.1"
 
 [config]
@@ -47,6 +47,39 @@ ask_on_duplicates = {
   description = "Whether to ask a person before filing when open issues overlap; false files anyway, with them under Related issues.",
   schema = { type = "boolean" },
   default = true
+}
+evidence = {
+  description = "The must-fix findings a code review left that the issue follows up, each with its heading, its category, the number of the pull request whose review left it, the commit its quotes' lines are read at and its evidence: the verbatim quotes the review found in their source, task, summary, decisions or a path:line, which may be none. The comment step posts them in a second comment; empty posts none.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["heading", "evidence"],
+      properties = {
+        heading = { type = "string", minLength = 1 },
+        category = { type = "string" },
+        review = { type = "integer", minimum = 1 },
+        commit = { type = "string" },
+        evidence = {
+          type = "array",
+          items = {
+            type = "object",
+            required = ["quote", "source"],
+            properties = {
+              quote = { type = "string" },
+              source = { type = "string" }
+            }
+          }
+        }
+      }
+    }
+  },
+  default = []
+}
+labels = {
+  description = "More labels to put on the issue besides its type's, each created when the repository lacks it: review-finding and review:<category> with their own description and colour, any other with none. Empty adds none.",
+  schema = { type = "array", items = { type = "string", minLength = 1 } },
+  default = []
 }
 
 # ===============
@@ -150,6 +183,34 @@ schema = {
       },
       label = { type = "string", minLength = 1 },
       confidence = { type = "number", minimum = 0, maximum = 1 },
+      found = { type = "boolean" },
+      evidence = {
+        type = "array",
+        items = {
+          type = "object",
+          required = ["quote", "source"],
+          properties = {
+            quote = { type = "string" },
+            source = { type = "string" }
+          }
+        }
+      },
+      missing = { type = "string" }
+    }
+  }
+}
+
+# A finding of the evidence agent for one category of the state's scoping,
+# appended in the order the for_each ran, so entry i is category i of the
+# state's scoping; reset by categories before the evidence step runs again.
+[state.category_evidence]
+description = "The evidence agent's finding for each category of the state's scoping, in the same order: whether it found evidence, the quotes of it and what would clear the category."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["found"],
+    properties = {
       found = { type = "boolean" },
       evidence = {
         type = "array",
@@ -374,6 +435,7 @@ SCOPING=$(jq -c --arg type "$TYPE" \
     then [{key: "unclassified", label: "Unclassified"}] else . end
 ' "$LOOPRAIL_STATE")
 echo "scoping=$SCOPING" >> "$LOOPRAIL_STATE_UPDATES"
+echo "category_evidence=[]" >> "$LOOPRAIL_STATE_UPDATES"
 if [ "$SCOPING" != "[]" ]; then echo readiness=needs-scoping >> "$LOOPRAIL_STATE_UPDATES"; fi
 '''
 ]
@@ -391,29 +453,30 @@ for_each = "{{ state.scoping }}"
 agent = { name = "scoping-evidence" }
 brief = "briefs/file-issue-evidence.md"
 outputs = {
-  found = {
-    description = "Whether the agent quotes evidence for the category.",
-    schema = { type = "boolean" }
-  },
-  evidence = {
-    description = "The evidence, each a verbatim quote and where it is from: body, title, a path:line of the checkout or the full link of a GitHub issue or pull request; empty when found is false.",
+  finding = {
+    description = "Whether the agent quotes evidence for the category, the evidence, each a verbatim quote and where it is from: body, title, a path:line of the checkout or the full link of a GitHub issue or pull request; and what would clear the category. It goes into the state's evidence, in the order the categories run.",
     schema = {
-      type = "array",
-      items = {
-        type = "object",
-        required = ["quote", "source"],
-        properties = {
-          quote = { type = "string", minLength = 1 },
-          source = { type = "string", minLength = 1 }
-        }
+      type = "object",
+      required = ["found"],
+      properties = {
+        found = { type = "boolean" },
+        evidence = {
+          type = "array",
+          items = {
+            type = "object",
+            required = ["quote", "source"],
+            properties = {
+              quote = { type = "string", minLength = 1 },
+              source = { type = "string", minLength = 1 }
+            }
+          }
+        },
+        missing = { type = "string" }
       }
     }
-  },
-  missing = {
-    description = "One line saying what the agent looked for and did not find, and what would clear the category; empty when found is false.",
-    schema = { type = "string" }
   }
 }
+state_update = { append = [{ category_evidence = "{{ outputs.finding }}" }] }
 
 # cite keeps a quote only when it occurs, with its whitespace collapsed, in
 # the source it names: the title, the body, a file of the checkout, or the
@@ -429,7 +492,7 @@ run = [
 set -e
 TITLE={{ inputs.title }}
 BODY={{ inputs.body }}
-EVIDENCE={{ steps.evidence.outputs }}
+EVIDENCE=$(jq -c '.category_evidence // []' "$LOOPRAIL_STATE")
 DIR=$(mktemp -d)
 printf '%s' "$EVIDENCE" > "$DIR/evidence.json"
 : > "$DIR/sources.jsonl"
@@ -451,12 +514,13 @@ done
 SCOPING=$(jq -c --slurpfile evidence "$DIR/evidence.json" --slurpfile sources "$DIR/sources.jsonl" '
   def norm: gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ");
   ($sources | map({(.source): (.text | norm)}) | add // {}) as $texts
-  | [.scoping[] | . as $c
-    | ([$evidence[0][] | select(.key == $c.key and .found == true)] | first) as $e
+  | [.scoping | to_entries[] | .key as $i | .value as $c
+    | ($evidence[0][$i] // {}) as $e
     | [($e.evidence // [])[] | (.quote | norm) as $q
         | select($q != "" and ($texts[.source] // null) != null and ($texts[.source] | contains($q)))] as $kept
-    | $c + (if ($kept | length) == 0 then {found: false, evidence: [], missing: ""}
-            else {found: true, evidence: $kept, missing: ($e.missing // "")} end)]
+    | $c + (if ($e.found == true) and ($kept | length) > 0
+            then {found: true, evidence: $kept, missing: ($e.missing // "")}
+            else {found: false, evidence: [], missing: ""} end)]
 ' "$LOOPRAIL_STATE")
 echo "scoping=$SCOPING" >> "$LOOPRAIL_STATE_UPDATES"
 '''
@@ -497,11 +561,12 @@ run = ["echo priority=Urgent >> \"$LOOPRAIL_STATE_UPDATES\""]
 [[step.file]]
 kind = "shell"
 when = "{{ state.approved }}"
-description = "Creates the issue with its type's issue type and label, which the repository already has, and the overlapping issues under Related issues."
+description = "Creates the issue with its type's issue type and label, which the repository already has, and the labels input, each created first when the repository lacks it, and the overlapping issues under Related issues."
 needs = ["vet", "urgent", "submitter", "categories", "cite"]
 run = [
   '''
 set -e
+set -- {{ inputs.labels }}
 TITLE={{ inputs.title }}
 BODY={{ inputs.body }}
 TYPE={{ inputs.type }}
@@ -511,8 +576,21 @@ case "$TYPE" in
   feature) ISSUE_TYPE=Feature LABEL=new-feature ;;
   chore|follow-up|needs-scoping) ISSUE_TYPE=Task LABEL=repo-quality ;;
 esac
+if [ $# -gt 0 ]; then
+  EXISTING=$(gh label list --limit 1000 --json name --jq '.[].name')
+  for L in "$@"; do
+    if printf '%s\n' "$EXISTING" | grep -Fxq -- "$L"; then continue; fi
+    case "$L" in
+      review-finding) DESCRIPTION="Filed from the must-fix findings a code review left" COLOR=e5b702 ;;
+      review:*) DESCRIPTION="A code review left a must-fix finding of this category" COLOR=d4c5f9 ;;
+      *) DESCRIPTION= COLOR=ededed ;;
+    esac
+    gh label create "$L" --description "$DESCRIPTION" --color "$COLOR" > /dev/null 2>&1 || gh label list --limit 1000 --json name --jq '.[].name' | grep -Fxq -- "$L"
+  done
+fi
+for L in "$@"; do set -- "$@" --label "$L"; shift; done
 if [ -n "$RELATED" ]; then BODY=$(printf '%s\n\n## Related issues\n\n%s' "$BODY" "$RELATED"); fi
-set -- --title "$TITLE" --body "$BODY" --type "$ISSUE_TYPE"
+set -- "$@" --title "$TITLE" --body "$BODY" --type "$ISSUE_TYPE"
 if [ -n "$LABEL" ]; then set -- "$@" --label "$LABEL"; fi
 URL=$(gh issue create "$@" | tail -n 1)
 jq -n --arg url "$URL" '{url: $url, number: ($url | split("/") | last | tonumber)}' > "$LOOPRAIL_OUTPUTS"
@@ -600,13 +678,16 @@ outputs = {
   }
 }
 
-# What the evidence agent wrote comes from the issue's untrusted title and
-# body, so comment makes it inert: it escapes &, < and >, so no HTML or
-# comment can open, and puts a zero-width space after each @ and #, in each
-# :// and after www, so no one is mentioned and no issue or link is made.
+# What the evidence agent and the review wrote comes from untrusted text, so
+# comment makes it inert: it escapes &, < and >, so no HTML or comment can
+# open, and puts a zero-width space after each @ and #, in each :// and after
+# www, so no one is mentioned and no issue or link is made. Only the number of
+# the reviewed pull request, an integer, is left to link. It cuts a quote at
+# 1000 characters and a comment at 60000, under the 65536 GitHub takes, so a
+# long quote cannot fail the post after the issue was created.
 [[step.comment]]
 kind = "shell"
-description = "Posts each category in the state's scoping as one comment on the issue, with the evidence cite kept for it or no evidence found, rendering what the agent wrote inert, or edits the one this login posted on an earlier attempt; posts none when the issue needs no scoping."
+description = "Posts each category in the state's scoping as one comment on the issue, with the evidence cite kept for it or no evidence found, and each finding of the evidence input as a second comment, with its quotes and each path:line source at its commit or no evidence found, rendering what the agents wrote inert, or edits the one of each this login posted on an earlier attempt; posts no scoping comment when the issue needs no scoping, and no evidence comment when the input is empty."
 needs = ["status"]
 when = "{{ state.approved }}"
 run = [
@@ -615,35 +696,66 @@ set -e
 NUMBER={{ steps.file.outputs.number }}
 STATUS={{ steps.status.outputs.status }}
 LOGIN={{ steps.submitter.outputs.login }}
+post() {
+  ID=$(gh api --paginate "repos/{owner}/{repo}/issues/$NUMBER/comments" | jq -r --arg login "$LOGIN" --arg marker "$1" '.[] | select(.user.login == $login and (.body | startswith($marker))) | .id' | tail -n 1)
+  if [ -n "$ID" ]; then gh api -X PATCH "repos/{owner}/{repo}/issues/comments/$ID" -f body="$2" > /dev/null
+  else ID=$(gh api "repos/{owner}/{repo}/issues/$NUMBER/comments" -f body="$2" --jq .id)
+  fi
+  printf '%s' "$ID"
+}
+INERT='def inert: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;")
+  | gsub("@"; "@\u200b") | gsub("#"; "#\u200b") | gsub("://"; ":\u200b//")
+  | gsub("(?<w>[Ww]{3})\\."; "\(.w)\u200b.");
+def quote: "> \"" + (.quote | if length > 1000 then .[0:1000] + "…" else . end | inert | gsub("\n"; "\n> ")) + "\"";
+def cap: if length > 60000 then .[0:60000] + "\n\n… Cut here: the comment ran past what GitHub takes." else . end;'
 SCOPING=$(jq -c .scoping "$LOOPRAIL_STATE")
-if [ "$SCOPING" = "[]" ]; then echo id=0 >> "$LOOPRAIL_OUTPUTS"; exit 0; fi
-BODY=$(printf '%s' "$SCOPING" | jq -r --arg status "$STATUS" '
-  def two: (. * 100 | round) as $n | "\($n / 100 | floor).\($n % 100 | tostring | if length < 2 then "0" + . else . end)";
-  def plural: if length == 1 then "1 category" else "\(length) categories" end;
-  def inert: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;")
-    | gsub("@"; "@\u200b") | gsub("#"; "#\u200b") | gsub("://"; ":\u200b//")
-    | gsub("(?<w>[Ww]{3})\\."; "\(.w)\u200b.");
-  ["<!-- file-issue:scoping -->", "## Needs scoping", "",
-   (if $status == "Needs Scoping" then "Filed in **Needs Scoping** because of \(plural)."
-    else "Filed in **\($status)**; it still needs scoping in \(plural)." end)]
-  + [.[] | "",
-     "### \(.label)" + (if .confidence == null then "" else " (\(.confidence | two))" end),
-     (if .found == true then
-        ((.evidence[] | "> \"" + (.quote | inert | gsub("\n"; "\n> ")) + "\" (" + (.source | inert) + ")"),
-         (if (.missing // "") == "" then empty else "", "To clear: \(.missing | inert | gsub("\n"; " "))" end))
-      else "No evidence found: the category was tagged, but the evidence agent quoted nothing found in its source. It still counts toward needs scoping." end)]
-  | join("\n")
-')
-ID=$(gh api --paginate "repos/{owner}/{repo}/issues/$NUMBER/comments" | jq -r --arg login "$LOGIN" '.[] | select(.user.login == $login and (.body | startswith("<!-- file-issue:scoping -->"))) | .id' | tail -n 1)
-if [ -n "$ID" ]; then gh api -X PATCH "repos/{owner}/{repo}/issues/comments/$ID" -f body="$BODY" > /dev/null
-else ID=$(gh api "repos/{owner}/{repo}/issues/$NUMBER/comments" -f body="$BODY" --jq .id)
+EVIDENCE=$(jq -c '.inputs.evidence // []' "$LOOPRAIL_CURRENT_RUN_DIR/state.json")
+SCOPING_ID=0
+if [ "$SCOPING" != "[]" ]; then
+  BODY=$(printf '%s' "$SCOPING" | jq -r --arg status "$STATUS" "$INERT"'
+    def two: (. * 100 | round) as $n | "\($n / 100 | floor).\($n % 100 | tostring | if length < 2 then "0" + . else . end)";
+    def plural: if length == 1 then "1 category" else "\(length) categories" end;
+    ["<!-- file-issue:scoping -->", "## Needs scoping", "",
+     (if $status == "Needs Scoping" then "Filed in **Needs Scoping** because of \(plural)."
+      else "Filed in **\($status)**; it still needs scoping in \(plural)." end)]
+    + [.[] | "",
+       "### \(.label)" + (if .confidence == null then "" else " (\(.confidence | two))" end),
+       (if .found == true then
+          ((.evidence[] | quote + " (" + (.source | inert) + ")"),
+           (if (.missing // "") == "" then empty else "", "To clear: \(.missing | inert | gsub("\n"; " "))" end))
+        else "No evidence found: the category was tagged, but the evidence agent quoted nothing found in its source. It still counts toward needs scoping." end)]
+    | join("\n") | cap
+  ')
+  SCOPING_ID=$(post "<!-- file-issue:scoping -->" "$BODY")
 fi
-echo "id=$ID" >> "$LOOPRAIL_OUTPUTS"
+EVIDENCE_ID=0
+if [ "$EVIDENCE" != "[]" ]; then
+  BODY=$(printf '%s' "$EVIDENCE" | jq -r --arg status "$STATUS" "$INERT"'
+    def findings: if length == 1 then "1 must-fix finding" else "\(length) must-fix findings" end;
+    def source($commit): if . == "task" or . == "summary" or . == "decisions" or ($commit // "") == "" then . else "\(.) at \($commit)" end;
+    ([.[] | .review // empty] | unique | map("#\(.)") | join(", ")) as $reviews
+    | (if $reviews == "" then "the review" else "the review of \($reviews)" end) as $review
+    | ["<!-- file-issue:evidence -->", "## Review evidence", "",
+       (if $status == "Follow Up" then "Filed in **Follow Up** because \($review) left \(findings)."
+        else "Filed in **\($status)**; \($review) left \(findings)." end)]
+    + [.[] | . as $f | "",
+       "### \(.heading | inert | gsub("\n"; " "))",
+       (if (.evidence | length) > 0 then (.evidence[] | quote + " (" + (.source | source($f.commit) | inert) + ")")
+        else "No evidence found: the review quoted nothing found in its source. The finding still counts." end)]
+    | join("\n") | cap
+  ')
+  EVIDENCE_ID=$(post "<!-- file-issue:evidence -->" "$BODY")
+fi
+jq -n --argjson id "$SCOPING_ID" --argjson evidence_id "$EVIDENCE_ID" '{id: $id, evidence_id: $evidence_id}' > "$LOOPRAIL_OUTPUTS"
 '''
 ]
 outputs = {
   id = {
-    description = "The id of the comment, or 0 when the issue needs no scoping and none was posted.",
+    description = "The id of the scoping comment, or 0 when the issue needs no scoping and none was posted.",
+    schema = { type = "integer", minimum = 0 }
+  },
+  evidence_id = {
+    description = "The id of the evidence comment, or 0 when the evidence input is empty and none was posted.",
     schema = { type = "integer", minimum = 0 }
   }
 }

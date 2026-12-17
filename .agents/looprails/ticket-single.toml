@@ -4,7 +4,7 @@
 #
 [metadata]
 name = "Single Ticket"
-description = "Takes one GitHub issue, on the open pull request it already has when a person chooses to reuse it, after merging the base into it, or else on a new worktree, through a draft pull request opened first, the code loop, a docs sync and a merge with main to its merge, which closes the issue whatever the base unless close is false, files the findings the reviews left as one follow-up, urgent when any are must_fix, then removes the worktree."
+description = "Takes one GitHub issue, on the open pull request it already has when a person chooses to reuse it, after merging the base into it, or else on a new worktree, through a draft pull request opened first, the code loop, a docs sync and a merge with main to its merge, which closes the issue whatever the base unless close is false, files the must_fix findings the last review left as one urgent follow-up, with their evidence in a comment and a label per category, then removes the worktree."
 spec_version = "1.2.1"
 
 [config]
@@ -63,24 +63,56 @@ agent = { name = "operator" }
 # ===============
 #
 [state.must_fix]
-description = "The must_fix findings the code loop's last review left after the coder's rounds to fix them, each with a title and a body."
+description = "The must_fix findings the code loop's last review left after the coder's rounds to fix them, each with a title, a body, its category, the files it concerns and its evidence."
 schema = {
   type = "array",
   items = {
     type = "object",
     required = ["title", "body"],
-    properties = { title = { type = "string" }, body = { type = "string" } }
+    properties = {
+      title = { type = "string" },
+      body = { type = "string" },
+      category = { type = "string" },
+      files = { type = "array", items = { type = "string" } },
+      evidence = {
+        type = "array",
+        items = {
+          type = "object",
+          required = ["quote", "source"],
+          properties = {
+            quote = { type = "string" },
+            source = { type = "string" }
+          }
+        }
+      }
+    }
   }
 }
 
 [state.optional_fix]
-description = "The findings the code loop's reviews sorted into optional_fix, each with a title and a body."
+description = "The findings the code loop's reviews sorted into optional_fix, each with a title, a body, its category, the files it concerns and its evidence; none is filed."
 schema = {
   type = "array",
   items = {
     type = "object",
     required = ["title", "body"],
-    properties = { title = { type = "string" }, body = { type = "string" } }
+    properties = {
+      title = { type = "string" },
+      body = { type = "string" },
+      category = { type = "string" },
+      files = { type = "array", items = { type = "string" } },
+      evidence = {
+        type = "array",
+        items = {
+          type = "object",
+          required = ["quote", "source"],
+          properties = {
+            quote = { type = "string" },
+            source = { type = "string" }
+          }
+        }
+      }
+    }
   }
 }
 
@@ -96,11 +128,11 @@ schema = {
 }
 
 [state.follow_up_urls]
-description = "The URL of the follow-up issue filed for the findings the reviews left; empty when none was filed."
+description = "The URL of the follow-up issue filed for the must_fix findings the last review left; empty when none was filed."
 schema = { type = "array", items = { type = "string" } }
 
 [state.follow_up_issue]
-description = "The follow-up issue filed for the findings the reviews left; empty when none were filed."
+description = "The follow-up issue filed for the must_fix findings the last review left; empty when none was filed."
 schema = { type = "string" }
 
 [state.reuse]
@@ -288,10 +320,18 @@ state_update = {
 
 [[step.commit]]
 kind = "shell"
-description = "Commits what the code loop left uncommitted and pushes the branch to its open pull request."
+description = "Commits what the code loop left uncommitted and pushes the branch to its open pull request, and keeps the commit, which holds the worktree the last review read its quotes' lines from."
 needs = ["code"]
 cwd = "{{ steps.ticket.outputs.worktree }}"
-run = ["looprail-dev branch commit {{ steps.ticket.outputs.title }} --push"]
+run = [
+  "looprail-dev branch commit {{ steps.ticket.outputs.title }} --push && git rev-parse --short HEAD | jq -R '{sha: .}' > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  sha = {
+    description = "The commit holding the worktree the code loop's last review read, before the docs sync and the merges with main move its lines.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
 
 [[step.docs]]
 kind = "looprail"
@@ -385,35 +425,80 @@ max_loops = 2
 
 [[step.findings]]
 kind = "shell"
-description = "Lists the one follow-up issue to file, when the reviews left any finding, with a Must-fix section and an Optional-fix section for the kinds that have findings, urgent when any are must_fix."
+description = "Lists the one follow-up issue to file, when the last review left must_fix findings, each once by its title, in a Must-fix section, urgent, with each finding's heading, category and evidence, the pull request whose review left it and the commit step's commit, the worktree the review read its quotes' lines from, and the label review-finding with one review:<category> label per category; the optional_fix findings are not filed."
 needs = ["land"]
 run = [
-  '''jq --arg issue {{ inputs.issue }} --arg title {{ steps.ticket.outputs.title }} --arg pr {{ steps.pr.outputs.url }} '
-    def section($heading; $found):
-      if ($found | length) == 0 then []
-      else ["## \($heading)", ($found | map("### \(if (.category // "") != "" then "\(.category): " else "" end)\(.title)\n\n\(.body)") | join("\n\n"))]
-      end;
-    def body:
-      ["## Summary", "The reviews of #\($issue) left these findings. The change merged in \($pr)."]
-      + section("Must-fix"; .must_fix)
-      + section("Optional-fix"; .optional_fix)
-      + ["## Acceptance criteria", "Each finding is fixed, or closed with a reason."];
-    if (.must_fix + .optional_fix | length) == 0 then {items: []}
-    else {items: [{title: ((if (.must_fix | length) > 0 then "🚨 " else "" end) + "Follow-ups for #\($issue): \($title)"), body: (body | join("\n\n")), type: "follow-up", urgent: (.must_fix | length > 0)}]} end' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+  '''
+set -e
+ISSUE={{ inputs.issue }}
+TITLE={{ steps.ticket.outputs.title }}
+PR={{ steps.pr.outputs.url }}
+COMMIT={{ steps.commit.outputs.sha }}
+jq --arg issue "$ISSUE" --arg title "$TITLE" --arg pr "$PR" --arg commit "$COMMIT" '
+  def once: reduce .[] as $x ([]; if index([$x]) == null then . + [$x] else . end);
+  def merged: reduce .[] as $f ([];
+    (map(.title) | index([$f.title])) as $i
+    | if $i == null then . + [$f]
+      else .[$i].files = ((.[$i].files // []) + ($f.files // []) | once)
+        | .[$i].evidence = ((.[$i].evidence // []) + ($f.evidence // []) | once) end);
+  def heading: (if (.category // "") != "" then "\(.category): " else "" end) + .title;
+  ($pr | split("/") | last | tonumber? // null) as $review
+  | (.must_fix | merged) as $found
+  | if ($found | length) == 0 then {items: []}
+    else {items: [{
+      title: "🚨 Follow-ups for #\($issue): \($title)",
+      body: (["## Summary", "The review of #\($issue) left these must-fix findings. The change merged in \($pr).",
+              "## Must-fix", ($found | map("### \(heading)\n\n\(.body)") | join("\n\n")),
+              "## Acceptance criteria", "Each finding is fixed, or closed with a reason."] | join("\n\n")),
+      type: "follow-up",
+      urgent: true,
+      evidence: [$found[] | {heading: heading, category: (.category // ""), evidence: (.evidence // []), commit: $commit}
+                 + (if $review == null then {} else {review: $review} end)],
+      labels: (["review-finding"] + [$found[] | .category // "" | select(. != "") | "review:\(.)"] | once)
+    }]} end' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"
+'''
 ]
 outputs = {
   items = {
-    description = "The one follow-up issue to file, as file-issue.toml takes it; empty when the reviews left no findings.",
+    description = "The one follow-up issue to file, as file-issue.toml takes it; empty when the last review left no must_fix finding.",
     schema = {
       type = "array",
       items = {
         type = "object",
-        required = ["title", "body", "type", "urgent"],
+        required = ["title", "body", "type", "urgent", "evidence", "labels"],
         properties = {
           title = { type = "string" },
           body = { type = "string" },
           type = { type = "string" },
-          urgent = { type = "boolean" }
+          urgent = { type = "boolean" },
+          evidence = {
+            type = "array",
+            items = {
+              type = "object",
+              required = ["heading", "evidence"],
+              properties = {
+                heading = { type = "string", minLength = 1 },
+                category = { type = "string" },
+                review = { type = "integer", minimum = 1 },
+                commit = { type = "string" },
+                evidence = {
+                  type = "array",
+                  items = {
+                    type = "object",
+                    required = ["quote", "source"],
+                    properties = {
+                      quote = { type = "string" },
+                      source = { type = "string" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          labels = {
+            type = "array",
+            items = { type = "string", minLength = 1 }
+          }
         }
       }
     }
@@ -422,7 +507,7 @@ outputs = {
 
 [[step.followups]]
 kind = "looprail"
-description = "Files the one follow-up issue through file-issue.toml, without asking a person, and keeps its URL; skipped when the reviews left no findings."
+description = "Files the one follow-up issue through file-issue.toml, without asking a person, and keeps its URL; skipped when the last review left no must_fix finding."
 needs = ["findings"]
 for_each = "{{ steps.findings.outputs.items }}"
 looprail = ".agents/looprails/file-issue.toml"
@@ -430,7 +515,7 @@ state_update = { append = [{ follow_up_urls = "{{ outputs.url }}" }] }
 
 [[step.follow-up]]
 kind = "shell"
-description = "Keeps the filed follow-up issue's URL, or empty when the reviews left no findings, for the run to hand back."
+description = "Keeps the filed follow-up issue's URL, or empty when the last review left no must_fix finding, for the run to hand back."
 needs = ["followups"]
 run = [
   '''jq -r '.follow_up_urls[0] // ""' "$LOOPRAIL_STATE" | sed 's/^/follow_up_issue=/' >> "$LOOPRAIL_STATE_UPDATES"''',
@@ -449,13 +534,13 @@ description = "The merged pull request's URL."
 from = "{{ steps.pr.outputs.url }}"
 
 [outputs.must_fix]
-description = "The must_fix findings the reviews left, filed in the follow-up when there are any."
+description = "The must_fix findings the last review left, filed in the follow-up when there are any."
 from = "{{ state.must_fix }}"
 
 [outputs.optional_fix]
-description = "The optional_fix findings the reviews left, filed in the follow-up when there are any."
+description = "The optional_fix findings the reviews left, which no follow-up files."
 from = "{{ state.optional_fix }}"
 
 [outputs.follow_up_issue]
-description = "The follow-up issue filed for the findings the reviews left, or empty when none were filed."
+description = "The follow-up issue filed for the must_fix findings the last review left, or empty when none was filed."
 from = "{{ state.follow_up_issue }}"

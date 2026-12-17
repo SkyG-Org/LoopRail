@@ -4,7 +4,7 @@
 #
 [metadata]
 name = "Review"
-description = "Reviews the worktree's change since base once, has the jev decision model sort each finding, from the part of the diff for the files it lists, into one of 14 categories, which the table audit_routes in looprail-dev's decide.nu routes to must_fix, optional_fix or ignore, and hands back the must_fix and optional_fix ones, each with its category, with any it left unanswered in must_fix."
+description = "Reviews the worktree's change since base once, keeps of the evidence each finding quotes only what it finds in the source the quote names, has the jev decision model sort each finding, from the part of the diff for the files it lists, into one of 14 categories, which the table audit_routes in looprail-dev's decide.nu routes to must_fix, optional_fix or ignore, and hands back the must_fix and optional_fix ones, each with its category, files and evidence, with any it left unanswered in must_fix."
 spec_version = "1.1.0"
 
 [config]
@@ -106,8 +106,8 @@ model = "jev-1.14"
 # Loop State
 # ===============
 #
-[state.must_fix]
-description = "The findings sorted into must_fix, each with a title, a body and its category, empty when unanswered: those whose category routes to must_fix, and those the decision model left unanswered."
+[state.findings]
+description = "The review's findings, each with a title, a body, the files it concerns and its evidence; cite keeps in each only the quotes found in their source and adds its index in the list, by which sort and unanswered find its files and evidence."
 schema = {
   type = "array",
   items = {
@@ -116,13 +116,51 @@ schema = {
     properties = {
       title = { type = "string", minLength = 1 },
       body = { type = "string", minLength = 1 },
-      category = { type = "string" }
+      files = { type = "array", items = { type = "string" } },
+      evidence = {
+        type = "array",
+        items = {
+          type = "object",
+          required = ["quote", "source"],
+          properties = {
+            quote = { type = "string" },
+            source = { type = "string" }
+          }
+        }
+      }
+    }
+  }
+}
+
+[state.must_fix]
+description = "The findings sorted into must_fix, each with a title, a body, its category, the files it concerns and its evidence, the category empty when unanswered: those whose category routes to must_fix, and those the decision model left unanswered."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["title", "body"],
+    properties = {
+      title = { type = "string", minLength = 1 },
+      body = { type = "string", minLength = 1 },
+      category = { type = "string" },
+      files = { type = "array", items = { type = "string" } },
+      evidence = {
+        type = "array",
+        items = {
+          type = "object",
+          required = ["quote", "source"],
+          properties = {
+            quote = { type = "string" },
+            source = { type = "string" }
+          }
+        }
+      }
     }
   }
 }
 
 [state.optional_fix]
-description = "The findings sorted into optional_fix, each with a title, a body and its category: those whose category routes to optional_fix, and the decision model's ignores below the confidence cutoff."
+description = "The findings sorted into optional_fix, each with a title, a body, its category, the files it concerns and its evidence: those whose category routes to optional_fix, and the decision model's ignores below the confidence cutoff."
 schema = {
   type = "array",
   items = {
@@ -131,7 +169,19 @@ schema = {
     properties = {
       title = { type = "string", minLength = 1 },
       body = { type = "string", minLength = 1 },
-      category = { type = "string" }
+      category = { type = "string" },
+      files = { type = "array", items = { type = "string" } },
+      evidence = {
+        type = "array",
+        items = {
+          type = "object",
+          required = ["quote", "source"],
+          properties = {
+            quote = { type = "string" },
+            source = { type = "string" }
+          }
+        }
+      }
     }
   }
 }
@@ -172,28 +222,85 @@ outputs = {
     schema = { type = "boolean" }
   },
   findings = {
-    description = "The problems the review found, each with a title, a body and the repo-relative paths of the files it concerns, which may be empty; empty when clean.",
+    description = "The problems the review found, each with a title, a body, the repo-relative paths of the files it concerns, which may be empty, and its evidence: verbatim quotes, each with its source, a path:line of the worktree or task, summary or decisions, which may be empty; empty when clean.",
     schema = {
       type = "array",
       items = {
         type = "object",
-        required = ["title", "body", "files"],
+        required = ["title", "body", "files", "evidence"],
         properties = {
           title = { type = "string", minLength = 1 },
           body = { type = "string", minLength = 1 },
-          files = { type = "array", items = { type = "string" } }
+          files = { type = "array", items = { type = "string" } },
+          evidence = {
+            type = "array",
+            items = {
+              type = "object",
+              required = ["quote", "source"],
+              properties = {
+                quote = { type = "string", minLength = 1 },
+                source = { type = "string", minLength = 1 }
+              }
+            }
+          }
         }
       }
     }
   }
 }
+state_update = { set = { findings = "{{ outputs.findings }}" } }
+
+# cite keeps a quote only when it occurs, with its whitespace collapsed, in
+# the source it names: the task, the summary, the decisions, or a file of the
+# worktree, as file-issue's cite does for its sources. It runs here, while the
+# worktree is there to read: by the time a follow-up is filed, the pull
+# request is merged and the worktree is on its way out. A quote the reviewer
+# made up, or one a file talked it into, is dropped; the finding stays.
+[[step.cite]]
+kind = "shell"
+description = "Keeps in each of the review's findings only the evidence whose quote looprail-dev decide cite finds in the source it names, numbers the findings, and keeps them in the state's findings for sort and unanswered; a clean review has none."
+needs = ["review"]
+cwd = "{{ inputs.worktree }}"
+run = [
+  "CITE_TASK={{ inputs.task }} CITE_SUMMARY={{ inputs.summary }} CITE_DECISIONS=\"$(jq -c '.inputs.decisions' \"$LOOPRAIL_CURRENT_RUN_DIR/state.json\")\" looprail-dev decide cite > \"$LOOPRAIL_OUTPUTS\""
+]
+outputs = {
+  findings = {
+    description = "The review's findings, each with only the evidence found in its source, and its index in the list.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["title", "body", "files", "evidence", "index"],
+        properties = {
+          title = { type = "string", minLength = 1 },
+          body = { type = "string", minLength = 1 },
+          files = { type = "array", items = { type = "string" } },
+          evidence = {
+            type = "array",
+            items = {
+              type = "object",
+              required = ["quote", "source"],
+              properties = {
+                quote = { type = "string" },
+                source = { type = "string" }
+              }
+            }
+          },
+          index = { type = "integer", minimum = 0 }
+        }
+      }
+    }
+  }
+}
+state_update = { set = { findings = "{{ outputs.findings }}" } }
 
 [[step.slice]]
 kind = "shell"
 description = "Cuts the diff the audit sees for each finding: the parts of the files it lists, without generated files, or the whole diff without them when it lists none the diff changes or its part is too big, or a line saying the diff is left out when the audit's state would be over the decision model's size limit; skipped when the review is clean."
-needs = ["diff", "review"]
+needs = ["diff", "cite"]
 when = "{{ steps.review.outputs.clean == false }}"
-for_each = "{{ steps.review.outputs.findings }}"
+for_each = "{{ steps.cite.outputs.findings }}"
 cwd = "{{ inputs.worktree }}"
 run = [
   "set -- {{ steps.diff.outputs.patch }} -- {{ each.files }}; FINDING_TITLE={{ each.title }} FINDING_BODY={{ each.body }} AUDIT_TASK={{ inputs.task }} AUDIT_DECISIONS=\"$(jq -c '.inputs.decisions' \"$LOOPRAIL_CURRENT_RUN_DIR/state.json\")\" looprail-dev decide audit-slice \"$@\" > \"$LOOPRAIL_OUTPUTS\""
@@ -293,11 +400,11 @@ when = """{{ \
   || each.audit == 'nit' || each.audit == 'ignore' \
 }}"""
 run = [
-  "FINDING_TITLE={{ each.title }} FINDING_BODY={{ each.body }} looprail-dev decide audit --answer {{ each.audit }} --confidence {{ each.audit_confidence }} > \"$LOOPRAIL_OUTPUTS\""
+  "FINDING_TITLE={{ each.title }} FINDING_BODY={{ each.body }} looprail-dev decide audit --answer {{ each.audit }} --confidence {{ each.audit_confidence }} --finding {{ each.index }} > \"$LOOPRAIL_OUTPUTS\""
 ]
 outputs = {
   must_fix = {
-    description = "The finding, with its category, when it is must_fix, else empty.",
+    description = "The finding, with its category, files and evidence, when it is must_fix, else empty.",
     schema = {
       type = "array",
       items = {
@@ -306,13 +413,25 @@ outputs = {
         properties = {
           title = { type = "string", minLength = 1 },
           body = { type = "string", minLength = 1 },
-          category = { type = "string" }
+          category = { type = "string" },
+          files = { type = "array", items = { type = "string" } },
+          evidence = {
+            type = "array",
+            items = {
+              type = "object",
+              required = ["quote", "source"],
+              properties = {
+                quote = { type = "string" },
+                source = { type = "string" }
+              }
+            }
+          }
         }
       }
     }
   },
   optional_fix = {
-    description = "The finding, with its category, when it is optional_fix, or an ignore below the confidence cutoff, else empty.",
+    description = "The finding, with its category, files and evidence, when it is optional_fix, or an ignore below the confidence cutoff, else empty.",
     schema = {
       type = "array",
       items = {
@@ -321,7 +440,19 @@ outputs = {
         properties = {
           title = { type = "string", minLength = 1 },
           body = { type = "string", minLength = 1 },
-          category = { type = "string" }
+          category = { type = "string" },
+          files = { type = "array", items = { type = "string" } },
+          evidence = {
+            type = "array",
+            items = {
+              type = "object",
+              required = ["quote", "source"],
+              properties = {
+                quote = { type = "string" },
+                source = { type = "string" }
+              }
+            }
+          }
         }
       }
     }
@@ -349,11 +480,11 @@ when = """{{ steps.review.outputs.clean == false && !( \
   || each.audit == 'nit' || each.audit == 'ignore' \
 ) }}"""
 run = [
-  "FINDING_TITLE={{ each.title }} FINDING_BODY={{ each.body }} looprail-dev decide audit > \"$LOOPRAIL_OUTPUTS\""
+  "FINDING_TITLE={{ each.title }} FINDING_BODY={{ each.body }} looprail-dev decide audit --finding {{ each.index }} > \"$LOOPRAIL_OUTPUTS\""
 ]
 outputs = {
   must_fix = {
-    description = "The finding, with an empty category.",
+    description = "The finding, with an empty category, its files and its evidence.",
     schema = {
       type = "array",
       items = {
@@ -362,7 +493,19 @@ outputs = {
         properties = {
           title = { type = "string", minLength = 1 },
           body = { type = "string", minLength = 1 },
-          category = { type = "string" }
+          category = { type = "string" },
+          files = { type = "array", items = { type = "string" } },
+          evidence = {
+            type = "array",
+            items = {
+              type = "object",
+              required = ["quote", "source"],
+              properties = {
+                quote = { type = "string" },
+                source = { type = "string" }
+              }
+            }
+          }
         }
       }
     }
@@ -375,9 +518,9 @@ outputs = {
 state_update = { append = [{ must_fix = "{{ outputs.must_fix }}" }] }
 
 [outputs.must_fix]
-description = "The findings the audit sorted into must_fix, and those it left unanswered, each with a title, a body and its category, which is empty for an unanswered one; empty when there are none."
+description = "The findings the audit sorted into must_fix, and those it left unanswered, each with a title, a body, its category, which is empty for an unanswered one, the files it concerns and the evidence cite found for it; empty when there are none."
 from = "{{ state.must_fix }}"
 
 [outputs.optional_fix]
-description = "The findings the audit sorted into optional_fix, each with a title, a body and its category; empty when there are none."
+description = "The findings the audit sorted into optional_fix, each with a title, a body, its category, the files it concerns and the evidence cite found for it; empty when there are none."
 from = "{{ state.optional_fix }}"

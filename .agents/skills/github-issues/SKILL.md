@@ -21,7 +21,7 @@ Name the user-visible symptom, how often it occurs and how much code it reaches.
 
 ## Type and labels
 
-The issue type says what kind of work it is, and the repo has only three labels:
+The issue type says what kind of work it is, and it takes one of three labels:
 
 | Kind | Issue type | Label |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ The issue type says what kind of work it is, and the repo has only three labels:
 | A new feature | Feature | `new-feature` |
 | A chore, a follow-up or work still to scope | Task | `repo-quality` |
 
-An issue about the tests, such as a failed contract test, is labelled `tests` instead. Status and Priority live in the project and the issue fields, never in a label. Never create a label.
+An issue about the tests, such as a failed contract test, is labelled `tests` instead. Status and Priority live in the project and the issue fields, never in a label. Never create a label by hand. The one exception is the review labels below, `review-finding` and `review:<category>`, which file-issue creates when a follow-up of review findings needs one the repo lacks; keep them on such an issue.
 
 ## Always give the full link
 
@@ -58,6 +58,10 @@ The file-issue looprail puts every issue it files on the project, whatever its t
 4. Ready for Work, for an issue the decision model rates complete: its Summary, Why, Where, Proposal and Acceptance criteria are present and concrete, with no open decision left to a person.
 
 A `needs-scoping` or `follow-up` issue still takes the body headings above, as far as what is known allows. Say in `## Summary` what is not known yet.
+
+The single-ticket looprail files one urgent `follow-up` per run for the must-fix findings its last review left, each once by its title; it files no optional finding. It labels the issue `review-finding` and `review:<category>` for each category of its findings, and file-issue creates a label the repository lacks.
+
+A second comment, after the scoping one, says why the follow-up was filed and quotes each finding's evidence, each `path:line` with the commit it was read at, so a line that moved since can be checked. A finding with no quote found reads as no evidence found and still counts. The comment escapes what it quotes, as the scoping comment does.
 
 ## Scoping categories
 

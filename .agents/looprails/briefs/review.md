@@ -37,4 +37,14 @@ Report each finding with a short title and a body that says what is wrong, where
 
 Give each finding `files`: the repo-relative paths, as the diff names them, of the files it concerns, such as `nix/dev/looprail-dev/decide.nu`. The audit sees only the diff of those files, so list every changed file it needs to judge the finding, and leave the list empty only when the finding concerns no file, such as something the task asks for that the change leaves out.
 
-End with a JSON object. `clean` is true when you found nothing, otherwise false. `findings` lists them, each with its `title`, `body` and `files`, empty when clean.
+Give each finding `evidence`: the quotes that show it, each an object with `quote` and `source`. The evidence reaches the coder that fixes the finding, and the follow-up issue filed when it is left unfixed.
+
+- `source` is where the quote is from: a `path:line` of the worktree, relative to it, such as `nix/dev/looprail-dev/decide.nu:42`, or `task`, `summary` or `decisions`, the text between those markers above.
+- A quote is verbatim, copied from its source. Never paraphrase inside a quote.
+- A quote from a file is from the file as the worktree holds it now, so a line the change removed is no quote: say so in the body.
+- A path, a line number or a note of your own is not a quote: put it in the body.
+- Keep a quote to the lines that show the finding, under 1000 characters. Quote only a text file that HEAD holds as a regular file at that very path, never a link, a path through a linked directory, one in `.git` or one HEAD lacks, such as `.env`: the follow-up issue is public.
+- Each quote is checked against the source it names, and dropped when it is not found there. A finding with no quote found still counts, with no evidence.
+- For something the change leaves out, quote what asks for it, such as the task or a decision.
+
+End with a JSON object. `clean` is true when you found nothing, otherwise false. `findings` lists them, each with its `title`, `body`, `files` and `evidence`, empty when clean.

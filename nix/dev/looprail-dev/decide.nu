@@ -1,8 +1,9 @@
 # What turns the Jev decision model's answers into what
 # .agents/looprails/review.toml and docs-sync.toml act on: the cutoffs, the
 # table that routes each category of review's audit to must_fix, optional_fix
-# or ignore, the size limit above which a state is not sent to the model, and
-# the slice of the diff each of review's findings is audited with.
+# or ignore, the size limit above which a state is not sent to the model, the
+# slice of the diff each of review's findings is audited with, and the quotes
+# of each finding's evidence that cite finds in their source.
 use cli.nu [no-command]
 use looprail_state_handlers.nu [lr-get-state]
 use scope.nu [generated-files]
@@ -145,17 +146,124 @@ export def audit-route [answer: string, confidence: number] {
 }
 
 # ENTRIES, the audit's for_each entries ({title, body, audit,
-# audit_confidence}), sorted by audit-route into {must_fix, optional_fix,
-# ignore}, each a list of {title, body, category}, where category is the
-# audit's answer, empty when it gave none. Every entry goes in exactly one.
+# audit_confidence, files, evidence}), sorted by audit-route into {must_fix,
+# optional_fix, ignore}, each a list of {title, body, category, files,
+# evidence}, where category is the audit's answer, empty when it gave none,
+# and files and evidence are empty when the entry has none. Every entry goes
+# in exactly one.
 export def audit-sort [entries: list] {
   let sorted = $entries | each {|e|
     let answer = $e.audit? | default ""
     let kind = audit-route $answer ($e.audit_confidence? | default 0)
-    { kind: $kind, item: { title: $e.title, body: $e.body, category: $answer } }
+    let item = {
+      title: $e.title, body: $e.body, category: $answer
+      files: ($e.files? | default []), evidence: ($e.evidence? | default [])
+    }
+    { kind: $kind, item: $item }
   }
   let of = {|kind| $sorted | where kind == $kind | get item }
   { must_fix: (do $of must_fix), optional_fix: (do $of optional_fix), ignore: (do $of ignore) }
+}
+
+# The sources a review finding's evidence may name, other than a file of the
+# worktree: the texts review.toml's brief shows the reviewer between those
+# markers.
+export const cite_texts = [task summary decisions]
+
+# TEXT with each run of whitespace made one space, and none at either end:
+# what cite compares, so a quote matches across line breaks and indents.
+export def cite-norm [text: string] {
+  $text | str replace --all --regex '\s+' ' ' | str trim
+}
+
+# The largest file cite reads, and the longest quote it keeps, its whitespace
+# collapsed: a quote shows a finding in a line or a few, and a longer one would
+# swell the follow-up's comment past what GitHub takes.
+export const cite_file_max = 1MB
+export const cite_quote_max = 1000
+
+# The file a SOURCE names, a path with an optional :line or :line-line, when
+# it is a regular file under ROOT, reached only through real directories, that
+# HEAD holds as a regular blob, mode 100644 or 100755, at exactly that path;
+# else null. No link is followed: a path any of whose components, the last or
+# one before it, is a link, tracked or not, names none, nor does a path HEAD
+# holds as a link. An absolute path, one with an empty, . or .. component, one
+# with a .git component anywhere, a file HEAD does not hold, such as an
+# ignored .env, and one over cite_file_max name none.
+export def cite-file [source: string, root: path] {
+  let file = $source | str replace --regex '(:\d+([-:]\d+)?)$' ''
+  let parts = $file | split row "/"
+  if ($file | is-empty) or ($file | str starts-with "/") or ($parts | any {|p| $p in ["" "." ".."] or ($p | str lowercase) == ".git" }) {
+    return null
+  }
+  let root = $root | path expand
+  let types = $parts | enumerate | each {|p| $root | path join ($parts | first ($p.index + 1) | str join "/") | path type }
+  if ($types | drop 1 | any {|t| $t != dir }) or ($types | last) != file {
+    return null
+  }
+  let listed = ^git --literal-pathspecs -C $root ls-tree -z --full-tree HEAD -- $file | complete
+  if $listed.exit_code != 0 {
+    return null
+  }
+  let entries = $listed.stdout | split row (char nul) | where {|e| $e | is-not-empty }
+  if ($entries | length) != 1 {
+    return null
+  }
+  let entry = $entries.0 | parse --regex '^(?<mode>\d+) (?<type>\w+) \S+\t(?<path>.*)$'
+  if ($entry | is-empty) or $entry.0.path != $file or $entry.0.type != blob or $entry.0.mode not-in ["100644" "100755"] {
+    return null
+  }
+  let full = $root | path join $file
+  if (ls --directory $full | get 0.size) > $cite_file_max {
+    return null
+  }
+  $full
+}
+
+# The text of FILE, or null when it is not text: when it holds a NUL byte, as
+# a binary file does, or does not decode as UTF-8.
+def cite-text [file: path] {
+  let raw = open --raw $file | into binary
+  if ($raw | bytes index-of 0x[00]) >= 0 {
+    return null
+  }
+  try { $raw | decode utf-8 } catch { null }
+}
+
+# The text of each source FINDINGS' evidence names, as a record from the
+# source to its text with whitespace collapsed: TEXTS's for task, summary and
+# decisions, and a file's under ROOT for a path:line. A source with no text,
+# as a file that is not there, is left out.
+export def cite-sources [findings: list, texts: record, root: path] {
+  $findings | each {|f| $f.evidence? | default [] | get --optional source } | flatten | compact | uniq
+    | each {|source|
+      let text = if $source in $cite_texts {
+        $texts | get --optional $source
+      } else {
+        let file = cite-file $source $root
+        if $file == null { null } else { cite-text $file }
+      }
+      if $text == null { null } else { { source: $source, text: (cite-norm $text) } }
+    }
+    | compact | reduce --fold {} {|s, acc| $acc | insert $s.source $s.text }
+}
+
+# FINDINGS, the review's, each with only the evidence whose quote, its
+# whitespace collapsed, is at most cite_quote_max characters long and occurs
+# in the text SOURCES gives its source, and with
+# its index in the list, from 0, by which sort finds it again. A finding keeps
+# its place when no quote is left: it reaches the follow-up as no evidence
+# found.
+export def cite-findings [findings: list, sources: record] {
+  $findings | enumerate | each {|f|
+    let kept = $f.item.evidence? | default [] | where {|e|
+      let quote = cite-norm ($e.quote? | default "")
+      let text = $sources | get --optional ($e.source? | default "")
+      let fits = ($quote | str length) <= $cite_quote_max
+      ($quote | is-not-empty) and $fits and $text != null and ($text | str contains $quote)
+    }
+    $f.item | upsert files ($f.item.files? | default []) | upsert evidence $kept | upsert index $f.index
+  }
 }
 
 # The diff in the file PATCH for docs-sync.toml.
@@ -220,26 +328,74 @@ export def "main decide audit-slice" [
   { audit_diff: $slice.diff } | to json --raw
 }
 
+# Keep in each of review.toml's findings only the evidence found in the
+# source it names.
+#
+# A looprail cannot hand a shell step a list of objects, so the findings come
+# from the run state's findings, which the review step sets, in
+# $LOOPRAIL_STATE. A source is task, summary or decisions, whose texts come in
+# CITE_TASK, CITE_SUMMARY and CITE_DECISIONS, the last the JSON list of
+# {question, answer} review takes, or a path:line of the worktree, the
+# directory this runs in. A quote is kept when it occurs, its whitespace
+# collapsed, in its source's text, whatever the line; for a file, anywhere in
+# it as the worktree holds it now. A file is a source only when it is text,
+# within cite_file_max, and a regular blob at exactly that path in HEAD,
+# reached through no link, so never a link, .git or an untracked file such as
+# .env; a quote over cite_quote_max is dropped. Prints
+# {"findings"}, each finding with the evidence kept and its index, and logs
+# to stderr each quote it drops.
+export def "main decide cite" [] {
+  let findings = lr-get-state findings | default []
+  let decisions = $env.CITE_DECISIONS? | default "" | if ($in | is-empty) { [] } else { $in | from json | default [] }
+  let texts = {
+    task: ($env.CITE_TASK? | default "")
+    summary: ($env.CITE_SUMMARY? | default "")
+    decisions: ($decisions | each {|d| $"($d.question? | default '')\n($d.answer? | default '')" } | str join "\n")
+  }
+  let cited = cite-findings $findings (cite-sources $findings $texts $env.PWD)
+  for pair in ($findings | zip $cited) {
+    let dropped = ($pair.0.evidence? | default [] | length) - ($pair.1.evidence | length)
+    if $dropped > 0 {
+      print --stderr $"Dropped ($dropped) quotes not found in their source: ($pair.1.title)"
+    }
+  }
+  { findings: $cited } | to json --raw
+}
+
 # Sort one finding into must_fix or optional_fix by the route audit_routes
 # gives the audit's answer, its category.
 #
 # A looprail cannot hand a shell step a list of objects, so review.toml runs
 # this once per entry of the audit, with its fields. The finding's title and
-# body come in FINDING_TITLE and FINDING_BODY. With no --answer, as for a
+# body come in FINDING_TITLE and FINDING_BODY, and with --finding its files
+# and evidence come from the finding of that index in the run state's
+# findings, which cite sets, in $LOOPRAIL_STATE. With no --answer, as for a
 # finding whose audit a person skipped, or with one audit_routes does not
 # hold, it is must_fix. Prints {"must_fix", "optional_fix"}, each a list of
-# {"title", "body", "category"} holding the finding or nothing, and prints an
-# ignored, unanswered or unknown finding to stderr, for the step's log.
+# {"title", "body", "category", "files", "evidence"} holding the finding or
+# nothing, and prints an ignored, unanswered or unknown finding to stderr,
+# for the step's log.
 export def "main decide audit" [
   --answer: string = "" # the decision model's answer, one of the categories of audit_routes; none when it gave none
   --confidence: number = 0 # how sure it is of the answer, from 0 to 1
+  --finding: int # the finding's index in the run state's findings, whose files and evidence it keeps; none keeps none
 ] {
   let title = $env.FINDING_TITLE? | default ""
   let body = $env.FINDING_BODY? | default ""
   if ($title | is-empty) or ($body | is-empty) {
     error make --unspanned { msg: "Set FINDING_TITLE and FINDING_BODY to the finding's title and body." }
   }
-  let entry = { title: $title, body: $body, audit: $answer, audit_confidence: $confidence }
+  let found = if $finding == null { {} } else {
+    let findings = lr-get-state findings | default []
+    if $finding < 0 or $finding >= ($findings | length) {
+      error make --unspanned { msg: $"The run state's findings hold no finding ($finding)." }
+    }
+    $findings | get $finding
+  }
+  let entry = {
+    title: $title, body: $body, audit: $answer, audit_confidence: $confidence
+    files: ($found.files? | default []), evidence: ($found.evidence? | default [])
+  }
   let sorted = audit-sort [$entry]
   for f in $sorted.ignore {
     print --stderr $"Ignored, with a confidence of ($confidence): ($f.title)\n($f.body)"
