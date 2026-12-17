@@ -7,7 +7,7 @@
 # so gh needs the project scope.
 [metadata]
 name = "Planned Next (Simple)"
-description = "Takes every open ticket of the Planned Next (Simple) column of the Looprails: Roadmap project: triages each one against origin/main, retitles those that need scoping [Needs Scoping] and moves those too big for one agent to Planned Next (Complex), each with a comment that says why, then runs ticket-batch on the ready ones, which plans them into waves and runs the waves into main, each ticket on its own pull request into main that closes it."
+description = "Takes every open ticket of the Planned Next (Simple) column of the Looprails: Roadmap project: triages each one against origin/main, asks a person to review the proposed categories, retitles those that need scoping [Needs Scoping] and moves those too big for one agent to Planned Next (Complex), each with a comment that says why, then runs ticket-batch on the ready ones, which plans them into waves and runs the waves into main, each ticket on its own pull request into main that closes it."
 spec_version = "1.2.4"
 
 [config]
@@ -89,6 +89,14 @@ schema = {
     }
   }
 }
+
+[state.selections]
+description = "The category options a person selected, replaced on each submission."
+schema = { type = "array", items = { type = "object" } }
+
+[state.review_error]
+description = "Which tickets need a correction before the decisions can be applied."
+schema = { type = "string" }
 
 [state.reports]
 description = "The path of ticket-batch's report file, which lists each wave's tickets and their state; empty when no ticket was ready."
@@ -194,10 +202,78 @@ outputs = {
 }
 state_update = { append = [{ verdicts = "{{ outputs.triage }}" }] }
 
+[[step.checklist]]
+kind = "shell"
+description = "Builds three choices per ticket with the recommended category selected, keeping the last selections on retry."
+needs = ["triage"]
+run = ["looprail-dev planned checklist > $LOOPRAIL_OUTPUTS"]
+outputs = {
+  options = {
+    description = "Category choices grouped by ticket, with the triager's reason on the recommendation.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = [
+          "id",
+          "group",
+          "label",
+          "description",
+          "selected",
+          "issue",
+          "verdict",
+          "reason"
+        ],
+        properties = {
+          id = { type = "string" },
+          group = { type = "string" },
+          label = { type = "string" },
+          description = { type = "string" },
+          selected = { type = "boolean" },
+          issue = { type = "integer" },
+          verdict = { type = "string" },
+          reason = { type = "string" }
+        }
+      }
+    }
+  }
+}
+
+[[step.review]]
+kind = "human"
+description = "Reviews all tickets before any issue changes or batch planning."
+needs = ["checklist"]
+ask = """
+Review the proposed categories. Select exactly one per ticket. To override, clear the old choice and select its replacement.
+Ready goes to ticket-batch. Needs Scoping adds [Needs Scoping] to the title and keeps the ticket in Simple. Complex moves it to Planned Next (Complex).
+Submit to apply these decisions, or stop the run to leave all issues untouched.
+{{ state.review_error }}"""
+input = {
+  kind = "multi_choice",
+  options = "{{ steps.checklist.outputs.options }}"
+}
+state_update = { set = { selections = "{{ outputs.answer }}" } }
+
+[[step.check-review]]
+kind = "shell-gate"
+description = "Returns incomplete or conflicting selections to the reviewer."
+needs = ["review"]
+run = ["looprail-dev planned check-review > $LOOPRAIL_OUTPUTS"]
+accept_exit = [0]
+on_fail = "checklist"
+max_loops = 40
+outputs = {
+  problem = {
+    description = "Tickets with missing or conflicting choices, empty on approval.",
+    schema = { type = "string" }
+  }
+}
+state_update = { set = { review_error = "{{ outputs.problem }}" } }
+
 [[step.apply-triage]]
 kind = "shell"
 description = "Retitles each needs-scoping ticket [Needs Scoping] <title>, kept in the column with no label, and moves each too-complex one to Planned Next (Complex), each with one comment that says why, skipping what an earlier attempt did, and keeps the ready tickets as the one item ticket-batch takes, or none when no ticket is ready."
-needs = ["triage"]
+needs = ["check-review"]
 run = [
   "looprail-dev planned triage {{ inputs.worktrees_root }} --checkout {{ steps.list.outputs.worktree }} --sha {{ steps.list.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
 ]
