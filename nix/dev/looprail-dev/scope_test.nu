@@ -34,6 +34,13 @@ def "test a generated file named by its bare name is refused" [] {
   assert equal (generated-problems ["looprail-std.schema.json"] "task 1" $generated | length) 1
 }
 
+def "test protocol.py is refused, naming the schema and the emitter" [] {
+  let generated = generated-files $top
+  let problems = generated-problems ["python/src/looprail/protocol.py"] "task 1" $generated
+  assert equal ($problems | length) 1
+  assert str contains $problems.0 "looprail/looprail-std.schema.json, read by looprail/internal/docgen/python/"
+}
+
 def "test a hand-written file is allowed" [] {
   let generated = generated-files $top
   assert equal (generated-problems ["README.md" "site/mds/running.md" "docs/examples/tidy/tidy.toml"] "task 1" $generated) []
@@ -56,6 +63,7 @@ def main [] {
     { name: "a generated file is refused, naming its source", run: { test a generated file is refused, naming its source } }
     { name: "a path in a generated folder is refused", run: { test a path in a generated folder is refused } }
     { name: "a generated file named by its bare name is refused", run: { test a generated file named by its bare name is refused } }
+    { name: "protocol.py is refused, naming the schema and the emitter", run: { test protocol.py is refused, naming the schema and the emitter } }
     { name: "a hand-written file is allowed", run: { test a hand-written file is allowed } }
     { name: "a missing or broken manifest fails, naming the file", run: { test a missing or broken manifest fails, naming the file } }
   ]

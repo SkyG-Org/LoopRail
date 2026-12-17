@@ -1,6 +1,6 @@
 [metadata]
 name = "Deterministic Checks"
-description = "Deterministic checks for the code base"
+description = "Deterministic checks for the code base, including the Python package."
 spec_version = "1.0.0"
 
 [config]

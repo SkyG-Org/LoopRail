@@ -16,11 +16,17 @@ def repo [] {
   $dir
 }
 
-# The versions version.nix gives a flake of DATE, its lastModifiedDate, and REV.
-def versions-of [date: string, rev: string] {
+# The versions version.nix gives a flake of DATE, its lastModifiedDate, and the
+# rev fields of REV, such as shortRev or dirtyShortRev. An empty REV is no rev.
+def versions-with [date: string, rev: record] {
   let file = $looprail_dev | path join .. .. packages version.nix | path expand
-  let expr = $"builtins.toJSON \(import ($file) { lastModifiedDate = \"($date)\"; shortRev = \"($rev)\"; }\)"
+  let body = $rev | columns | each {|key| $"($key) = \"($rev | get $key)\";" } | str join " "
+  let expr = $"builtins.toJSON \(import ($file) { lastModifiedDate = \"($date)\"; ($body) }\)"
   ^nix eval --impure --raw --expr $expr | from json
+}
+
+def versions-of [date: string, rev: string] {
+  versions-with $date { shortRev: $rev }
 }
 
 def "test both version forms are semver with no leading zeros, and dev sorts below stable" [] {
@@ -35,6 +41,32 @@ def "test both version forms are semver with no leading zeros, and dev sorts bel
   assert equal (semver-compare "2026.1.2+aaaaaaa" "2026.1.2+bbbbbbb") 0 "the commit does not count"
   assert error { semver "2026.01.02+e67c989" }
   assert error { semver "2026.11.24-145529-e0fc31b+" }
+  assert equal $v.python "2026.1.2.dev0+ge67c989"
+  let dirty = versions-with "20260102030405" { dirtyShortRev: "e67c989-dirty" }
+  assert equal $dirty.stable "2026.1.2+e67c989-dirty"
+  assert equal $dirty.python "2026.1.2.dev0+ge67c989.dirty"
+  let none = versions-with "20260102030405" {}
+  assert equal $none.stable "2026.1.2+dirty"
+  assert equal $none.python "2026.1.2.dev0+dirty"
+}
+
+def "test a python release is the next post of the commit day" [] {
+  let top = repo
+  with-env { GIT_AUTHOR_DATE: "2026-01-02T03:04:05Z", GIT_COMMITTER_DATE: "2026-01-02T03:04:05Z" } {
+    ^git -C $top commit --allow-empty -q -m dated
+  }
+  let day = commit-date $top HEAD
+  assert equal $day "2026.1.2"
+  assert equal (python-release-version "2026.1.2" $day []) "2026.1.2"
+  assert equal (python-release-version "2026.1.2.post1" $day ["python-v2026.1.2"]) "2026.1.2.post1"
+  assert equal (python-release-version "2026.1.2.post2" $day ["2026.1.2" "python-v2026.1.2.post1"]) "2026.1.2.post2"
+  assert equal (python-release-version "2026.1.20" "2026.1.20" ["python-v2026.1.2" "python-v2026.1.2.post1"]) "2026.1.20"
+  assert error { python-release-version "2026.1.2.post5" $day ["2026.1.2"] }
+  assert error { python-release-version "2026.1.3" $day [] }
+  assert error { python-release-version "2026.1.2.post1" $day [] }
+  assert error { python-release-version "2026.1.20" $day [] }
+  assert error { python-release-version "2026.01.02" $day [] }
+  rm --recursive --force $top
 }
 
 def "test only a stable version of HEAD is a release version" [] {
@@ -135,6 +167,7 @@ def "test publishing needs every binary and SHA256SUMS, and the body opens with 
 def main [] {
   let tests = [
     { name: "both version forms are semver with no leading zeros, and dev sorts below stable", run: { test both version forms are semver with no leading zeros, and dev sorts below stable } }
+    { name: "a python release is the next post of the commit day", run: { test a python release is the next post of the commit day } }
     { name: "only a stable version of HEAD is a release version", run: { test only a stable version of HEAD is a release version } }
     { name: "check finds the last release, what changed since it, and stops on a released date or red checks", run: { test check finds the last release, what changed since it, and stops on a released date or red checks } }
     { name: "release docs commits and pushes main only when the docs changed", run: { test release docs commits and pushes main only when the docs changed } }

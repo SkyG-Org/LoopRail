@@ -2,6 +2,7 @@
 # One registry backs listing and running them, as check.nu's does for checks.
 use shared.nu *
 use gen.nu ["main gen"]
+use python-tools.nu [python-tool]
 
 # Every fixer, in the order its group runs them. Each holds what it runs, in
 # the checkout at the path it is given; the group it belongs to; and the check
@@ -9,12 +10,41 @@ use gen.nu ["main gen"]
 # the fixers that read or write the same files: the groups run at the same
 # time, the fixers of one group one after another. In the go group, tidy and
 # generated read the Go files go-format rewrites, and generated the go.mod
-# tidy rewrites. Only what rewrites files belongs here, never what only reports.
+# tidy rewrites. Tombi can rewrite pyproject.toml, so it runs before the
+# Python fixers. Those run before generated, which writes protocol.py.
+# Only what rewrites files belongs here, never what only reports.
+def python-handwritten [top: path] {
+  glob ($top | path join "python" "**" "*.py")
+  | where {|p| ($p | path type) == file and not ($p | str ends-with "python/src/looprail/protocol.py") }
+  | sort
+}
+
 export def fixers [] {
   {
     go-format: { group: go, check: go-format, run: {|top| cd ($top | path join looprail); ^gofmt -w . } }
     tidy: { group: go, check: tidy, run: {|top| cd ($top | path join looprail); ^go mod tidy } }
     toml-format: { group: go, check: toml-format, run: {|top| cd $top; ^tombi format --offline } }
+    python-lint: {
+      group: go
+      check: python-lint
+      run: {|top|
+        cd $top
+        let files = python-handwritten $top
+        let bin = python-tool ruff
+        # With no file, ruff reads stdin. The generated module is not here.
+        if ($files | is-not-empty) { ^$bin check --fix --no-cache ...$files }
+      }
+    }
+    python-format: {
+      group: go
+      check: python-format
+      run: {|top|
+        cd $top
+        let files = python-handwritten $top
+        let bin = python-tool ruff
+        if ($files | is-not-empty) { ^$bin format --no-cache ...$files }
+      }
+    }
     generated: { group: go, check: generated, run: {|top| cd $top; main gen } }
     nix-format: {
       group: nix

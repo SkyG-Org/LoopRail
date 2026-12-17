@@ -507,18 +507,154 @@ def "test relevant takes a source and what is below a source folder, and nothing
 
 def "test nix-build builds the release and the site, from every file they read" [] {
   let top = ^git rev-parse --show-toplevel | str trim
-  assert equal (go-packages $top nix_build) [looprail looprail-release looprail-site]
+  assert equal (go-packages $top nix_build) [looprail looprail-release looprail-site looprail-python looprail-python-dist]
   let sources = go-packages $top nix_build_sources
   let inputs = [
     flake.nix flake.lock looprail/go.mod looprail/go.sum looprail/cmd/looprail/main.go looprail/looprail.schema.json
     nix/packages/looprail.nix nix/packages/looprail-release.nix nix/packages/release-targets.json
     nix/packages/looprail-site.nix nix/packages/version.nix nix/packages/install.sh looprail/sitegen/main.go
+    nix/packages/looprail-python.nix nix/packages/looprail-python-dist.nix nix/packages/looprail-python-src.nix
+    nix/packages/python-tools.nix python/pyproject.toml python/src/looprail/protocol.py
     site/templates/layout.html docs/examples/tidy/tidy.toml assets/diagrams/runs.svg
   ]
   for file in $inputs {
     assert ($top | path join $file | path exists) $"($file) is not in the checkout"
     assert (relevant $sources $file) $"nix-build skips a change to ($file)"
   }
+}
+
+def "test python fixers are in the go group before generated" [] {
+  let names = fixers-of (fixers) go
+  let at = {|name|
+    let hit = $names | enumerate | where {|e| $e.item == $name }
+    if ($hit | is-empty) { error make --unspanned { msg: $"($name) is not in the go group" } }
+    $hit.index | first
+  }
+  assert ((do $at python-lint) < (do $at python-format))
+  assert ((do $at python-format) < (do $at generated))
+  assert equal ((fixers).python-lint.group) go
+  assert equal ((fixers).python-lint.check) python-lint
+  assert equal ((fixers).python-format.check) python-format
+  assert equal ((registry).python-lint.tier) commit
+  assert equal ((registry).python-format.tier) commit
+  assert equal ((registry).python-types.tier) commit
+  assert equal ((registry).python-unit.tier) commit
+  assert equal ((registry).python-dist.tier) push
+}
+
+# A tiny package the Python checks accept, so a later edit is the only violation.
+def python-sample [top: path] {
+  mkdir ($top | path join python/src/looprail) ($top | path join python/tests)
+  "[project]\nname = \"looprail\"\nrequires-python = \">=3.11\"\ndependencies = []\ndynamic = [\"version\"]\n\n[tool.ruff]\ntarget-version = \"py311\"\nline-length = 100\nsrc = [\"src\"]\n\n[tool.ruff.lint]\nselect = [\"E\", \"F\", \"I\", \"UP\", \"ANN\"]\n\n[tool.ty.environment]\npython-version = \"3.11\"\nroot = [\"./src\"]\n\n[tool.ty.src]\ninclude = [\"src\", \"tests\"]\n\n[tool.ty.terminal]\nerror-on-warning = true\n" | save --force ($top | path join python/pyproject.toml)
+  "\"\"\"Package.\"\"\"\n\n__version__ = \"0.dev0\"\n" | save --force ($top | path join python/src/looprail/__init__.py)
+  "\"\"\"A clean module.\"\"\"\n\n\ndef ready(value: int) -> int:\n    return value\n" | save --force ($top | path join python/src/looprail/clean.py)
+  "\"\"\"Generated stand-in.\"\"\"\n\n\ndef ready(value: int) -> int:\n    return value\n" | save --force ($top | path join python/src/looprail/protocol.py)
+  "\"\"\"Tests.\"\"\"\n\nimport unittest\n\nfrom looprail.clean import ready\n\n\nclass ReadyTest(unittest.TestCase):\n    def test_ready(self) -> None:\n        self.assertEqual(ready(1), 1)\n" | save --force ($top | path join python/tests/test_ready.py)
+}
+
+def "test python checks fail on a seeded violation of their own rule" [] {
+  let top = repo
+  python-sample $top
+  assert equal (run-checks $top [python-lint python-format python-types python-unit]) []
+  let test_file = $top | path join python/tests/test_ready.py
+  let protocol = $top | path join python/src/looprail/protocol.py
+  "\ndef broken(value):\n    return value\n" | save --append $test_file
+  "\ndef broken(value):\n    return value\n" | save --append $protocol
+  let lint = check-runs $top [python-lint]
+  assert equal ($lint | first | get status) failed
+  assert str contains ($lint | first | get report) "tests/test_ready.py"
+  assert str contains ($lint | first | get report) "src/looprail/protocol.py"
+  python-sample $top
+  "def ready(value: int)->int:\n    return value\n" | save --force ($top | path join python/src/looprail/clean.py)
+  assert equal (run-checks $top [python-format]) [python-format]
+  python-sample $top
+  "def broken(value: int) -> str:\n    return value\n" | save --force $test_file
+  "def broken(value: int) -> str:\n    return value\n" | save --force $protocol
+  let types = check-runs $top [python-types]
+  assert equal ($types | first | get status) failed
+  assert str contains ($types | first | get report) "tests/test_ready.py"
+  assert str contains ($types | first | get report) "protocol.py"
+  python-sample $top
+  "\"\"\"Tests.\"\"\"\n\nimport unittest\n\n\nclass ReadyTest(unittest.TestCase):\n    def test_seed(self) -> None:\n        self.fail(\"seed\")\n" | save --force $test_file
+  assert equal (run-checks $top [python-unit]) [python-unit]
+  rm --recursive --force $top
+}
+
+def "test a staged python check ignores an unstaged edit" [] {
+  let top = repo
+  python-sample $top
+  ^git -C $top add python
+  ^git -C $top commit -q -m python
+  "\ndef broken(value):\n    return value\n" | save --append ($top | path join python/src/looprail/clean.py)
+  assert equal (run-checks $top [python-lint] --staged) []
+  assert equal (run-checks $top [python-lint]) [python-lint]
+  rm --recursive --force $top
+}
+
+def "test auto-fix rewrites handwritten python once and leaves protocol.py" [] {
+  let top = repo
+  python-sample $top
+  let hand = $top | path join python/src/looprail/clean.py
+  "import os\n\n\ndef ready(value: int)->int:\n    return value\n" | save --force $hand
+  let proto = $top | path join python/src/looprail/protocol.py
+  let proto_text = "import os\n\n\ndef stay(value: int)->int:\n    return value\n"
+  $proto_text | save --force $proto
+  let real = fixers
+  let registry = {
+    go-format: { group: go, check: go-format, run: {|top| null } }
+    tidy: { group: go, check: tidy, run: {|top| null } }
+    toml-format: { group: go, check: toml-format, run: {|top| null } }
+    python-lint: ($real.python-lint)
+    python-format: ($real.python-format)
+    generated: { group: go, check: generated, run: {|top| null } }
+    nix-format: { group: nix, check: nix-format, run: {|top| null } }
+  }
+  let names = fixers-of $registry all
+  assert equal (run-fixers $top $names --registry $registry) []
+  let fixed = open --raw $hand
+  assert not ($fixed | str contains "import os")
+  assert ($fixed | str contains "-> ")
+  assert equal (open --raw $proto) $proto_text
+  let state = tree-state $top
+  assert equal (run-fixers $top $names --registry $registry) []
+  assert equal (tree-state $top) $state
+  rm --recursive --force $top
+}
+
+# A wheel tree the archive rules accept, then one wrong version and one extra file.
+def "test python-dist rejects a version mismatch and an unexpected file" [] {
+  let root = ^mktemp -d -t looprail-python-archive.XXXXXX | str trim
+  let info = $root | path join "looprail-2026.12.17.dist-info"
+  mkdir ($root | path join looprail) $info
+  "class X:\n    pass\n" | save ($root | path join looprail protocol.py)
+  "\n" | save ($root | path join looprail py.typed)
+  "__version__ = \"2026.12.17\"\n" | save ($root | path join looprail _version.py)
+  "" | save ($root | path join looprail __init__.py)
+  "License\n" | save ($info | path join LICENSE)
+  "Metadata-Version: 2.1\nName: looprail\nVersion: 2026.12.17\n" | save ($info | path join METADATA)
+  assert equal (python-archive-problems wheel $root "2026.12.17") []
+  "Metadata-Version: 2.1\nName: looprail\nVersion: 0.dev0\n" | save --force ($info | path join METADATA)
+  let mismatch = python-archive-problems wheel $root "2026.12.17" | str join "\n"
+  assert str contains $mismatch "version does not match"
+  "Metadata-Version: 2.1\nName: looprail\nVersion: 2026.12.17\n" | save --force ($info | path join METADATA)
+  mkdir ($root | path join docs)
+  "x\n" | save ($root | path join docs readme.md)
+  let extra = python-archive-problems wheel $root "2026.12.17" | str join "\n"
+  assert str contains $extra "docs/readme.md"
+  rm --recursive --force $root
+}
+
+# The check itself builds a copy of python/ and the license, and fails when
+# the archives hold a file the rules do not name.
+def "test the python-dist check builds the package and fails on an unexpected file" [] {
+  let top = repo
+  let checkout = $looprail_dev | path join .. .. .. | path expand
+  ^cp -a ($checkout | path join python) ($top | path join python)
+  ^cp -a ($checkout | path join LICENSE) ($top | path join LICENSE)
+  assert equal (run-checks $top [python-dist]) []
+  "VALUE = 1\n" | save ($top | path join python/src/looprail/extra.py)
+  assert equal (run-checks $top [python-dist]) [python-dist]
+  rm --recursive --force $top
 }
 
 def "test nix-build skips a change that reaches no source and refuses an untracked source" [] {
@@ -1638,6 +1774,12 @@ def main [] {
     { name: "every package in the packages file is in the checkout", run: { test every package in the packages file is in the checkout } }
     { name: "relevant takes a source and what is below a source folder, and nothing beside them", run: { test relevant takes a source and what is below a source folder, and nothing beside them } }
     { name: "nix-build builds the release and the site, from every file they read", run: { test nix-build builds the release and the site, from every file they read } }
+    { name: "python fixers are in the go group before generated", run: { test python fixers are in the go group before generated } }
+    { name: "python checks fail on a seeded violation of their own rule", run: { test python checks fail on a seeded violation of their own rule } }
+    { name: "a staged python check ignores an unstaged edit", run: { test a staged python check ignores an unstaged edit } }
+    { name: "auto-fix rewrites handwritten python once and leaves protocol.py", run: { test auto-fix rewrites handwritten python once and leaves protocol.py } }
+    { name: "python-dist rejects a version mismatch and an unexpected file", run: { test python-dist rejects a version mismatch and an unexpected file } }
+    { name: "the python-dist check builds the package and fails on an unexpected file", run: { test the python-dist check builds the package and fails on an unexpected file } }
     { name: "nix-build skips a change that reaches no source and refuses an untracked source", run: { test nix-build skips a change that reaches no source and refuses an untracked source } }
     { name: "nix-files finds the files of a worktree and skips the folders inside it", run: { test nix-files finds the files of a worktree and skips the folders inside it } }
     { name: "check --state records a failed result and exits 0", run: { test check --state records a failed result and exits 0 } }

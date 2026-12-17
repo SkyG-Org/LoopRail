@@ -26,6 +26,8 @@ Checks change nothing. To fix what they find (review the result yourself):
   | `go-format`   | `gofmt -w .` in `looprail/`                | `go`  | `go-format`    |
   | `tidy`        | `go mod tidy` in `looprail/`               | `go`  | `tidy`         |
   | `toml-format` | `tombi format --offline` on the TOML files | `go`  | `toml-format`  |
+  | `python-lint` | `ruff check --fix` on handwritten Python, not `protocol.py` | `go` | `python-lint` |
+  | `python-format` | `ruff format` on the same handwritten files | `go` | `python-format` |
   | `generated`   | `looprail-dev gen`                         | `go`  | `generated`    |
   | `nix-format`  | `nixpkgs-fmt` on the Nix files             | `nix` | `nix-format`   |
 
@@ -48,7 +50,11 @@ Checks change nothing. To fix what they find (review the result yourself):
 | `tidy`        | `go mod tidy -diff`, which rewrites nothing                                                                                                                                                                                                                                                                 |
 | `parity`      | The `internal/front/parity` tests but the page's replay: event coverage for each consumer, field provenance, replies, element coverage, the import rules and the MCP replay. [Front-end parity](#front-end-parity) says what each covers |
 | `structure`   | The `internal/structure` tests but `TestVocabulary*`: the copy census and the layer map. [The structure checks](structure.md) say what each fails on and how to answer it |
-| `generated`   | `TestSpecMatchesTheCommittedFiles` and three tests of the tracked files in `internal/cli`, and the `sitegen/guide` tests: the two schemas are current, the Spec page builds from the code and the guides, and the docs' links land. [The generated check](#the-generated-check) has the detail |
+| `python-lint` | `ruff check` on every file under `python/`, the generated module and the tests included, with annotation rules on functions |
+| `python-format` | `ruff format --check` on the same files |
+| `python-types` | `ty check` on `python/`, generated code and tests included, for Python 3.11, failing on a warning |
+| `python-unit` | `unittest` discovery under `python/tests/` on Python 3.11 and the Nix default interpreter |
+| `generated`   | Schema, guide and `docgen/python` tests: the schemas and `protocol.py` match their sources, and the Spec page builds. [The generated check](#the-generated-check) has the detail |
 | `format`      | `internal/docgen/specdoc`, `internal/spec`, `spec/rules`, `spec/tmpl`, `spec/schema` and `looprail/lrp` tests: schema matches loader, documented examples, load errors, field and rule coverage, LRP and migration parsing, and the breaking-LRP-needs-guide rule                                                        |
 | `std`         | The `internal/front/std`, `internal/protocol/events` and `internal/notify` tests: wire field coverage, accepted replies, the engine's JSON of a step and a failure, and what each recorded event notifies. The D-Bus sink's test starts a private `dbus-daemon`, and skips when it is not on `PATH` |
 | `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree, and a status shows the TUI's facts of each recorded run. `TestAnswersAreEveryToolAndRunResource`, `TestEachReplyGoesToALiveRunAsItsType` and the goldens of `testdata/runs/` are in [Front-end parity](#front-end-parity) |
@@ -58,7 +64,8 @@ Checks change nothing. To fix what they find (review the result yourself):
 | `structure-vocabulary` | `TestVocabulary*` in `internal/structure`, at the `push` tier because they type-check the packages they hold: the vocabulary owners. [The structure checks](structure.md#the-vocabulary-owners) say what it fails on |
 | `tooling`     | Runs every `*_test.nu` in `nix/dev/looprail-dev/`, which check the developer commands, the launcher's choice of scripts and its quoting of arguments, failure files, staged checks, Git hooks, completions, auto-fixes, package selection and LRP checks                                                                                 |
 | `looprails`   | Builds `looprail` from the checkout, then runs `looprail validate` from the root on every `*.toml` in `.agents/looprails/` and below `docs/examples/`, with the looprails each one runs. It names each file that does not load                                                                              |
-| `nix-build`   | `nix build --no-link --no-update-lock-file` of `…#looprail`, `…#looprail-release` and `…#looprail-site`, when what they are built from changed: the packages, the vendorHash, the cross-compiled release targets and the site, whose build gets the whole of `site/`, `docs/` and `assets/` |
+| `python-dist` | Builds the wheel and sdist in a temporary copy, checks their version and contents, and imports the wheel offline |
+| `nix-build`   | `nix build --no-link --no-update-lock-file` of `looprail`, `looprail-release`, `looprail-site`, `looprail-python` and `looprail-python-dist` when a file under `nix_build_sources` changed, `python/` included |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy                                                                                                                                                                                     |
 
 - The Go checks' packages and `-run` and `-skip` filters come from `nix/dev/go-packages.toml`, read from the checkout every time. A change that moves a Go package updates that file, with no need to re-enter `nix develop`. The `tooling` check fails when a path it lists is missing.
@@ -81,7 +88,7 @@ Checks change nothing. To fix what they find (review the result yourself):
 
 ### The generated check
 
-- The two JSON Schemas are the only generated files. `TestSpecMatchesTheCommittedFiles` fails when `looprail spec --json` or `looprail spec --std` does not print `looprail/looprail.schema.json` or `looprail/looprail-std.schema.json` byte for byte.
+- `looprail-gen` writes the two JSON Schemas and `python/src/looprail/protocol.py`. `TestSpecMatchesTheCommittedFiles` fails when `looprail spec --json` or `looprail spec --std` does not print its schema byte for byte. The tests in `internal/docgen/python` fail when `protocol.py` differs from a fresh generation, or a registered event or reply has no class.
 - The spec's pages and the reference (the MCP, protocol, telemetry and command line pages, the command line's an index and a section per command) are built in memory and written nowhere. The `sitegen/guide` tests build the Spec page from the checkout, so each failure [The spec page](site.md#the-spec-page) lists fails the check, a command's section that does not match its node's flags and exit codes among them.
 - `TestEveryGlossaryTermIsLinked` in `looprail/sitegen/guide/docs_test.go` checks every anchor of `site/mds/glossary.md` is linked from another guide, a page of `docs/` or `README.md`, and every such link names an anchor that exists. `TestRelativeLinksLeadToFiles`, in the same package, holds every relative link of `docs/`, `README.md` and `.agents/skills/` to a file that exists or a page the spec page holds, links in code blocks and absolute, other-site and pure-anchor targets excepted.
 - `TestNoTrackedFileHoldsTheRetiredName` fails when a tracked file holds the project's former name, in any case. `TestSourceDrawsOnTheOutputPackage` fails on a non-test file of `internal/cli` that writes an ANSI escape, imports lipgloss or writes a usage line of its own outside `help.go`, so the commands draw on `internal/front/ui`.
@@ -255,7 +262,7 @@ A `core.hooksPath` that points at this repo's `.githooks` by an absolute path, t
 
 | Hook         | Runs                                                                                                                                                                                                  | On                                                  |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `naming`, `go-format`, `nix-format`, `toml-format`, `toml-lint`, `vet`, `staticcheck`, `tidy`, `parity` and `structure`, each with `--staged` | What is staged                                      |
+| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `naming`, `go-format`, `nix-format`, `toml-format`, `toml-lint`, `vet`, `staticcheck`, `tidy`, `parity`, `structure`, `python-lint`, `python-format`, `python-types` and `python-unit`, each with `--staged` | What is staged |
 | `pre-push`   | `looprail-dev hook pre-push`: the `push` tier, every other check, then `looprail-dev test affected`                                                                                                   | The checkout as it is, uncommitted changes included |
 
 - Each check in the registry, `registry` in `nix/dev/looprail-dev/check.nu`, names its tier, and the registry is the only list of checks. The `tooling` check fails on a check with no tier or an unknown one, and so does each hook.
@@ -276,21 +283,18 @@ looprail-dev check tidy --staged
 - The folder is the same on every run, because `go vet` and `staticcheck` cache their results by path. Two staged runs of one check in one checkout at once share it.
 - The export changes nothing in your checkout and is removed afterwards. To test work in progress, run `looprail-dev check all`.
 - Stage new check tooling before you try its staged form. Do not change what is staged while a hook runs.
-- Ignored local caches and config are missing from the export, so checks must not need them.
-- Git submodules are not exported.
+- Ignored local caches, config and Git submodules are missing from the export, so checks must not need them.
 
 **The Nix build.**
 
-- **What.** `nix-build` builds the packages `nix_build` names in `nix/dev/go-packages.toml`: `looprail`, `looprail-release` and `looprail-site`.
-- **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/`, `site/`, `docs/` and `assets/`, what the flake, the packages' filesets and the site generator's build read.
+- **What.** `nix-build` builds the packages `nix_build` names in `nix/dev/go-packages.toml`: `looprail`, `looprail-release`, `looprail-site`, `looprail-python` and `looprail-python-dist`. To build them regardless, run `nix build` on each.
+- **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/`, `python/`, `site/`, `docs/` and `assets/`.
 - **Compared to.** `--staged` compares what is staged to HEAD. Without it, as at pre-push, checks compare to the merge-base with origin/main plus local and untracked changes, falling back to HEAD.
 - **Staged.** The build uses a path flake of the export, with HEAD's commit timestamp as `lastModified` and the revision `dirty`.
 - **Standalone.** The check refuses an untracked file under those sources, because a Git-flake build would leave them out. Stage the inputs you have reviewed. Checks never stage for you.
-- **To build regardless,** run `nix build .#looprail .#looprail-release .#looprail-site`.
 - **Hash mismatch.** After a dependency change causes one, review the update, then set `vendorHash` in `flake.nix` to the reported `got:` hash.
 - **Tests.** Nix packaging skips them, so the contract and affected tests run separately.
 
 **Limits.**
 
-- The first run may fetch a lot. It can be slow, or fail without network or cache access.
-- A successful build proves the current platform only. Hooks are local and can be skipped. They are not a server-side merge check or a security boundary.
+- The first run may fetch a lot. It can be slow, or fail without network or cache access. A successful build proves the current platform only. Hooks are local and can be skipped. They are not a server-side merge check or a security boundary.

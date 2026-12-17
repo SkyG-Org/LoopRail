@@ -1,6 +1,7 @@
 # Read-only named checks. One registry backs listing and running them.
 use shared.nu *
 use looprail_state_handlers.nu *
+use python-tools.nu [python-tool]
 
 # Whether FILE is one of SOURCES, the nix-build check's sources in the
 # packages file, or below a folder of them. Both are relative to the checkout.
@@ -534,6 +535,112 @@ def lrp [c: record] {
   go-tests $c lrp
 }
 
+# Every Python file under python/, generated module included.
+def python-files [root: path] {
+  glob ($root | path join "python" "**" "*.py") | where {|p| ($p | path type) == file } | sort
+}
+
+# A temp directory whose caches stay out of the checkout. Checks only read it.
+def python-work [name: string] {
+  let work = ^mktemp -d -t $"looprail-python-($name).XXXXXX" | str trim
+  mkdir ($work | path join pycache) ($work | path join ruff) ($work | path join ty) ($work | path join xdg)
+  $work
+}
+
+def python-env [work: path] {
+  {
+    PYTHONDONTWRITEBYTECODE: "1"
+    PYTHONPYCACHEPREFIX: ($work | path join pycache)
+    RUFF_CACHE_DIR: ($work | path join ruff)
+    TY_CACHE_DIR: ($work | path join ty)
+    XDG_CACHE_HOME: ($work | path join xdg)
+    PIP_NO_CACHE_DIR: "1"
+    PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    PYTHONNOUSERSITE: "1"
+  }
+}
+
+# The one archive checker. Nix runs the same file on the built dist.
+const python_archive_script = path self | path dirname | path join .. python-archive.py
+
+# Problems in an extracted wheel or sdist at ROOT for VERSION. KIND is wheel
+# or sdist. Paths are relative to that root: an sdist's inner directory, not
+# the looprail-VERSION prefix. Empty means the archive matches the rules.
+export def python-archive-problems [kind: string, root: path, version: string] {
+  let py = python-tool python3
+  let run = ^$py $python_archive_script files $kind $root $version | complete
+  if $run.exit_code > 1 {
+    error make --unspanned { msg: $"python-archive: ($run.stderr)" }
+  }
+  $run.stdout | lines | where {|l| ($l | str trim) != "" }
+}
+
+def python-lint [c: record] {
+  cd $c.root
+  let files = python-files $c.root
+  let work = python-work lint
+  let bin = python-tool ruff
+  with-env (python-env $work) {
+    logged $c $bin check --no-cache ...$files | ignore
+  }
+}
+
+def python-format [c: record] {
+  cd $c.root
+  let files = python-files $c.root
+  let work = python-work format
+  let bin = python-tool ruff
+  with-env (python-env $work) {
+    logged $c $bin format --check --no-cache ...$files | ignore
+  }
+}
+
+def python-types [c: record] {
+  let work = python-work types
+  let bin = python-tool ty
+  cd ($c.root | path join python)
+  with-env (python-env $work) {
+    logged $c $bin check | ignore
+  }
+}
+
+def python-unit [c: record] {
+  let py311 = python-tool python3.11
+  let py = python-tool python3
+  let work = python-work unit
+  let src = $c.root | path join python src | path expand
+  let tests = $c.root | path join python tests | path expand
+  let back = $env.PWD
+  cd $work
+  try {
+    with-env (python-env $work | merge { PYTHONPATH: $src }) {
+      for bin in [$py311 $py] {
+        logged $c $bin -P -m unittest discover -s $tests -t $tests | ignore
+      }
+    }
+  } catch {|e|
+    cd $back
+    error make --unspanned { msg: $e.msg }
+  }
+  cd $back
+}
+
+# Builds the wheel and sdist from a stamped copy, then checks them, with the
+# same python-archive.py build the Nix package runs. The fixture is a release
+# of its own day, so a dev stamp left in the copy fails the check.
+def python-dist [c: record] {
+  let py = python-tool python3
+  let version = "2026.12.17"
+  let work = python-work dist
+  let src = $work | path join src
+  mkdir $src
+  ^cp -a $"($c.root | path join python)/." $src
+  ^cp -a ($c.root | path join LICENSE) ($src | path join LICENSE)
+  with-env (python-env $work | merge { HOME: $work }) {
+    logged $c $py -P $python_archive_script build $src $version $version | ignore
+  }
+}
+
 # The hook tiers, in the order the hooks run: the commit tier is fast and
 # static and runs at pre-commit on what is staged, the push tier runs at
 # pre-push with the affected tests.
@@ -570,6 +677,10 @@ export def registry [] {
     tidy: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c go mod tidy -diff | ignore } }
     parity: { tier: commit, run: {|c| go-tests $c parity } }
     structure: { tier: commit, run: {|c| go-tests $c structure } }
+    python-lint: { tier: commit, run: {|c| python-lint $c } }
+    python-format: { tier: commit, run: {|c| python-format $c } }
+    python-types: { tier: commit, run: {|c| python-types $c } }
+    python-unit: { tier: commit, run: {|c| python-unit $c } }
     generated: { tier: push, run: {|c| go-tests $c generated } }
     format: { tier: push, run: {|c| go-tests $c format } }
     std: { tier: push, run: {|c| go-tests $c std } }
@@ -581,6 +692,7 @@ export def registry [] {
     tooling: { tier: push, run: {|c| tooling $c } }
     looprails: { tier: push, run: {|c| looprails $c } }
     security: { tier: push, run: {|c| security $c } }
+    python-dist: { tier: push, run: {|c| python-dist $c } }
     nix-build: {
       tier: push
       run: {|c|
