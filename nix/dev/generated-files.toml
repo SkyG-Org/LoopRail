@@ -16,3 +16,7 @@ source = "looprail/internal/spec/ and looprail/internal/docgen/specdoc/"
 [[generated]]
 path = "looprail/looprail-std.schema.json"
 source = "the types, field docs and summaries in looprail/internal/protocol/events/, built by its schema.go"
+
+[[generated]]
+path = "python/src/looprail/protocol.py"
+source = "looprail/looprail-std.schema.json, read by looprail/internal/docgen/python/"

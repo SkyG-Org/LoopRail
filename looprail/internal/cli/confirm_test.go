@@ -60,7 +60,7 @@ func TestWebConfirmationHoldsTheRunUntilItIsConfirmed(t *testing.T) {
 	if len(limits) != 1 || limits[0].(map[string]any)["key"] != "shell" || limits[0].(map[string]any)["max"] != 3.0 || limits[0].(map[string]any)["source"] != "flag" {
 		t.Errorf("the limits %v", limits)
 	}
-	if kinds, _ := cf["kinds"].([]any); len(kinds) != 4 {
+	if kinds, _ := cf["kinds"].([]any); len(kinds) != 5 {
 		t.Errorf("the kind limits %v", kinds)
 	}
 	// Nothing ran while the run waits.

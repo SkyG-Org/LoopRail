@@ -4,6 +4,7 @@ result
 result-*
 
 # local tooling and state
+.agent-subs/
 .direnv/
 .looprail/
 .pi/

@@ -57,7 +57,7 @@ These rules the check does not enforce:
 | A reference page: the command line, the MCP server, the stdio protocol or telemetry | Its template in `looprail/sitegen/guide/pages/` for its prose, and the code for its facts, as [Generated files](development.md#generated-files) lists |
 | Home, Docs' recipes or the cheat sheet | `site/templates/<page>/body.html`, and its `site/static/<page>/` |
 | An example a page shows | The file of `docs/examples/` that a `<div data-file="path"></div>` line or an `{{example}}` names |
-| A JSON Schema | Never the file: the source its entry of [`nix/dev/generated-files.toml`](../../nix/dev/generated-files.toml) names. The two schemas are the only generated files |
+| A JSON Schema or `python/src/looprail/protocol.py` | Never the file: the source its entry of [`nix/dev/generated-files.toml`](../../nix/dev/generated-files.toml) names. The two schemas and `protocol.py` are the only three generated files |
 | Anything else | The file itself |
 
 - `site/mds/quickstart.md` and `site/mds/install.md` are on Docs. Every other guide is a section of Spec.
@@ -76,12 +76,12 @@ Run these inside `nix develop`:
 1. `looprail-dev check docs`, which checks every Markdown file against the four rules.
 2. `looprail-dev gen site`, which fails on a link of the site's pages that lands nowhere.
 3. `looprail-dev check generated`, whose `sitegen/guide` tests hold every relative link of `docs/`, `README.md` and `.agents/skills/` to a file, and every glossary term to a link.
-4. When you changed the source of a schema, `looprail-dev gen`, then `looprail-dev gen --check`, which fails while a schema is still out of date.
+4. When you changed the source of a generated file, `looprail-dev gen`, then `looprail-dev gen --check`, which fails while a generated file is still out of date.
 
 [Repository checks](checks.md) says what each check covers.
 
 ## 4. Commit it
 
-Commit the sources you edited. The site's pages, the spec and the reference are built, not committed. A schema `looprail-dev gen` rewrote goes in the same change as its source, or `looprail-dev gen --check` fails for the next person.
+Commit the sources you edited. The site's pages, the spec and the reference are built, not committed. A generated file `looprail-dev gen` rewrote goes in the same change as its source, or `looprail-dev gen --check` fails for the next person.
 
 - "Git" in the [`direct-persona` skill](../../.agents/skills/direct-persona/SKILL.md) says where to commit and how to push.

@@ -21,9 +21,9 @@ Example
 Flags
   --dir path               deprecated: the old name of --project (default .)
   --global                 use your home as the scope instead of the project
-  --kind-limit kind=N      cap the steps of a kind (agent, shell, mcp or api)
-                           running at once across every run in your home; merges
-                           kind by kind over [global_limits] in
+  --kind-limit kind=N      cap the steps of a kind (agent, shell, mcp, api or
+                           script) running at once across every run in your
+                           home; merges kind by kind over [global_limits] in
                            ~/.looprail/config.toml (repeatable)
   --max-concurrent-runs N  ignored: runs are no longer capped by count, see
                            --kind-limit (default 0)

@@ -89,7 +89,7 @@ llm = [
   { provider = "claude", model = "fable", config = { effort = "high" } },
   {
     provider = "codex",
-    model = "gpt-6.2-astra",
+    model = "gpt-6.3-astra",
     config = { reasoning_effort = "high" }
   },
   {

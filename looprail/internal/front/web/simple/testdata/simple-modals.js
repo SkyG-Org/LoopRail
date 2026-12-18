@@ -9,7 +9,9 @@
 // viewer above it, out of the modal queue, and Esc closes the viewer
 // alone; the header's inputs stay pressable over an open modal, and their
 // +N chip opens every input above it, in a modal of its own;
-// and once the run ended with outputs, the Outputs modal opens by itself.
+// a tall modal, of the default size or the bottom one, starts below the
+// inputs and keeps its head and foot in the window; and once the run
+// ended with outputs, the Outputs modal opens by itself.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
  const named = (root, words) => $$('button', root).find(b => b.textContent === words);
@@ -18,6 +20,20 @@ document.addEventListener('DOMContentLoaded', async function () {
  const rov = () => $('.lrc-ov'), rsheet = () => $('.lrc-sheet');
  const fov = () => $('.lm-ov[data-el="failure"]');
  const viewer = () => $('dialog.jv-dlg[open]');
+ // fits checks that sheet, open over the header's inputs with a body
+ // taller than its room, starts below the inputs, keeps its head on top
+ // and its foot in the window, and scrolls its body.
+ const fits = (sheet, what) => {
+  const inrow = $('header.top .inrow'), body = $('.lm-body', sheet), head = $('.lm-head', sheet), foot = $('.lm-foot', sheet);
+  check(visible(inrow), 'the header\'s inputs are hidden under ' + what);
+  check(body.scrollHeight > body.clientHeight, what + ' fits its content, so it checks no tall sheet');
+  sheet.getAnimations().forEach(a => a.finish());
+  check(sheet.getBoundingClientRect().top >= inrow.getBoundingClientRect().bottom - 1, what + ' starts at ' + sheet.getBoundingClientRect().top + ', over the inputs, which end at ' + inrow.getBoundingClientRect().bottom);
+  const fb = foot.getBoundingClientRect(), hb = head.getBoundingClientRect();
+  check(fb.bottom <= window.innerHeight && fb.height > 0, what + '\'s foot ends at ' + fb.bottom + ' in a window ' + window.innerHeight + ' high');
+  const top = document.elementFromPoint(hb.left + hb.width / 2, hb.top + hb.height / 2);
+  check(top && sheet.contains(top), what + '\'s head is under ' + (top && top.outerHTML.slice(0, 120)));
+ };
  try {
   check(!$('form[data-reply-form]') && !$('dialog[data-op-sheet]') && !$('dialog[data-stop-dialog]') && !$('dialog[data-value-dialog]'), 'the page still draws a card or a dialog of its own');
   check($('#requests') && $('#requests').hidden, 'the page has no #requests, or shows it with nothing open');
@@ -114,18 +130,46 @@ document.addEventListener('DOMContentLoaded', async function () {
 
   // A human step's typed question is the Expert page's too: its options
   // under their groups' headings, the selected ones picked, which Send
-  // takes, and no Let the agent decide or Add files.
+  // takes, and no Let the agent decide or Add files. Each heading is at
+  // least as large, as bold and as dark as its options, and a question
+  // taller than the room below the inputs keeps the modal's head and foot
+  // in the window, below the inputs, and scrolls its body.
+  const many = (group, ids) => ids.map(id => ({ id: id, group: group, description: 'what ' + id + ' means, at some length, so the option takes two lines on a narrow sheet' }));
   await send({ type: 'request', request: { id: 'q3', kind: 'question', question_kind: 'multi_choice', step: 'build', path: 'build', ask: 'Which ship?', default: ['b'],
-   options: [{ id: 'a', group: 'Now' }, { id: 'b', group: 'Later', selected: true }] } });
+   options: many('Now', ['a', 'c', 'd', 'e', 'f', 'g', 'h', 'i']).concat(many('Later', ['b', 'j', 'k', 'l', 'm', 'n', 'o', 'p'])) } });
   await until(() => !rov().hidden && $('.lra-choices', rsheet()), 'the step\'s question in the request modal');
   check($$('.lra-glabel', rsheet()).map(l => l.textContent).join() === 'Now,Later' && $$('.lra-choices input:checked', rsheet()).map(b => b.value).join() === 'b',
    'the step\'s question draws ' + rsheet().textContent);
+  const muted = document.createElement('span');
+  muted.style.color = 'var(--muted)';
+  rsheet().append(muted);
+  const dim = getComputedStyle(muted).color;
+  muted.remove();
+  for (const g of $$('.lra-glabel', rsheet())) {
+   const gs = getComputedStyle(g), os = getComputedStyle($('.lra-olabel', g.parentElement));
+   check(g.tagName === 'LEGEND' && g.parentElement.matches('fieldset.lra-group'), 'the group heading ' + g.textContent + ' is no fieldset\'s legend');
+   check(parseFloat(gs.fontSize) >= parseFloat(os.fontSize) && parseFloat(gs.fontWeight) >= parseFloat(os.fontWeight) && gs.color === os.color && gs.color !== dim,
+    'the group heading ' + g.textContent + ' is ' + gs.fontSize + ' ' + gs.fontWeight + ' ' + gs.color + ' over options ' + os.fontSize + ' ' + os.fontWeight + ' ' + os.color);
+  }
+  fits(rsheet(), 'the tall request modal');
   check(!named(rsheet(), 'Let the agent decide') && !$('input[type="file"]', rsheet()), 'the step\'s question offers to decline or to add files');
   click(named(rsheet(), 'Send the answer'));
   await until(() => posted().length === 3, 'the step\'s answer posted');
   check(posted()[2].id === 'q3' && JSON.stringify(posted()[2].values) === '["b"]', 'the step\'s answer posted ' + JSON.stringify(posted()[2]));
   await send({ type: 'closed', id: 'q3' });
   await until(() => rov().hidden, 'the request modal to close');
+
+  // A tall modal of the bottom size, as In and out, fits below the inputs
+  // as the default size does.
+  const tall = looprail.modal.make({ el: 'tall', size: 'bottom' });
+  tall.head.innerHTML = '<h2>tall</h2>';
+  tall.body.innerHTML = many('Tall', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p']).map(o => '<p>' + o.description + '</p>').join('');
+  tall.foot.innerHTML = '<button type="button">Close</button>';
+  check(tall.open() && !tall.ov.hidden, 'the tall bottom modal did not open');
+  fits(tall.sheet, 'the tall bottom modal');
+  tall.close();
+  await until(() => tall.ov.hidden, 'the tall bottom modal to close');
+  tall.ov.remove();
 
   // The run ends with outputs: the Outputs modal opens by itself.
   await send({ type: 'run', run: { state: 'done', loop: 'demo', exit: 0, verdict: 'every step passed', outputs: { report: 'done' } } });

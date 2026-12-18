@@ -174,10 +174,57 @@ def apply-triage [verdict: string, ticket: record] {
   ^gh issue comment $ticket.issue --body $change.comment | ignore
 }
 
-# Apply the triage's verdicts from the run state, and keep the ready tickets.
+const categories = { ready: "Ready", needs-scoping: "Needs Scoping", too-complex: "Complex" }
+
+# Each option carries the verdict and the reason to use if it is picked.
+# On retry even a completely empty selection is intentional.
+export def triage-options [tickets: list, verdicts: list, previous: list, retry: bool] {
+  triage-outcome $tickets $verdicts | ignore
+  let ids = $previous | each {|p| $p.id }
+  $tickets | each {|t|
+    let proposed = $verdicts | where issue == $t.issue | last
+    $categories | transpose verdict label | each {|c|
+      let id = $"($t.issue)-($c.verdict)"
+      let recommended = $c.verdict == $proposed.verdict
+      {
+        id: $id
+        group: $"#($t.issue) ($t.title)"
+        label: $c.label
+        description: (if $recommended { $"Recommended — ($proposed.reason)" } else { "" })
+        selected: (if $retry { $id in $ids } else { $recommended })
+        issue: $t.issue
+        verdict: $c.verdict
+        reason: (if $recommended { $proposed.reason } else { $"The reviewer overrode the triage recommendation and chose ($c.label)." })
+      }
+    }
+  } | flatten
+}
+
+# Prepare the human review of the proposed triage.
+export def "main planned checklist" [] {
+  let options = triage-options (lr-get-state tickets | default []) (lr-get-state verdicts | default []) (lr-get-state selections | default []) (lr-get-state review_error | is-not-empty)
+  { options: $options } | to json --raw
+}
+
+export def review-problem [tickets: list, selections: list] {
+  let problems = $tickets | each {|t|
+    let count = $selections | where issue == $t.issue | length
+    if $count == 0 { $"#($t.issue) has no category." } else if $count > 1 { $"#($t.issue) has multiple categories." }
+  }
+  $problems | str join " "
+}
+
+# Reject the review until every ticket has exactly one category.
+export def "main planned check-review" [] {
+  let problem = review-problem (lr-get-state tickets | default []) (lr-get-state selections | default [])
+  print ({ problem: $problem } | to json --raw)
+  if ($problem | is-not-empty) { error make --unspanned { msg: $problem } }
+}
+
+# Apply the reviewed decisions from the run state, and keep the ready tickets.
 #
-# The state's tickets holds the listed tickets and its verdicts the triage's
-# verdict on each. A needs-scoping ticket is retitled "[Needs Scoping]
+# The state's selections hold the approved verdict for each listed ticket.
+# A needs-scoping ticket is retitled "[Needs Scoping]
 # <title>" and stays in the column, with no label; a too-complex one gets the
 # Status Planned Next (Complex). Each gets a comment that says why when it is
 # retitled or moved. Safe to run again: a ticket already retitled or moved is
@@ -190,7 +237,11 @@ export def "main planned triage" [
   --checkout: string = "" # the checkout of origin/main the planner reads
   --sha: string = "" # the origin/main commit the tickets were read against
 ] {
-  let outcome = triage-outcome (lr-get-state tickets | default []) (lr-get-state verdicts | default [])
+  let tickets = lr-get-state tickets | default []
+  let selections = lr-get-state selections | default []
+  let problem = review-problem $tickets $selections
+  if ($problem | is-not-empty) { error make --unspanned { msg: $problem } }
+  let outcome = triage-outcome $tickets $selections
   for t in $outcome.scoping { apply-triage needs-scoping $t }
   for t in $outcome.complex { apply-triage too-complex $t }
   let summary = triage-summary $outcome $sha

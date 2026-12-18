@@ -42,6 +42,32 @@ def "test triage-outcome sorts the tickets by their last verdict and refuses a g
   for want in ["#5 has no verdict" "#7 has no verdict" "a verdict names #12"] { assert str contains $broken $want }
 }
 
+def "test review keeps one choice per ticket and preserves corrections on retry" [] {
+  let options = triage-options $tickets $verdicts [] false
+  assert equal ($options | length) 12
+  assert equal ($options | first 3 | get group | uniq) ["#3 Fix A"]
+  let defaults = $options | where selected
+  assert equal $defaults.id [3-ready 5-needs-scoping 7-too-complex 9-ready]
+  assert equal (triage-outcome $tickets $defaults) (triage-outcome $tickets $verdicts)
+  assert str contains $defaults.3.description "Second look."
+
+  let changed = $options | where id in [3-needs-scoping 5-too-complex 7-ready 9-ready]
+  assert equal (review-problem $tickets $changed) ""
+  let outcome = triage-outcome $tickets $changed
+  assert equal $outcome.ready.issue [7 9]
+  assert equal $outcome.scoping.issue [3]
+  assert equal $outcome.complex.issue [5]
+  assert str contains $outcome.complex.0.reason "reviewer overrode"
+  assert equal $outcome.ready.1.reason "Second look."
+
+  let invalid = $options | where id in [3-ready 3-too-complex 7-ready 9-ready]
+  assert equal (review-problem $tickets $invalid) "#3 has multiple categories. #5 has no category."
+  let retry = triage-options $tickets $verdicts $invalid true
+  assert equal ($retry | where selected | get id) $invalid.id
+  assert equal (triage-options [] [] [] false) []
+  assert equal (review-problem [] []) ""
+}
+
 def "test the triage summary and the batch item name what was skipped, moved and kept" [] {
   let outcome = triage-outcome $tickets $verdicts
   let summary = triage-summary $outcome abc123
@@ -191,6 +217,7 @@ def "test planned check records the problems on stdout and fails, and prints the
 
 def main [] {
   let tests = [
+    { name: "review keeps one choice per ticket and preserves corrections on retry", run: { test review keeps one choice per ticket and preserves corrections on retry } }
     { name: "planned-tickets skips the tickets already marked as needing scoping", run: { test planned-tickets skips the tickets already marked as needing scoping } }
     { name: "triage-outcome sorts the tickets by their last verdict and refuses a gap", run: { test triage-outcome sorts the tickets by their last verdict and refuses a gap } }
     { name: "the triage summary and the batch item name what was skipped, moved and kept", run: { test the triage summary and the batch item name what was skipped, moved and kept } }

@@ -1,9 +1,9 @@
-// Command looprail-gen writes looprail.schema.json, and
-// looprail-std.schema.json for the --std protocol's lines, from the code,
-// and nothing else. The spec and reference pages are no files: looprail spec
-// serves the spec, and the site is built from both.
+// Command looprail-gen writes looprail.schema.json,
+// looprail-std.schema.json for the --std protocol's lines, and the Python
+// protocol module, from the code. The spec and reference pages are no files:
+// looprail spec serves the spec, and the site is built from both.
 // nix/dev/generated-files.toml lists what it writes, and a test
-// keeps the two in step.
+// keeps the list in step.
 // Run it from looprail/: go run ./cmd/looprail-gen. looprail-dev gen runs it.
 package main
 
@@ -16,13 +16,14 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/python"
 	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
 const dir = "."
 
-const usage = `looprail-gen writes looprail's two JSON Schemas from its code.
+const usage = `looprail-gen writes looprail's two JSON Schemas and the Python protocol module from its code.
 
 Usage:
   looprail-gen
@@ -72,15 +73,14 @@ func run() error {
 		return err
 	}
 	for path, data := range files {
-		if err := put(filepath.Join(dir, path), data); err != nil {
+		if err := put(filepath.Join("..", path), data); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// generate is every file run writes, keyed by its path from looprail/: the
-// two schemas.
+// generate is every file run writes, keyed by its path from the repo root.
 func generate() (map[string][]byte, error) {
 	schema, err := specdoc.JSONSchema()
 	if err != nil {
@@ -90,7 +90,15 @@ func generate() (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string][]byte{specdoc.SchemaFile: schema, events.SchemaFile: std}, nil
+	py, err := python.Module(std)
+	if err != nil {
+		return nil, err
+	}
+	return map[string][]byte{
+		filepath.Join("looprail", specdoc.SchemaFile): schema,
+		filepath.Join("looprail", events.SchemaFile):  std,
+		python.File: py,
+	}, nil
 }
 
 func put(path string, data []byte) error {

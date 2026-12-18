@@ -13,13 +13,39 @@
       looprailDev = system: import ./nix/dev/looprail-dev.nix { pkgs = nixpkgs.legacyPackages.${system}; };
     in
     {
-      packages = nixpkgs.lib.genAttrs systems (system: {
-        looprail = looprail system;
-        looprail-release = looprailRelease system;
-        looprail-site = import ./nix/packages/looprail-site.nix { inherit vendorHash; pkgs = nixpkgs.legacyPackages.${system}; version = versions.day; };
-        default = looprail system;
-        looprail-dev = looprailDev system;
-      });
+      packages = nixpkgs.lib.genAttrs systems (system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          pythonSrc = import ./nix/packages/looprail-python-src.nix { inherit pkgs; root = ./.; };
+        in
+        {
+          looprail = looprail system;
+          looprail-release = looprailRelease system;
+          looprail-site = import ./nix/packages/looprail-site.nix { inherit vendorHash pkgs; version = versions.day; };
+          looprail-python = pkgs.python3Packages.callPackage ./nix/packages/looprail-python.nix {
+            version = versions.python;
+            inherit pythonSrc;
+          };
+          looprail-python-dist = import ./nix/packages/looprail-python-dist.nix {
+            inherit pkgs pythonSrc;
+            version = versions.python;
+          };
+          default = looprail system;
+          looprail-dev = looprailDev system;
+        });
+
+      # Not applied to this flake's nixpkgs: a consumer's python.withPackages
+      # can take looprail. The package outputs above call the derivation directly.
+      overlays.default = final: prev: {
+        pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
+          (pyFinal: pyPrev: {
+            looprail = pyFinal.callPackage ./nix/packages/looprail-python.nix {
+              version = versions.python;
+              pythonSrc = import ./nix/packages/looprail-python-src.nix { pkgs = prev; root = ./.; };
+            };
+          })
+        ];
+      };
 
       apps = nixpkgs.lib.genAttrs systems (system: {
         looprail = {

@@ -103,6 +103,30 @@ export def last-release [releases: list] {
   $found | sort-by createdAt | last | get tagName
 }
 
+# The next public Python version of DAY, given TAGS already released.
+# TAGS are python-v names or bare versions. The first release of a day is
+# DAY. The next is DAY.postN, one higher than the highest post of that day,
+# and a bare DAY counts as zero. A version of another day, or a skipped
+# post, fails. 2026.1.2 is not a prefix of 2026.1.20.
+# DAY comes from commit-date, so the next version is always well formed, and
+# VERSION must equal it: no pattern of the version is repeated here.
+export def python-release-version [version: string, day: string, tags: list<string>] {
+  let numbers = $tags | each {|tag|
+    let bare = $tag | str replace --regex '^python-v' ''
+    if $bare == $day { return 0 }
+    let prefix = $"($day).post"
+    if not ($bare | str starts-with $prefix) { return null }
+    let n = $bare | str replace $prefix ''
+    if ($n =~ '^[1-9][0-9]*$') and ($bare == $"($prefix)($n)") { return ($n | into int) }
+    null
+  } | where {|n| $n != null }
+  let next = if ($numbers | is-empty) { $day } else { $"($day).post(($numbers | math max) + 1)" }
+  if $version != $next {
+    error make --unspanned { msg: $"($version) is not the next Python release of ($day), which is ($next)." }
+  }
+  $version
+}
+
 # The YYYY.M.D date of COMMIT, in UTC, as nix/packages/version.nix makes it.
 export def commit-date [top: path, commit: string] {
   let seconds = ^git -C $top log -1 --format=%ct $commit | str trim | into int

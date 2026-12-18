@@ -71,7 +71,7 @@ func TestTheManifestListsWhatTheGeneratorWrites(t *testing.T) {
 	}
 	var written []string
 	for path := range files {
-		written = append(written, filepath.ToSlash(filepath.Join("looprail", path)))
+		written = append(written, filepath.ToSlash(path))
 	}
 	for _, f := range written {
 		if strings.HasPrefix(f, "docs/LRPS/") || strings.HasPrefix(f, "docs/reference/") {

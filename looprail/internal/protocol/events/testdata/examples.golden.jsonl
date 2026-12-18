@@ -154,6 +154,15 @@ event design	{
         "timeout": "90m",
         "until": "api"
       }
+    },
+    {
+      "description": "Counts the open problems.",
+      "kind": "script",
+      "needs": [
+        "review"
+      ],
+      "runtime": "helper",
+      "step": "count"
     }
   ]
 }

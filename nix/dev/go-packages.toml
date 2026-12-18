@@ -47,7 +47,13 @@ demo = "internal/cli/testdata/demo"
 # looprail-dev check nix-build builds these flake packages when a change
 # reaches nix_build_sources: what the flake and their filesets read, relative
 # to the checkout. A directory includes its descendants.
-nix_build = ["looprail", "looprail-release", "looprail-site"]
+nix_build = [
+  "looprail",
+  "looprail-release",
+  "looprail-site",
+  "looprail-python",
+  "looprail-python-dist"
+]
 nix_build_sources = [
   "flake.nix",
   "flake.lock",
@@ -56,6 +62,7 @@ nix_build_sources = [
   "site",
   "docs",
   "assets",
+  "python",
 ]
 
 # Each check runs `go test` once per item: its packages, with -run or -skip when given.
@@ -66,6 +73,7 @@ generated = [
     packages = ["./internal/cli"]
   },
   { packages = ["./sitegen/guide"] },
+  { packages = ["./cmd/looprail-gen", "./internal/docgen/python"] },
 ]
 format = [
   {
@@ -166,7 +174,11 @@ structure-vocabulary = [
   "looprail/sitegen/sitetest"
 ]
 ".agents/skills/" = ["looprail/sitegen/guide"]
-"looprail/looprail-std.schema.json" = ["looprail/internal/cli"]
+"looprail/looprail-std.schema.json" = [
+  "looprail/internal/cli",
+  "looprail/internal/docgen/python"
+]
+"python/" = ["looprail/internal/docgen/python"]
 "README.md" = ["looprail/sitegen/guide"]
 "assets/" = ["looprail/sitegen"]
 "assets/diagrams/" = [
