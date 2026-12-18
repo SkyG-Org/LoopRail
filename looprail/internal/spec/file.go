@@ -421,6 +421,10 @@ type Step struct {
 	// when the file loaded to continue a run, whose saved text stands for
 	// it; "" otherwise.
 	unreadScript string
+	// continuedCheck is the check of the builtin runtime the step names,
+	// when the step reads a script file and the file loaded to continue a
+	// run: File.ContinuedScripts runs it on the text the run keeps.
+	continuedCheck func(name, text string) []string
 
 	Name string `toml:"-"`
 	// Field is how errors name the step: step.code.
@@ -683,8 +687,9 @@ type Source struct {
 	JSON bool
 	// Continuing loads the file to continue a run, which runs each script
 	// file as the run first loaded it (LRP-0047): a script file that cannot
-	// be read now does not fail the load, and File.UnreadScripts reports it
-	// unless the run's saved text stands for it.
+	// be read now does not fail the load, and File.ContinuedScripts reports
+	// it unless the run's saved text stands for it. A builtin runtime checks
+	// a script file's text only then, so a changed file never fails it.
 	Continuing bool
 }
 

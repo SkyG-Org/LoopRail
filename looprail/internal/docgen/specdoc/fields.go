@@ -443,7 +443,7 @@ var fields = map[string]field{
 		Type: "[human input](#human-input-fields) on a human step; any value on a script step",
 	},
 	"step.runtime": {
-		Desc: "The runtime a script step runs its script with: a `[runtimes.<name>]` of the file, or a builtin runtime looprail provides. Looprail provides none yet.",
+		Desc: "The runtime a script step runs its script with: a `[runtimes.<name>]` of the file, or a builtin runtime looprail provides: `starlark`, which runs a Starlark script inside looprail.",
 	},
 	"step.script": {
 		Desc: "A script step's script, as text, taken as written: a template in it is not rendered. A step sets `script` or `file`, not both.",

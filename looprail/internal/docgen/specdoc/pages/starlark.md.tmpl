@@ -1,0 +1,27 @@
+`runtime = "starlark"` runs a [script step](#script-steps)'s script inside looprail, with no process and nothing to install. It is a builtin runtime, so a [`[runtimes.<name>]`](#runtimes) table cannot take its name. The script is written in [Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md), a small dialect of Python.
+
+## The script's contract
+
+- **Main.** The script defines `def main(input):` at its top level, with one parameter. Its top-level code runs first, with fresh globals on every attempt.
+- **Input.** `main` receives the step's rendered `input` as its one argument: an object is a `dict`, an array a `list`, and a whole number an `int`.
+- **Result.** `main` returns the step's result, which must be JSON-safe: `None`, a `bool`, an `int`, a finite `float`, a `str`, a `list` or `tuple` of them, or a `dict` with `str` keys holding them. Any other value, such as a function or a `set`, fails the step. The result follows the [script step](#script-steps)'s rules on `outputs`.
+- **Print.** What `print` writes goes to the step run's `output.log`, which the step shows as its log, and never into the result.
+- **Nothing outside.** The script reaches only the language's built-ins. No module is registered and `load` is refused, so it reaches no file, network, clock or environment variable. Its data arrives only as `input`.
+
+## When it is checked
+
+When the file loads, looprail compiles each script without running it. A syntax error, a name the script cannot reach, a `load` or no `main` fails the load with `script-source`, naming the step, the line and the column. `looprail run --continue` checks the text the run keeps, not the file, so a script file changed since never refuses it.
+
+## Budgets and limits
+
+- **Timeout.** The step's `timeout` stops an attempt, which fails as timed out, and stopping the run stops the script.
+- **Step budget.** An attempt may take 10,000,000,000 Starlark steps, about 20 seconds of the simplest loop. One that goes over fails, naming the budget.
+- **Print budget.** An attempt may print 64 KiB. One that prints more fails, naming the budget.
+- **Result budget.** The result may take 1 MiB as JSON.
+- **Memory.** Nothing bounds the memory a script takes. A script that allocates without end can take looprail's process down with it.
+- **Slots.** The step takes a slot of [`[limits.script]`](#limits) and of the `script` kind limit, as a step on an external runtime does. It starts no process, so it uses none of the run's [temp folders](#temp-folders).
+- **Retries.** `retries` runs `main` again after any of these failures, and `retry_delay` works as on a shell step.
+
+{% examples "starlark" %}
+
+{% lrps 47 %}

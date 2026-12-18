@@ -58,6 +58,7 @@ var subjectsAfterKinds = []Page{
 	{Name: "wait-api", Title: "Waiting for an API", Summary: "The wait condition `until.api`: the request it sends again and again, the tests of each answer, and how such a wait runs and ends."},
 	{Name: "mcp-servers", Title: "MCP servers", Summary: "The top-level `[mcp-servers]` table: the servers mcp steps name, and signing in to one with OAuth before the steps start."},
 	{Name: "runtimes", Title: "Runtimes", Summary: "The top-level `[runtimes]` table: the external runtimes script steps name, and how one runs a script."},
+	{Name: "starlark", Title: "The starlark runtime", Summary: "The builtin runtime `starlark`: the contract of its scripts, when looprail checks them, and the budgets that bound them."},
 	{Name: "agents", Title: "Agents", Summary: "Named agents, their llm rows and sessions."},
 	{Name: "providers", Title: "Providers", Summary: "Who runs an agent's model: the built-in and extra ACP harnesses, and the providers removed in 1.0.0."},
 	{Name: "briefs", Title: "Briefs", Summary: "The file an agent step's prompt comes from, and how a changed brief stops a run from continuing."},

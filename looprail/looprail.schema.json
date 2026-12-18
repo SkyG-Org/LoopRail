@@ -2011,7 +2011,7 @@
           "type": "array"
         },
         "runtime": {
-          "description": "The runtime a script step runs its script with: a `[runtimes.<name>]` of the file, or a builtin runtime looprail provides. Looprail provides none yet.",
+          "description": "The runtime a script step runs its script with: a `[runtimes.<name>]` of the file, or a builtin runtime looprail provides: `starlark`, which runs a Starlark script inside looprail.",
           "type": "string"
         },
         "script": {

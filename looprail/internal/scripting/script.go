@@ -99,6 +99,9 @@ type runState struct {
 func (s *Script) run(ctx context.Context, input starlark.Value, lim limits) (*Result, error) {
 	thread := &starlark.Thread{Name: s.name}
 	captured := &prints{max: lim.maxPrintBytes, thread: thread}
+	if lim.onPrint != nil {
+		captured.on = *lim.onPrint
+	}
 	thread.Print = captured.print
 
 	runCtx := ctx
@@ -224,6 +227,7 @@ type prints struct {
 	max    int
 	over   bool
 	thread *starlark.Thread
+	on     func(string)
 }
 
 func (p *prints) print(_ *starlark.Thread, msg string) {
@@ -237,6 +241,9 @@ func (p *prints) print(_ *starlark.Thread, msg string) {
 	}
 	p.lines = append(p.lines, msg)
 	p.n += len(msg)
+	if p.on != nil {
+		p.on(msg)
+	}
 }
 
 func (p *prints) limitError(script string) error {

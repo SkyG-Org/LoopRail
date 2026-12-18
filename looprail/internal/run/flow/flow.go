@@ -384,8 +384,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		f.UseScripts(resume.Scripts)
 	}
 	// A script file the file could not read as it loaded to continue the
-	// run fails it now, unless the checkpoint holds its text.
-	if err := f.UnreadScripts(); err != nil {
+	// run fails it now, unless the checkpoint holds its text, as does a
+	// builtin runtime's problem with the text the run keeps.
+	if err := f.ContinuedScripts(); err != nil {
 		return setup("%s is not valid:\n%w", f.Path, err)
 	}
 	grants, err := signIn(ctx, cfg, inputs)

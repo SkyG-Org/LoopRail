@@ -22,12 +22,14 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-// Script runs script steps whose runtime is a [runtimes.<name>] of the file
-// (LRP-0047): it saves the script in the step's folder, runs the runtime's
-// command with the script's path as its last argument and the rendered
-// input as one JSON value on its stdin, and reads its stdout as one JSON
-// value, the result. Its stderr goes to the step's output.log. Each attempt
-// runs the command again, as a shell step's retry runs its commands.
+// Script runs script steps (LRP-0047). A step on the builtin runtime
+// starlark runs in-process, as starlarkRun says. For a step whose runtime
+// is a [runtimes.<name>] of the file, Script saves the script in the step's
+// folder, runs the runtime's command with the script's path as its last
+// argument and the rendered input as one JSON value on its stdin, and reads
+// its stdout as one JSON value, the result. The command's stderr goes to the
+// step's output.log. Each attempt runs the command again, as a shell step's
+// retry runs its commands.
 type Script struct {
 	// grace is how long a timed-out command's process group has between
 	// SIGTERM and SIGKILL. Zero is termGrace.
@@ -35,6 +37,9 @@ type Script struct {
 	// within makes each attempt's context under its timeout. Nil is
 	// withTimeLimit.
 	within timeLimit
+	// maxSteps is the step budget of an attempt on the starlark runtime.
+	// Zero is StarlarkMaxSteps.
+	maxSteps uint64
 }
 
 // ScriptFile is the name of the file in a script step's folder that holds
@@ -43,7 +48,8 @@ const ScriptFile = "script"
 
 func (sc Script) Run(ctx context.Context, t *engine.Task) engine.Result {
 	s := t.Step
-	if s.ExternalRuntime == nil || len(s.ExternalRuntime.Command) == 0 {
+	builtin := s.ExternalRuntime == nil && s.Runtime == spec.RuntimeStarlark
+	if !builtin && (s.ExternalRuntime == nil || len(s.ExternalRuntime.Command) == 0) {
 		return engine.Result{Err: fmt.Errorf("runtime %q: looprail provides no builtin runtime of that name", s.Runtime)}
 	}
 	input, err := spec.RenderValue(s.ScriptInputValue(), t.Scope)
@@ -67,15 +73,18 @@ func (sc Script) Run(ctx context.Context, t *engine.Task) engine.Result {
 	if err := os.WriteFile(path, []byte(s.ScriptText), 0o644); err != nil {
 		return engine.Result{Err: err}
 	}
-	runDir, err := filepath.Abs(t.RunDir)
-	if err != nil {
-		return engine.Result{Err: err}
-	}
 	log, err := os.OpenFile(filepath.Join(t.Dir, OutputLog), os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o644)
 	if err != nil {
 		return engine.Result{Err: err}
 	}
 	defer log.Close()
+	if builtin {
+		return sc.starlarkRun(ctx, t, stdin, log)
+	}
+	runDir, err := filepath.Abs(t.RunDir)
+	if err != nil {
+		return engine.Result{Err: err}
+	}
 	grace := sc.grace
 	if grace == 0 {
 		grace = termGrace
@@ -148,7 +157,7 @@ func (r *scriptRun) attempt(ctx context.Context, a attempt) (engine.Result, bool
 	value, err := scriptResult(stdout.Bytes())
 	if err == nil {
 		var outputs map[string]any
-		if outputs, err = scriptOutputs(t.Step, value); err == nil {
+		if outputs, err = scriptOutputs(t.Step, value, "printed"); err == nil {
 			return engine.Result{Outputs: outputs}, false
 		}
 	}
@@ -223,18 +232,19 @@ func scriptResult(out []byte) (any, error) {
 
 // scriptOutputs checks a script's result against the outputs its step
 // declares: an object that holds exactly them, each by its schema. A step
-// that declares none ignores the result.
-func scriptOutputs(s *spec.Step, value any) (map[string]any, error) {
+// that declares none ignores the result. gave says how the script gave its
+// result, as printed or returned.
+func scriptOutputs(s *spec.Step, value any, gave string) (map[string]any, error) {
 	if len(s.Outputs) == 0 {
 		return nil, nil
 	}
 	obj, ok := value.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("printed %s, not an object holding the outputs %s", jsonKind(value), strings.Join(slices.Sorted(maps.Keys(s.Outputs)), ", "))
+		return nil, fmt.Errorf("%s %s, not an object holding the outputs %s", gave, jsonKind(value), strings.Join(slices.Sorted(maps.Keys(s.Outputs)), ", "))
 	}
 	out, err := spec.CheckOutputs(s.Outputs, obj)
 	if err != nil {
-		return nil, fmt.Errorf("printed a result that does not match the outputs: %w", err)
+		return nil, fmt.Errorf("%s a result that does not match the outputs: %w", gave, err)
 	}
 	return out, nil
 }
