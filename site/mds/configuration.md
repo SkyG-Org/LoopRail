@@ -106,7 +106,7 @@ The table lists every flag looprail knows, live or retired, and a test keeps it 
 
 | Flag | Stage | What it turns on |
 | ---- | ----- | ---------------- |
-| `features.gen` | preview | The [Gen view](progress-reports.md): the operator draws a picture of what the run does now, as a third page beside Simple and Expert. Off, the operator takes no report turn, and the pages offer no Gen. |
+| `features.gen` | preview | The [Gen view](progress-reports.md): a run with an operator has a Gen view, a quiet page the operator's progress report composes, centred on the agent at work, as [The Gen view](simple-page.md#the-gen-view) says. Off, the operator takes no report turn, and the pages offer no Gen. |
 
 A live flag's row gives its key, such as `features.<name>` in backticks, the stage `preview`, and what it turns on, with a link to its feature's page. When the flag is retired, its row stays, with the stage `retired` and what became of the feature in its last cell.
 
