@@ -21,6 +21,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/harnessauth"
+	"github.com/SkyG-Org/Looprail/looprail/internal/install"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/systemone"
@@ -473,23 +474,24 @@ func signInMethods(ctx context.Context, cmd []string, p *doctorProbe) []harness.
 }
 
 // noteSignIn keeps in records what a start of the harness cmd found of its
-// sign-in: signed in once it took a session, needed when it refused one
-// for want of a sign-in, and nothing when it failed before it could tell.
+// sign-in: a session it took, which Store.Opened weighs, needed when it
+// refused one for want of a sign-in, and nothing when it failed before it
+// could tell.
 func noteSignIn(records harnessauth.Store, cmd []string, s *harness.Session, err error) {
 	var se *harness.StartError
 	switch {
 	case err == nil && s != nil:
-		records.Note(cmd, harnessauth.StateSignedIn, s.Agent, s.Version)
+		records.Opened(cmd, s.Agent, s.Version, false)
 	case harness.IsAuthRequired(err):
 		errors.As(err, &se)
 		agent, version := "", ""
 		if se != nil {
 			agent, version = se.Agent, se.Version
 		}
-		records.Note(cmd, harnessauth.StateNeeded, agent, version)
+		records.Refused(cmd, agent, version)
 	case errors.As(err, &se) && (se.Stage == "model" || se.Stage == "config"):
 		// The session opened before its model or config failed.
-		records.Note(cmd, harnessauth.StateSignedIn, se.Agent, se.Version)
+		records.Opened(cmd, se.Agent, se.Version, false)
 	}
 }
 
@@ -675,7 +677,7 @@ func loginFix(cmd []string) string {
 	if len(cmd) == 0 {
 		return "looprail login"
 	}
-	return "looprail login -- " + quotedArgv(cmd)
+	return "looprail login -- " + install.ShellCommand(cmd)
 }
 
 // rpcError is a JSON-RPC error object.

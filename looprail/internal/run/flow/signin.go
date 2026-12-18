@@ -167,7 +167,7 @@ type harnessAuth struct {
 }
 
 func (h harnessAuth) SignIn(ctx context.Context, r engine.Harness, step string) error {
-	h.s.Forget(r.Command)
+	h.s.Refused(r.Command)
 	return h.s.SignIn(ctx, []harnessauth.Harness{{Name: r.Name, Command: r.Command, Agents: []string{r.Agent}, Skippable: r.Skippable}}, step)
 }
 

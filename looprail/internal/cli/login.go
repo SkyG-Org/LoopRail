@@ -10,7 +10,6 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -109,7 +108,7 @@ func loginCmd(c *call) int {
 	}
 	var need []harnessauth.Harness
 	for _, st := range statuses {
-		if st.State == harnessauth.StateNeeded {
+		if signInTo(st) {
 			need = append(need, st.Harness)
 		}
 	}
@@ -125,6 +124,13 @@ func loginCmd(c *call) int {
 		}
 	}
 	return writeLoginStatus(out, s.Check(ctx, hs), records, s)
+}
+
+// signInTo says login signs in to the harness st is of: one that refused a
+// session, or one that took a session that proves no sign-in, as
+// claude-agent-acp does, and offers a way to sign in.
+func signInTo(st harnessauth.Status) bool {
+	return st.State == harnessauth.StateNeeded || st.State == harnessauth.StateUnconfirmed && len(st.Methods) > 0
 }
 
 // splitCommand cuts the command after the -- that ends the flags of args
@@ -256,6 +262,9 @@ func writeLoginStatus(out *ui.Out, statuses []harnessauth.Status, records harnes
 		case st.State == harnessauth.StateNeeded:
 			code = 1
 			c.State, c.Detail = ui.Failed, "needs login"+recordTimes(rec)+". Sign in with `"+loginFix(st.Command)+"`, or outside looprail: "+harnessauth.Hint(st.Command)
+		case st.State == harnessauth.StateUnconfirmed:
+			code = 1
+			c.State, c.Detail = ui.Failed, "unconfirmed"+recordTimes(rec)+": it takes a session signed in or not, and says only at a prompt. Sign in with `"+loginFix(st.Command)+"` for looprail to know"
 		default:
 			code = 1
 			c.State, c.Detail = ui.Failed, "unknown"
@@ -312,25 +321,6 @@ func logoutHarnesses(ctx context.Context, s *harnessauth.Session, hs []harnessau
 	}
 	out.Checks(checks...)
 	return code
-}
-
-// quotedArgv is argv as a shell reads it back: each word that needs it in
-// single quotes.
-func quotedArgv(argv []string) string {
-	words := make([]string, len(argv))
-	for i, w := range argv {
-		words[i] = shellWord(w)
-	}
-	return strings.Join(words, " ")
-}
-
-var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
-
-func shellWord(w string) string {
-	if plainWord.MatchString(w) {
-		return w
-	}
-	return "'" + strings.ReplaceAll(w, "'", `'\''`) + "'"
 }
 
 // lineAsker shows the authorize form of a sign-in of harnesses off a

@@ -20,6 +20,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/creack/pty"
 )
@@ -34,6 +36,18 @@ const (
 // keep is how many lines a Proc keeps.
 const keep = 200
 
+// word is how many runes a typed line has at least for Tail to hide it
+// inside other text too: a shorter one, such as the 1 of a menu, is hidden
+// only where it stands as a word of its own.
+const word = 4
+
+// typed is a line WriteLine typed, and the number of the line of output it
+// was typed on, counted from the command's first.
+type typed struct {
+	text string
+	from int
+}
+
 // Proc is a command running in a pseudo-terminal.
 type Proc struct {
 	cmd *exec.Cmd
@@ -41,10 +55,11 @@ type Proc struct {
 
 	mu      sync.Mutex
 	lines   []string
+	gone    int
 	partial string
 	cr      bool
 	links   []string
-	hide    []string
+	hide    []typed
 	changed chan struct{}
 
 	done chan struct{}
@@ -122,6 +137,7 @@ func (p *Proc) add(text string, links []string) {
 		}
 	}
 	if len(p.lines) > keep {
+		p.gone += len(p.lines) - keep
 		p.lines = p.lines[len(p.lines)-keep:]
 	}
 	p.links = append(p.links, links...)
@@ -141,7 +157,8 @@ func (p *Proc) notify() {
 func (p *Proc) Changed() <-chan struct{} { return p.changed }
 
 // Tail is the last n lines the command printed, the line it is printing
-// last, each with what Hide named replaced by ***.
+// last, each with what WriteLine typed replaced by *** from the line it was
+// typed on: lines printed before it, such as the prompt's link, stay whole.
 func (p *Proc) Tail(n int) []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -149,14 +166,16 @@ func (p *Proc) Tail(n int) []string {
 	if strings.TrimSpace(p.partial) != "" {
 		all = append(all, p.partial)
 	}
+	first := p.gone
 	for len(all) > 0 && strings.TrimSpace(all[0]) == "" {
-		all = all[1:]
+		all, first = all[1:], first+1
 	}
 	if len(all) > n {
+		first += len(all) - n
 		all = all[len(all)-n:]
 	}
 	for i, l := range all {
-		all[i] = p.hidden(l)
+		all[i] = p.hidden(l, first+i)
 	}
 	return all
 }
@@ -169,20 +188,57 @@ func (p *Proc) Links() []string {
 	return append([]string(nil), p.links...)
 }
 
-func (p *Proc) hidden(l string) string {
+// hidden is line number at of the output, with each line typed on it or
+// before it replaced by ***.
+func (p *Proc) hidden(l string, at int) string {
 	for _, h := range p.hide {
-		l = strings.ReplaceAll(l, h, "***")
+		if at >= h.from {
+			l = hide(l, h.text)
+		}
 	}
 	return l
 }
 
+// hide is l with each h in it replaced by ***: everywhere for an h of at
+// least word runes, and only where it stands as a word of its own for a
+// shorter one.
+func hide(l, h string) string {
+	if utf8.RuneCountInString(h) >= word {
+		return strings.ReplaceAll(l, h, "***")
+	}
+	var b strings.Builder
+	for {
+		i := strings.Index(l, h)
+		if i < 0 {
+			break
+		}
+		before, _ := utf8.DecodeLastRuneInString(l[:i])
+		after, _ := utf8.DecodeRuneInString(l[i+len(h):])
+		b.WriteString(l[:i])
+		if apart(before) && apart(after) {
+			b.WriteString("***")
+		} else {
+			b.WriteString(h)
+		}
+		l = l[i+len(h):]
+	}
+	return b.String() + l
+}
+
+// apart says r, the rune next to a typed line, or RuneError at the line's
+// end, does not run on into it as a letter or a digit would.
+func apart(r rune) bool {
+	return r == utf8.RuneError || !unicode.IsLetter(r) && !unicode.IsDigit(r)
+}
+
 // WriteLine types line, and Enter, into the terminal. The terminal may
-// echo it: Tail shows it as *** from then on.
+// echo it, and the command print it again: Tail shows it as *** on the
+// line it was typed on and every line after.
 func (p *Proc) WriteLine(line string) error {
 	line = strings.TrimRight(line, "\r\n")
 	p.mu.Lock()
 	if strings.TrimSpace(line) != "" {
-		p.hide = append(p.hide, line)
+		p.hide = append(p.hide, typed{text: line, from: p.gone + len(p.lines)})
 	}
 	p.mu.Unlock()
 	_, err := io.WriteString(p.tty, line+"\r")

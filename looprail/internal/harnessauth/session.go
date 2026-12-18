@@ -50,7 +50,8 @@ type Options struct {
 // Status is what a check found of a harness.
 type Status struct {
 	Harness
-	// State is StateSignedIn, StateNeeded or StateUnknown.
+	// State is StateSignedIn, StateNeeded, StateUnconfirmed or
+	// StateUnknown.
 	State string
 	// Methods are the ways it offers to sign in, once it was started.
 	Methods []harness.AuthMethod
@@ -163,7 +164,7 @@ func (s *Session) check(ctx context.Context, h Harness) Status {
 	}
 	rec, _ := s.opts.Store.Load(key)
 	if !s.opts.Recheck && rec.Fresh(time.Now()) {
-		st = Status{Harness: h, State: StateSignedIn, Agent: rec.Agent, Version: rec.Version}
+		st = Status{Harness: h, State: rec.State, Agent: rec.Agent, Version: rec.Version}
 	} else {
 		st = s.probe(ctx, h, s.opts.Recheck)
 	}
@@ -175,7 +176,9 @@ func (s *Session) check(ctx context.Context, h Harness) Status {
 
 // probe starts h to sign in, and opens a session to see whether it takes
 // one, unless it offers no way to sign in and always is not set: looprail
-// can do nothing for it then. What it finds is noted in h's record.
+// can do nothing for it then. A session it takes proves it signed in only
+// as Store.Opened says: a harness that tells only at a prompt is
+// unconfirmed. What it finds is noted in h's record.
 func (s *Session) probe(ctx context.Context, h Harness, always bool) Status {
 	st := Status{Harness: h, State: StateUnknown}
 	ctx, cancel := context.WithTimeout(ctx, checkWait)
@@ -194,15 +197,25 @@ func (s *Session) probe(ctx context.Context, h Harness, always bool) Status {
 	err = sess.CheckSession(ctx)
 	switch {
 	case err == nil:
-		st.State = StateSignedIn
+		st.State, err = s.opts.Store.Opened(h.Command, st.Agent, st.Version, len(st.Methods) == 0)
+		if err != nil {
+			st.State = StateUnconfirmed
+		}
 	case harness.IsAuthRequired(err):
 		st.State = StateNeeded
+		s.opts.Store.Refused(h.Command, st.Agent, st.Version)
 	default:
 		st.Err = err
-		return st
 	}
-	s.opts.Store.Note(h.Command, st.State, st.Agent, st.Version)
 	return st
+}
+
+// Refused notes that the harness argv starts refused a step's session or
+// prompt for want of a sign-in, so a check finds it needed until it is
+// signed in again.
+func (s *Session) Refused(argv []string) {
+	s.Forget(argv)
+	s.opts.Store.Note(argv, StateNeeded, "", "")
 }
 
 // Forget drops what the session found of the harness argv starts, so the
@@ -408,6 +421,9 @@ func (s *Session) signInOne(ctx context.Context, f *liveForm, i int, e *entry) e
 	if m.Type == harness.AuthAgent {
 		err = sess.CheckSession(ctx)
 	} else {
+		// The login command ended well. A session the harness then takes
+		// is all looprail can see of it: one that tells only at a prompt,
+		// unconfirmed, counts as signed in by the sign-in.
 		s.Forget(e.h.Command)
 		st := s.probe(ctx, e.h, true)
 		err = st.Err

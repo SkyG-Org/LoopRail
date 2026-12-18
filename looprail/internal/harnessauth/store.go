@@ -34,10 +34,15 @@ const (
 	StateSignedIn = "signed-in"
 	// StateNeeded is a harness that refused one for want of a sign-in.
 	StateNeeded = "needed"
+	// StateUnconfirmed is a harness that took a session, though that
+	// proves no sign-in: it offers ways to sign in, was never seen to
+	// refuse a session, and looprail did not sign it in. Such a harness,
+	// as claude-agent-acp, tells only at a prompt whether it is signed in.
+	StateUnconfirmed = "unconfirmed"
 )
 
-// FreshFor is how long a check that found a harness signed in counts: a
-// run checks it again after that.
+// FreshFor is how long a check that found a harness signed in, or took a
+// session it cannot confirm, counts: a run checks it again after that.
 const FreshFor = 12 * time.Hour
 
 // Record is what looprail knows of a harness's sign-in: never a token,
@@ -54,11 +59,22 @@ type Record struct {
 	State    string    `json:"state"`
 	SignedIn time.Time `json:"signed_in,omitzero"`
 	Checked  time.Time `json:"checked,omitzero"`
+	// RefusesSession says the harness was once seen to refuse a session
+	// for want of a sign-in: it tells at session/new, so a session it
+	// takes proves it signed in.
+	RefusesSession bool `json:"refuses_session,omitempty"`
 }
 
-// Fresh says r found the harness signed in within FreshFor of now.
+// Fresh says r found the harness signed in, or taking a session it cannot
+// confirm, within FreshFor of now: a run need not start it to check.
 func (r *Record) Fresh(now time.Time) bool {
-	return r != nil && r.State == StateSignedIn && now.Sub(r.Checked) < FreshFor
+	return r != nil && (r.State == StateSignedIn || r.State == StateUnconfirmed) && now.Sub(r.Checked) < FreshFor
+}
+
+// proves says a session the harness takes proves it signed in: it refused
+// one before, or looprail signed it in and nothing refused it since.
+func (r *Record) proves() bool {
+	return r != nil && (r.RefusesSession || r.State == StateSignedIn && r.Method != "")
 }
 
 // Key is the record of the harness argv starts: one per command.
@@ -116,19 +132,54 @@ func (s Store) Save(r *Record) error {
 // agent and version it gave. A harness found signed in keeps when it was
 // signed in, or takes now when it was not before.
 func (s Store) Note(argv []string, state, agent, version string) error {
+	return s.note(argv, state, agent, version, nil)
+}
+
+// Refused notes that the harness argv starts refused a session for want of
+// a sign-in, as session/new, so a session it takes later proves it signed
+// in.
+func (s Store) Refused(argv []string, agent, version string) error {
+	return s.note(argv, StateNeeded, agent, version, func(r *Record) { r.RefusesSession = true })
+}
+
+// Opened notes that the harness argv starts took a session, and is the
+// state that proves: signed in when proved says the session proves it, as
+// for a harness that offers no way to sign in, or the record does, else
+// unconfirmed.
+func (s Store) Opened(argv []string, agent, version string, proved bool) (string, error) {
+	state := StateUnconfirmed
+	err := s.note(argv, "", agent, version, func(r *Record) {
+		if proved || r.proves() {
+			state = StateSignedIn
+		}
+		r.State = state
+		if state == StateSignedIn && r.SignedIn.IsZero() {
+			r.SignedIn = r.Checked
+		}
+	})
+	return state, err
+}
+
+func (s Store) note(argv []string, state, agent, version string, also func(*Record)) error {
 	now := time.Now().UTC()
 	r, err := s.Load(Key(argv))
 	if err != nil || r == nil {
 		r = &Record{}
 	}
-	r.Command, r.State, r.Checked = slices.Clone(argv), state, now
+	r.Command, r.Checked = slices.Clone(argv), now
+	if state != "" {
+		r.State = state
+	}
 	if agent != "" {
 		r.Agent, r.Version = agent, version
 	}
 	if state == StateSignedIn && r.SignedIn.IsZero() {
 		r.SignedIn = now
 	}
-	if state == StateNeeded {
+	if also != nil {
+		also(r)
+	}
+	if r.State != StateSignedIn {
 		r.SignedIn = time.Time{}
 	}
 	return s.Save(r)

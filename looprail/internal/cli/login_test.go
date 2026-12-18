@@ -126,6 +126,48 @@ brief = "brief.md"
 	}
 }
 
+// A harness that takes a session signed in or not, as claude-agent-acp
+// does, is not called signed in by doctor or login --status, and looprail
+// login signs in to it through its terminal method all the same. The
+// login runs the fake's own command: the PATH's stand-in drops the
+// arguments its terminal method runs it with.
+func TestLoginSignsInToAHarnessThatTellsOnlyAtAPrompt(t *testing.T) {
+	authFile := filepath.Join(t.TempDir(), "signed-in")
+	flags := []string{"-auth-on-prompt", "-auth-file", authFile, "-auth-methods", acptest.AuthTerminal}
+	fakePath(t, flags...)
+	t.Setenv("LOOPRAIL_RUN_DIR", t.TempDir())
+	t.Setenv("COLUMNS", "1000")
+	records := processEnviron().harnessRecords()
+
+	Run(context.Background(), []string{"doctor"}, nil, io.Discard, io.Discard)
+	if rec, err := records.Load(harnessauth.Key([]string{"claude-agent-acp"})); err != nil || rec == nil || rec.State != harnessauth.StateUnconfirmed {
+		t.Errorf("doctor's record %+v, %v", rec, err)
+	}
+	if code, out, errOut := runCLI(t, "login", "--status", "claude"); code != 1 || !hasCheck(out, "FAIL", "claude", "unconfirmed") {
+		t.Errorf("login --status: exit %d\n%s\n%s", code, out, errOut)
+	}
+
+	argv := acptest.Command(t, "TestFakeAgent", flags...)
+	name := filepath.Base(argv[0])
+	stdin, in := io.Pipe()
+	defer in.Close()
+	var said lockedBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- Run(context.Background(), append([]string{"login", "--"}, argv...), stdin, &said, &said)
+	}()
+	if !waitfor.Until(func() bool { return strings.Contains(said.String(), "Signing in to the fake harness.") }) {
+		t.Fatalf("no terminal sign-in:\n%s", said.String())
+	}
+	io.WriteString(in, "CODE-1\n")
+	if code := <-done; code != 0 || !hasCheck(said.String(), "ok", name, "signed in (since ") {
+		t.Fatalf("login: exit %d\n%s", code, said.String())
+	}
+	if code, out, errOut := runCLI(t, append([]string{"login", "--status", "--"}, argv...)...); code != 0 || !hasCheck(out, "ok", name, "signed in (since ") {
+		t.Errorf("login --status after: exit %d\n%s\n%s", code, out, errOut)
+	}
+}
+
 // Off a terminal, each line answers the harness the form acts on: a number
 // picks a method only while one is to be picked, and is typed into a
 // terminal sign-in otherwise, an address is pasted, and a word the form

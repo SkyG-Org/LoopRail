@@ -93,7 +93,7 @@ A contract test checks that an outside tool still behaves as looprail expects. `
 
 | Harness | Methods it advertises | `auth_required` from `session/new` | `authenticate` | Link the stand-in catches |
 | ------- | --------------------- | ---------------------------------- | -------------- | ------------------------- |
-| claude-agent-acp 0.112.0 | `claude-login`, `console-login`, both `terminal` | No: it takes a session, so a run finds out at the prompt | Not called: no `agent` method | None: the terminal method prints its own |
+| claude-agent-acp 0.112.0 | `claude-login`, `console-login`, both `terminal` | No: it takes a session, so a check calls it unconfirmed and a run finds out at the prompt | Not called: no `agent` method | None: the terminal method prints its own |
 | codex-acp 2.9.0 | `api-key`, `chat-gpt`, both `agent` | Yes | `chat-gpt` blocks until the browser comes back | Yes, its `redirect_uri` on `127.0.0.1:1455` |
 | grok | `grok.com`, `agent` | Yes | Blocks while the device code waits | Yes, a device-code link, which needs the network |
 | goose 1.60.2 | `goose-provider`, `agent` | No: a missing provider is an internal error | Returns at once and signs nothing in | None |

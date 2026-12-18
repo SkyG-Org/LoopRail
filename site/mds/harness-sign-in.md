@@ -9,7 +9,8 @@ looprail is not the OAuth client of any harness. Each harness keeps its own toke
 - Once a file's inputs are known, and before its first step, looprail checks each distinct harness that its agent steps, overrides and [operator](operator.md) run on, all at once. It starts each one and asks for a session, as a step would, but sends no prompt.
 - A harness that refuses the session for want of a sign-in shows in the `authorize` form, the same form as the [sign-in to MCP servers](mcp-sign-in.md). A looprail that a looprail step runs asks before its own first step, under that step's name.
 - A harness checked signed in during the last 12 hours is not started again. One that advertises no way to sign in is left to its step.
-- Some harnesses only refuse at the prompt: Claude's adapter takes a session with no login. So a step whose harness refuses its start or its prompt for want of a sign-in shows the form too, under that step, then starts that llm row once more.
+- Some harnesses only refuse at the prompt: Claude's adapter takes a session with no login. A session such a harness takes proves no sign-in, so the check calls it unconfirmed and lets its step go on. It counts as signed in only once looprail signed it in, or once it refused a session before, as codex does when it is not signed in.
+- A step whose harness refuses its start or its prompt for want of a sign-in shows the form too, under that step, then starts that llm row once more.
 - With `--unattended` or `--detach` nobody is asked. The run fails before any step, exit 2, only when a named agent has no row on a harness that may run. Otherwise a refused row moves the agent to its next row, as a usage limit does. Sign in with [`looprail login`](#looprail-login) first.
 
 ## Answering the form
@@ -25,7 +26,7 @@ The form lists each harness with the agents that run on it. For the harness bein
 - **Skip.** When each agent of the harness has another llm row, on another harness, the form offers skip. Its agents run on their other rows for the rest of the run.
 - **Try again** starts the sign-in anew. It first asks the harness for a session, so a sign-in you finished another way, as in a terminal of your own, counts. **Cancel** ends the run before any step, or fails the step that asked.
 
-A pasted address and what you type go straight to the sign-in, through an address on this machine the form names. They never reach the run folder, its replies or its logs, and the terminal's lines show what you typed as `***`.
+A pasted address and what you type go straight to the sign-in, through an address on this machine the form names. They never reach the run folder, its replies or its logs, and the terminal's lines show what you typed as `***`, from the line you typed it on. An answer shorter than four characters, such as the `1` of a menu, shows as `***` only where it stands as a word of its own.
 
 - Over `--std` the form is the `authorize` event, with `harnesses` in place of `servers`. It is answered by the `authorize` reply, with the actions `method`, `input` and `skip` besides `paste`, `retry` and `cancel`.
 - Over MCP it is the pending request `authorize`, answered by `provide_looprail_input` with `authorize`. The [protocol](https://looprails.skyg.ca/guide/#stdio) and the [MCP tools](https://looprails.skyg.ca/guide/#mcp) say more.
@@ -50,11 +51,11 @@ A method that would have looprail hold a key, of ACP's `env_var` type, is never 
 
 - Space opens the row, which lists each harness with where it stands.
 - `l` on the row signs in to its harnesses, as to its MCP servers, and runs no step. The mark goes once each is signed in.
-- `--json` gives each looprail its `harnesses`, each with its `login`: `needed`, `signed-in` or `unknown`, when no check has said.
+- `--json` gives each looprail its `harnesses`, each with its `login`: `needed`, `signed-in` or `unknown`, when no check has said or the harness was unconfirmed.
 
 ## looprail login
 
-`looprail login` signs in to harnesses with no step run. It checks each one first, signs in to each that refuses, and says where each stands at the end.
+`looprail login` signs in to harnesses with no step run. It checks each one first, signs in to each that refuses a session or is unconfirmed, as Claude's adapter is until looprail signs it in, and says where each stands at the end.
 
 | Run | Signs in to |
 | --- | ----------- |
@@ -63,7 +64,7 @@ A method that would have looprail hold a key, of ACP's `env_var` type, is never 
 | `looprail login -- <command>...` | The harness that command starts |
 | `looprail login` | Each built-in harness on your PATH |
 
-- `--status` checks and prints where each stands, and signs in to nothing.
+- `--status` checks and prints where each stands, and signs in to nothing. `unconfirmed` is a harness that took a session it would take with no login too.
 - `--logout` signs each one out through ACP's `logout`, where the harness offers it, and forgets looprail's record. Where it does not, it prints the harness's own login command, to sign out with.
 - A provider's name wins over a looprail of the same name: give such a looprail by its path.
 - On a terminal the form takes the whole screen. Off one, it prints each change of the form as lines, and reads one answer a line. While the form offers a choice, a number picks a method. `skip`, `retry` or `cancel` act, an address starting with `http://` or `https://` is pasted, and any other line, a number too, is typed into the terminal sign-in.
@@ -72,6 +73,6 @@ A method that would have looprail hold a key, of ACP's `env_var` type, is never 
 ## What looprail keeps
 
 - One [harness record](glossary.md#harness-record) per harness command, in `auth/harnesses/` beside the [grants](mcp-sign-in.md#where-grants-are-kept), so it follows `LOOPRAIL_RUN_DIR` and `run.dir`. Each is readable by you only.
-- A record holds the command, the name and version the harness gave, the method it last signed in with, whether it was signed in or needed a login, and when it was signed in and last checked. It holds no token, code or key.
+- A record holds the command, the name and version the harness gave, the method it last signed in with, whether it was signed in, needed a login or was unconfirmed, whether it ever refused a session, and when it was signed in and last checked. It holds no token, code or key.
 - `looprail doctor` writes one for each harness it checks, and its fix for a harness that is not signed in is `looprail login`.
 - Two looprail processes never sign in to one harness at once: the second waits, then checks what the first left.

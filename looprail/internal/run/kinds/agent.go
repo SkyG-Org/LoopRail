@@ -540,11 +540,11 @@ func (a Agent) signIn(ctx context.Context, u unit, named *spec.NamedAgent, row s
 	if t.HarnessAuth == nil {
 		return false, nil
 	}
-	command, err := harness.ResolveCommand(row.Provider, row.Command, harnessCommands(t.File))
+	command, err := harness.ResolveCommand(row.Provider, row.Command, harnessauth.Commands(t.File))
 	if err != nil {
 		return false, nil
 	}
-	h := engine.Harness{Name: harnessName(row, command), Command: command, Agent: named.Name, Skippable: otherHarness(t, named, command)}
+	h := engine.Harness{Name: harnessauth.Name(row, command), Command: command, Agent: named.Name, Skippable: harnessauth.Elsewhere(named, command, harnessauth.Commands(t.File))}
 	fmt.Fprintf(u.log, "looprail: %s refused for want of a sign-in; asking for one\n", h.Name)
 	err = t.HarnessAuth.SignIn(ctx, h, t.Step.Name)
 	switch {
@@ -560,32 +560,6 @@ func (a Agent) signIn(ctx context.Context, u unit, named *spec.NamedAgent, row s
 	return true, nil
 }
 
-func harnessName(row spec.LLM, command []string) string {
-	if row.Provider != "" && len(row.Command) == 0 {
-		return row.Provider
-	}
-	return filepath.Base(command[0])
-}
-
-// otherHarness says named has a row, besides those command starts, it may
-// run on.
-func otherHarness(t *engine.Task, named *spec.NamedAgent, command []string) bool {
-	if named.Pinned() {
-		return false
-	}
-	for _, i := range named.Rows() {
-		if i < 0 || i >= len(named.LLM) {
-			continue
-		}
-		row := named.Row(i)
-		argv, err := harness.ResolveCommand(row.Provider, row.Command, harnessCommands(t.File))
-		if err == nil && !slices.Equal(argv, command) {
-			return true
-		}
-	}
-	return false
-}
-
 // refusedPrompt answers a prompt the harness refused for want of a sign-in:
 // once a person signed in, the row starts again and takes the prompt once
 // more; else the agent moves to its next row when it has one, as after a
@@ -598,8 +572,8 @@ func (a Agent) refusedPrompt(ctx, turnCtx context.Context, u unit, s *live, own 
 		return s, own, res
 	}
 	if !signed {
-		command, _ := harness.ResolveCommand(named.Row(row).Provider, named.Row(row).Command, harnessCommands(t.File))
-		if !otherHarness(t, named, command) {
+		command, _ := harness.ResolveCommand(named.Row(row).Provider, named.Row(row).Command, harnessauth.Commands(t.File))
+		if !harnessauth.Elsewhere(named, command, harnessauth.Commands(t.File)) {
 			return s, own, res
 		}
 	}
@@ -649,7 +623,7 @@ func liveModel(t *engine.Task, s *live) {
 // startRow starts a session of row, continuing the session load names when
 // it is not "".
 func (a Agent) startRow(ctx context.Context, u unit, row spec.LLM, load string) (*live, error) {
-	command, err := harness.ResolveCommand(row.Provider, row.Command, harnessCommands(u.t.File))
+	command, err := harness.ResolveCommand(row.Provider, row.Command, harnessauth.Commands(u.t.File))
 	if err != nil {
 		return nil, err
 	}
@@ -674,17 +648,6 @@ func (a Agent) startRow(ctx context.Context, u unit, row spec.LLM, load string) 
 		return nil, fmt.Errorf("%s: %w", command[0], err)
 	}
 	return s, nil
-}
-
-func harnessCommands(f *spec.File) map[string][]string {
-	if f == nil {
-		return nil
-	}
-	out := make(map[string][]string, len(f.Harnesses))
-	for name, h := range f.Harnesses {
-		out[name] = h.Command
-	}
-	return out
 }
 
 // turns sends the prompt and reads the step's outputs from the reply,

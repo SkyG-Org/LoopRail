@@ -10,8 +10,9 @@
 // alone; the header's inputs stay pressable over an open modal, and their
 // +N chip opens every input above it, in a modal of its own;
 // a tall modal, of the default size or the bottom one, starts below the
-// inputs and keeps its head and foot in the window; and once the run
-// ended with outputs, the Outputs modal opens by itself.
+// inputs and keeps its head and foot in the window; a sign-in to agent
+// harnesses answers with a method, a password field and Skip it; and once
+// the run ended with outputs, the Outputs modal opens by itself.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
  const named = (root, words) => $$('button', root).find(b => b.textContent === words);
@@ -157,6 +158,38 @@ document.addEventListener('DOMContentLoaded', async function () {
   await until(() => posted().length === 3, 'the step\'s answer posted');
   check(posted()[2].id === 'q3' && JSON.stringify(posted()[2].values) === '["b"]', 'the step\'s answer posted ' + JSON.stringify(posted()[2]));
   await send({ type: 'closed', id: 'q3' });
+  await until(() => rov().hidden, 'the request modal to close');
+
+  // A sign-in to agent harnesses opens by itself in the request modal and
+  // answers as on the Expert page: a method, the terminal's lines with a
+  // password field that sending clears, and Skip it.
+  const harness = h => ({ type: 'request', request: { id: 'a1', kind: 'authorize', authorize: { id: 'a1', file: 'demo.toml', redirect: '', servers: [], intake: 'http://127.0.0.1:33419/intake', harnesses: [
+   Object.assign({ name: 'pi', command: ['pi', '--acp'], agents: ['coder'], skippable: true,
+    methods: [{ id: 'browser', name: 'Browser', type: 'agent' }, { id: 'login', name: 'Log in', type: 'terminal', args: ['login'] }] }, h)] } } });
+  const secret = () => /** @type {HTMLInputElement} */ ($('input.lrq-secret', rsheet()));
+  const idle = what => until(() => !rsheet().hasAttribute('aria-busy'), what + ' taken');
+  const sent = (n, want, what) => until(() => posted().length === n, what + ' posted').then(() =>
+   check(posted()[n - 1].id === 'a1' && JSON.stringify(posted()[n - 1].authorize) === JSON.stringify(want), what + ' posted ' + JSON.stringify(posted()[n - 1])));
+  await send(harness({ state: 'choose' }));
+  await until(() => !rov().hidden && named(rsheet(), 'Log in'), 'the harness sign-in in the request modal');
+  check(named(rsheet(), 'Browser') && named(rsheet(), 'Skip it') && !secret(), 'the harness sign-in shows ' + rsheet().textContent);
+  check(visible($('#requests .lrq-qrow[data-lrq-req="a1"]')), 'the harness sign-in left no row in #requests');
+  click(named(rsheet(), 'Log in'));
+  await sent(4, { action: 'method', method: 'login' }, 'Log in');
+  await idle('the method');
+  await send(harness({ state: 'open', method: 'login', terminal: ['Welcome to pi', 'Code:'] }));
+  await until(() => secret(), 'the password field');
+  check($('.lrq-signin-term', rsheet()).textContent === 'Welcome to pi\nCode:' && secret().type === 'password', 'the terminal shows ' + rsheet().innerHTML);
+  secret().value = '42';
+  secret().dispatchEvent(new Event('input', { bubbles: true }));
+  click(named(rsheet(), 'Send'));
+  check(secret().value === '', 'the password field still holds what was sent');
+  await sent(5, { action: 'input', text: '42' }, 'Send');
+  await idle('the input');
+  click(named(rsheet(), 'Skip it'));
+  await sent(6, { action: 'skip' }, 'Skip it');
+  await idle('the skip');
+  await send({ type: 'closed', id: 'a1' });
   await until(() => rov().hidden, 'the request modal to close');
 
   // A tall modal of the bottom size, as In and out, fits below the inputs

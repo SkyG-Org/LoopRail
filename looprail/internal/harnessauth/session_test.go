@@ -187,3 +187,61 @@ func TestASignInThatTakesNothing(t *testing.T) {
 		t.Errorf("closed %s", id)
 	}
 }
+
+// A harness that takes a session signed in or not, and refuses only at a
+// prompt, as claude-agent-acp does, is never checked as signed in by its
+// session alone: it is unconfirmed until looprail signs it in. One that
+// refused a session before is signed in once it takes one, as after a
+// sign-in outside looprail.
+func TestASessionProvesASignInOnlyWhereItCan(t *testing.T) {
+	dir := t.TempDir()
+	store := Store{Dir: filepath.Join(dir, "auth", DirName)}
+	recheck := func(h Harness) Status {
+		return New(Options{Store: store, Cwd: dir, Recheck: true}).Check(context.Background(), []Harness{h})[0]
+	}
+
+	promptFile := filepath.Join(dir, "prompt-signed-in")
+	prompt := Harness{Name: "prompt", Agents: []string{"coder"}, Command: acptest.Command(t, "TestFakeAgent", "-auth-on-prompt", "-auth-file", promptFile, "-auth-methods", acptest.AuthTerminal)}
+	if st := recheck(prompt); st.State != StateUnconfirmed || len(st.Methods) != 1 {
+		t.Fatalf("not signed in, it took a session: %+v", st)
+	}
+	if rec, _ := store.Load(prompt.Key()); rec == nil || rec.State != StateUnconfirmed || !rec.SignedIn.IsZero() {
+		t.Fatalf("record %+v", rec)
+	}
+	if st := New(Options{Store: store, Cwd: dir}).Check(context.Background(), []Harness{prompt})[0]; st.State != StateUnconfirmed {
+		t.Errorf("a fresh unconfirmed record: %+v", st)
+	}
+	ask := newAsk()
+	done := make(chan error, 1)
+	go func() {
+		done <- New(Options{Store: store, Ask: ask, Cwd: dir, Recheck: true}).SignIn(context.Background(), []Harness{prompt}, "")
+	}()
+	f := ask.until(t, "the terminal's prompt", func(_ events.Authorize, h events.AuthorizeHarness) bool {
+		return slices.Contains(h.Terminal, strings.TrimSpace(acptest.TerminalPrompt)) || slices.Contains(h.Terminal, acptest.TerminalPrompt)
+	})
+	if err := Deliver(context.Background(), f.Intake, events.AuthorizeChoice{Form: f.ID, Action: events.AuthorizeInput, Text: "CODE-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if st := recheck(prompt); st.State != StateSignedIn {
+		t.Errorf("signed in through looprail: %+v", st)
+	}
+	New(Options{Store: store, Cwd: dir}).Refused(prompt.Command)
+	if st := recheck(prompt); st.State != StateUnconfirmed {
+		t.Errorf("refused at a prompt since: %+v", st)
+	}
+
+	sessionFile := filepath.Join(dir, "session-signed-in")
+	session := Harness{Name: "session", Command: acptest.Command(t, "TestFakeAgent", "-auth-required", "-auth-file", sessionFile, "-auth-methods", acptest.AuthDevice)}
+	if st := recheck(session); st.State != StateNeeded {
+		t.Fatalf("refused: %+v", st)
+	}
+	if err := os.WriteFile(sessionFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if st := recheck(session); st.State != StateSignedIn {
+		t.Errorf("signed in outside looprail: %+v", st)
+	}
+}

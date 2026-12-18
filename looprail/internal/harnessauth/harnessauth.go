@@ -70,17 +70,15 @@ func Of(f *spec.File) []Harness {
 	if f.Operator != nil && f.OperatorEnabled() {
 		add(f.Operator.Agent)
 	}
-	commands := map[string][]string{}
-	for name, h := range f.Harnesses {
-		commands[name] = h.Command
-	}
+	commands := Commands(f)
 	var out []Harness
-	rows := map[string][]string{}
+	keys := map[string][]string{}
 	for _, name := range names {
 		named := f.NamedAgent(name)
 		if named == nil {
 			continue
 		}
+		keys[name] = rowKeys(named, commands)
 		for _, i := range named.Rows() {
 			if i < 0 || i >= len(named.LLM) {
 				continue
@@ -91,12 +89,9 @@ func Of(f *spec.File) []Harness {
 				continue
 			}
 			key := Key(argv)
-			if !slices.Contains(rows[name], key) {
-				rows[name] = append(rows[name], key)
-			}
 			j := slices.IndexFunc(out, func(h Harness) bool { return h.Key() == key })
 			if j < 0 {
-				out = append(out, Harness{Name: nameOf(row, argv), Command: argv})
+				out = append(out, Harness{Name: Name(row, argv), Command: argv})
 				j = len(out) - 1
 			}
 			if !slices.Contains(out[j].Agents, name) {
@@ -107,7 +102,7 @@ func Of(f *spec.File) []Harness {
 	for i := range out {
 		out[i].Skippable = len(out[i].Agents) > 0
 		for _, name := range out[i].Agents {
-			if len(rows[name]) < 2 {
+			if len(keys[name]) < 2 {
 				out[i].Skippable = false
 			}
 		}
@@ -115,11 +110,53 @@ func Of(f *spec.File) []Harness {
 	return out
 }
 
-func nameOf(row spec.LLM, argv []string) string {
+// Commands are the commands of f's [harnesses], by name, as
+// harness.ResolveCommand takes them.
+func Commands(f *spec.File) map[string][]string {
+	if f == nil {
+		return nil
+	}
+	out := make(map[string][]string, len(f.Harnesses))
+	for name, h := range f.Harnesses {
+		out[name] = h.Command
+	}
+	return out
+}
+
+// Name is the harness row runs on, which argv starts, as a person knows
+// it: its provider, or the first word of its command.
+func Name(row spec.LLM, argv []string) string {
 	if row.Provider != "" && len(row.Command) == 0 {
 		return row.Provider
 	}
 	return filepath.Base(argv[0])
+}
+
+// Elsewhere says named has a row it may run on, on a harness other than
+// the one argv starts: a person may skip signing in to that one.
+func Elsewhere(named *spec.NamedAgent, argv []string, commands map[string][]string) bool {
+	key := Key(argv)
+	return slices.ContainsFunc(rowKeys(named, commands), func(k string) bool { return k != key })
+}
+
+// rowKeys are the records of the distinct harnesses named's rows run on.
+// A row whose harness does not resolve is left out.
+func rowKeys(named *spec.NamedAgent, commands map[string][]string) []string {
+	var out []string
+	for _, i := range named.Rows() {
+		if i < 0 || i >= len(named.LLM) {
+			continue
+		}
+		row := named.Row(i)
+		argv, err := harness.ResolveCommand(row.Provider, row.Command, commands)
+		if err != nil {
+			continue
+		}
+		if key := Key(argv); !slices.Contains(out, key) {
+			out = append(out, key)
+		}
+	}
+	return out
 }
 
 // hints are how to sign in to each built-in harness outside looprail, by
