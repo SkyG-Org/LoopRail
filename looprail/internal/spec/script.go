@@ -9,18 +9,49 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/scripting"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
+// RuntimeStarlark is the builtin runtime that runs a Starlark script inside
+// looprail, through package scripting: the script defines def main(input):
+// and returns the step's result.
+const RuntimeStarlark = "starlark"
+
 // builtinRuntimes holds the runtimes looprail provides itself, by name,
 // which a script step may name besides a [runtimes.<name>] of its file
-// (LRP-0047). Their names are reserved. A builtin runtime is added by
-// registering it here; looprail provides none yet.
-var builtinRuntimes = map[string]bool{}
+// (LRP-0047), each with the check its script passes when the file loads.
+// Their names are reserved. A builtin runtime is added by registering it
+// here, and its runner in package kinds.
+var builtinRuntimes = map[string]func(name, text string) []string{
+	RuntimeStarlark: checkStarlark,
+}
 
 // BuiltinRuntime tells whether looprail provides the runtime name itself.
 func BuiltinRuntime(name string) bool {
-	return builtinRuntimes[name]
+	return builtinRuntimes[name] != nil
+}
+
+// checkStarlark compiles a Starlark script without running it, and says
+// what is wrong with it, each problem with its line and column when it has
+// them: a syntax error, a name it cannot reach, a load, or no main.
+func checkStarlark(name, text string) []string {
+	err := scripting.Validate(name, []byte(text))
+	if err == nil {
+		return nil
+	}
+	var se *scripting.Error
+	if !errors.As(err, &se) || len(se.Diagnostics) == 0 {
+		return []string{err.Error()}
+	}
+	out := make([]string, len(se.Diagnostics))
+	for i, d := range se.Diagnostics {
+		out[i] = d.Msg
+		if d.Pos.Line != 0 {
+			out[i] = fmt.Sprintf("line %d, column %d: %s", d.Pos.Line, d.Pos.Col, d.Msg)
+		}
+	}
+	return out
 }
 
 // BuiltinRuntimes lists the names of the builtin runtimes, sorted.
@@ -92,7 +123,7 @@ func (v *validator) script(s *Step) {
 		s.ScriptPath = Resolved(path)
 		b, err := os.ReadFile(path)
 		if err != nil && v.f.inherited.continuing {
-			// The run's saved text may stand for it: see UnreadScripts.
+			// The run's saved text may stand for it: see ContinuedScripts.
 			s.unreadScript = err.Error()
 			break
 		}
@@ -110,13 +141,45 @@ func (v *validator) script(s *Step) {
 	if s.Runtime == "" {
 		return
 	}
+	if check := builtinRuntimes[s.Runtime]; check != nil {
+		v.builtinScript(s, check)
+		return
+	}
 	if r := v.f.Runtimes[s.Runtime]; r != nil {
 		s.ExternalRuntime = r
 		return
 	}
-	if !BuiltinRuntime(s.Runtime) {
-		v.add(s.Field+".runtime", ruleScriptRuntime, s.Runtime, builtinRuntimesText())
+	v.add(s.Field+".runtime", ruleScriptRuntime, s.Runtime, builtinRuntimesText())
+}
+
+// builtinScript has a builtin runtime check a script step's text, and fails
+// the step with script-source at its script or file for each problem the
+// runtime finds (LRP-0047). When the file loads to continue a run, a script
+// file's text is checked only by File.ContinuedScripts, once the run's saved
+// text, which a changed file never replaces, stands for it.
+func (v *validator) builtinScript(s *Step, check func(name, text string) []string) {
+	if s.ScriptFile != "" && v.f.inherited.continuing {
+		s.continuedCheck = check
+		return
 	}
+	v.errs = append(v.errs, s.builtinProblems(check)...)
+}
+
+// builtinProblems has a builtin runtime check the step's text, and gives
+// each problem it finds as script-source at the step's script or file.
+func (s *Step) builtinProblems(check func(name, text string) []string) Errors {
+	if s.ScriptText == "" {
+		return nil
+	}
+	field, name := s.Field+".script", "script"
+	if s.ScriptFile != "" {
+		field, name = s.Field+".file", s.ScriptFile
+	}
+	var errs Errors
+	for _, problem := range check(name, s.ScriptText) {
+		errs = append(errs, at(field, ruleScriptSource, fmt.Sprintf("the %s runtime rejects the script: %s", s.Runtime, problem)))
+	}
+	return errs
 }
 
 func builtinRuntimesText() string {
@@ -217,15 +280,17 @@ func (f *File) UseScripts(saved map[string]string) {
 	}
 }
 
-// UnreadScripts reports, as script-source, each script file that could not
-// be read when the file loaded to continue a run (Source.Continuing) and
-// that no saved text, given to UseScripts, stands for, through the
-// looprails the file runs too.
-func (f *File) UnreadScripts() error {
+// ContinuedScripts finishes the checks of the script files of a file loaded
+// to continue a run (Source.Continuing), once UseScripts has given them the
+// run's saved text, through the looprails the file runs too. It reports, as
+// script-source, each script file that could not be read and that no saved
+// text stands for, and each problem a builtin runtime finds in the text a
+// script file's step now runs.
+func (f *File) ContinuedScripts() error {
 	var errs Errors
 	for _, s := range f.Steps {
 		if s.Child != nil {
-			if err := s.Child.UnreadScripts(); err != nil {
+			if err := s.Child.ContinuedScripts(); err != nil {
 				var cerrs Errors
 				errors.As(err, &cerrs)
 				fe := at(s.Field+".looprail", ruleRunInvalid, s.Looprail, err)
@@ -235,6 +300,8 @@ func (f *File) UnreadScripts() error {
 		}
 		if s.unreadScript != "" {
 			errs = append(errs, at(s.Field+".file", ruleScriptSource, s.unreadScript))
+		} else if s.continuedCheck != nil {
+			errs = append(errs, s.builtinProblems(s.continuedCheck)...)
 		}
 	}
 	if len(errs) == 0 {

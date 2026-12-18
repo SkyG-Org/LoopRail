@@ -162,3 +162,13 @@ func TestConcurrentRunsDoNotShareGlobals(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// WithPrints hands over each line as it is printed, so a run that fails
+// still shows what it printed.
+func TestWithPrintsSeesTheLinesOfAFailedRun(t *testing.T) {
+	var got []string
+	_, err := compile(t, "def main(input):\n    print(\"a\")\n    print(\"b\")\n    return 1 // 0\n").Run(context.Background(), nil, WithPrints(func(line string) { got = append(got, line) }))
+	if err == nil || strings.Join(got, ",") != "a,b" {
+		t.Errorf("printed %q, error %v; want a and b, and the run failed", got, err)
+	}
+}

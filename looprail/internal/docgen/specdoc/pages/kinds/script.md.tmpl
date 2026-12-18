@@ -1,11 +1,11 @@
 A script step runs a short computation over JSON data through a named runtime: it takes one JSON value in and gives one JSON value back, with no agent and no shell.
 
-- **Runtime.** `runtime` names a [`[runtimes.<name>]`](#runtimes) of the file, an external command, or a builtin runtime looprail provides. Looprail provides no builtin runtime yet, so every `runtime` names a table of the file.
+- **Runtime.** `runtime` names a [`[runtimes.<name>]`](#runtimes) of the file, an external command, or a builtin runtime looprail provides. The one builtin runtime is [`starlark`](#the-starlark-runtime), which runs the script inside looprail.
 - **Script.** `script` holds the text, or `file` the path of a file that holds it, relative to the looprail file as a `brief` is. Set one, not both. The text is taken as written: a `{{ }}` in it is not rendered.
 - **The file is read at load.** A run keeps the text it loaded, and `looprail run --continue` runs that text, even when the file has changed or been removed since. A changed script file never refuses a continued run, as a changed brief does.
 - **Input.** `input` is one value, `{}` when unset, whose strings are templates rendered as an api step's [`body`](#api-steps) is: a string that is one reference alone keeps the value's type, so `issues = "{{ state.issues }}"` passes a list. References follow `needs`, and `input` may not reference `env`.
 - **Result.** The script returns one JSON value. With declared outputs, it must be an object holding exactly those outputs, each checked by its schema. With none, it must still be one JSON value, and it is ignored. A script changes the run's state only through `state_update`.
-- **Failure.** A non-zero exit, a termination, or a result that is not exactly one JSON value fails the step, and the error says which.
+- **Failure.** A non-zero exit, a termination, or a result that is not exactly one JSON value fails the step, and the error says which. On `starlark`, an error in the script, a budget it goes over, or a result that is not JSON-safe does.
 - **Timeout and retries.** `timeout` caps one attempt, and `retries` runs the script again when it fails: see [Timeouts and retries](#timeouts-and-retries).
 - **Limits.** A script step takes a slot of [`[limits.script]`](#limits). Each `for_each` item takes its own, and a retry keeps the slot it has.
 

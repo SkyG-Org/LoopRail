@@ -27,6 +27,10 @@ type limits struct {
 	maxSteps       uint64
 	maxOutputBytes int
 	maxPrintBytes  int
+	// onPrint, when set, receives each line the script prints within the
+	// print limit, as it prints it. It is a pointer so limits stays
+	// comparable.
+	onPrint *func(string)
 }
 
 // Option changes one limit of a run. A zero or negative value removes that
@@ -47,6 +51,18 @@ func WithMaxOutputBytes(n int) Option {
 
 func WithMaxPrintBytes(n int) Option {
 	return func(l *limits) { l.maxPrintBytes = n }
+}
+
+// WithPrints hands f each line the script prints within the print limit, as
+// it prints it, so a caller sees what a run that fails printed too. Result
+// still holds the lines of a run that passes.
+func WithPrints(f func(line string)) Option {
+	return func(l *limits) {
+		l.onPrint = nil
+		if f != nil {
+			l.onPrint = &f
+		}
+	}
 }
 
 func limitsFor(opts []Option) limits {
