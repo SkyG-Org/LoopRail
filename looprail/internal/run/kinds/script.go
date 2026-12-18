@@ -211,8 +211,12 @@ func scriptResult(out []byte) (any, error) {
 	if err := dec.Decode(&v); err != nil {
 		return nil, fmt.Errorf("printed text that is not JSON: %v", err)
 	}
-	if _, err := dec.Token(); err != io.EOF {
+	var next any
+	switch err := dec.Decode(&next); {
+	case err == nil:
 		return nil, errors.New("printed more than one JSON value; a script prints one JSON value, its result")
+	case err != io.EOF:
+		return nil, fmt.Errorf("printed text that is not JSON after its JSON value: %v", err)
 	}
 	return spec.Normalize(v), nil
 }

@@ -35,20 +35,30 @@ func stopsOf(v View) []Stop {
 	return out
 }
 
-// Every stop and every item the page draws is a link that pins it: one
-// that passed, failed, was skipped or has not started, a ghost item, and
-// an item that runs no looprail.
-func TestAScriptStepShowsItsRuntime(t *testing.T) {
-	n := &progress.Node{D: events.DesignStep{Kind: "script", Runtime: "helper"}}
-	var got []string
-	for _, f := range config(n) {
-		got = append(got, f.Name+"="+f.Value)
+// The detail of a script step, pinned once the recorded run script of
+// front/parity/testdata ended, names its runtime and links its log, as a
+// shell step's its command; scriptDetail keeps it.
+const scriptDetail = "testdata/script_detail.html"
+
+func TestTheDetailOfAScriptStepKeepsItsGolden(t *testing.T) {
+	got := part(t, replayParity(t, "script", nil).view(Input{Pin: "count"}), "detail")
+	if *update {
+		if err := os.WriteFile(scriptDetail, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if !slices.Contains(got, "kind=script") || !slices.Contains(got, "runtime=helper") {
-		t.Errorf("config %v", got)
+	want, err := os.ReadFile(scriptDetail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("the detail of count differs from %s; run with -update and check the diff:\n%s", scriptDetail, got)
 	}
 }
 
+// Every stop and every item the page draws is a link that pins it: one
+// that passed, failed, was skipped or has not started, a ghost item, and
+// an item that runs no looprail.
 func TestEveryStopIsALink(t *testing.T) {
 	for _, c := range []struct {
 		run string

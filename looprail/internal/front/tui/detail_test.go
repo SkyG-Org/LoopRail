@@ -30,11 +30,18 @@ const detailFolder = "testdata/detail"
 // until, then leaves with Ctrl-C.
 func replayFolder(t *testing.T, until string, keys ...string) replayed {
 	t.Helper()
+	return replayRunFolder(t, detailFolder, "fix", until, keys...)
+}
+
+// replayRunFolder is replayFolder of the recorded run folder of the
+// looprail named looprail.
+func replayRunFolder(t *testing.T, folder, looprail, until string, keys ...string) replayed {
+	t.Helper()
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(detailFolder)); err != nil {
+	if err := os.CopyFS(dir, os.DirFS(folder)); err != nil {
 		t.Fatal(err)
 	}
-	state, err := json.Marshal(map[string]any{"looprail": "fix", "project": dir})
+	state, err := json.Marshal(map[string]any{"looprail": looprail, "project": dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,25 +149,6 @@ func TestEscClosesTheDetail(t *testing.T) {
 
 // TestTheDetailShowsTheModelsFacts reads the events into a model of its
 // own, and finds each fact of each step there on the pane.
-func TestTheDetailNamesAScriptStepsRuntime(t *testing.T) {
-	run := runmodel.New()
-	run.Apply(&events.Design{Event: "design", Looprail: "tally", Path: "/tally.toml", Steps: []events.DesignStep{
-		{Step: "count", Kind: "script", Description: "Counts.", Runtime: "helper"},
-	}})
-	run.Apply(&events.Step{Event: "step", Step: "count", Status: "running", Loops: 1, Input: "runtime helper: an inline script", OutputLog: "steps/count/output.log"})
-	s := run.Step("count")
-	if s == nil {
-		t.Fatal("the model has no count step")
-	}
-	lines := (&detailPane{}).facts(&State{Run: run}, shown{step: s}, stepFacet(s), 80)
-	got := strings.Join(lines, "\n")
-	for _, want := range []string{"Runtime     helper", "runtime helper: an inline script"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("the detail shows no %q:\n%s", want, got)
-		}
-	}
-}
-
 func TestTheDetailShowsTheModelsFacts(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(detailFolder, "events.jsonl"))
 	if err != nil {

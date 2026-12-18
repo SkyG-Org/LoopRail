@@ -1,0 +1,214 @@
+{
+  "get_looprail_design": {
+    "event": "design",
+    "looprail": "tally",
+    "description": "Lists the TODO comments of a folder, then counts them with a script.",
+    "path": "/w/tally.toml",
+    "state": [
+      {
+        "name": "total",
+        "description": "How many TODO comments the folder holds.",
+        "schema": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "step": "list",
+        "kind": "shell",
+        "description": "Lists each TODO comment of the folder."
+      },
+      {
+        "step": "count",
+        "kind": "script",
+        "description": "Counts the comments.",
+        "needs": [
+          "list"
+        ],
+        "takes": [
+          {
+            "step": "list",
+            "output": "comments"
+          }
+        ],
+        "runtime": "jq"
+      }
+    ]
+  },
+  "get_looprail_inputs": {
+    "run_id": "script",
+    "runs": [
+      {
+        "prefix": "",
+        "sizes": {}
+      }
+    ]
+  },
+  "get_looprail_limits": {
+    "run_id": "script",
+    "limits": {}
+  },
+  "get_looprail_operator": {
+    "error": "run script has no operator"
+  },
+  "get_looprail_requests": {
+    "run_id": "script",
+    "requests": []
+  },
+  "get_looprail_state": {
+    "run_id": "script",
+    "session": 1,
+    "values": {
+      "total": 2
+    },
+    "changes": 1,
+    "entries": {
+      "total": {
+        "value": 2,
+        "changes": 1,
+        "writers": [
+          "count"
+        ],
+        "last": {
+          "step": "count",
+          "loop": 1,
+          "op": "set",
+          "name": "total",
+          "at": "2026-12-18T03:06:16.506137436Z"
+        }
+      }
+    },
+    "units": [
+      {
+        "step": "count",
+        "loop": 1,
+        "changes": {
+          "total": 1
+        }
+      }
+    ]
+  },
+  "get_looprail_status": {
+    "runs": [
+      {
+        "run_id": "script",
+        "looprail": "tally",
+        "state": "passed",
+        "started": "2026-11-24T00:00:00Z",
+        "session": 1,
+        "inputs": {
+          "": {}
+        },
+        "end": "passed",
+        "line": "looprail-run: script passed 2/2",
+        "done": 2,
+        "total": 2,
+        "steps": [
+          {
+            "name": "list",
+            "kind": "shell",
+            "status": "passed",
+            "started": "2026-12-18T03:06:16.397152379Z",
+            "finished": "2026-12-18T03:06:16.428638173Z",
+            "elapsed": "0s",
+            "input": "Lists each TODO comment of the folder.",
+            "output": "comments=[src/a.go:1:// TODO one src/a.go:2:// TODO two]",
+            "outputs": {
+              "comments": [
+                "src/a.go:1:// TODO one",
+                "src/a.go:2:// TODO two"
+              ]
+            },
+            "loops": 1,
+            "log": "logs/0001/list~1",
+            "output_log": "steps/list/1/output.log",
+            "start_state": "steps/list/1/start-state.json"
+          },
+          {
+            "name": "count",
+            "kind": "script",
+            "status": "passed",
+            "started": "2026-12-18T03:06:16.471776843Z",
+            "finished": "2026-12-18T03:06:16.516093319Z",
+            "elapsed": "0s",
+            "input": "runtime jq: an inline script [needs list]",
+            "output": "total=2",
+            "outputs": {
+              "total": 2
+            },
+            "loops": 1,
+            "log": "logs/0001/count~1",
+            "output_log": "steps/count/1/output.log",
+            "start_state": "steps/count/1/start-state.json"
+          }
+        ],
+        "pending": [],
+        "states": [
+          {
+            "session": 1,
+            "values": {
+              "total": 2
+            },
+            "changes": 1
+          }
+        ],
+        "last_event": "2026-11-24T23:00:00Z",
+        "exit": 0,
+        "follow": {
+          "terminal": "looprail runs status --watch '/p/.looprail/runs/script'",
+          "browser": "looprail runs status --web '/p/.looprail/runs/script'"
+        },
+        "resumable": false,
+        "dir": "/p/.looprail/runs/script",
+        "logs": "logs",
+        "checkpoint": "checkpoint.json"
+      }
+    ],
+    "cursor": 7,
+    "next": "The run passed. Show the user its steps once more, with the tokens spent and the changes. There is nothing more to call."
+  },
+  "get_looprail_steps": {
+    "run_id": "script",
+    "steps": [
+      {
+        "name": "list",
+        "kind": "shell",
+        "status": "passed",
+        "started": "2026-12-18T03:06:16.397152379Z",
+        "finished": "2026-12-18T03:06:16.428638173Z",
+        "elapsed": "0s",
+        "input": "Lists each TODO comment of the folder.",
+        "output": "comments=[src/a.go:1:// TODO one src/a.go:2:// TODO two]",
+        "outputs": {
+          "comments": [
+            "src/a.go:1:// TODO one",
+            "src/a.go:2:// TODO two"
+          ]
+        },
+        "loops": 1,
+        "log": "logs/0001/list~1",
+        "output_log": "steps/list/1/output.log",
+        "start_state": "steps/list/1/start-state.json"
+      },
+      {
+        "name": "count",
+        "kind": "script",
+        "status": "passed",
+        "started": "2026-12-18T03:06:16.471776843Z",
+        "finished": "2026-12-18T03:06:16.516093319Z",
+        "elapsed": "0s",
+        "input": "runtime jq: an inline script [needs list]",
+        "output": "total=2",
+        "outputs": {
+          "total": 2
+        },
+        "loops": 1,
+        "log": "logs/0001/count~1",
+        "output_log": "steps/count/1/output.log",
+        "start_state": "steps/count/1/start-state.json"
+      }
+    ]
+  }
+}

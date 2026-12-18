@@ -2,9 +2,15 @@ package kinds
 
 import (
 	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -12,6 +18,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/lrp"
 )
 
 // shRuntime is a runtime that runs a script with sh, as the tests' scripts
@@ -83,6 +90,7 @@ func TestAScriptStepFailsSayingWhy(t *testing.T) {
 		{"timeout", "sleep 5", "100ms", false, "timed out after 100ms"},
 		{"two values", "echo '{} {}'", "", false, "printed more than one JSON value"},
 		{"not JSON", "echo hello", "", false, "printed text that is not JSON"},
+		{"text after", "echo '{} garbage'", "", false, "printed text that is not JSON after its JSON value"},
 		{"nothing", "true", "", false, "printed no JSON value"},
 		{"missing", "echo '{}'", "", true, "output n is missing"},
 		{"extra", "echo '{\"n\": 1, \"m\": 2}'", "", true, "output m is not declared"},
@@ -225,4 +233,92 @@ n = { description = "A number.", schema = { type = "integer" } }
 	if got := readFile(t, filepath.Join(runDir, "steps", "s", "1", "count.sh")); got != "echo '{\"n\": 1}'\n" {
 		t.Errorf("the saved script %q", got)
 	}
+}
+
+// The first example of LRP-0047, its state declared, loads as written, runs
+// and sets state.total to the number of issues its input holds. Where
+// python3 is not installed, as in the dev shell, a stand-in on PATH takes
+// its place: it checks it got -I and the example's script, and counts the
+// issues on its stdin as the script does.
+func TestTheFirstScriptExampleOfLRP0047CountsTheIssues(t *testing.T) {
+	set, err := lrp.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var example string
+	for _, p := range set.Proposals() {
+		if p.Number == 47 {
+			if m := regexp.MustCompile("(?s)```toml\n(.*?)```").FindStringSubmatch(p.Body); m != nil {
+				example = m[1]
+			}
+		}
+	}
+	if example == "" {
+		t.Fatal("LRP-0047 has no TOML example")
+	}
+	example = strings.Replace(example, `spec_version = "1.2.7"`, `spec_version = "`+spec.Version+`"`, 1)
+	example += `
+[state.issues]
+description = "The open issues."
+schema = { type = "array", items = { type = "string" } }
+default = ["a", "b", "c"]
+
+[state.total]
+description = "How many issues are open."
+schema = { type = "integer", minimum = 0 }
+`
+	f, err := spec.Parse([]byte(example), spec.Source{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := f.Steps[0].ExternalRuntime; r == nil || !slices.Equal(r.Command, []string{"python3", "-I"}) {
+		t.Fatalf("the step runs on %+v, want the helper runtime", r)
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		self, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		bin := t.TempDir()
+		stub := "#!/bin/sh\nexec '" + self + "' -test.run='^TestPython3Stub$' -test.count=1 -- \"$@\"\n"
+		if err := os.WriteFile(filepath.Join(bin, "python3"), []byte(stub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		t.Setenv("PYTHON3_STUB", "1")
+	}
+	st := &stateStates{dir: t.TempDir()}
+	e := &engine.Engine{File: f, Inputs: map[string]any{}, Runners: Runners(), Observer: st, RunDir: st.dir, Output: io.Discard}
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("exit %d: %+v", code, st.get("count"))
+	}
+	if got := st.last()["total"]; got != int64(3) {
+		t.Errorf("state.total %#v, want 3", got)
+	}
+}
+
+// TestPython3Stub stands in for python3 when the test above finds none: it
+// runs only as that test's runtime command. It prints its result and exits
+// at once, so the test binary's own PASS never reaches stdout.
+func TestPython3Stub(t *testing.T) {
+	if os.Getenv("PYTHON3_STUB") != "1" {
+		t.Skip("run by TestTheFirstScriptExampleOfLRP0047CountsTheIssues")
+	}
+	args := flag.Args()
+	if len(args) != 2 || args[0] != "-I" {
+		fmt.Fprintf(os.Stderr, "args %q, want -I and the script's path\n", args)
+		os.Exit(2)
+	}
+	script, err := os.ReadFile(args[1])
+	if err != nil || !strings.Contains(string(script), `print(json.dumps({"total": len(data["issues"])}))`) {
+		fmt.Fprintf(os.Stderr, "script %q (%v), want the example's\n", script, err)
+		os.Exit(2)
+	}
+	var data struct{ Issues []any }
+	if err := json.NewDecoder(os.Stdin).Decode(&data); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	fmt.Printf("{\"total\": %d}\n", len(data.Issues))
+	os.Exit(0)
 }

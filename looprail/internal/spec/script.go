@@ -1,13 +1,13 @@
 package spec
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
@@ -89,12 +89,17 @@ func (v *validator) script(s *Step) {
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(v.f.Dir, path)
 		}
+		s.ScriptPath = Resolved(path)
 		b, err := os.ReadFile(path)
+		if err != nil && v.f.inherited.continuing {
+			// The run's saved text may stand for it: see UnreadScripts.
+			s.unreadScript = err.Error()
+			break
+		}
 		if err != nil {
 			v.add(s.Field+".file", ruleScriptSource, err.Error())
 			break
 		}
-		s.ScriptPath = Resolved(path)
 		s.ScriptText = string(b)
 		v.f.scripts[s.ScriptPath] = s.ScriptText
 	case strings.TrimSpace(s.Script) == "":
@@ -164,8 +169,6 @@ func (v *validator) scriptRefs(sc scope, field string, value any) {
 		for i, e := range value {
 			v.scriptRefs(sc, fmt.Sprintf("%s[%d]", field, i), e)
 		}
-	case time.Time:
-		v.add(field, ruleScriptInput, "a date or a time is no JSON value; write it as a string")
 	}
 }
 
@@ -208,8 +211,34 @@ func (f *File) UseScripts(saved map[string]string) {
 			if f.scripts == nil {
 				f.scripts = map[string]string{}
 			}
-			s.ScriptText = text
+			s.ScriptText, s.unreadScript = text, ""
 			f.scripts[s.ScriptPath] = text
 		}
 	}
+}
+
+// UnreadScripts reports, as script-source, each script file that could not
+// be read when the file loaded to continue a run (Source.Continuing) and
+// that no saved text, given to UseScripts, stands for, through the
+// looprails the file runs too.
+func (f *File) UnreadScripts() error {
+	var errs Errors
+	for _, s := range f.Steps {
+		if s.Child != nil {
+			if err := s.Child.UnreadScripts(); err != nil {
+				var cerrs Errors
+				errors.As(err, &cerrs)
+				fe := at(s.Field+".looprail", ruleRunInvalid, s.Looprail, err)
+				fe.Looprail, fe.Nested = s.Looprail, cerrs
+				errs = append(errs, fe)
+			}
+		}
+		if s.unreadScript != "" {
+			errs = append(errs, at(s.Field+".file", ruleScriptSource, s.unreadScript))
+		}
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	return errs
 }

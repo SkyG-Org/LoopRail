@@ -21,17 +21,6 @@ func question(id, step string) *model.Request {
 // The steps carry everything a table of them shows: the times, the
 // elapsed time at the answer, the model, the tokens, the brief and the
 // summaries, with the run's total tokens, and a for_each step its items.
-func TestAScriptStepShowsItsRuntimeAndItsLog(t *testing.T) {
-	now := time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)
-	start := now.Add(-time.Minute)
-	s := &model.Step{Name: "count", Kind: "script", Status: model.Running, Started: &start,
-		Input: "runtime helper: tally.py", OutputLog: "steps/count/output.log"}
-	got := stepOutput(s, now, false)
-	if got.Kind != "script" || got.Input != s.Input || got.OutputLog != s.OutputLog {
-		t.Errorf("kind %q input %q log %q", got.Kind, got.Input, got.OutputLog)
-	}
-}
-
 func TestStatusCarriesWhatTheStepTableShowed(t *testing.T) {
 	start := time.Now().Add(-3 * time.Minute)
 	m := &model.Run{Changes: &events.Changes{Added: 4, FilesRead: 2}, Steps: []*model.Step{

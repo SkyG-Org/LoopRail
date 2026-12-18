@@ -1,0 +1,1 @@
+$ grep -rnI TODO src | jq -R -s '{comments: [split("\n")[] | select(length > 0)]}' >>"$LOOPRAIL_OUTPUTS"

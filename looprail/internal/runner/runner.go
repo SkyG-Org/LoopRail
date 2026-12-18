@@ -142,11 +142,19 @@ func FromStdin(path string) bool {
 	return path == "" || path == "-"
 }
 
+// readLooprail reads the looprail as the run loads it: to continue a run,
+// the run's saved text stands for a script file it cannot read now.
 func (o Options) readLooprail(stdin io.Reader) ([]byte, spec.Source, error) {
+	var data []byte
+	var src spec.Source
+	var err error
 	if o.Loaded != nil {
-		return o.Loaded.Data, o.Loaded.Src, o.Loaded.Err
+		data, src, err = o.Loaded.Data, o.Loaded.Src, o.Loaded.Err
+	} else {
+		data, src, err = ReadLooprail(o.Path, stdin)
 	}
-	return ReadLooprail(o.Path, stdin)
+	src.Continuing = o.Mode == flow.Continue
+	return data, src, err
 }
 
 // ReadLooprail reads the looprail at path, or from stdin.
@@ -276,6 +284,7 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 			}
 			// Options.Loaded is the file as it was before the update.
 			if data, src, err = ReadLooprail(opts.Path, nil); err == nil {
+				src.Continuing = opts.Mode == flow.Continue
 				f, err = loadFile(data, src, tel)
 			}
 		}

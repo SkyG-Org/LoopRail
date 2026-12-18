@@ -417,6 +417,10 @@ type Step struct {
 	ScriptPath      string   `toml:"-"`
 	ExternalRuntime *Runtime `toml:"-"`
 	hasInput        bool
+	// unreadScript is why the file a script step names could not be read,
+	// when the file loaded to continue a run, whose saved text stands for
+	// it; "" otherwise.
+	unreadScript string
 
 	Name string `toml:"-"`
 	// Field is how errors name the step: step.code.
@@ -547,10 +551,13 @@ type File struct {
 }
 
 // inheritedNames are the named agents and decision models a looprail passes to
-// the looprails it runs.
+// the looprails it runs, and whether it loaded to continue a run.
 type inheritedNames struct {
 	agents map[string]*NamedAgent
 	models map[string]*DecisionModel
+	// continuing is the Source.Continuing of the looprail that runs this
+	// one.
+	continuing bool
 }
 
 // NamedAgent finds the named agent a step may use by name: the file's own, or
@@ -674,6 +681,11 @@ type Source struct {
 	Path string
 	Dir  string
 	JSON bool
+	// Continuing loads the file to continue a run, which runs each script
+	// file as the run first loaded it (LRP-0047): a script file that cannot
+	// be read now does not fail the load, and File.UnreadScripts reports it
+	// unless the run's saved text stands for it.
+	Continuing bool
 }
 
 // Load reads and validates a looprail file. A .json file is JSON, anything
@@ -706,7 +718,7 @@ type order struct {
 }
 
 func Parse(data []byte, src Source) (*File, error) {
-	return parseWith(data, src, inheritedNames{})
+	return parseWith(data, src, inheritedNames{continuing: src.Continuing})
 }
 
 func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error) {

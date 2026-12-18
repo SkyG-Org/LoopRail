@@ -12,7 +12,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 )
 
-var updateHelp = flag.Bool("update", false, "rewrite testdata/help/*")
+var updateHelp = flag.Bool("update", false, "rewrite testdata/help/* and testdata/statusline/script.txt")
 
 // helpGoldens is where the help goldens live: one plain and one coloured
 // file for the overview and for each node that is not hidden.

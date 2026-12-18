@@ -527,18 +527,25 @@ func (v *validator) readBrief(field, path string) (string, bool) {
 
 // Resolved is p made absolute with its symlinks resolved, so a folder
 // reached through a symlink and through its real path give the same path.
-// It is filepath.Abs of p when p cannot be resolved, such as when it is
-// gone, and p cleaned when even that fails. Compare paths and key by them
+// When p is gone, its nearest folder that is not is resolved and the rest
+// of p joined to it, so a file keeps its path once it is removed. It is p
+// cleaned when p cannot be made absolute. Compare paths and key by them
 // with it, but show and record the path as it was typed.
 func Resolved(p string) string {
 	abs, err := filepath.Abs(p)
 	if err != nil {
 		return filepath.Clean(p)
 	}
-	if real, err := filepath.EvalSymlinks(abs); err == nil {
-		return real
+	for dir, rest := abs, ""; ; {
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(real, rest)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return abs
+		}
+		rest, dir = filepath.Join(filepath.Base(dir), rest), parent
 	}
-	return abs
 }
 
 // parseIdleLimit is bgtask.ParseLimit under a name of its own: the rules

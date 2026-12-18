@@ -27,7 +27,6 @@ func TestScriptLoadRules(t *testing.T) {
 		{"env in input", scriptTop + scriptStep + "script = \"x\"\ninput = { a = [\"{{ env.TOKEN }}\"] }\n" + helper, "script-input", "step.count.input.a[0]"},
 		{"unknown input", scriptTop + scriptStep + "script = \"x\"\ninput = \"{{ inputs.nope }}\"\n" + helper, "script-input", "step.count.input"},
 		{"unneeded step", scriptTop + "\n[[step.a]]\nkind = \"shell\"\ndescription = \"A.\"\nrun = [\"true\"]\n" + scriptStep + "script = \"x\"\ninput = { s = \"{{ steps.a.status }}\" }\n" + helper, "script-input", "step.count.input.s"},
-		{"date in input", scriptTop + scriptStep + "script = \"x\"\ninput = { d = 2026-01-02 }\n" + helper, "script-input", "step.count.input.d"},
 		{"runtime name", scriptTop + "\n[[step.count]]\nkind = \"script\"\ndescription = \"Counts.\"\nruntime = \"a}\"\nscript = \"x\"\n\n[runtimes.\"a}\"]\ncommand = [\"x\"]\n", "runtimes-name", `runtimes."a}"`},
 		{"no command", scriptTop + scriptStep + "script = \"x\"\n\n[runtimes.helper]\n", "runtimes-table", "runtimes.helper.command"},
 		{"other key", scriptTop + scriptStep + "script = \"x\"\n" + helper + "cwd = \"/\"\n", "runtimes-table", "runtimes.helper.cwd"},
@@ -59,6 +58,9 @@ func TestInputDecodesByKind(t *testing.T) {
 	}
 	if in, ok := f.Steps[0].ScriptInput.([]any); !ok || len(in) != 3 {
 		t.Errorf("input %#v, want the list as written", f.Steps[0].ScriptInput)
+	}
+	if _, err := parse(t, scriptTop+scriptStep+"script = \"x\"\ninput = { d = 2026-01-02 }\n"+helper); err != nil {
+		t.Errorf("a date in input: %v, want it to load", err)
 	}
 	human := scriptTop + "\n[[step.h]]\nkind = \"human\"\ndescription = \"Asks.\"\nask = \"?\"\n"
 	if _, err := parse(t, human+"input = { kind = \"text\", nope = 1 }\n"); err == nil || !strings.Contains(err.Error(), `step.h.input.nope: "nope" is not a field of input`) {

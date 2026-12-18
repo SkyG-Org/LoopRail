@@ -1,0 +1,19 @@
+{"event":"design","looprail":"tally","description":"Lists the TODO comments of a folder, then counts them with a script.","path":"/w/tally.toml","state":[{"name":"total","description":"How many TODO comments the folder holds.","schema":{"minimum":0,"type":"integer"}}],"steps":[{"step":"list","kind":"shell","description":"Lists each TODO comment of the folder."},{"step":"count","kind":"script","description":"Counts the comments.","needs":["list"],"takes":[{"step":"list","output":"comments"}],"runtime":"jq"}]}
+{"event":"run","state":"starting"}
+{"event":"run","state":"starting","dir":"/w/001/tally","logs":"logs","checkpoint":"checkpoint.json"}
+{"event":"run","state":"starting","dir":"/w/001/tally","logs":"logs","checkpoint":"checkpoint.json","controls":true}
+{"event":"run","state":"running","dir":"/w/001/tally","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}},"controls":true}
+{"event":"state","run":"","values":{"total":0}}
+{"event":"limits","limits":{"shell":{"in_use":1}}}
+{"event":"step","step":"list","status":"running","loops":1,"started_at":"2026-12-18T03:06:16.397152379Z","input":"Lists each TODO comment of the folder.","log":"logs/0001/list~1","output_log":"steps/list/1/output.log","start_state":"steps/list/1/start-state.json"}
+{"event":"step","step":"count","status":"pending","loops":0,"input":"runtime jq: an inline script [needs list]"}
+{"event":"step","step":"list","status":"running","loops":1,"started_at":"2026-12-18T03:06:16.397152379Z","input":"Lists each TODO comment of the folder.","files":{"commands":["grep -rnI TODO src | jq -R -s '{comments: [split(\"\\n\")[] | select(length \u003e 0)]}' \u003e\u003e\"$LOOPRAIL_OUTPUTS\""]},"log":"logs/0001/list~1","output_log":"steps/list/1/output.log","start_state":"steps/list/1/start-state.json"}
+{"event":"step","step":"list","status":"passed","loops":1,"started_at":"2026-12-18T03:06:16.397152379Z","finished_at":"2026-12-18T03:06:16.428638173Z","input":"Lists each TODO comment of the folder.","output":"comments=[src/a.go:1:// TODO one src/a.go:2:// TODO two]","files":{"commands":["grep -rnI TODO src | jq -R -s '{comments: [split(\"\\n\")[] | select(length \u003e 0)]}' \u003e\u003e\"$LOOPRAIL_OUTPUTS\""]},"log":"logs/0001/list~1","output_log":"steps/list/1/output.log","start_state":"steps/list/1/start-state.json","outputs":{"comments":["src/a.go:1:// TODO one","src/a.go:2:// TODO two"]}}
+{"event":"step","step":"count","status":"running","loops":1,"started_at":"2026-12-18T03:06:16.471776843Z","input":"runtime jq: an inline script [needs list]","log":"logs/0001/count~1","output_log":"steps/count/1/output.log","start_state":"steps/count/1/start-state.json"}
+{"event":"step","step":"count","status":"running","loops":1,"started_at":"2026-12-18T03:06:16.471776843Z","input":"runtime jq: an inline script [needs list]","files":{"commands":["jq -c -f /w/001/tally/steps/count/1/script"]},"log":"logs/0001/count~1","output_log":"steps/count/1/output.log","start_state":"steps/count/1/start-state.json"}
+{"event":"state","run":"","values":{"total":2},"change":{"step":"count","loop":1,"op":"set","name":"total","at":"2026-12-18T03:06:16.506137436Z"}}
+{"event":"step","step":"count","status":"passed","loops":1,"started_at":"2026-12-18T03:06:16.471776843Z","finished_at":"2026-12-18T03:06:16.516093319Z","input":"runtime jq: an inline script [needs list]","output":"total=2","files":{"commands":["jq -c -f /w/001/tally/steps/count/1/script"]},"log":"logs/0001/count~1","output_log":"steps/count/1/output.log","start_state":"steps/count/1/start-state.json","outputs":{"total":2}}
+{"event":"run","state":"running","dir":"/w/001/tally","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}}}
+{"event":"limits","limits":{"script":{"in_use":0},"shell":{"in_use":0}}}
+{"event":"run","state":"done","dir":"/w/001/tally","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}}}
+{"event":"done","exit":0,"end":"passed"}

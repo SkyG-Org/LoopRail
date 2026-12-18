@@ -172,7 +172,7 @@ var (
 
 	ruleScriptSource   = rules.New(rules.Scripts, "script-source", "A script step sets neither or both of `script` and `file`, sets a blank `script`, or names a `file` that cannot be read.", "%s")
 	ruleScriptRuntime  = rules.New(rules.Scripts, "script-runtime", "A script step's `runtime` names neither a `[runtimes.<name>]` of the file nor a builtin runtime looprail provides.", "%q is neither a [runtimes.<name>] of this file nor a builtin runtime; %s")
-	ruleScriptInput    = rules.New(rules.Scripts, "script-input", "A script step's `input` references `env`, an unknown name, or a step it does not need, or holds a date or a time, which is no JSON value.", "%s")
+	ruleScriptInput    = rules.New(rules.Scripts, "script-input", "A script step's `input` references `env`, an unknown name, or a step it does not need.", "%s")
 	ruleRuntimesName   = rules.New(rules.Scripts, "runtimes-name", "A runtime's name is empty or holds `\"`, `{` or `}`, or is the name of a builtin runtime.", "%s")
 	ruleRuntimesTable  = rules.New(rules.Scripts, "runtimes-table", "A `[runtimes.<name>]` has no `command`, holds another key, or its `command` is no list of strings with a non-blank first string.", "%s")
 	ruleRuntimesUnused = rules.New(rules.Scripts, "runtimes-unused", "No script step of the file names a `[runtimes.<name>]`.", "no script step names the runtime %q")

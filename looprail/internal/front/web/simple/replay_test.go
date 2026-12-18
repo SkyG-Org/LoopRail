@@ -3,6 +3,7 @@ package simple
 import (
 	"bufio"
 	"compress/gzip"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -47,8 +48,27 @@ func replayEdited(t *testing.T, name string, until stop, edit edit) *replay {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return replayFrom(t, name, gz, until, edit)
+}
+
+// replayParity is replayRun of the recorded run name of
+// front/parity/testdata, whose events.jsonl is not compressed.
+func replayParity(t *testing.T, name string, until stop) *replay {
+	t.Helper()
+	f, err := os.Open(filepath.Join("..", "..", "parity", "testdata", name, "events.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	return replayFrom(t, name, f, until, nil)
+}
+
+// replayFrom applies the events of the recorded run name that src holds,
+// as replayEdited says.
+func replayFrom(t *testing.T, name string, src io.Reader, until stop, edit edit) *replay {
+	t.Helper()
 	r := &replay{run: model.New()}
-	sc := bufio.NewScanner(gz)
+	sc := bufio.NewScanner(src)
 	sc.Buffer(make([]byte, 0, 1<<20), 1<<22)
 	for sc.Scan() {
 		line, err := events.Decode(sc.Bytes())
