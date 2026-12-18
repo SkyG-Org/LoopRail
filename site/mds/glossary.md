@@ -7,7 +7,7 @@ This page defines the words the other pages use, each once, and links to where t
 | Term | Means | Set out in |
 | ---- | ----- | ---------- |
 | <a id="looprail"></a>Looprail | A file of steps that a runner executes in order. It is TOML, or JSON. | [The format](../../docs/LRPS/README.md) |
-| <a id="step"></a>Step | One unit of work in a looprail, written as `[[step.<name>]]`. Its kind says what it does: a shell command, an agent, a person, a call, another looprail, or a wait for something outside the run, such as a file to appear. | [Steps](../../docs/LRPS/steps.md) |
+| <a id="step"></a>Step | One unit of work in a looprail, written as `[[step.<name>]]`. Its kind says what it does: a shell command, a short script over JSON, an agent, a person, a call, another looprail, or a wait for something outside the run, such as a file to appear. | [Steps](../../docs/LRPS/steps.md) |
 | <a id="gate"></a>Gate | A step that passes or rejects the work: a `shell-gate` by its command's exit code, an `agent-gate` by an agent's verdict. A rejection fails the step, unless `on_fail` sends the run somewhere. | [Kinds](../../docs/LRPS/steps.md#kinds) |
 | <a id="agent-gate"></a>Agent-gate | A gate whose verdict an agent gives, and which changes nothing. It passes when the verdict equals its `accept`. | [`agent-gate` steps](../../docs/LRPS/kinds/agent-gate.md) |
 | <a id="harness"></a>Harness | The agent program looprail starts for an agent step, such as Claude Code or Codex, through its ACP adapter. | [Agents](../../docs/LRPS/agents.md) |

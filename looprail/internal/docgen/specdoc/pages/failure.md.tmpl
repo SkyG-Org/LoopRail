@@ -8,14 +8,14 @@ A step fails when:
 
 A failed command's error ends with the end of its output.
 
-A shell, shell-gate, api or wait step with `retries` first runs again by itself, as [Timeouts and retries](#timeouts-and-retries) says. Only the failure of its last attempt goes on. `on_fail` handles a failure first, then `failover`. That order lets the file's own loop, such as a coder fixing what a check found, try first, and leaves a new session or a person for what the loop could not fix.
+A shell, shell-gate, script, api or wait step with `retries` first runs again by itself, as [Timeouts and retries](#timeouts-and-retries) says. Only the failure of its last attempt goes on. `on_fail` handles a failure first, then `failover`. That order lets the file's own loop, such as a coder fixing what a check found, try first, and leaves a new session or a person for what the loop could not fix.
 
 ## Timeouts and retries
 
-A `shell`, `shell-gate`, `api` or `wait` step may cap how long it takes with `timeout`, and run again by itself with `retries` and `retry_delay`. No other kind has these fields: an agent step has `idle_limit` instead.
+A `shell`, `shell-gate`, `script`, `api` or `wait` step may cap how long it takes with `timeout`, and run again by itself with `retries` and `retry_delay`. No other kind has these fields: an agent step has `idle_limit` instead.
 
-- **An attempt** is one full run of the step: all of `run` from its first entry, one request, or one wait on its condition. A step makes up to `retries + 1` of them, and the last one's result is the step's.
-- **`timeout`** caps one attempt, from when it starts, after the step took its slot if it takes one. It covers every entry of `run` together, the whole request, from connecting to reading the answer, or the whole wait.
+- **An attempt** is one full run of the step: all of `run` from its first entry, one run of a script, one request, or one wait on its condition. A step makes up to `retries + 1` of them, and the last one's result is the step's.
+- **`timeout`** caps one attempt, from when it starts, after the step took its slot if it takes one. It covers every entry of `run` together, the whole script, the whole request, from connecting to reading the answer, or the whole wait.
 - **A timed-out command** is stopped together with the processes it started. It is first asked to exit and given a short grace period to clean up, then killed if it has not exited. The commands after it in `run` do not run. Stopping a run or a step by hand does not wait for it.
 - **A timeout is no exit code.** `accept_exit` cannot accept it, and a timed-out gate failed rather than rejected.
 - **A failed attempt** is one whose command exits non-zero, or outside `accept_exit` on a gate, is killed, cannot start or times out, or whose request cannot be sent, drops, times out or answers outside 2xx, a redirect included. A wait's attempt fails when it times out or its condition reports a failure, and `until.api` keeps waiting through the answers it names as "not yet". A gate's rejection is retried, and its `accepted` is the last attempt's.

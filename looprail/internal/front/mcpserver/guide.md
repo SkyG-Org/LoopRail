@@ -108,7 +108,7 @@ Each part of a run is also a resource, JSON a client can list, read and subscrib
 | `looprail://run/<id>/operator/turns/<n>` | One turn, by the number of its folder `operator/turns/<n>` or by its id, with its transcript. |
 | `looprail://run/<id>/trail` | The trail's newest records. |
 | `looprail://run/<id>/logs/<step>` | The newest records of a step's log folder, or an item's. |
-| `looprail://run/<id>/output/<step>` | The end of a shell step's output log, or an item's, as plain text. |
+| `looprail://run/<id>/output/<step>` | The end of a shell or script step's output log, or an item's, as plain text. |
 | `looprail://run/<id>/events` | The run as a brief status gives it, with its last events, the JSON of `get_looprail_events` with its `run_id`. |
 | `looprail://run/<id>/limits` | The limit slots the run holds and waits for. |
 | `looprail://run/<id>/inputs` | Each run with inputs, the run's own and each looprail step's run's, by its prefix, with its inputs' names and the size of each value. |
@@ -139,7 +139,7 @@ Each part of a run also has a tool, for a client that only uses tools. Each take
 | `get_looprail_operator` | The operator's state and note, its status updates, and its turns queued, running and ended; `turn` gives one turn with its transcript. |
 | `get_looprail_trail` | A page of the trail's records, oldest first, of one `step` or `item` or of all. With no `after`, the newest; with `after`, a record's id, the records just after it, and `after` in the answer names the next page. |
 | `get_looprail_logs` | The newest `n` records of a step's latest log folder, or an item's, or of the whole run, with the log folder. |
-| `get_looprail_output` | A shell step's output log: its end, or with `from`, a byte offset, only what follows it. `next` is the `from` that gives what is written after this answer. |
+| `get_looprail_output` | A shell or script step's output log: its end, or with `from`, a byte offset, only what follows it. `next` is the `from` that gives what is written after this answer. |
 | `get_looprail_limits` | The limit slots the run holds and waits for. |
 | `get_looprail_inputs` | The index of the inputs of the run and of each looprail step's run: each `prefix` with the size of each input. `prefix` gives one run's values whole. |
 
