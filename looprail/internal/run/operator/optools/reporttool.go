@@ -1,6 +1,7 @@
 package optools
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -41,7 +42,7 @@ type reportPlace struct {
 }
 
 type reportFocus struct {
-	Shape  string        `json:"shape" jsonschema:"fact, flow, items, loop, fork or scene."`
+	Shape  string        `json:"shape" jsonschema:"fact, flow, items, loop, fork or scene; or none, with no other field, to clear the picture of your last report."`
 	Why    string        `json:"why,omitempty" jsonschema:"Why this picture says more than the sentence, at most 100 characters."`
 	Ref    string        `json:"ref,omitempty" jsonschema:"fact: the step its value is of; loop and fork: the gate, a step with on_fail."`
 	Value  string        `json:"value,omitempty" jsonschema:"fact: one token and nothing else, as {clock:REF}, {count:REF} or {waited:REQUEST}."`
@@ -71,7 +72,7 @@ type reportAgent struct {
 	Doing   string     `json:"doing,omitempty" jsonschema:"What it is doing, in your words, at most 140 characters: never its newest line again."`
 	Next    string     `json:"next,omitempty" jsonschema:"What comes next, at most 160 characters."`
 	Pin     *reportPin `json:"pin,omitempty" jsonschema:"One line of its log to pick out, only when it is the news."`
-	QuietOK string     `json:"quiet_ok,omitempty" jsonschema:"How long it may stay quiet before the page asks a person to look, 1m to 15m, as 5m. Stays until a later report changes it."`
+	QuietOK string     `json:"quiet_ok,omitempty" jsonschema:"How long it may stay inside one tool call with no result, or with no record yet, before the page asks a person to look, 1m to 15m, as 5m. Stays until a later report changes it."`
 	Plan    []string   `json:"plan,omitempty" jsonschema:"The parts of its work, only when the agent named them itself, in its own words."`
 	At      int        `json:"at,omitempty" jsonschema:"The part of plan it is on, from 0."`
 }
@@ -89,7 +90,7 @@ type reportPostIn struct {
 	Matters   string       `json:"matters,omitempty" jsonschema:"In your first report: what a person cares about in this run, at most 140 characters. Stays until a later report changes it."`
 	Now       string       `json:"now" jsonschema:"One sentence of what the run does now, at most 140 characters. No digit: write a token, as {clock:REF}, for any state, count, clock or round."`
 	Because   string       `json:"because,omitempty" jsonschema:"One sentence, at most 200 characters, only for what the page does not show: the cause, the risk."`
-	Focus     *reportFocus `json:"focus,omitempty" jsonschema:"One picture, only when it says more than the sentence, with why. Stays until a later report changes it, at most once per gen.redraw_every_minutes."`
+	Focus     *reportFocus `json:"focus,omitempty" jsonschema:"One picture, only when it says more than the sentence, with why. Stays until a later report changes it, or clears it with the shape none, at most once per gen.redraw_every_minutes."`
 	Agent     *reportAgent `json:"agent,omitempty" jsonschema:"The live agent step the page shows, and what it is doing in your words."`
 	Attention []reportNote `json:"attention,omitempty" jsonschema:"A note on a row of What asks you: an open request, a stall or a failed step; on a request only with a lean."`
 	More      []string     `json:"more,omitempty" jsonschema:"At most 2 earlier pictures of this run to keep one click away, as shape:ref, as items:<step>."`
@@ -100,7 +101,7 @@ func (s *Server) reportTools() []tool {
 		{"run.outline", typed(s.outline),
 			"This run as a tree, the words a progress report takes its nouns from: the looprail's name and description, each step with its ref, kind, status, round, send-backs and description, a for_each step's item counts and item labels, a looprail step's looprail with its name, description and steps, the names of the run's inputs, outputs and state keys, and the open requests with their option ids. Looprail steps and for_each steps that passed are folded to one line unless open names them. Every ref is written as a report copies it."},
 		{"report.post", typed(s.reportPost),
-			"Post the Gen view's report: one sentence of what the run does now, at most one picture, the live agent step in your words, and notes on what asks a person. What it leaves out of matters, focus and the agent's ref, as and quiet_ok stays from your last report. It refuses what breaks a rule and says what to fix, holds a new picture that comes too soon after the last, and answers with the live steps the page does not draw. Post nothing when your last report is still true."},
+			"Post the Gen view's report: one sentence of what the run does now, at most one picture, the live agent step in your words, and notes on what asks a person. What it leaves out of matters, focus and the agent's ref, as and quiet_ok stays from your last report. A focus of the shape none clears the picture. It refuses what breaks a rule and says what to fix, holds a new or cleared picture that comes too soon after the last, and answers with the live steps the page does not draw. Post nothing when your last report is still true."},
 	}
 }
 
@@ -203,7 +204,7 @@ func (s *Server) reportPost(_ context.Context, in reportPostIn) (any, error) {
 	values := &gen.Values{Find: gen.NewFinder(snap), Run: snap.Run, Now: now, Logs: agentLog, Waits: snap.Waits}
 	rep.Said = gen.Plain(values.Fill(rep.Now))
 	if last != nil {
-		rep.Earlier = append(slices.Clone(last.Earlier), gen.Said{Now: cmpOr(last.Said, last.Now), At: last.Posted})
+		rep.Earlier = append(slices.Clone(last.Earlier), gen.Said{Now: cmp.Or(last.Said, last.Now), At: last.Posted})
 		if n := len(rep.Earlier); n > gen.MostEarlier {
 			rep.Earlier = rep.Earlier[n-gen.MostEarlier:]
 		}
@@ -243,20 +244,13 @@ func carried(rep gen.Report, last *gen.Report) []string {
 	if rep.Matters == "" && last.Matters != "" {
 		out = append(out, "matters")
 	}
-	if rep.Focus == nil && last.Focus != nil {
+	if rep.Focus == nil && !rep.Cleared && last.Focus != nil {
 		out = append(out, "focus, a "+last.Focus.Shape)
 	}
 	if la := last.Agent; la != nil && la.Ref != "" && (rep.Agent == nil || rep.Agent.Ref == "" || rep.Agent.Ref == la.Ref) {
 		out = append(out, "agent.ref "+la.Ref)
 	}
 	return out
-}
-
-func cmpOr(a, b string) string {
-	if a == "" {
-		return b
-	}
-	return a
 }
 
 // agentLogs reads what the log of each step says, by its name in the
@@ -309,29 +303,36 @@ func (s *Server) reports() ([]gen.Report, error) {
 }
 
 // redraw applies the redraw rule to rep, posted at now after last: a
-// report whose picture differs from last's redraws the page, which it may
-// only once every seconds after the report that last did, the first
-// included; a first picture after a report with none is never held. A
-// redraw that comes too soon keeps last's picture, and what it says is the
-// answer's held. Every report notes in Drawn when its picture was first
-// posted.
+// report whose picture differs from last's redraws the page, a clear
+// included, which it may only once every seconds after the report that
+// last did. Until the run's first picture the page drew none, so that
+// picture is never held; once one was drawn, a picture after a clear is
+// held like any other. A redraw that comes too soon keeps last's picture,
+// or none, and what it says is the answer's held. Every report notes in
+// Drawn when the page last redrew, zero while it never drew a picture.
 func redraw(rep *gen.Report, last *gen.Report, every time.Duration, now time.Time) string {
 	if last == nil {
-		rep.Drawn = now
+		if rep.Focus != nil {
+			rep.Drawn = now
+		}
 		return ""
 	}
 	drawn := last.Drawn
-	if drawn.IsZero() {
+	if drawn.IsZero() && last.Focus != nil {
 		drawn = last.Posted
 	}
 	if !rep.Redraws(*last) {
 		rep.Drawn = drawn
 		return ""
 	}
-	if wait := drawn.Add(every).Sub(now); every > 0 && wait > 0 && last.Focus != nil {
+	if wait := drawn.Add(every).Sub(now); every > 0 && wait > 0 && !drawn.IsZero() {
+		kept := "the picture of your last report"
+		if last.Focus == nil {
+			kept = "no picture, as your last report cleared it"
+		}
 		rep.Focus, rep.Drawn = last.Focus, drawn
-		return fmt.Sprintf("the redraw was held: the page keeps the picture of your last report, and a new one is allowed in %s, at %s; the rest of your report was saved",
-			wait.Round(time.Second), drawn.Add(every).UTC().Format("15:04:05 UTC"))
+		return fmt.Sprintf("the redraw was held: the page keeps %s, and a new one is allowed in %s, at %s; the rest of your report was saved",
+			kept, wait.Round(time.Second), drawn.Add(every).UTC().Format("15:04:05 UTC"))
 	}
 	rep.Drawn = now
 	return ""
@@ -373,12 +374,13 @@ func AgentLines(dir, key string, since time.Time, most int) (lines []string, lef
 	return lines, left, nil
 }
 
-// Report and Focus are a progress report and its picture, and
-// DefaultQuietOK the default of gen.quiet_ok_minutes, which the operator's
-// report turns read through this package, as report.post checks them.
+// Report, Focus and Agent are a progress report, its picture and its
+// agent step, which the operator's report turns read through this
+// package, as report.post checks them.
 type (
 	Report = gen.Report
 	Focus  = gen.Focus
+	Agent  = gen.Agent
 )
 
 // DefaultQuietOK is how long a live agent step may stay quiet when no

@@ -18,6 +18,9 @@ const (
 	ShapeLoop  = "loop"
 	ShapeFork  = "fork"
 	ShapeScene = "scene"
+	// ShapeNone is the shape a report gives focus to clear the picture
+	// of the last: the page then draws none.
+	ShapeNone = "none"
 )
 
 // Shapes are the shapes of a picture, and the fields each needs beside
@@ -124,8 +127,28 @@ func (f *Focus) Shows(key string) bool {
 	return false
 }
 
-// focus checks the report's one picture.
-func (c *checker) focus(raw json.RawMessage) *Focus {
+// focus checks the report's one picture, and says whether the report
+// cleared the last one's: a focus of the shape none, which holds nothing
+// else.
+func (c *checker) focus(raw json.RawMessage) (*Focus, bool) {
+	var m map[string]json.RawMessage
+	if raw == nil || json.Unmarshal(raw, &m) != nil || m == nil {
+		return c.picture(raw), false
+	}
+	var shape string
+	if json.Unmarshal(m["shape"], &shape) != nil || strings.TrimSpace(shape) != ShapeNone {
+		return c.picture(raw), false
+	}
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		if k != "shape" && k != "why" {
+			c.drop("focus.%s: a focus of the shape none clears the picture and holds nothing else", k)
+		}
+	}
+	return nil, true
+}
+
+// picture checks the report's one picture of one of the Shapes.
+func (c *checker) picture(raw json.RawMessage) *Focus {
 	if raw == nil || string(raw) == "null" {
 		return nil
 	}
@@ -137,7 +160,7 @@ func (c *checker) focus(raw json.RawMessage) *Focus {
 	f := &Focus{Shape: c.ref(m["shape"], "focus.shape")}
 	need, ok := Shapes[f.Shape]
 	if !ok {
-		c.wrong("focus.shape: %q is none of fact, flow, items, loop, fork or scene", f.Shape)
+		c.wrong("focus.shape: %q is none of fact, flow, items, loop, fork or scene, nor none to clear the picture", f.Shape)
 		return nil
 	}
 	for _, k := range slices.Sorted(maps.Keys(m)) {

@@ -49,8 +49,31 @@ func TestTheLogOfAnAgentStep(t *testing.T) {
 	if am := a.Amber(testAt); am != MinQuiet {
 		t.Errorf("amber past %s", am)
 	}
+	// Silent counts only inside a call with no result, or before any record.
+	if s := a.Silent(testAt.Add(2*time.Minute), testAt); s != 93*time.Second {
+		t.Errorf("silent inside its call for %s", s)
+	}
+	if s := (*Activity)(nil).Silent(testAt.Add(2*time.Minute), testAt); s != 2*time.Minute {
+		t.Errorf("silent with no record for %s", s)
+	}
+	a.Add(1, Sign{Seq: 17, At: testAt.Add(30 * time.Second), Kind: SignResult, Block: "16"})
+	if s := a.Silent(testAt.Add(10*time.Minute), testAt); s != 0 || a.OpenCall() != nil {
+		t.Errorf("past its call's result, silent for %s", s)
+	}
+	// Two calls side by side: the result of the first leaves the second
+	// open, so the step stays silent from its newest record.
+	a.Add(1, Sign{Seq: 18, At: testAt.Add(31 * time.Second), Kind: SignCall, Block: "18", Tool: "Read"})
+	a.Add(1, Sign{Seq: 19, At: testAt.Add(32 * time.Second), Kind: SignCall, Block: "19", Tool: "Bash"})
+	a.Add(1, Sign{Seq: 20, At: testAt.Add(33 * time.Second), Kind: SignResult, Block: "18"})
+	if s, c := a.Silent(testAt.Add(10*time.Minute), testAt), a.OpenCall(); s != 10*time.Minute-33*time.Second || c == nil || c.Tool != "Bash" {
+		t.Errorf("a call left open beside another: silent for %s, open %+v", s, c)
+	}
+	a.Add(1, Sign{Seq: 21, At: testAt.Add(34 * time.Second), Kind: SignResult, Block: "19"})
+	if s := a.Silent(testAt.Add(10*time.Minute), testAt); s != 0 {
+		t.Errorf("past both results, silent for %s", s)
+	}
 	a.Add(2, Sign{Seq: 40, At: testAt.Add(5 * time.Minute), Kind: SignThought, Block: "40", Text: "Again."})
-	if len(a.Quotes) != 1 || a.Before != 22*time.Second || a.Loop != 2 {
+	if len(a.Quotes) != 1 || a.Before != 29*time.Second || a.Loop != 2 {
 		t.Errorf("a later round starts again: %+v", a)
 	}
 	for s, want := range map[string]bool{"Reading.": true, "`go test` passes": true, "{\"a\":1}": false, "[1, 2]": false, "and then": false} {

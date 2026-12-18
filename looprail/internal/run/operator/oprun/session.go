@@ -375,10 +375,7 @@ func (o *Operator) run(id laneID, s *session, j *job) *session {
 		res = o.settle(j, res)
 		o.closeTurn(j, res)
 		j.finish(res)
-		// A session whose prompt was cancelled is not kept: its harness may
-		// read that prompt's session/cancel after the next prompt went out,
-		// and cancel the next one instead.
-		if o.lanes[id].fresh || res.cancelled && res.turn != nil {
+		if o.lanes[id].fresh {
 			s.close()
 			return nil
 		}

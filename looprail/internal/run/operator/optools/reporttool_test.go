@@ -224,9 +224,32 @@ func TestReportPostHoldsARedrawThatComesTooSoon(t *testing.T) {
 	if held := redraw(&same, &first, 3*time.Minute, at.Add(time.Minute)); held != "" || !same.Drawn.Equal(at) {
 		t.Errorf("a revision on the same picture: %q, %+v", held, same)
 	}
-	none := gen.Report{V: gen.Version, Now: "e", Posted: at, Drawn: at}
+	none := gen.Report{V: gen.Version, Now: "e", Posted: at}
+	if redraw(&none, nil, 3*time.Minute, at); !none.Drawn.IsZero() {
+		t.Errorf("a first report with no picture notes a redraw at %s", none.Drawn)
+	}
 	rep := gen.Report{V: gen.Version, Now: "f", Focus: draft}
 	if held := redraw(&rep, &none, 3*time.Minute, at.Add(time.Minute)); held != "" || rep.Focus != draft {
 		t.Errorf("a first picture after a report with none is held: %q", held)
+	}
+	cleared := gen.Report{V: gen.Version, Now: "e", Cleared: true}
+	cleared.Carry(&first)
+	if held := redraw(&cleared, &first, 3*time.Minute, at.Add(3*time.Minute)); held != "" || cleared.Focus != nil {
+		t.Fatalf("a clear after the interval: held %q, %+v", held, cleared)
+	}
+	again := gen.Report{V: gen.Version, Now: "f", Focus: review}
+	if held := redraw(&again, &cleared, 3*time.Minute, at.Add(4*time.Minute)); !strings.Contains(held, "cleared") || again.Focus != nil {
+		t.Errorf("a picture a minute after a clear: held %q, %+v", held, again)
+	}
+	for _, c := range []struct {
+		after time.Duration
+		held  bool
+	}{{time.Minute, true}, {3 * time.Minute, false}} {
+		clear := gen.Report{V: gen.Version, Now: "g", Cleared: true}
+		clear.Carry(&first)
+		held := redraw(&clear, &first, 3*time.Minute, at.Add(c.after))
+		if c.held && (held == "" || clear.Focus != draft) || !c.held && (held != "" || clear.Focus != nil) {
+			t.Errorf("a picture cleared %s after: held %q, focus %+v", c.after, held, clear.Focus)
+		}
 	}
 }

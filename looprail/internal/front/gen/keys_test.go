@@ -45,7 +45,7 @@ func TestOverALimitIsRefusedThenCut(t *testing.T) {
 // warned of; a token is refused unless it is one of Tokens on a part of
 // the run.
 func TestTheOperatorTypesNoNumber(t *testing.T) {
-	for _, now := range []string{"Part 2 of 5 is done", "Waited 10 minutes", "Review round 3"} {
+	for _, now := range []string{"Part 2 of 5 is done", "Waited 10 minutes", "Review round 3", "On round-3", "Pass -3 failed", "Draft.2 is out", "Scaled x10", "The LRP-0046 draft waits", "Fixing #12b"} {
 		res := checkWith(t, `{"v": 3, "now": "`+now+`"}`, Options{Refuse: true})
 		if !strings.Contains(refusals(res), "types a number") {
 			t.Errorf("%q: refusals %q", now, res.Refusals)
@@ -54,7 +54,7 @@ func TestTheOperatorTypesNoNumber(t *testing.T) {
 			t.Errorf("%q on the last try: %+v", now, res)
 		}
 	}
-	for _, now := range []string{"Part {count:work} is done after {clock:work}", "Fixing #123 in `v2.go`", "The LRP-0046 draft waits", "Waiting on {waited:q1}"} {
+	for _, now := range []string{"Part {count:work} is done after {clock:work}", "Fixing #123 in `v2.go`", "The `LRP-0046` draft waits", "Waiting on {waited:q1}"} {
 		if res := checkWith(t, `{"v": 3, "now": "`+now+`"}`, Options{Refuse: true}); len(res.Refusals) > 0 || res.Report.Now != now {
 			t.Errorf("%q: refusals %q", now, res.Refusals)
 		}
@@ -144,6 +144,11 @@ func TestWhatCarriesOver(t *testing.T) {
 	r.Carry(last)
 	if r.Agent.As != "" || r.Agent.QuietOK != "" {
 		t.Errorf("another step keeps %+v", r.Agent)
+	}
+	r = Report{V: Version, Now: "New", Cleared: true}
+	r.Carry(last)
+	if r.Focus != nil {
+		t.Errorf("a cleared picture carried %+v", r.Focus)
 	}
 }
 

@@ -187,15 +187,25 @@ func TestWhatIsOffThePicture(t *testing.T) {
 		"edition/langs[0]/parts[1]/set":   false,
 		"plan":                            false,
 	} {
-		if got := r.Draws(key); got != want {
+		if got := r.Draws(key, ""); got != want {
 			t.Errorf("Draws(%s) = %v", key, got)
 		}
 	}
 	if off := r.OffPicture(snap); len(off) != 2 {
 		t.Errorf("off the picture: %d", len(off))
 	}
+	// With no picture the agent card draws one of the four writing parts:
+	// the one the report names, else the longest running, never off.
+	for _, ref := range []string{"", "edition/langs[1]/parts[1]/write"} {
+		r = Report{Agent: &Agent{Ref: ref}}
+		shown, _ := AgentOf(snap, ref)
+		off := r.OffPicture(snap)
+		if len(off) != 3 || slices.ContainsFunc(off, func(l progress.Leaf) bool { return l.Node.Key == shown.Node.Key }) || ref != "" && shown.Node.Key != ref {
+			t.Errorf("agent %q: the card shows %s, off the picture %d", ref, shown.Node.Key, len(off))
+		}
+	}
 	r = Report{Focus: &Focus{Shape: ShapeItems, Of: "edition/langs"}, Agent: &Agent{Ref: "plan"}}
-	if off := r.OffPicture(snap); len(off) != 0 || !r.Draws("plan") {
+	if off := r.OffPicture(snap); len(off) != 0 || !r.Draws("plan", "plan") || r.Draws("plan", "") {
 		t.Errorf("items of the languages leave %d off", len(off))
 	}
 }

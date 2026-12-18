@@ -354,8 +354,10 @@ func TestStepsOffThePictureMakeAReportDue(t *testing.T) {
 	o.mu.Lock()
 	o.report = &optools.Report{V: 3, Now: "Drafting", Focus: &optools.Focus{Shape: "fact", Ref: "write"}}
 	o.mu.Unlock()
-	now := time.Now()
-	o.Changed(engine.Event{Step: "write", Kind: "agent", Status: engine.Running, Loops: 1, Started: &now}, nil)
+	// write runs longest, so the agent card the page draws with no agent
+	// step named is write, in the picture already.
+	now, early := time.Now(), time.Now().Add(-time.Minute)
+	o.Changed(engine.Event{Step: "write", Kind: "agent", Status: engine.Running, Loops: 1, Started: &early}, nil)
 	if line := o.pictureLine(); !strings.Contains(line, "draws every live step") {
 		t.Errorf("with every running step on the picture: %q", line)
 	}
@@ -406,6 +408,40 @@ func TestTheOperatorCountsLiveStepsAsThePage(t *testing.T) {
 	o.mu.Unlock()
 	if live != 1 || len(off) != 0 {
 		t.Errorf("once the item passed: live %d, off the picture %q", live, off)
+	}
+}
+
+// The operator draws on the page what its agent card shows, as
+// gen.AgentOf picks it: the agent step the report names, else the one
+// running longest. A step that asks a person or failed is in what asks a
+// person, so it is never off the picture.
+func TestTheOperatorCountsThePagesAgentStep(t *testing.T) {
+	r := newFakeRun(t)
+	o := r.start(Config{ReportFirst: time.Hour})
+	defer o.End(context.Background(), 0)
+	early, late := time.Now().Add(-time.Minute), time.Now()
+	for _, ev := range []engine.Event{
+		{Step: "outline", Kind: "agent", Status: engine.Running, Loops: 1, Started: &early},
+		{Step: "write", Kind: "agent", Status: engine.Running, Loops: 1, Started: &late},
+		{Step: "fetch", Kind: "shell", Status: engine.Running, Loops: 1, Started: &late},
+		{Step: "approve", Kind: "human", Status: engine.Running, Loops: 1, Started: &late},
+		{Step: "build", Kind: "shell", Status: engine.Failed, Loops: 1, Started: &late, Finished: &late},
+	} {
+		o.Changed(ev, nil)
+	}
+	fact := &optools.Focus{Shape: "fact", Ref: "fetch"}
+	for _, c := range []struct {
+		ref  string
+		want []string
+	}{{"", []string{"write"}}, {"write", []string{"outline"}}} {
+		o.mu.Lock()
+		o.asking["approve"] = 1
+		o.report = &optools.Report{V: 3, Now: "Writing", Focus: fact, Agent: &optools.Agent{Ref: c.ref}}
+		off, live := o.offPicture()
+		o.mu.Unlock()
+		if live != 5 || !slices.Equal(off, c.want) {
+			t.Errorf("agent %q: live %d, off the picture %q", c.ref, live, off)
+		}
 	}
 }
 
@@ -487,7 +523,8 @@ func TestTheAgentsWordsMakeAReportDue(t *testing.T) {
 }
 
 // An agent step's thought makes a report due once the last report turn
-// started; a silence past its quiet_ok makes one due, and so does its end.
+// started, and leaves the step not quiet. A call with no result past its
+// quiet_ok makes one due, and so does the call's end.
 func TestAnAgentsSilenceMakesAReportDue(t *testing.T) {
 	r := newFakeRun(t)
 	r.reports = true
@@ -501,11 +538,15 @@ func TestAnAgentsSilenceMakesAReportDue(t *testing.T) {
 	o.Changed(engine.Event{Step: "write", Kind: "agent", Status: engine.Running, Loops: 1, Started: &now}, nil)
 	o.Live("write", nil, engine.LiveThought, "Reading the outline.")
 	o.mu.Lock()
-	said := o.said.After(o.reportLast)
+	said, mayStall := o.said.After(o.reportLast), o.mayStall["write"]
 	o.mu.Unlock()
 	if !said {
 		t.Error("a thought is not heard")
 	}
+	if mayStall {
+		t.Error("a step whose newest record is a thought may stall")
+	}
+	o.Live("write", nil, engine.LiveTool, "call: Bash")
 	waitfor.WaitFor(t, "the stall", func() bool {
 		o.mu.Lock()
 		defer o.mu.Unlock()
@@ -515,16 +556,36 @@ func TestAnAgentsSilenceMakesAReportDue(t *testing.T) {
 	due, whys := o.quietDue, strings.Join(o.reportWhys, " ")
 	o.quietDue, o.reportWhys = false, nil
 	o.mu.Unlock()
-	if !due || !strings.Contains(whys, "write has written nothing for") {
+	if !due || !strings.Contains(whys, "write has been inside one tool call") {
 		t.Errorf("past its quiet_ok: due %v, whys %q", due, whys)
 	}
-	o.Live("write", nil, engine.LiveTool, "call: Bash")
+	o.Live("write", nil, engine.LiveTool, "Bash done")
 	o.mu.Lock()
 	due, whys = o.quietDue, strings.Join(o.reportWhys, " ")
-	stalled := o.stalled["write"]
+	stalled, mayStall := o.stalled["write"], o.mayStall["write"]
 	o.mu.Unlock()
-	if !due || stalled || !strings.Contains(whys, "write wrote again after") {
-		t.Errorf("its silence ended: due %v, stalled %v, whys %q", due, stalled, whys)
+	if !due || stalled || mayStall || !strings.Contains(whys, "write wrote again after") {
+		t.Errorf("its call ended: due %v, stalled %v, may stall %v, whys %q", due, stalled, mayStall, whys)
+	}
+	// Two calls side by side: the first one's result leaves the second
+	// open, and the step stalls inside it.
+	o.mu.Lock()
+	o.quietDue, o.reportWhys = false, nil
+	o.mu.Unlock()
+	o.Live("write", nil, engine.LiveTool, "call: Read")
+	o.Live("write", nil, engine.LiveTool, "call: Bash")
+	o.Live("write", nil, engine.LiveTool, "Read done")
+	waitfor.WaitFor(t, "the stall inside the second call", func() bool {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		return o.stalled["write"] && o.quietDue
+	})
+	o.Live("write", nil, engine.LiveTool, "Bash done")
+	o.mu.Lock()
+	stalled, mayStall = o.stalled["write"], o.mayStall["write"]
+	o.mu.Unlock()
+	if stalled || mayStall {
+		t.Errorf("both calls ended: stalled %v, may stall %v", stalled, mayStall)
 	}
 	o.Changed(engine.Event{Step: "write", Kind: "agent", Status: engine.Passed, Loops: 1, Started: &now, Finished: &now}, nil)
 	o.mu.Lock()

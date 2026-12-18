@@ -289,7 +289,7 @@ func (d *genDraw) requestRow(id string) AskRow {
 		row.Crux, row.Op = d.fill(note.Crux), true
 	}
 	for _, o := range r.Options {
-		row.Options = append(row.Options, AskOption{ID: o.ID, Label: cmpOr(o.Label, o.ID)})
+		row.Options = append(row.Options, AskOption{ID: o.ID, Label: cmp.Or(o.Label, o.ID)})
 	}
 	for _, c := range r.Choices {
 		row.Options = append(row.Options, AskOption{ID: c, Label: c})
@@ -316,13 +316,6 @@ func firstSentence(s string) string {
 	return s
 }
 
-func cmpOr(a, b string) string {
-	if a == "" {
-		return b
-	}
-	return a
-}
-
 // quietOK is how long the live agent step of the leaf may stay quiet: the
 // report's quiet_ok when its agent is that step, else the setting.
 func (d *genDraw) quietOK(key string) time.Duration {
@@ -344,7 +337,7 @@ func (d *genDraw) stallRow(l progress.Leaf) (AskRow, bool) {
 	a := d.b.agentLog(n.Key)
 	started := progress.Started(n)
 	ok := d.quietOK(n.Key)
-	quiet := a.Quiet(d.b.now, started)
+	quiet := a.Silent(d.b.now, started)
 	if quiet < ok {
 		return AskRow{}, false
 	}
@@ -355,9 +348,9 @@ func (d *genDraw) stallRow(l progress.Leaf) (AskRow, bool) {
 	row := AskRow{Kind: "stall", Class: "stall", Icon: icon("wait", 16), Head: "Quiet past what the operator allows", Href: pinOf(n.Loop), Who: n.Name,
 		Quiet: d.wordsClock(last), QuietOK: "quiet_ok " + gen.Words(ok), Hush: n.Loop + "@" + last.UTC().Format(time.RFC3339)}
 	if c := a.OpenCall(); c != nil {
-		row.Call = "inside one " + cmpOr(c.Tool, "tool") + " call since " + c.At.Local().Format("15:04")
+		row.Call = "inside one " + cmp.Or(c.Tool, "tool") + " call since " + c.At.Local().Format("15:04")
 	} else {
-		row.Call = "no call in flight"
+		row.Call = "no record since it started"
 	}
 	if note := d.rep.NoteOn(gen.RefStall + gen.DesignKey(n.Key)); note != nil {
 		row.Crux, row.Op, row.Why = d.fill(note.Crux), true, d.fill(note.Why)
@@ -458,7 +451,7 @@ func endWords(b *builder) string {
 	if b.run.End == "passed" {
 		return "Finished: everything that ran passed"
 	}
-	return "The run ended: " + cmpOr(b.run.End, "it stopped")
+	return "The run ended: " + cmp.Or(b.run.End, "it stopped")
 }
 
 // ruleNow is the sentence by rule before the operator's first report: the
@@ -522,24 +515,13 @@ func (d *genDraw) liveKey(g *Gen) string {
 }
 
 // notDrawn counts the live steps that run no looprail and ask nothing
-// which neither the picture nor the agent card draws.
+// which neither the picture nor the agent card draws, as gen.NotDrawn
+// counts them for the operator too.
 func (d *genDraw) notDrawn(g *Gen, leaf progress.Leaf, agent bool) int {
 	if d.b.Over {
 		return 0
 	}
-	n := 0
-	for _, l := range d.b.tree.Leaves {
-		k := l.Node
-		if k.St != progress.Running && k.St != progress.Waiting || k.D.Kind == spec.KindLooprail {
-			continue
-		}
-		if agent && k == leaf.Node {
-			continue
-		}
-		if p := g.Picture; p != nil && p.shows(k.Key) {
-			continue
-		}
-		n++
-	}
-	return n
+	return len(gen.NotDrawn(d.b.snap, func(key string) bool {
+		return agent && key == leaf.Node.Key || g.Picture != nil && g.Picture.shows(key)
+	}))
 }

@@ -15,9 +15,9 @@ import (
 // The patterns of the operator's text that say what the page says itself.
 var (
 	// glossed are the parts of a text a digit may stand in: a token, an
-	// id as #123, text in backticks, and a word with letters before its
-	// digits, as v2 or LRP-0046.
-	glossed = regexp.MustCompile("\\{[a-z]+:[^}]*\\}|#\\d+|`[^`]*`|[A-Za-z_.-]+\\d+[A-Za-z_.\\d-]*")
+	// id as #123 and text in backticks. A digit in a word, as v2, is typed
+	// all the same: the operator puts the word in backticks.
+	glossed = regexp.MustCompile("\\{[a-z]+:[^}]*\\}|#\\d+\\b|`[^`]*`")
 	digit   = regexp.MustCompile(`\S*\d\S*`)
 	// spelled are the words that count or order in letters, which the page
 	// counts.
@@ -128,7 +128,7 @@ func (c *checker) open(ref string, ag *Agent, last *Report) string {
 			return ref + " is no live agent step"
 		}
 		a := c.opts.Logs(l.Node.Key)
-		if a == nil || a.Quiet(c.now, progress.Started(l.Node)) < ok {
+		if a == nil || a.Silent(c.now, progress.Started(l.Node)) < ok {
 			return fmt.Sprintf("%s is not quiet past its quiet_ok of %s now", ref, Words(ok))
 		}
 	case strings.HasPrefix(ref, RefFault):
@@ -202,7 +202,7 @@ func (c *checker) more(raw json.RawMessage, r *Report, pictures []Focus) []strin
 					names = append(names, p.Name())
 				}
 			}
-			c.wrong("more[%d]: %q is no picture of an earlier report of this run; those are %s", i, m, cmpOr(strings.Join(names, ", "), "none"))
+			c.wrong("more[%d]: %q is no picture of an earlier report of this run; those are %s", i, m, cmp.Or(strings.Join(names, ", "), "none"))
 			continue
 		}
 		out = append(out, m)

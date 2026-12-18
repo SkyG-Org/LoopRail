@@ -24,6 +24,7 @@ package gen
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,6 +37,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // Version is the version of the report's format that report.post takes.
@@ -104,7 +106,9 @@ var Icons = []string{"shell", "agent", "shell-gate", "agent-gate", "decision-mod
 // posted, which bounds how soon a later report may change it. Said is Now
 // with its tokens filled as it was posted, and Earlier the Said of the
 // reports before it, at most MostEarlier, oldest first. Shelf are the
-// earlier pictures More names.
+// earlier pictures More names. Cleared says the report asked for no
+// picture, a focus of the shape none, so Carry keeps none of the last;
+// it is never saved.
 type Report struct {
 	V         int       `json:"v"`
 	Matters   string    `json:"matters,omitempty"`
@@ -120,6 +124,7 @@ type Report struct {
 	Said      string    `json:"said,omitempty"`
 	Earlier   []Said    `json:"earlier,omitempty"`
 	Shelf     []Focus   `json:"shelf,omitempty"`
+	Cleared   bool      `json:"-"`
 }
 
 // Said is what the page said of the run at a time: a report's now, its
@@ -170,7 +175,8 @@ func (r Report) Same(last Report) bool {
 // Carry fills what r leaves out with what last says, which stays until a
 // later report changes it: what matters, the picture, and the agent step's
 // ref, name and quiet_ok. A report that names another agent step keeps
-// none of the last one's. Nothing else carries over.
+// none of the last one's, and one that cleared its picture keeps no
+// picture. Nothing else carries over.
 func (r *Report) Carry(last *Report) {
 	if last == nil {
 		return
@@ -178,7 +184,7 @@ func (r *Report) Carry(last *Report) {
 	if r.Matters == "" {
 		r.Matters = last.Matters
 	}
-	if r.Focus == nil && last.Focus != nil {
+	if r.Focus == nil && !r.Cleared && last.Focus != nil {
 		f := *last.Focus
 		r.Focus = &f
 	}
@@ -187,8 +193,8 @@ func (r *Report) Carry(last *Report) {
 			r.Agent = &Agent{Ref: la.Ref, As: la.As, QuietOK: la.QuietOK}
 		} else if r.Agent.Ref == "" || r.Agent.Ref == la.Ref {
 			r.Agent.Ref = la.Ref
-			r.Agent.As = cmpOr(r.Agent.As, la.As)
-			r.Agent.QuietOK = cmpOr(r.Agent.QuietOK, la.QuietOK)
+			r.Agent.As = cmp.Or(r.Agent.As, la.As)
+			r.Agent.QuietOK = cmp.Or(r.Agent.QuietOK, la.QuietOK)
 		}
 	}
 }
@@ -203,22 +209,49 @@ func (r Report) NoteOn(ref string) *Note {
 	return nil
 }
 
-// Draws says the page draws the step named key in the events: it is in
-// the picture, or it is the agent step the report names.
-func (r Report) Draws(key string) bool {
+// AgentRef is the agent step the report names, empty for none.
+func (r Report) AgentRef() string {
+	if r.Agent == nil {
+		return ""
+	}
+	return r.Agent.Ref
+}
+
+// Draws says the page draws the step named key in the events beside what
+// asks a person: it is in the picture, or it is agent, the key of the live
+// agent step the agent card shows as AgentOf picks it, the one the report
+// names or else the longest running; empty for none.
+func (r Report) Draws(key, agent string) bool {
 	if r.Focus != nil && r.Focus.Shows(key) {
 		return true
 	}
-	return r.Agent != nil && r.Agent.Ref != "" && within(key, r.Agent.Ref)
+	return agent != "" && within(key, agent)
 }
 
-// OffPicture are the live steps of the run the report does not draw.
+// OffPicture are the live steps of the run the page draws nowhere under
+// the report, as NotDrawn counts them: neither in its picture nor the
+// agent step the agent card shows.
 func (r Report) OffPicture(snap *progress.Snapshot) []progress.Leaf {
+	agent := ""
+	if l, ok := AgentOf(snap, r.AgentRef()); ok {
+		agent = l.Node.Key
+	}
+	return NotDrawn(snap, func(key string) bool { return r.Draws(key, agent) })
+}
+
+// NotDrawn are the live steps of snap the page draws nowhere, which its
+// chip row counts: each step that runs no looprail, running or waiting,
+// that drawn says neither the picture nor the agent card shows. A step
+// that asks a person or failed is always in what asks a person, so it is
+// never one of them.
+func NotDrawn(snap *progress.Snapshot, drawn func(key string) bool) []progress.Leaf {
 	var out []progress.Leaf
 	for _, l := range snap.Tree.Leaves {
-		if Live(l.Node.St) && !r.Draws(l.Node.Key) {
-			out = append(out, l)
+		n := l.Node
+		if n.St != progress.Running && n.St != progress.Waiting || n.D.Kind == spec.KindLooprail || drawn(n.Key) {
+			continue
 		}
+		out = append(out, l)
 	}
 	return out
 }
@@ -349,7 +382,7 @@ func Check(raw []byte, snap *progress.Snapshot, opts Options) (Result, error) {
 	if n := len(sentences(r.Because)); n > 1 {
 		c.warn("because has %d sentences: keep one, only what the page does not show", n)
 	}
-	r.Focus = c.focus(top["focus"])
+	r.Focus, r.Cleared = c.focus(top["focus"])
 	r.Agent = c.agent(top["agent"], opts.Last)
 	r.Attention = c.attention(top["attention"], r.Agent, opts.Last)
 	r.More = c.more(top["more"], &r, opts.Pictures)
@@ -477,13 +510,6 @@ func (c *checker) ref(raw json.RawMessage, at string) string {
 		return ""
 	}
 	return strings.TrimSpace(s)
-}
-
-func cmpOr(a, b string) string {
-	if a == "" {
-		return b
-	}
-	return a
 }
 
 // sentenceEnd ends a sentence.

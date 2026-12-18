@@ -57,11 +57,11 @@ The operator never types a state, count, clock or round. In `now`, `because`, `m
 | `{tools:REF}`, `{files:REF}`, `{silence:REF}` | An agent step's tool calls, the files it edited, and how long it wrote nothing. |
 | `{waited:REQUEST}` | How long a request has waited. |
 
-A digit anywhere else is refused, but in an id as `#123`, text in backticks, or a word with letters before its digits, as `v2`.
+A digit anywhere else is refused, but in an id as `#123` or text in backticks: a word with a digit in it, as `v2`, goes in backticks.
 
 ## The picture
 
-A `focus` is one picture, of one of six shapes, with `why`. A picture changes at most once per `gen.redraw_every_minutes`.
+A `focus` is one picture, of one of six shapes, with `why`. A report that leaves `focus` out keeps the last picture; `"focus": {"shape": "none"}` clears it, and the page draws no picture. A picture changes or clears at most once per `gen.redraw_every_minutes`, and a new picture after a clear waits for it too; only the run's first picture is never held.
 
 | Shape | Fields | The page draws |
 | --- | --- | --- |
@@ -89,7 +89,7 @@ A `scene` is for a run that needs lanes or more stages than a `flow`. Its `frame
 
 - `pin`, `{ref, seq, because}`, picks out one thought or message of the step by the `seq` of one of its records, as the turn's prompt and `log.read` give it. The page shows that record's whole text, never rewritten, with the operator's reason, and the newest line under it.
 - `plan` and `at` are only for parts the agent named itself, in its own words: the page draws them as a bar with the one it is on.
-- `quiet_ok`, `1m` to `15m`, is how long the step may write nothing before the page asks a person to look; with none, `gen.quiet_ok_minutes`.
+- `quiet_ok`, `1m` to `15m`, is how long the step may stay quiet before the page asks a person to look; with none, `gen.quiet_ok_minutes`. A step is quiet while a tool call of it has no result yet, its newest or one it runs beside others, or while it wrote no record; its silence counts from its newest record. A step with every call answered that wrote a thought, a message or a result and then nothing is thinking, not quiet.
 
 ## Older reports
 
@@ -106,7 +106,7 @@ A report recorded as `v: 2` draws its `title` as `now`, its `why` as `because`, 
 - A `scene` is checked as the scene of `v: 2` was: at most 7 places, not the frame's steps one to one, no step in two places, no label that is its own step's name or states a status, count, time or round.
 - The third try is never refused: each text is cut at its last sentence end inside its limit, and what else breaks a rule is dropped.
 - It warns of a count spelled out, as "three of five", a `focus` with no `why`, a key of the scene format (`title`, `why`, `scene`, `marks`), no `matters` in the first report, and a report equal to the last one.
-- It answers with what it dropped, warns of and kept from the last report, a picture it held, and `off_picture`: the live steps neither in the picture nor the agent step.
+- It answers with what it dropped, warns of and kept from the last report, a picture it held, and `off_picture`: the live steps the page draws nowhere, neither in What asks you, the picture nor the agent step, which is the longest running when the report names none. The page counts the same steps in its chip row.
 
 ## When the operator writes one
 
@@ -117,7 +117,7 @@ A report turn is its own kind of turn, in the notes lane, beside the status turn
 | Updates | After 5 steps or items passed, failed, were retried or sent back, or requests opened or closed. | `gen.report_after_updates` |
 | Time | 5 minutes after the last report turn started. | `gen.report_every_minutes` |
 | The agent said something | A live agent step wrote a thought or a message since the last report turn started, at most once per 2 minutes. | `gen.agent_report_minutes` |
-| The agent went quiet | A live agent step's silence passed its `quiet_ok`, or that silence ended. | `gen.quiet_ok_minutes` |
+| The agent went quiet | A live agent step stayed quiet past its `quiet_ok`, inside a tool call with no result or before its first record, or that silence ended. | `gen.quiet_ok_minutes` |
 | Off the picture | More than half of the live steps are neither in the picture nor the agent step, within the redraw limit. | `gen.redraw_every_minutes` |
 
 - A run has at most 60 report turns, `gen.max_reports`, plus one as it ends. A turn that ends with the one word `unchanged` posts nothing and counts.

@@ -1,6 +1,7 @@
 package gen
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -273,7 +274,7 @@ func (c *checker) places(raw json.RawMessage, s *Scene) []Place {
 			case key == "" || c.shape.designs[key].Step == "":
 				c.wrong("%s.refs: %s is no step of this run; copy a ref from run.outline", at, r)
 			case !inside(key):
-				c.wrong("%s.refs: %s is not a step a piece moves through, inside %s", at, r, cmpOr(home, "the run"))
+				c.wrong("%s.refs: %s is not a step a piece moves through, inside %s", at, r, cmp.Or(home, "the run"))
 			case taken[key] > 0:
 				c.wrong("%s.refs: %s is in places[%d] already, where it is kept", at, r, taken[key]-1)
 			default:
@@ -296,7 +297,7 @@ func (c *checker) places(raw json.RawMessage, s *Scene) []Place {
 		out = append(out, pl)
 	}
 	if c.oneToOne(out, home) {
-		c.wrong("focus.places: they are the steps of %s one to one, which the Simple page draws already: group the steps into a few stages, and leave out what a person need not see", cmpOr(home, "the run"))
+		c.wrong("focus.places: they are the steps of %s one to one, which the Simple page draws already: group the steps into a few stages, and leave out what a person need not see", cmp.Or(home, "the run"))
 	}
 	return out
 }

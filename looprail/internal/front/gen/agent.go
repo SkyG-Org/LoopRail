@@ -1,6 +1,7 @@
 package gen
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -28,6 +29,10 @@ type Agent struct {
 	Parts   []string `json:"plan,omitempty"`
 	At      int      `json:"at,omitempty"`
 }
+
+// planKey is the key of Agent.Parts in a report, as its json tag names it:
+// the parts an agent named of its own work.
+const planKey = "plan"
 
 // Pin is one thought or message of an agent step's log the operator picks
 // out: the step, the seq of one of its records, and why.
@@ -57,7 +62,7 @@ func (c *checker) agent(raw json.RawMessage, last *Report) *Agent {
 	}
 	var m map[string]json.RawMessage
 	if json.Unmarshal(raw, &m) != nil || m == nil {
-		c.wrong(`agent: an object with ref, as, doing, next, pin, quiet_ok, "plan" and at`)
+		c.wrong(`agent: an object with ref, as, doing, next, pin, quiet_ok, %q and at`, planKey)
 		return nil
 	}
 	a := &Agent{Ref: c.ref(m["ref"], "agent.ref")}
@@ -76,15 +81,15 @@ func (c *checker) agent(raw json.RawMessage, last *Report) *Agent {
 			a.QuietOK = q
 		}
 	}
-	if raw := m["plan"]; raw != nil {
+	if raw := m[planKey]; raw != nil {
 		var parts []string
 		if json.Unmarshal(raw, &parts) != nil || len(parts) < 2 || len(parts) > MaxParts {
-			c.wrong("agent.plan: a list of 2 to %d of the agent's own names for the parts of its work", MaxParts)
+			c.wrong("agent.%s: a list of 2 to %d of the agent's own names for the parts of its work", planKey, MaxParts)
 		} else {
 			for i, p := range parts {
 				p = strings.Join(strings.Fields(p), " ")
 				if p == "" || utf8.RuneCountInString(p) > MaxPartName {
-					c.wrong("agent.plan[%d]: a part's name, at most %d characters", i, MaxPartName)
+					c.wrong("agent.%s[%d]: a part's name, at most %d characters", planKey, i, MaxPartName)
 					parts = nil
 					break
 				}
@@ -100,7 +105,7 @@ func (c *checker) agent(raw json.RawMessage, last *Report) *Agent {
 		}
 	}
 	if raw := m["pin"]; raw != nil && string(raw) != "null" {
-		a.Pin = c.pin(raw, cmpOr(a.Ref, lastRef(last)))
+		a.Pin = c.pin(raw, cmp.Or(a.Ref, lastRef(last)))
 	}
 	if a.Ref == "" && a.As == "" && a.Doing == "" && a.Next == "" && a.QuietOK == "" && a.Parts == nil && a.Pin == nil {
 		return nil
@@ -133,14 +138,14 @@ func (c *checker) pin(raw json.RawMessage, ref string) *Pin {
 		c.wrong(`agent.pin: {"ref": "<step>", "seq": <a line's seq, as log.read gives it>, "because": "..."}`)
 		return nil
 	}
-	p := &Pin{Ref: cmpOr(c.ref(in.Ref, "agent.pin.ref"), ref), Seq: in.Seq}
+	p := &Pin{Ref: cmp.Or(c.ref(in.Ref, "agent.pin.ref"), ref), Seq: in.Seq}
 	p.Because = c.say(in.Because, "agent.pin.because", MaxPinBecause)
 	if p.Because == "" {
 		c.wrong("agent.pin.because: say why this line is the news")
 		return nil
 	}
 	if q := c.quoteOf(p); q == nil {
-		c.wrong("agent.pin.seq: %d is no thought or message of %s: copy the seq of one of its lines from log.read", p.Seq, cmpOr(p.Ref, "the agent step"))
+		c.wrong("agent.pin.seq: %d is no thought or message of %s: copy the seq of one of its lines from log.read", p.Seq, cmp.Or(p.Ref, "the agent step"))
 		return nil
 	}
 	return p
@@ -243,9 +248,9 @@ const (
 
 // Activity is what the log of one run of an agent step says, as the agent
 // card and the stall row read it: its thoughts and messages, its tool
-// calls, how many and which are open, the files it edited, and when it
-// last wrote a record. Loop is the loop of the step it is of: a record of
-// a later loop starts it again, and Before is how long the loop before it
+// calls, how many and which are open, the files it edited and when it last
+// wrote a record. Loop is the loop of the step it is of: a record of a
+// later loop starts it again, and Before is how long the loop before it
 // ran, zero for none.
 type Activity struct {
 	Loop   int
@@ -275,7 +280,7 @@ func (a *Activity) Add(loop int, s Sign) {
 	if a.first.IsZero() || s.At.Before(a.first) {
 		a.first = s.At
 	}
-	if s.At.After(a.Last) {
+	if !s.At.Before(a.Last) {
 		a.Last = s.At
 	}
 	a.Signs = append(a.Signs, s.At)
@@ -299,7 +304,13 @@ func (a *Activity) Add(loop int, s Sign) {
 		a.Calls++
 		a.Open = append(a.Open, Call{Block: s.Block, Tool: s.Tool, At: s.At})
 	case SignResult:
-		a.Open = slices.DeleteFunc(a.Open, func(c Call) bool { return c.Block == s.Block })
+		// A result ends the call of its block, or the oldest open call when
+		// none has it, so a call is never left open by a block it lost.
+		if i := slices.IndexFunc(a.Open, func(c Call) bool { return c.Block == s.Block }); i >= 0 {
+			a.Open = slices.Delete(a.Open, i, i+1)
+		} else if len(a.Open) > 0 {
+			a.Open = a.Open[1:]
+		}
 	case SignFile:
 		if s.Edited && s.Path != "" {
 			a.Files = slices.DeleteFunc(a.Files, func(p string) bool { return p == s.Path })
@@ -336,6 +347,18 @@ func (a *Activity) Quiet(now, started time.Time) time.Duration {
 		return 0
 	}
 	return max(now.Sub(last), 0)
+}
+
+// Silent is how long the step is quiet by now, as the stall row, the amber
+// pulse and the stall:<step> note read it: since its newest record while
+// a call of it has no result, the newest or one before it run beside
+// others, or from started while it wrote no record. It is zero otherwise,
+// since an agent that thinks between its calls is not stuck.
+func (a *Activity) Silent(now, started time.Time) time.Duration {
+	if a != nil && !a.Last.IsZero() && len(a.Open) == 0 {
+		return 0
+	}
+	return a.Quiet(now, started)
 }
 
 // OpenCall is the newest call with no result yet, nil for none.

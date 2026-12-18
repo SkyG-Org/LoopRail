@@ -74,7 +74,7 @@ With nothing in What asks you, the view draws at most now, the picture and the a
 | Row | What it draws |
 | --- | --- |
 | A request | `Needs you`, how long it waited, which step asked, its first sentence, its options and the Answer button. The operator's note puts its `crux` in place of the question, marks the option it leans to and how sure it is, and adds the folds `Why the operator leans that way` and `The full question`. |
-| A stall | A live agent step quiet past its `quiet_ok`: how long, the call it is inside and since when, the `quiet_ok` in force, `Open the step in Simple` and `Keep waiting`, which hides the row for 5 minutes in this browser. The operator's note adds its words. A new record of the step removes the row. |
+| A stall | A live agent step inside one call with no result, or with no record, past its `quiet_ok`: how long, the call and since when, the `quiet_ok` in force, `Open the step in Simple` and `Keep waiting`, which hides it for 5 minutes here. The operator's note adds its words. A new record removes it. |
 | A failed part | The part, its state and its last lines; the operator's note adds its `crux`. |
 
 No report can remove a row. A gate that sent the run back and steps queued for a slot are no rows: neither asks a person anything, and a `loop` picture shows a send-back.
@@ -84,7 +84,7 @@ No report can remove a row. A gate that sent the run back and steps queued for a
 - For 4 minutes after a request is answered, a line under now says `You answered "…" 15 s ago`, with a link to the decision. Once the run ended, now is the last report's when it was posted as the run ended, else `Finished: everything that ran passed` or how the run ended, and the picture is the run's time and how many agent steps ran.
 - A `fact`'s number is large and its unit small beside it, with its label under it. A `fact` on the live agent step holds the agent's one row inside it. A `scene` is drawn inside the picture's card, with its lanes, places and pieces, and the agent card as one row under it.
 - The full agent card opens with its icon in a ring coloured by state, the operator's name for it, its round, time in step and model, and the pulse. Then come what it is doing in the operator's words, with their age; the parts of its work, when the agent named them; and a quote of its own words, the operator's pin or its newest line. Under them are a heartbeat with a tick for each thought, message and file edit, what comes next, and its tool calls, files edited and notes, with the chips `What it said` and `What it touched`.
-- The pulse says `last sign 8 s ago`, with the call it is in once one is open for 15 seconds, and `paused on its question` while it asks. It turns amber, `quiet 2 min 10 s`, when the step is quiet past 90 seconds or 8 times its median gap between records, whichever is longer. Nothing else on the page changes for amber.
+- The pulse says `last sign 8 s ago`, with the call it is in once one is open for 15 seconds, and `paused on its question` while it asks. It turns amber, `quiet 2 min 10 s`, when the step is quiet, inside a call with no result or before its first record, past 90 seconds or 8 times its median gap between records, whichever is longer. Nothing else on the page changes for amber.
 - The one row draws the icon, the name, `working`, the amber pulse or `stopped, waiting for your answer`, its clock and tool calls, and its newest line with its age.
 - A quotable line starts a sentence and is no JSON blob; others are skipped.
 

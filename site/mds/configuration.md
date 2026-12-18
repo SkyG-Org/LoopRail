@@ -68,14 +68,14 @@ The `gen.*` settings shape the [Gen view](simple-page.md#the-gen-view) and the o
 | `report_after_updates` | A report is due after this many updates since the last report turn started. |
 | `report_every_minutes` | A report is due this many minutes after the last report turn started. |
 | `agent_report_minutes` | A report is due when a live agent step wrote a thought or a message since the last report turn started, at most once this many minutes. |
-| `quiet_ok_minutes` | A live agent step may write nothing this long, 1 to 15 minutes, before the page puts it in What asks you and a report is due. A report's `agent.quiet_ok` overrides it for that step. |
+| `quiet_ok_minutes` | A live agent step may stay quiet this long, 1 to 15 minutes, inside one tool call with no result or before its first record, before the page puts it in What asks you and a report is due. A report's `agent.quiet_ok` overrides it for that step. |
 | `max_reports` | The most report turns a run takes, beside the one as it ends. A turn that ends with `unchanged` counts. |
 | `redraw_every_minutes` | How long after a report changed the picture the next change is held. |
 | `batch_seconds` | How many seconds, 1 to 10, the page collects the live steps' lines and counts before it sends them together. |
 
 `0` turns a trigger, or the redraw limit, off; `quiet_ok_minutes` takes no `0`.
 
-What the agent triggers cost: during a long agent step that writes every few seconds, `agent_report_minutes` makes a report due every 2 minutes, where the timer alone makes one every 5. A 40-minute agent step can so take 20 report turns with the trigger on, and 8 with it off, each capped at 100,000 tokens. A turn the operator ends with `unchanged` reads the outline and the agent's new lines and posts nothing. The quiet trigger adds a turn only as a silence passes `quiet_ok` and as it ends. Set `agent_report_minutes = 0` to keep the operator's words on the timer alone.
+What the agent triggers can cost, by their rules and not measured: during a long agent step that writes every few seconds, `agent_report_minutes` makes a report due at most every 2 minutes, where the timer alone makes one every 5. Over a 40-minute agent step that is at most 20 report turns with it on and 8 with it off, each capped at 100,000 tokens. A turn ended with `unchanged` posts nothing. The quiet trigger adds a turn only as a call passes `quiet_ok` with no result and as it ends. `agent_report_minutes = 0` keeps the reports on the timer alone.
 
 ## Which source wins
 

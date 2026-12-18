@@ -1,6 +1,7 @@
 package simple
 
 import (
+	"cmp"
 	"html/template"
 	"regexp"
 	"slices"
@@ -370,7 +371,7 @@ func (d *genDraw) endFact() *Picture {
 	}
 	p := &Picture{Shape: gen.ShapeFact, Icon: mini(spec.KindLooprail, 16), State: pDone, Words: "finished", Href: "simple", Note: "the run, by rule", key: "end"}
 	if b.run.End != "passed" {
-		p.State, p.Words = pFail, cmpOr(b.run.End, "stopped")
+		p.State, p.Words = pFail, cmp.Or(b.run.End, "stopped")
 	}
 	p.Fact = &FactView{Value: bigParts(gen.Words(b.snap.Elapsed), nil), Label: plainParts(plural(agents, "agent step", "agent steps")), By: true}
 	return p
@@ -453,7 +454,7 @@ func (d *genDraw) items(p *Picture, f *gen.Focus) {
 // nouns is noun for n of them: plural past one.
 func nouns(noun string, n int) string {
 	if n == 1 || noun == "" || strings.HasSuffix(noun, "s") {
-		return cmpOr(noun, "items")
+		return cmp.Or(noun, "items")
 	}
 	return noun + "s"
 }

@@ -52,6 +52,18 @@ func TestAFocusThatBreaksItsShapeIsRefused(t *testing.T) {
 	}
 }
 
+// A focus of the shape none clears the picture: the report holds none and
+// keeps none of the last's, and what else it names is dropped.
+func TestAFocusOfNoneClearsThePicture(t *testing.T) {
+	last := &Report{V: Version, Now: "Old", Focus: &Focus{Shape: ShapeFact, Ref: "work", Value: "{clock:work}", Label: "working"}}
+	res := checkWith(t, `{"v": 3, "now": "Waiting", "focus": {"shape": "none", "ref": "work"}}`, Options{Refuse: true, Last: last})
+	r := res.Report
+	r.Carry(last)
+	if len(res.Refusals) > 0 || !r.Cleared || r.Focus != nil || !strings.Contains(strings.Join(res.Drops, "\n"), "focus.ref") {
+		t.Errorf("cleared %v, focus %+v, refusals %q, drops %q", r.Cleared, r.Focus, res.Refusals, res.Drops)
+	}
+}
+
 // A picture shows the steps it names at any depth, and a scene those in
 // its frame and places.
 func TestAPictureShowsItsSteps(t *testing.T) {
@@ -107,7 +119,7 @@ func TestTheTokensAreFilled(t *testing.T) {
 // the other names.
 func TestShapesOnAShortRunAndAGateLoop(t *testing.T) {
 	res, err := Check([]byte(`{"v": 3, "now": "Sorting", "focus": {"shape": "fact", "why": "x", "ref": "sort", "value": "{clock:sort}", "label": "sorting"}}`), snapOf(flatRun()), Options{Refuse: true})
-	if err != nil || len(res.Refusals) > 0 || !res.Report.Draws("sort") || res.Report.Draws("send") {
+	if err != nil || len(res.Refusals) > 0 || !res.Report.Draws("sort", "") || res.Report.Draws("send", "") {
 		t.Errorf("a short run: %+v, %v", res, err)
 	}
 	for _, focus := range []string{
@@ -115,7 +127,7 @@ func TestShapesOnAShortRunAndAGateLoop(t *testing.T) {
 		`{"shape": "fork", "why": "x", "ref": "critic", "pass": "It is published.", "fail": "It is written again."}`,
 	} {
 		res, err := Check([]byte(`{"v": 3, "now": "Writing", "focus": `+focus+`}`), snapOf(loopRun()), Options{Refuse: true})
-		if err != nil || len(res.Refusals) > 0 || !res.Report.Draws("critic") || res.Report.Draws("publish") {
+		if err != nil || len(res.Refusals) > 0 || !res.Report.Draws("critic", "") || res.Report.Draws("publish", "") {
 			t.Errorf("%s: %+v, %v", focus, res, err)
 		}
 	}

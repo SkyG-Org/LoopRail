@@ -17,6 +17,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // genRun is a run of an invented looprail with an operator, built event by
@@ -321,6 +322,12 @@ func TestAQuietAgentStepStalls(t *testing.T) {
 	if gv := g.view().Gen; len(gv.Asks) != 0 || gv.Agent == nil || gv.Agent.Class != "" {
 		t.Errorf("after a new record: %+v", gv.Asks)
 	}
+	// Past its call's result the agent thinks, and is not stuck, however
+	// long it writes nothing.
+	g.later(10 * time.Minute)
+	if gv := g.view().Gen; len(gv.Asks) != 0 || gv.Agent == nil || gv.Agent.Class != "" {
+		t.Errorf("thinking past its quiet_ok with no call open: asks %+v, card %+v", gv.Asks, gv.Agent)
+	}
 }
 
 // A failed part is always a row of what asks a person, with its last
@@ -464,6 +471,92 @@ func TestOlderReportsStillDraw(t *testing.T) {
 }
 
 // cardsOf are every card of a scene, row by row.
+// onThePage checks that every live step of run is on its Gen view at at:
+// a step that asks a person or failed is a row of what asks you, and each
+// other running or waiting step is in the picture, is the agent's step,
+// or is counted in the chip row. While the picture is the report's, that
+// count is the one report.post answers the operator with as off_picture.
+func onThePage(t *testing.T, name string, run *model.Run, w *Waits, at time.Time, agents map[string]*gen.Activity) {
+	t.Helper()
+	gv := Build(Input{Run: run, Now: at, Waits: w, View: ViewGen, Gen: true, Agents: agents}).Gen
+	snap := progress.New(run, w.Waits, at, progress.Options{})
+	agent := ""
+	switch p := gv.Picture; {
+	case gv.Agent != nil:
+		agent = gv.Agent.Href
+	case gv.Row != nil:
+		agent = gv.Row.Href
+	case p != nil && p.Row != nil:
+		agent = p.Row.Href
+	}
+	counted := 0
+	for _, l := range snap.Tree.Leaves {
+		n := l.Node
+		if !progress.Live(n.St) || n.D.Kind == spec.KindLooprail {
+			continue
+		}
+		pin := pinOf(n.Loop)
+		switch {
+		case n.St == progress.Asking || n.St == progress.Failed:
+			if !slices.ContainsFunc(gv.Asks, func(a AskRow) bool { return strings.HasPrefix(a.Href, pin) }) {
+				t.Errorf("%s: %s, %s, is not in what asks you: %+v", name, n.Key, n.St, gv.Asks)
+			}
+		case gv.Picture != nil && gv.Picture.shows(n.Key), agent == pin:
+		default:
+			counted++
+		}
+	}
+	if gv.NotDrawn != counted {
+		t.Errorf("%s: the chip row counts %d not drawn, of %d", name, gv.NotDrawn, counted)
+	}
+	op := run.Operator
+	if op == nil || op.Report == nil || gv.Picture == nil || gv.Picture.focus == nil {
+		return
+	}
+	rep, err := gen.Parse(op.Report.Report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if off := rep.OffPicture(snap); len(off) != gv.NotDrawn {
+		t.Errorf("%s: the page counts %d not drawn, report.post %d", name, gv.NotDrawn, len(off))
+	}
+}
+
+// Every live step is on the page, at any depth, on a short run, a run
+// with a long agent step, a nested for_each and a gate loop, with and
+// without a report.
+func TestEveryLiveStepIsOnThePage(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	onThePage(t, "a long agent step, no report", g.run, g.w, g.at, g.agents)
+	g.report(`{"v": 3, "now": "Getting set", "focus": {"shape": "fact", "why": "x", "ref": "prepare", "value": "{clock:prepare}", "label": "getting set"}}`)
+	onThePage(t, "a picture of a step done", g.run, g.w, g.at, g.agents)
+	g.report(`{"v": 3, "now": "Parts move", "focus": {"shape": "items", "why": "x", "of": "work", "noun": "part", "each": [{"label": "making", "refs": ["work/do"]}, {"label": "checking", "refs": ["work/verify"]}]}}`)
+	onThePage(t, "the items of the parts", g.run, g.w, g.at, g.agents)
+	g.apply(&events.Question{Event: "question", ID: "q1", Step: "prepare", Ask: "Which way?", Choices: []string{"left", "right"}})
+	onThePage(t, "a request", g.run, g.w, g.at, g.agents)
+	g.sentBack()
+	g.report(`{"v": 3, "now": "Another pass", "focus": {"shape": "loop", "why": "x", "ref": "gate", "work": "prepare", "judge": "gate", "noun": "pass"}}`)
+	onThePage(t, "a gate loop", g.run, g.w, g.at, g.agents)
+
+	short := newGenRunOf(t, &events.Design{Event: "design", Looprail: "short", Steps: []events.DesignStep{{Step: "sort", Kind: "shell"}, {Step: "send", Kind: "shell", Needs: []string{"sort"}}}})
+	s := short.at
+	short.step("sort", "running", 1, nil, "", &s, nil)
+	onThePage(t, "a short run", short.run, short.w, short.later(time.Second), nil)
+	f := short.later(time.Second)
+	short.apply(&events.Step{Event: "step", Step: "sort", Status: "failed", Loops: 1, Started: &s, Finished: &f, Error: "exit 1"})
+	onThePage(t, "a failed step", short.run, short.w, short.at, nil)
+
+	run, w, at := nestedRun(t)
+	onThePage(t, "a nested for_each", run, w, at, nil)
+	run.Apply(&events.Operator{Event: "operator", Kind: "report", Report: []byte(`{"v":3,"now":"Parts are written","focus":{"shape":"fact","why":"x","ref":"edition/langs[0]/parts[1]/write","value":"{clock:edition/langs[0]/parts[1]/write}","label":"writing"}}`)})
+	onThePage(t, "a nested for_each, a fact on one part", run, w, at, nil)
+	run.Apply(&events.Operator{Event: "operator", Kind: "report", Report: []byte(`{"v":3,"now":"Parts are written","agent":{"ref":"edition/langs[0]/parts[0]/write"}}`)})
+	onThePage(t, "a nested for_each, an agent named", run, w, at, nil)
+	run, w, at = manyItems(t, 31)
+	onThePage(t, "many items", run, w, at, nil)
+}
+
 func cardsOf(sv *SceneView) []Card {
 	var out []Card
 	for _, l := range sv.Lanes {

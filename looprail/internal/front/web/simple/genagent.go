@@ -1,6 +1,7 @@
 package simple
 
 import (
+	"cmp"
 	"fmt"
 	"html/template"
 	"slices"
@@ -114,8 +115,9 @@ func agentIcon(n *progress.Node, px int) template.HTML {
 	return icon("agent", px)
 }
 
-// pulse is the pulse of the agent step n: asking, amber when quiet past
-// its typical gap, else its last sign and the call it is in.
+// pulse is the pulse of the agent step n: asking, amber when silent past
+// its typical gap, inside a call or with no record (gen.Activity.Silent),
+// else its last sign and the call it is in.
 func (d *genDraw) pulse(n *progress.Node, a *gen.Activity) Pulse {
 	if n.St == progress.Asking || n.Q != nil {
 		return Pulse{Class: "ask", Words: "paused on its question"}
@@ -125,20 +127,20 @@ func (d *genDraw) pulse(n *progress.Node, a *gen.Activity) Pulse {
 	if a != nil && a.Last.After(last) {
 		last = a.Last
 	}
-	quiet := a.Quiet(d.b.now, started)
+	quiet := a.Silent(d.b.now, started)
 	c := a.OpenCall()
 	if quiet >= a.Amber(started) {
 		p := Pulse{Class: "amber", Words: "quiet ", Clock: d.wordsClock(last)}
 		if c != nil {
-			p.Tail = " · inside one " + cmpOr(c.Tool, "tool") + " call"
+			p.Tail = " · inside one " + cmp.Or(c.Tool, "tool") + " call"
 		} else {
-			p.Tail = " · no call in flight"
+			p.Tail = " · no record since it started"
 		}
 		return p
 	}
 	p := Pulse{Words: "last sign ", Clock: d.wordsClock(last), Tail: " ago"}
 	if c != nil && d.b.now.Sub(c.At) >= callFor {
-		p.Tail += " · in a " + cmpOr(c.Tool, "tool") + " call for " + gen.Words(d.b.now.Sub(c.At))
+		p.Tail += " · in a " + cmp.Or(c.Tool, "tool") + " call for " + gen.Words(d.b.now.Sub(c.At))
 	}
 	return p
 }

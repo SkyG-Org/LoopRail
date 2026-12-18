@@ -133,7 +133,8 @@ Write in this order:
 2. One sentence for now: `now`, what the run does now. Add `because` only
    for what the page does not show: the cause, the risk.
 3. A picture only when it says more than the sentence: `focus`, with
-   `why`. Most moments need none.
+   `why`. Most moments need none: when the picture of your last report is
+   over, clear it with `"focus": {"shape": "none"}`.
 4. For the agent: `agent.doing`, what it is doing in your words, and
    `agent.next`. Pin a line of its log, `agent.pin`, only when that line is
    the news.
@@ -194,7 +195,7 @@ A picture, `focus`, is one of six shapes:
 - `scene`: for a run that needs lanes or more stages, a `frame`, `pieces`,
   `lanes` and up to 7 `places`, each a group of steps with your label.
 
-A picture stays until you change it, at most once every few minutes: the
+A picture stays until you change it or clear it, at most once every few minutes: the
 turn's prompt says when you may. `report.post` answers with
 `off_picture`, the live steps neither in your picture nor your agent
 step, and when they are most of the run a report is due at once.
@@ -205,8 +206,9 @@ prompt gives what each live agent step wrote since your last report, each
 thought and message with its `seq`; `log.read` gives every line's. A pin,
 `{"ref": ..., "seq": ..., "because": ...}`, is one of them. `plan` and `at`
 are only for parts the agent named itself, in its words. `quiet_ok`, 1m to
-15m, is how long it may write nothing before the page asks a person to
-look: set it longer for a step that runs long commands.
+15m, is how long it may stay inside one tool call with no result before the
+page asks a person to look: set it longer for a step that runs long
+commands.
 
 `report.post` refuses a text over its limit, a digit outside a token, a
 ref or a token on no part of the run, a picture of no known shape or with

@@ -285,18 +285,25 @@ type Operator struct {
 	report    *optools.Report
 	offDue    bool
 	// agents are the live agent steps, by stepKey, each with when it last
-	// wrote a record, from its start while it wrote none; quiet are the
-	// timers of their silence and stalled those quiet past their quiet_ok.
+	// wrote a record, from its start while it wrote none, and agentFrom
+	// when each started; calls counts the
+	// calls of each with no result yet, beside one another or not; mayStall
+	// are those that may go quiet, as a call of theirs has no result or they
+	// wrote none; quiet are the timers of their silence and stalled those
+	// quiet past their quiet_ok.
 	// said is when one last wrote a thought or a message, and quietDue says
 	// a silence passed its quiet_ok, or ended, since the last report turn
 	// started: either makes a report turn due. quietOK is the setting
 	// gen.quiet_ok_minutes.
-	agents   map[string]time.Time
-	quiet    map[string]*time.Timer
-	stalled  map[string]bool
-	said     time.Time
-	quietDue bool
-	quietOK  time.Duration
+	agents    map[string]time.Time
+	agentFrom map[string]time.Time
+	calls     map[string]int
+	mayStall  map[string]bool
+	quiet     map[string]*time.Timer
+	stalled   map[string]bool
+	said      time.Time
+	quietDue  bool
+	quietOK   time.Duration
 	// seq numbers the jobs, for their ids, and sessions the sessions.
 	seq, sessions int
 	// startFails counts the sessions that failed to start in a row, the
@@ -1333,11 +1340,11 @@ func (o *Operator) plainNotes() {
 
 // Live hears what a running unit does, which resets its stuck timer and,
 // for an agent step, ends its silence (heard).
-func (o *Operator) Live(step string, item *int, kind engine.LiveKind, _ string) {
+func (o *Operator) Live(step string, item *int, kind engine.LiveKind, text string) {
 	key := stepKey(step, item)
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.heard(key, kind)
+	o.heard(key, kind, text)
 	if t := o.timers[key]; t != nil {
 		t.Reset(o.stuckAfter)
 	}
@@ -1528,7 +1535,7 @@ func blank(cfg Config) *Operator {
 		plainWake: make(chan struct{}, 1), changed: make(chan struct{}),
 		loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}, asking: map[string]int{}, waits: map[string]bool{},
 		waited: map[string]time.Duration{}, openWaits: map[string]int{}, waitFrom: map[string]time.Time{}, leaves: map[string]bool{}, liveItems: map[string]string{},
-		agents: map[string]time.Time{}, quiet: map[string]*time.Timer{}, stalled: map[string]bool{}}
+		agents: map[string]time.Time{}, agentFrom: map[string]time.Time{}, calls: map[string]int{}, mayStall: map[string]bool{}, quiet: map[string]*time.Timer{}, stalled: map[string]bool{}}
 	o.lanes = [3]*lane{
 		laneQuestions:      {workers: questionWorkers, fresh: true},
 		laneInvestigations: {workers: investigationWorkers, fresh: true},
