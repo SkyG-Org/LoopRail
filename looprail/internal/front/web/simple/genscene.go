@@ -43,7 +43,6 @@ type PlaceView struct {
 	Label, Href, State, Words string
 	Icon                      template.HTML
 	Show, ShowLabel           string
-	Marks                     []Sticker
 }
 
 // SceneArc is a loop between places: a gate's way back, from the column it
@@ -90,29 +89,14 @@ type LaneFold struct {
 	Href  string
 }
 
-// TrailChip is one link of the trail, a folded lane or the footer: a part
-// of the run with its name and state. Frame marks the trail's last, the
-// scene's frame.
+// TrailChip is one folded lane: its name, link and state.
 type TrailChip struct {
 	Name, Href, Class string
-	Frame             bool
-}
-
-// Foot is the footer of the view: how many of the run's steps are on the
-// picture, the live steps on no card, off the picture or folded, each a
-// link, at most mostOff with the count of the rest, and the links to the
-// Simple and the Expert page.
-type Foot struct {
-	On, Of int
-	Off    []TrailChip
-	More   int
 }
 
 // The bounds of the scene beside gen's.
 const (
-	mostFolded  = 8
-	mostOff     = 3
-	mostCrumbed = 3
+	mostFolded = 8
 	// mostPerPiece is how many live steps of one piece get a card.
 	mostPerPiece = 3
 )
@@ -624,8 +608,8 @@ func (sd *sceneDraw) stateAt(pc piece, p gen.Place, flat *progress.Node) string 
 	return gen.Joint(states)
 }
 
-// place is the head of the place p, the i-th: its label, icon, link, live
-// fact and the stickers on its steps.
+// place is the head of the place p, the i-th: its label, icon, link and live
+// fact.
 func (sd *sceneDraw) place(i int, p gen.Place) PlaceView {
 	pv := PlaceView{Label: p.Label}
 	kind := p.Icon
@@ -685,7 +669,6 @@ func (sd *sceneDraw) place(i int, p gen.Place) PlaceView {
 			}
 		}
 	}
-	pv.Marks = sd.marks.steps(func(k string) bool { return sd.s.PlaceOf(k) == i })
 	return pv
 }
 
@@ -771,118 +754,6 @@ func itemLabel(it *progress.Item, path string) string {
 	}
 	b, _ := json.Marshal(v)
 	return text.Clip(string(b), 40)
-}
-
-// trail are the chips of what the run finished on the way into the
-// scene's frame, level by level, the finished steps before the way in, at
-// most mostCrumbed a level, the rest folded into one, then the frame's.
-func (d *genDraw) trail(s *gen.Scene) []TrailChip {
-	if s.Frame == "" {
-		return nil
-	}
-	r := strings.Split(s.Frame, "/")
-	f := d.b.root
-	var out []TrailChip
-	chip := func(n *progress.Node, name string, frame bool) TrailChip {
-		c := TrailChip{Name: name, Class: "st-" + n.St, Frame: frame}
-		if l := links(n.Loop); l != nil {
-			c.Href = l.Simple
-		}
-		return c
-	}
-	for i, seg := range r {
-		name, item := seg, -1
-		if j := strings.IndexByte(seg, '['); j >= 0 && strings.HasSuffix(seg, "]") {
-			name = seg[:j]
-			item, _ = strconv.Atoi(seg[j+1 : len(seg)-1])
-		}
-		var on *progress.Node
-		var done []*progress.Node
-		for _, n := range f.Nodes {
-			if n.Name == name {
-				on = n
-				break
-			}
-			if gen.Done(n.St) {
-				done = append(done, n)
-			}
-		}
-		if on == nil {
-			break
-		}
-		if len(done) > mostCrumbed {
-			c := chip(done[len(done)-1], "✓ "+strconv.Itoa(len(done))+" steps", false)
-			out = append(out, c)
-		} else {
-			for _, n := range done {
-				out = append(out, chip(n, n.Name, false))
-			}
-		}
-		var next *progress.Frame
-		switch {
-		case item >= 0 && item < len(on.Items):
-			next = on.Items[item].Frame
-		case len(on.Items) <= 1:
-			next = on.Frame
-		}
-		if i < len(r)-1 && next != nil {
-			f = next
-			continue
-		}
-		// The frame, or the deepest part of the way to it that ran.
-		c := chip(on, on.Name, true)
-		if item >= 0 && item < len(on.Items) {
-			c.Name += " · " + on.Items[item].Label
-			if l := links(on.Items[item].Loop); l != nil {
-				c.Href = l.Simple
-			}
-		}
-		out = append(out, c)
-		break
-	}
-	return out
-}
-
-// foot is the footer: how many of the run's steps are in a place of s, and
-// the live steps on no card, drawn the keys of those on one: off the
-// picture, or in a piece or a lane the scene folds, each a link, the most
-// urgent first.
-func (d *genDraw) foot(s *gen.Scene, drawn map[string]bool) Foot {
-	var ft Foot
-	if run := d.b.run.Design; run != nil {
-		for _, st := range run.Steps {
-			if st.Kind == spec.KindLooprail {
-				continue
-			}
-			ft.Of++
-			if s.PlaceOf(st.Step) >= 0 {
-				ft.On++
-			}
-		}
-	}
-	var not []progress.Leaf
-	for _, l := range d.b.tree.Leaves {
-		if gen.Live(l.Node.St) && !drawn[l.Node.Key] {
-			not = append(not, l)
-		}
-	}
-	slices.SortStableFunc(not, func(a, c progress.Leaf) int { return cardRank(a.Node.St) - cardRank(c.Node.St) })
-	for _, l := range not {
-		if len(ft.Off) >= mostOff {
-			ft.More++
-			continue
-		}
-		name := l.Node.Name
-		if len(l.Chain) > 0 {
-			name = crumb(l.Chain) + " › " + name
-		}
-		c := TrailChip{Name: name, Class: "st-" + l.Node.St}
-		if ln := links(l.Node.Loop); ln != nil {
-			c.Href = ln.Simple
-		}
-		ft.Off = append(ft.Off, c)
-	}
-	return ft
 }
 
 // pieceRank orders pieces and lanes: asking and failed first, then those

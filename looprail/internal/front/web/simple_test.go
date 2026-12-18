@@ -16,6 +16,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web/simple"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 )
 
 func getPath(w *Web, path string) *httptest.ResponseRecorder {
@@ -299,9 +300,9 @@ func genStream(t *testing.T, a *attached) <-chan streamed {
 	return out
 }
 
-// On the Gen view, four agents that each write a line every tenth of a
-// window reach the page at most once a window, each update with all four
-// cards' newest lines; a step that fails in the middle of a window shows
+// On the Gen view, four agents that each write a thought every tenth of a
+// window reach the page at most once a window, each update with the agent
+// card's newest line; a step that fails in the middle of a window shows
 // as failed at once, with the activity that waited.
 func TestTheGenViewBatchesActivity(t *testing.T) {
 	const batch = 600 * time.Millisecond
@@ -328,11 +329,14 @@ func TestTheGenViewBatchesActivity(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("no first update")
 	}
+	var seq uint64
 	write := func(n int) {
 		a.w.mu.Lock()
 		defer a.w.mu.Unlock()
 		for _, name := range agents {
-			a.w.line(a.w.liveOf(name), name, nil, "tool", name+" call "+strconv.Itoa(n), time.Now())
+			seq++
+			a.w.hearRecord(logs.Record{V: logs.Version, Seq: seq, At: time.Now(), Source: logs.SourceAgent, Kind: logs.KindThought, Step: name, Loop: 1,
+				Block: strconv.FormatUint(seq, 10), Text: strings.ToUpper(name[:1]) + name[1:] + " says " + strconv.Itoa(n) + "."})
 		}
 	}
 	var got []streamed
@@ -366,11 +370,8 @@ func TestTheGenViewBatchesActivity(t *testing.T) {
 			t.Errorf("activity updates %d and %d are %v apart, under a window of %v", i, i+1, gap, batch)
 		}
 	}
-	last := activity[len(activity)-1].u.Parts["genlive"]
-	for _, name := range agents {
-		if !strings.Contains(last, name+" call 30") {
-			t.Errorf("the last activity update has no newest line of %s", name)
-		}
+	if last := activity[len(activity)-1].u.Parts["genlive"]; !strings.Contains(last, "North says 30.") {
+		t.Errorf("the last activity update has no newest line of the agent card")
 	}
 	// A failure in the middle of a window goes out at once.
 	write(31)
@@ -386,7 +387,7 @@ func TestTheGenViewBatchesActivity(t *testing.T) {
 			if d := h.at.Sub(failedAt); d > redrawEvery+batch/2 {
 				t.Errorf("the failure took %v to show", d)
 			}
-			if !strings.Contains(h.u.Parts["genlive"], "south call 31") {
+			if !strings.Contains(h.u.Parts["genlive"], "South says 31.") {
 				t.Errorf("the failure's update has no activity that waited")
 			}
 			return

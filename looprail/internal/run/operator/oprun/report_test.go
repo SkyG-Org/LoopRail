@@ -25,7 +25,7 @@ import (
 // apart, and at most gen.max_reports, the end's left out. With both
 // triggers off a run has its first alone.
 func TestReportTurnsKeepTheirLimits(t *testing.T) {
-	gen := userconfig.DefaultGen()
+	g := userconfig.DefaultGen()
 	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	for _, c := range []struct {
 		name         string
@@ -36,20 +36,20 @@ func TestReportTurnsKeepTheirLimits(t *testing.T) {
 		wantGap      time.Duration
 		withinMinute bool
 	}{
-		{"busy", gen.ReportEvery, gen.ReportAfterUpdates, 10 * time.Second, gen.MaxReports, reportGap, false},
-		{"quiet", gen.ReportEvery, gen.ReportAfterUpdates, 0, gen.MaxReports, gen.ReportEvery, false},
-		{"quiet, every 2 minutes", 2 * time.Minute, gen.ReportAfterUpdates, 0, gen.MaxReports, 2 * time.Minute, false},
+		{"busy", g.ReportEvery, g.ReportAfterUpdates, 10 * time.Second, g.MaxReports, reportGap, false},
+		{"quiet", g.ReportEvery, g.ReportAfterUpdates, 0, g.MaxReports, g.ReportEvery, false},
+		{"quiet, every 2 minutes", 2 * time.Minute, g.ReportAfterUpdates, 0, g.MaxReports, 2 * time.Minute, false},
 		{"both off", 0, 0, 10 * time.Second, 1, 0, false},
 	} {
-		p := reportPlan{first: reportFirst, gap: reportGap, every: c.every, after: c.after, most: gen.MaxReports}
+		p := reportPlan{first: reportFirst, gap: reportGap, every: c.every, after: c.after, most: g.MaxReports}
 		var taken []time.Time
 		var last time.Time
 		updates := 0
-		for now := start; now.Before(start.Add(3 * time.Hour)); now = now.Add(10 * time.Second) {
+		for now := start; now.Before(start.Add(6 * time.Hour)); now = now.Add(10 * time.Second) {
 			if c.updateEvery > 0 && now.Sub(start)%c.updateEvery == 0 {
 				updates++
 			}
-			at, ok := p.next(start, last, len(taken), updates)
+			at, ok := p.next(start, last, len(taken), updates, time.Time{})
 			if ok && !now.Before(at) {
 				taken = append(taken, now)
 				last, updates = now, 0
@@ -70,14 +70,14 @@ func TestReportTurnsKeepTheirLimits(t *testing.T) {
 // A report turn is due after the fifth update since the last started,
 // even before five minutes passed.
 func TestTheFifthUpdateMakesAReportDue(t *testing.T) {
-	gen := userconfig.DefaultGen()
-	p := reportPlan{first: reportFirst, gap: reportGap, every: gen.ReportEvery, after: gen.ReportAfterUpdates, most: gen.MaxReports}
+	g := userconfig.DefaultGen()
+	p := reportPlan{first: reportFirst, gap: reportGap, every: g.ReportEvery, after: g.ReportAfterUpdates, most: g.MaxReports}
 	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	last := start.Add(reportFirst)
-	if at, _ := p.next(start, last, 1, 4); !at.Equal(last.Add(gen.ReportEvery)) {
+	if at, _ := p.next(start, last, 1, 4, time.Time{}); !at.Equal(last.Add(g.ReportEvery)) {
 		t.Errorf("four updates: due at %v", at)
 	}
-	if at, _ := p.next(start, last, 1, 5); !at.Equal(last.Add(reportGap)) {
+	if at, _ := p.next(start, last, 1, 5, time.Time{}); !at.Equal(last.Add(reportGap)) {
 		t.Errorf("five updates: due at %v, want a minute after the last", at)
 	}
 }
@@ -104,15 +104,15 @@ func TestWhatCountsAsAnUpdate(t *testing.T) {
 	}
 }
 
-// report is the tool call of report.post with title: it journals the
+// report is the tool call of report.post with now: it journals the
 // report and adds it to reports.jsonl, as the tool does.
-func (r *fakeRun) report(title string) []acptest.PlayCall { return r.reportScene(title, "") }
+func (r *fakeRun) report(now string) []acptest.PlayCall { return r.reportFocus(now, "") }
 
-// reportScene is report with the scene scene, none when it is empty.
-func (r *fakeRun) reportScene(title, scene string) []acptest.PlayCall {
-	line := `{"v":2,"title":"` + title + `"`
-	if scene != "" {
-		line += `,"scene":` + scene
+// reportFocus is report with the picture focus, none when it is empty.
+func (r *fakeRun) reportFocus(now, focus string) []acptest.PlayCall {
+	line := `{"v":3,"now":"` + now + `"`
+	if focus != "" {
+		line += `,"focus":` + focus
 	}
 	line += "}"
 	return []acptest.PlayCall{
@@ -190,7 +190,7 @@ func TestAReportTurnRevisesFromTheNotesSinceTheLast(t *testing.T) {
 		t.Errorf("the first report's prompt:\n%s", first)
 	}
 	second := prompts[1]
-	if !strings.Contains(second, "- b: b passed") || strings.Contains(second, "- a: ") || !strings.Contains(second, "w/inner failed.") || !strings.Contains(second, `"title":"Working"`) {
+	if !strings.Contains(second, "- b: b passed") || strings.Contains(second, "- a: ") || !strings.Contains(second, "w/inner failed.") || !strings.Contains(second, `"now":"Working"`) {
 		t.Errorf("the second report's prompt:\n%s", second)
 	}
 	if !strings.Contains(prompts[2], "The run ended.") {
@@ -352,11 +352,13 @@ func TestStepsOffThePictureMakeAReportDue(t *testing.T) {
 	o := r.start(Config{ReportFirst: time.Hour})
 	defer o.End(context.Background(), 0)
 	o.mu.Lock()
-	o.scene = &optools.Scene{Places: []optools.Place{{Label: "Drafting", Refs: []string{"write"}}}}
+	o.report = &optools.Report{V: 3, Now: "Drafting", Focus: &optools.Focus{Shape: "fact", Ref: "write"}}
 	o.mu.Unlock()
-	now := time.Now()
-	o.Changed(engine.Event{Step: "write", Kind: "agent", Status: engine.Running, Loops: 1, Started: &now}, nil)
-	if line := o.pictureLine(); !strings.Contains(line, "still shows where the run is") || strings.Contains(line, "Redraw") {
+	// write runs longest, so the agent card the page draws with no agent
+	// step named is write, in the picture already.
+	now, early := time.Now(), time.Now().Add(-time.Minute)
+	o.Changed(engine.Event{Step: "write", Kind: "agent", Status: engine.Running, Loops: 1, Started: &early}, nil)
+	if line := o.pictureLine(); !strings.Contains(line, "draws every live step") {
 		t.Errorf("with every running step on the picture: %q", line)
 	}
 	for _, step := range []string{"w[0]/inner", "w[1]/inner"} {
@@ -365,10 +367,10 @@ func TestStepsOffThePictureMakeAReportDue(t *testing.T) {
 	o.mu.Lock()
 	due, whys := o.offDue, strings.Join(o.reportWhys, " ")
 	o.mu.Unlock()
-	if !due || !strings.Contains(whys, "2 of the 3 live steps are off your picture") {
+	if !due || !strings.Contains(whys, "2 of the 3 live steps are neither in your picture nor your agent step") {
 		t.Errorf("off the picture: due %v, whys %q", due, whys)
 	}
-	if line := o.pictureLine(); !strings.Contains(line, "2 of the 3 live steps are off your picture: 2 under w.") || !strings.Contains(line, "Redraw from scratch") {
+	if line := o.pictureLine(); !strings.Contains(line, "2 of the 3 live steps are neither in your picture nor your agent step: 2 under w.") {
 		t.Errorf("the prompt's line: %q", line)
 	}
 }
@@ -381,7 +383,7 @@ func TestTheOperatorCountsLiveStepsAsThePage(t *testing.T) {
 	o := r.start(Config{ReportFirst: time.Hour})
 	defer o.End(context.Background(), 0)
 	o.mu.Lock()
-	o.scene = &optools.Scene{Places: []optools.Place{{Label: "Drafting", Refs: []string{"write"}}}}
+	o.report = &optools.Report{V: 3, Now: "Drafting", Focus: &optools.Focus{Shape: "fact", Ref: "write"}}
 	o.mu.Unlock()
 	now := time.Now()
 	item := 2
@@ -406,6 +408,40 @@ func TestTheOperatorCountsLiveStepsAsThePage(t *testing.T) {
 	o.mu.Unlock()
 	if live != 1 || len(off) != 0 {
 		t.Errorf("once the item passed: live %d, off the picture %q", live, off)
+	}
+}
+
+// The operator draws on the page what its agent card shows, as
+// gen.AgentOf picks it: the agent step the report names, else the one
+// running longest. A step that asks a person or failed is in what asks a
+// person, so it is never off the picture.
+func TestTheOperatorCountsThePagesAgentStep(t *testing.T) {
+	r := newFakeRun(t)
+	o := r.start(Config{ReportFirst: time.Hour})
+	defer o.End(context.Background(), 0)
+	early, late := time.Now().Add(-time.Minute), time.Now()
+	for _, ev := range []engine.Event{
+		{Step: "outline", Kind: "agent", Status: engine.Running, Loops: 1, Started: &early},
+		{Step: "write", Kind: "agent", Status: engine.Running, Loops: 1, Started: &late},
+		{Step: "fetch", Kind: "shell", Status: engine.Running, Loops: 1, Started: &late},
+		{Step: "approve", Kind: "human", Status: engine.Running, Loops: 1, Started: &late},
+		{Step: "build", Kind: "shell", Status: engine.Failed, Loops: 1, Started: &late, Finished: &late},
+	} {
+		o.Changed(ev, nil)
+	}
+	fact := &optools.Focus{Shape: "fact", Ref: "fetch"}
+	for _, c := range []struct {
+		ref  string
+		want []string
+	}{{"", []string{"write"}}, {"write", []string{"outline"}}} {
+		o.mu.Lock()
+		o.asking["approve"] = 1
+		o.report = &optools.Report{V: 3, Now: "Writing", Focus: fact, Agent: &optools.Agent{Ref: c.ref}}
+		off, live := o.offPicture()
+		o.mu.Unlock()
+		if live != 5 || !slices.Equal(off, c.want) {
+			t.Errorf("agent %q: live %d, off the picture %q", c.ref, live, off)
+		}
 	}
 }
 
@@ -436,7 +472,7 @@ func TestASecondRunStartsFromABlankSlate(t *testing.T) {
 		r.writeDesign()
 		calls := r.report("Writing")
 		if i == 0 {
-			calls = r.reportScene("Writing", `{"places":[{"label":"Shaping the argument","refs":["write"]}]}`)
+			calls = r.reportFocus("Writing", `{"shape":"scene","places":[{"label":"Shaping the argument","refs":["write"]}]}`)
 		}
 		r.play(
 			acptest.Play{When: headRunStarted, Wait: r.gate, Calls: []acptest.PlayCall{r.note("", "The run started.")}},
@@ -452,5 +488,110 @@ func TestASecondRunStartsFromABlankSlate(t *testing.T) {
 	if strings.Contains(second, "Shaping the argument") || !strings.Contains(second, "no report on this run yet") ||
 		!strings.Contains(second, "The run's design") || !strings.Contains(second, "- critic (agent-gate, sends back to write)") {
 		t.Errorf("the second run's first report prompt:\n%s", second)
+	}
+}
+
+// While an agent step writes thoughts or messages, a report turn is due
+// at most once gen.agent_report_minutes after the last, and none for that
+// trigger while it wrote nothing new; with 0 the trigger is off.
+func TestTheAgentsWordsMakeAReportDue(t *testing.T) {
+	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	last := start.Add(reportFirst)
+	p := reportPlan{first: reportFirst, gap: reportGap, every: 5 * time.Minute, agent: 2 * time.Minute, most: 60}
+	if at, _ := p.next(start, last, 1, 0, last.Add(10*time.Second)); !at.Equal(last.Add(2 * time.Minute)) {
+		t.Errorf("the agent said something: due at %v", at)
+	}
+	if at, _ := p.next(start, last, 1, 0, last.Add(-time.Second)); !at.Equal(last.Add(5 * time.Minute)) {
+		t.Errorf("the agent said nothing new: due at %v", at)
+	}
+	p.agent = 0
+	if at, _ := p.next(start, last, 1, 0, last.Add(10*time.Second)); !at.Equal(last.Add(5 * time.Minute)) {
+		t.Errorf("the trigger off: due at %v", at)
+	}
+	// Over a 40-minute agent step that writes every few seconds, the
+	// trigger takes a turn every two minutes, within gen.max_reports.
+	p.agent = 2 * time.Minute
+	taken, last := 0, time.Time{}
+	for now := start; now.Before(start.Add(40 * time.Minute)); now = now.Add(5 * time.Second) {
+		if at, ok := p.next(start, last, taken, 0, now); ok && !now.Before(at) {
+			taken, last = taken+1, now
+		}
+	}
+	if taken != 20 || taken > userconfig.DefaultGen().MaxReports {
+		t.Errorf("a 40-minute agent step takes %d report turns", taken)
+	}
+}
+
+// An agent step's thought makes a report due once the last report turn
+// started, and leaves the step not quiet. A call with no result past its
+// quiet_ok makes one due, and so does the call's end.
+func TestAnAgentsSilenceMakesAReportDue(t *testing.T) {
+	r := newFakeRun(t)
+	r.reports = true
+	o := r.start(Config{ReportFirst: time.Hour})
+	defer o.End(context.Background(), 0)
+	now := time.Now()
+	o.mu.Lock()
+	o.reportLast = now.Add(-time.Second)
+	o.quietOK = 50 * time.Millisecond
+	o.mu.Unlock()
+	o.Changed(engine.Event{Step: "write", Kind: "agent", Status: engine.Running, Loops: 1, Started: &now}, nil)
+	o.Live("write", nil, engine.LiveThought, "Reading the outline.")
+	o.mu.Lock()
+	said, mayStall := o.said.After(o.reportLast), o.mayStall["write"]
+	o.mu.Unlock()
+	if !said {
+		t.Error("a thought is not heard")
+	}
+	if mayStall {
+		t.Error("a step whose newest record is a thought may stall")
+	}
+	o.Live("write", nil, engine.LiveTool, "call: Bash")
+	waitfor.WaitFor(t, "the stall", func() bool {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		return o.stalled["write"]
+	})
+	o.mu.Lock()
+	due, whys := o.quietDue, strings.Join(o.reportWhys, " ")
+	o.quietDue, o.reportWhys = false, nil
+	o.mu.Unlock()
+	if !due || !strings.Contains(whys, "write has been inside one tool call") {
+		t.Errorf("past its quiet_ok: due %v, whys %q", due, whys)
+	}
+	o.Live("write", nil, engine.LiveTool, "Bash done")
+	o.mu.Lock()
+	due, whys = o.quietDue, strings.Join(o.reportWhys, " ")
+	stalled, mayStall := o.stalled["write"], o.mayStall["write"]
+	o.mu.Unlock()
+	if !due || stalled || mayStall || !strings.Contains(whys, "write wrote again after") {
+		t.Errorf("its call ended: due %v, stalled %v, may stall %v, whys %q", due, stalled, mayStall, whys)
+	}
+	// Two calls side by side: the first one's result leaves the second
+	// open, and the step stalls inside it.
+	o.mu.Lock()
+	o.quietDue, o.reportWhys = false, nil
+	o.mu.Unlock()
+	o.Live("write", nil, engine.LiveTool, "call: Read")
+	o.Live("write", nil, engine.LiveTool, "call: Bash")
+	o.Live("write", nil, engine.LiveTool, "Read done")
+	waitfor.WaitFor(t, "the stall inside the second call", func() bool {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		return o.stalled["write"] && o.quietDue
+	})
+	o.Live("write", nil, engine.LiveTool, "Bash done")
+	o.mu.Lock()
+	stalled, mayStall = o.stalled["write"], o.mayStall["write"]
+	o.mu.Unlock()
+	if stalled || mayStall {
+		t.Errorf("both calls ended: stalled %v, may stall %v", stalled, mayStall)
+	}
+	o.Changed(engine.Event{Step: "write", Kind: "agent", Status: engine.Passed, Loops: 1, Started: &now, Finished: &now}, nil)
+	o.mu.Lock()
+	_, watched := o.agents["write"]
+	o.mu.Unlock()
+	if watched {
+		t.Error("a passed agent step is still watched")
 	}
 }

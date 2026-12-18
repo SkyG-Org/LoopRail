@@ -641,7 +641,7 @@ func TestToolsChangeNothingOutsideTheOperatorFolder(t *testing.T) {
 		t.Errorf("status.post in a status turn: %s", text)
 	}
 	startTurn(t, f.runDir, operator.TurnReport)
-	if text, isErr := c.try("report.post", map[string]any{"v": 2, "title": "t"}); isErr {
+	if text, isErr := c.try("report.post", map[string]any{"v": 3, "now": "Waiting"}); isErr {
 		t.Errorf("report.post in a report turn: %s", text)
 	}
 	after := tree(t, filepath.Dir(f.project), operatorDir)
@@ -745,7 +745,7 @@ var toolCalls = map[string]struct {
 	"notes.write":         {defaults: []map[string]any{{"text": "x"}}},
 	"notes.title":         {defaults: []map[string]any{{"title": "x"}}},
 	"status.post":         {defaults: []map[string]any{{"headline": "x", "confidence": "low"}}},
-	"report.post":         {defaults: []map[string]any{{"v": 2, "title": "x"}}},
+	"report.post":         {defaults: []map[string]any{{"v": 3, "now": "x"}}},
 	"script.write":        {defaults: []map[string]any{{"name": "s", "source": "def main(input):\n    return input\n"}}},
 	"script.run":          {defaults: []map[string]any{{"name": bigScript}}, reads: true},
 	"script.list":         {defaults: []map[string]any{nil}, most: []map[string]any{{"limit": 200}}, reads: true},

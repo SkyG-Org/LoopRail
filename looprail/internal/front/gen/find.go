@@ -252,8 +252,8 @@ func (t Target) Key() string {
 	return k
 }
 
-// holds says the leaf l is the target or runs inside it.
-func (t Target) holds(l progress.Leaf) bool {
+// Holds says the leaf l is the target or runs inside it.
+func (t Target) Holds(l progress.Leaf) bool {
 	if t.Index >= 0 {
 		return t.Item != nil && slices.ContainsFunc(l.Chain, func(k progress.Link) bool { return k.Item == t.Item })
 	}
@@ -266,7 +266,7 @@ func (t Target) holds(l progress.Leaf) bool {
 func (f *Finder) Live(ts []Target) *progress.Leaf {
 	var best *progress.Leaf
 	for i, l := range f.snap.Tree.Leaves {
-		if !progress.Live(l.Node.St) || !slices.ContainsFunc(ts, func(t Target) bool { return t.Round == 0 && t.holds(l) }) {
+		if !progress.Live(l.Node.St) || !slices.ContainsFunc(ts, func(t Target) bool { return t.Round == 0 && t.Holds(l) }) {
 			continue
 		}
 		if best == nil || liveRank(l.Node.St) < liveRank(best.Node.St) ||

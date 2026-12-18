@@ -40,7 +40,7 @@ type fixLogIn struct {
 func (s *Server) logTools() []tool {
 	return []tool{
 		{"log.read", typed(s.logRead),
-			"A step run's log by lines, numbered from 1, at most 500 lines a call: what its agent thought, said and called, its commands and their output, as the run's own log holds them, one record a line."},
+			"A step run's log by lines, numbered from 1, at most 500 lines a call: what its agent thought, said and called, its commands and their output, as the run's own log holds them, one record a line, each with its seq, which a progress report's pin names."},
 		{"log.search", typed(s.logSearch),
 			"The lines of the step runs' logs whose text matches a pattern, each with its step, loop, item and line number for log_read."},
 		{"log.summary", typed(s.logSummary),
@@ -153,9 +153,10 @@ func itemNumber(i *int) int {
 	return *i
 }
 
-// lineOf is a record as one line of a log page.
+// lineOf is a record as one line of a log page: its seq, which a progress
+// report's pin names, its time, source and kind, and its text.
 func lineOf(r logs.Record) string {
-	return fmt.Sprintf("%s %s %s: %s", r.At.UTC().Format("15:04:05.000"), r.Source, r.Kind, r.Text)
+	return fmt.Sprintf("seq %d %s %s %s: %s", r.Seq, r.At.UTC().Format("15:04:05.000"), r.Source, r.Kind, r.Text)
 }
 
 type logOut struct {

@@ -9,13 +9,13 @@
 // Operator control of the title row, which shows the Expert page's Ask
 // Operator view in place of the run, for a person who wants to know what
 // is happening and how long it will take. For a run with an operator, its
-// Gen view, simple?view=gen, draws one picture of what the run does now
-// in place of the stack and the Steps panel: what asks a person, the trail
-// into the picture's frame, the operator's headline and sentence, and the
-// scene of the operator's report, front/gen's, or, before its first and
-// while it is behind, the scene by rule, with every live value put on it
-// by the page (gen.go and the gen*.go beside it). The server batches the
-// live steps' activity on it (ActivityParts).
+// Gen view, simple?view=gen, is a quiet page the operator's report,
+// front/gen's, composes in place of the stack and the Steps panel: what
+// asks a person, one sentence of now, one picture when the report asks for
+// one, the live agent step's card from its log (Input.Agents), and a row
+// of chips, with every live value put on it by the page (gen.go and the
+// gen*.go beside it). The server batches the agents' activity on it
+// (ActivityParts).
 // The server renders the page from the run's model, and each change as
 // the HTML of the parts it changed, which the page's script swaps in. Its script is TypeScript, in
 // ../../ts/simple/, compiled to builtDir.
@@ -91,7 +91,7 @@ import (
 	"embed"
 	"html/template"
 	"path"
-	"slices"
+	"regexp"
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
@@ -160,7 +160,7 @@ func pageScript() string {
 var (
 	pageCSS = template.CSS(read("page.css"))
 	pageJS  = template.JS(pageScript())
-	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"plain": plain, "md": md, "mdInline": mdInline, "tag": lineTag, "fold": foldOf, "selector": render.ViewSelector}).Parse(read("page.html.tmpl")))
+	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"plain": plain, "md": md, "mdInline": mdInline, "tag": lineTag, "fold": foldOf, "selector": render.ViewSelector, "icon": icon, "pill": func(st string) [2]string { return pillOf[st] }}).Parse(read("page.html.tmpl")))
 )
 
 // doc is what the page's template draws.
@@ -226,50 +226,15 @@ type Update struct {
 func UpdateOf(v View) (Update, error) {
 	u := Update{Parts: map[string]string{}, Title: v.Title, Icon: string(v.Favicon), End: v.End, Needs: v.Needs}
 	u.Asking = v.Asking
-	untimed(&v)
 	d := doc{View: v}
 	for _, name := range Parts {
 		var b bytes.Buffer
 		if err := tmpl.ExecuteTemplate(&b, name, d); err != nil {
 			return Update{}, err
 		}
-		u.Parts[name] = b.String()
+		u.Parts[name] = untimed(b.String())
 	}
 	return u, nil
-}
-
-// untimed leaves the time of each running clock of v out, on copies: what
-// v points to stays as it was.
-func untimed(v *View) {
-	untime := func(c *Clock) *Clock {
-		if c == nil || c.Since == "" {
-			return c
-		}
-		cp := *c
-		cp.Text = ""
-		return &cp
-	}
-	v.Time.Elapsed = *untime(&v.Time.Elapsed)
-	v.Time.Waited = untime(v.Time.Waited)
-	v.Time.Held = untime(v.Time.Held)
-	if v.Gen != nil && v.Gen.Scene != nil {
-		g := *v.Gen
-		sc := *g.Scene
-		sc.Lanes = slices.Clone(sc.Lanes)
-		for i := range sc.Lanes {
-			sc.Lanes[i].Cells = slices.Clone(sc.Lanes[i].Cells)
-			for j := range sc.Lanes[i].Cells {
-				cards := slices.Clone(sc.Lanes[i].Cells[j].Cards)
-				for k := range cards {
-					cards[k].Clock = untime(cards[k].Clock)
-					cards[k].Ago = untime(cards[k].Ago)
-				}
-				sc.Lanes[i].Cells[j].Cards = cards
-			}
-		}
-		g.Scene = &sc
-		v.Gen = &g
-	}
 }
 
 // fold is a chevron of the header: the section it folds, whether that
@@ -295,3 +260,11 @@ func (v View) LiveKey() string {
 	}
 	return v.Gen.LiveKey
 }
+
+// runningClock is a running clock as the templates draw it, its time between
+// its tags.
+var runningClock = regexp.MustCompile(`(<time class="tk"[^>]* data-since="[^"]+"[^>]*>)[^<]*(</time>)`)
+
+// untimed is the HTML of a part with the time of each running clock left
+// out, which the page's script writes as it counts on.
+func untimed(html string) string { return runningClock.ReplaceAllString(html, "$1$2") }

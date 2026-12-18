@@ -2,6 +2,8 @@ package web
 
 import (
 	"bytes"
+	"cmp"
+	"encoding/json"
 	"maps"
 	"slices"
 	"strconv"
@@ -10,8 +12,10 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/gen"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/live"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web/simple"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 )
 
@@ -361,6 +365,8 @@ func (w *Web) hearRecord(rec logs.Record) {
 	sent.Step = rec.Step
 	w.records.add(sent)
 	w.broadcast(message{Type: "record", Record: &sent})
+	w.hearAgent(rec)
+	w.hearDecision(rec)
 	if rec.Step == "" || rec.Kind == logs.KindOperator {
 		return
 	}
@@ -905,6 +911,84 @@ func (r *ring) list() []record {
 	start := (r.next - r.n + len(r.recs)) % len(r.recs)
 	for i := range r.n {
 		out = append(out, r.recs[(start+i)%len(r.recs)])
+	}
+	return out
+}
+
+// hearAgent keeps what the record rec of an agent step says, as the Gen
+// view's agent card reads it. w.mu must be held.
+func (w *Web) hearAgent(rec logs.Record) {
+	sg, ok := gen.SignOf(rec.Seq, rec.At, rec.Source, rec.Kind, rec.Block, rec.Text, rec.Data)
+	if !ok || rec.Step == "" {
+		return
+	}
+	a := w.agents[rec.Step]
+	if a == nil {
+		a = &gen.Activity{}
+		w.agents[rec.Step] = a
+	}
+	a.Add(rec.Loop, sg)
+}
+
+// mostDecisions is how many of the run's questions the server keeps for
+// the Gen view's decisions, the latest.
+const mostDecisions = 40
+
+// hearDecision keeps a question the run asked, from its record rec, and
+// its answer once it came. w.mu must be held.
+func (w *Web) hearDecision(rec logs.Record) {
+	switch rec.Kind {
+	case logs.KindQuestion:
+		var d logs.QuestionData
+		if json.Unmarshal(rec.Data, &d) != nil || d.ID == "" || d.About != "" {
+			return
+		}
+		if q := w.decisions[d.ID]; q != nil {
+			q.Ask = cmp.Or(d.Prompt, rec.Text)
+			return
+		}
+		w.decisions[d.ID] = &simple.Decision{ID: d.ID, Step: rec.Step, Ask: cmp.Or(d.Prompt, rec.Text), Asked: rec.At}
+		w.asked = append(w.asked, d.ID)
+		if len(w.asked) > mostDecisions {
+			delete(w.decisions, w.asked[0])
+			w.asked = w.asked[1:]
+		}
+	case logs.KindAnswer:
+		var d logs.AnswerData
+		if json.Unmarshal(rec.Data, &d) != nil {
+			return
+		}
+		if q := w.decisions[d.ID]; q != nil {
+			q.Answer, q.At = cmp.Or(d.Choice, rec.Text), rec.At
+			if d.Declined {
+				q.Answer = "declined"
+			}
+		}
+	}
+}
+
+// genAgents and genDecisions are copies of what the server keeps for the
+// Gen view, which the page reads outside w.mu. w.mu must be held.
+func (w *Web) genAgents() map[string]*gen.Activity {
+	out := make(map[string]*gen.Activity, len(w.agents))
+	for k, a := range w.agents {
+		c := *a
+		c.Quotes = slices.Clone(a.Quotes)
+		c.Open = slices.Clone(a.Open)
+		c.Files = slices.Clone(a.Files)
+		c.Edits = slices.Clone(a.Edits)
+		c.Signs = slices.Clone(a.Signs)
+		out[k] = &c
+	}
+	return out
+}
+
+func (w *Web) genDecisions() []simple.Decision {
+	var out []simple.Decision
+	for _, id := range w.asked {
+		if q := w.decisions[id]; q != nil && !q.At.IsZero() {
+			out = append(out, *q)
+		}
 	}
 	return out
 }

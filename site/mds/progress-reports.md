@@ -1,102 +1,129 @@
 # Progress reports
 
-This page covers the progress report the [operator](operator.md#what-the-operator-is) writes for the [Gen view](simple-page.md#the-gen-view) of the web page: how to turn it on, its format and its scene, the scene by rule, its limits, how it is checked and when the operator writes one. The operator's other turns are in [The operator](operator.md#what-it-does-on-each-event).
+This page covers the progress report the [operator](operator.md#what-the-operator-is) writes for the [Gen view](simple-page.md#the-gen-view) of the web page: how to turn it on, its format, its tokens, its pictures, the agent part, how it is checked and when the operator writes one. The operator's other turns are in [The operator](operator.md#what-it-does-on-each-event).
 
 ## Turning it on
 
 The Gen view is a preview behind the [feature flag](configuration.md#feature-flags) `features.gen`, which is off by default. Turn it on with `looprail config set features.gen true`, or for one shell with `LOOPRAIL_FEATURE_GEN=on`.
 
 - Off, a run's operator takes no report turn, so no model spend goes to one, and the pages offer Simple and Expert alone. Its other turns are the same.
-- A run reads the flag and the [`gen.*` settings](configuration.md#every-setting) once, as it starts: `run`, `runs resume`, or `looprail mcp` from its own config file and environment, read again for each run. Changing them later changes nothing in a run that is going.
-- The page reads the flag and `gen.batch_seconds` of the process that serves it, `run --web` or `runs status --web`. Off, a run that recorded reports shows no Gen entry, and its `report` events stay in the run folder. On, a run that wrote no report shows the Gen view with its scene drawn by rule.
+- A run reads the flag and the [`gen.*` settings](configuration.md#the-gen-view) once, as it starts: `run`, `runs resume`, or `looprail mcp` from its own config file and environment, read again for each run. Changing them later changes nothing in a run that is going.
+- The page reads the flag and `gen.batch_seconds`, `gen.quiet_ok_minutes` and `gen.redraw_every_minutes` of the process that serves it, `run --web` or `runs status --web`. Off, a run that recorded reports shows no Gen entry, and its `report` events stay in the run folder.
 
 ## What a report is
 
-A report is one picture of what the run does now, which the operator draws for this run and draws again from scratch when the work moves on: a headline, one sentence of why, a scene and a few stickers. The page puts every live value on the scene: where each piece is, its state, clock, round and count. The operator never types one.
+A report says, for a person who has not watched the run, what matters, what the run does now in one sentence, and, only when it says more than the sentence, one picture. It names the live agent step the page shows and says what it does, and it may add a note on what asks a person. The page computes every state, count, clock and round itself: the operator writes a token where one goes.
 
 ```json
-{"v": 2,
- "title": "Chapters with tables need a person",
- "why":   "Wide tables break the page layout in every language.",
- "scene": {
-   "frame":  "translate",
-   "lanes":  {"of": "translate", "label": "$.language"},
-   "pieces": {"of": "translate/chapters", "noun": "chapter", "label": "$.short"},
-   "places": [
-     {"label": "Translating", "icon": "agent", "refs": ["translate/chapters/draft"]},
-     {"label": "Checked by a reader", "icon": "agent-gate", "refs": ["translate/chapters/review", "translate/chapters/fix"]},
-     {"label": "Setting the pages", "icon": "shell", "refs": ["translate/chapters/typeset"], "show": {"last": true}}]},
- "marks": [{"ref": "request:t7", "tag": "do", "why": "pick a layout for wide tables"}]}
+{"v": 3,
+ "matters": "Whether the essay's sources hold up under review.",
+ "now":     "The writer is on draft {round:write}, after the critic's send-back",
+ "because": "The critic wants citations for two claims.",
+ "focus":   {"shape": "loop", "ref": "critic", "work": "write", "judge": "critic", "noun": "draft",
+             "why": "What matters is what each review sends back."},
+ "agent":   {"ref": "write", "as": "the writer", "doing": "Finding sources for the two claims.",
+             "next": "Then the critic reads it again.", "quiet_ok": "5m",
+             "pin": {"ref": "write", "seq": 412, "because": "It names the claims it cannot cite."}},
+ "attention": [{"ref": "request:q1", "crux": "Cut the claim or keep it uncited?", "lean": "cut", "sure": "some",
+                "why": "The rest of the argument stands without it."}],
+ "more": ["flow:outline"]}
 ```
 
-| Key | The operator sets | The page does with it |
+| Key | The operator sets | Limit |
 | --- | --- | --- |
-| `title` | At most 70 characters: the state of play as an outcome, never the looprail's name or the run's title. | The headline. With no report, the run's own title. |
-| `why` | One sentence, at most 200 characters, only for what no picture shows. | One line under the headline, with who drew the scene and when. |
-| `scene` | The frame, lanes, pieces and places, below. | The picture. With none, the scene by rule. |
-| `marks` | At most 5 of `{ref, tag, why}`: `tag` is `do`, `risk`, `cause`, `watch` or `slow`, `why` at most 60 characters. | A sticker on the place, piece or row of what asks you that draws that ref. One whose part changed state since the report fades and reads "as of the report". |
+| `now` | Always: what the run does now. | 140 characters |
+| `matters` | In its first report: what a person cares about in this run. | 140 |
+| `because` | Only for what the page does not show: the cause, the risk. | one sentence, 200 |
+| `focus` | Optional: one picture, with `why`, below. | `why` 100 |
+| `agent` | Optional: the live agent step to show, below. | `as` 24, `doing` 140, `next` 160 |
+| `attention` | Optional: a note on a row of What asks you. `ref` is `request:<id>`, `stall:<step>` or `fault:<step>`; `crux` the matter in one line; on a request, `lean` an option's id with `sure` (`low`, `some` or `high`) and `why`. | `crux` and `why` 140 |
+| `more` | Optional: earlier pictures of this run to keep one click away, as `shape:ref`. | 2 |
 
-## The scene
+- A reference is a step's name, `outer/inner` for a step of a looprail step's run at any depth, `step[2]` for an item, `step@2` for a round, or `request:<id>`, as `run.outline` writes it.
+- `matters`, `focus` and the agent's `ref`, `as` and `quiet_ok` stay until a later report of the same run changes them. A report that names another agent step keeps none of the last one's. Nothing else carries over, and nothing is read from another run.
+- `report.post` keeps, beside what the operator wrote, when it posted it (`posted`), when its picture was first drawn (`drawn`), its `now` with its tokens filled (`said`), the `said` of the six reports before it (`earlier`), and the pictures `more` names (`shelf`).
 
-| Key | What it is |
+## Tokens
+
+The operator never types a state, count, clock or round. In `now`, `because`, `matters`, the agent's `doing` and `next`, a label and a fact's `value`, it writes a token, and the page fills it as it draws.
+
+| Token | The page fills it with |
 | --- | --- |
-| `frame` | The part of the run the picture is inside: a looprail step at any depth, as `outer/inner`, or one item of one, as `outer[2]`. Left out, the whole run. |
-| `pieces` | The things being worked on inside the frame: `{of, noun, label}`, `of` a step with `for_each` at or under the frame. Left out, the scene is one piece, the frame itself. |
-| `lanes` | Optional: an outer `for_each` step above the pieces' step that groups them, `{of, label}`, one row per item. |
-| `places` | At most 7 stages a piece moves through, each `{label, icon, refs, show}`: a label of at most 40 characters in the operator's words, an icon of a step kind, and the steps of the stage. |
+| `{clock:REF}` | How long its live part runs, counting on; once it ended, how long it ran. |
+| `{count:REF}` | How many of its items, or of its looprail's steps, are done, of how many: `3 of 5`. |
+| `{count:REF:running}` | How many of them run now. |
+| `{round:REF}` | The round of its loop. |
+| `{left:REF}` | How many rounds a gate's loop has left, by its `max_loops`. |
+| `{tools:REF}`, `{files:REF}`, `{silence:REF}` | An agent step's tool calls, the files it edited, and how long it wrote nothing. |
+| `{waited:REQUEST}` | How long a request has waited. |
 
-- `label` in `lanes` and `pieces` is a path into the item's own value, as `$.language`; with none, the item's label.
-- A place's `refs` are steps a piece moves through: steps of the pieces' looprail, or of the frame's for one piece, at any depth. A looprail step stands for every step under it. A step in no place is not drawn.
-- `show` is one live fact a place draws: `{"last": true}`, the live step's last line; `{"round": true}`, the round of its loop with its `max_loops`; or `{"value": "<output or state ref>", "label": "..."}`.
-- The places are drawn in the run's order, whatever order the report gives, and the loops between them come from the run's `on_fail`.
-- A place's icon is the one the report gave it, else the icon of its first step's kind; a gate's is the gate icon the Expert page uses.
-- A reference is a step's name, `outer/inner` for a step of a looprail step's run, `step[2]` for an item, `step@2` for a round, `request:<id>`, `output:<name>`, `output:<step>/<name>` or `state:<key>`, as `run.outline` writes it.
+A digit anywhere else is refused, but in an id as `#123` or text in backticks: a word with a digit in it, as `v2`, goes in backticks.
 
-## The scene by rule
+## The picture
 
-The page draws a scene by rule, with the same parts, in two cases only: before the operator's first scene, and while its scene is behind, when more than half of the run's live steps are off its picture. The byline says so, as "drawn by rule until the operator's first report" or "the operator's picture is behind; drawn by rule". The operator's next scene replaces it.
+A `focus` is one picture, of one of six shapes, with `why`. A report that leaves `focus` out keeps the last picture; `"focus": {"shape": "none"}` clears it, and the page draws no picture. A picture changes or clears at most once per `gen.redraw_every_minutes`, and a new picture after a clear waits for it too; only the run's first picture is never held.
 
-- The frame is the deepest part of the run that holds most of its live steps, or, on the way down to it, the `for_each` looprail step the pieces are under.
-- The pieces are the deepest `for_each` step on that way, and the lanes the `for_each` step above it on that way, if any.
-- The places are the pieces' steps, a stage ending at each gate and each `human` step, at most 7.
-- It reads only the run's steps, their `needs`, `on_fail`, `for_each`, kinds and nested looprails.
+| Shape | Fields | The page draws |
+| --- | --- | --- |
+| `fact` | `ref`, `value` (one token), `label` | One large live value, its unit small beside it, and its label under it. On the live agent step it holds the agent's one row. |
+| `flow` | `places`: 2 to 5 of `{label, refs}` | The stages in the run's order: passed, live with its clock, not yet. |
+| `items` | `of` (a `for_each` step), `noun`, `each`: 2 to 5 of `{label, refs}` under `of` | A tile per item, shaded by the stop it is at, with a count and a legend; with 6 items or fewer, a card per item with its stops as a bar. |
+| `loop` | `ref` (a gate), `work`, `judge`, `noun` | A card per round of the gate's loop, each settled round with the judge's own words, and the live round. |
+| `fork` | `ref` (a gate), `pass`, `fail` | The gate, and what follows it either way, in the operator's words. |
+| `scene` | `frame`, `lanes`, `pieces`, `places` | A column per place and a row per lane, as [Scenes](#scenes) says. |
 
-A report recorded in the first format, `v: 1`, still draws its title, why and marks, on the scene by rule; its `lens`, `focus`, `names` and `body` are no longer drawn.
+- A picture whose steps all finished stays, drawn as done, until the next report; after 30 seconds the page draws a `fact` by rule on the longest-running live step in its place, and says so.
+- Once the run ended, the page draws one `fact` by rule: the run's time and how many agent steps ran.
 
-## Off the picture
+## Scenes
 
-A live step, one that runs, asks, waits or failed, is off the picture when it is outside the frame or in no place. The page lists it in its footer with a link, as it does a live step on the picture that has no card: a piece's fourth live step, or one in a piece past the 12 a row draws or in a folded lane. An asking or failed step is in What asks you too, so nothing live is ever hidden.
+A `scene` is for a run that needs lanes or more stages than a `flow`. Its `frame` is the part of the run the picture is inside: a looprail step at any depth, or one item of one; left out, the whole run. Its `pieces` are the items of a `for_each` step under the frame, `{of, noun, label}`, and its `lanes`, optional, an outer `for_each` step above them, one row per item.
 
-- `report.post` answers with `off_picture`, the live refs its scene does not draw.
-- Each report turn's prompt says, by rule, how many live steps are off the picture and under which part of the run, and asks for a redraw from scratch around them. With none off the picture, it says the picture still shows where the run is.
-- When more than half of the live steps, those that run, ask, wait or failed, are off the picture, a report turn is due at once, within the redraw limit and the one-minute floor between turns.
+- Its `places` are at most 7 stages a piece moves through, each `{label, icon, refs, show}`. A step in no place is not drawn, and the places are drawn in the run's order with the loops of its `on_fail` between them.
+- `label` in `lanes` and `pieces` is a path into the item's own value, as `$.language`. `show` is one live fact of a place: `{"last": true}`, `{"round": true}`, or `{"value": "state:<key>", "label": "..."}`.
+- The page draws 6 lanes and 12 pieces a lane, and folds the rest by state. A piece's card keeps its name, clock and round; the agent card shows its lines and tool calls.
+
+## The agent
+
+`agent.ref` is the live agent step the page's agent card shows; left out, the longest running. `as` is the operator's name for it. `doing` and `next` say what it does and what comes next, in the operator's words; the page shows how long ago the operator wrote them and how many notes the agent wrote since.
+
+- `pin`, `{ref, seq, because}`, picks out one thought or message of the step by the `seq` of one of its records, as the turn's prompt and `log.read` give it. The page shows that record's whole text, never rewritten, with the operator's reason, and the newest line under it.
+- `plan` and `at` are only for parts the agent named itself, in its own words: the page draws them as a bar with the one it is on.
+- `quiet_ok`, `1m` to `15m`, is how long the step may stay quiet before the page asks a person to look; with none, `gen.quiet_ok_minutes`. A step is quiet while a tool call of it has no result yet, its newest or one it runs beside others, or while it wrote no record; its silence counts from its newest record. A step with every call answered that wrote a thought, a message or a result and then nothing is thinking, not quiet.
+
+## Older reports
+
+A report recorded as `v: 2` draws its `title` as `now`, its `why` as `because`, its scene as a `scene` picture, and a `do` mark on a request as a note on it; its other marks are not drawn. A report of `v: 1` draws its title and why.
 
 ## How it is checked
 
 `report.post` checks a report against the run with the same code the page draws it with. A turn has 3 tries.
 
-- A refusal counts as a try, and so does a report that fails its check, such as one over 16 KB, of another version or unreadable. Its answer says "try N of 3 failed: nothing was saved".
-- The tries are counted from the turn's journal, so the count survives a restart of the tool server.
-- On the first and second try it refuses, and saves nothing, a text over its limit and a title that opens with the looprail's name or the run's title.
-- It refuses a scene of 8 places or more, places that are the frame's steps one to one, or a step in two places. It refuses a frame, lanes, pieces or ref that is not in the run.
-- It refuses a place's label equal to the name or description of one of the place's own steps. A step in another place, or in none, may share the label.
-- It refuses a place's label, a `show` label, or the `noun` of the lanes or the pieces that states a status, a count, a time or a round. On the last try such a place is dropped, and such a `show` label or noun is left out.
-- The third try is never refused: each text is cut at its last sentence end inside its limit, and a title loses the name. A label that names its own step is kept, and a step in two places is kept in the first. The places past 7 and what else breaks a rule of the scene are dropped.
-- It drops, with a line each: a mark whose ref is no step, item, round or request of the run, and a sixth mark. An unknown tag becomes `watch`, and an unknown icon the step's own.
-- It warns, naming the words it matched, of: no scene; more than one sentence in `why`; 3 or more step names of one looprail in `why`; and narration, as "then", "after that", "follows" or "once … has".
-- It also warns of a `why` or a mark that repeats the title or its step's description, more than 2 ids with no gloss, over 50 words in all, and a report equal to the last one.
+- A refusal counts as a try, and so does a report that fails its check, such as one over 16 KB, of another version or unreadable. The tries are counted from the turn's journal, so the count survives a restart of the tool server.
+- On the first and second try it refuses, saving nothing and saying what to fix: a text over its limit; a digit outside a token, an id or backticks; a ref not in the run, or a token of one, or a token of no known kind.
+- It refuses more than one `focus`, a shape it does not know, a shape with a field missing, a `fact` whose `value` is not one token, a `flow` or `items` of fewer than 2 or more than 5 stops, and a `loop` or `fork` whose `ref` is no gate.
+- It refuses a note whose row is not open now, a `lean` that is not an option of its request or has no `sure` and `why`, a `pin` that is no `thought` or `message` of its step, a `quiet_ok` outside 1 to 15 minutes, and more than two `more`.
+- A `scene` is checked as the scene of `v: 2` was: at most 7 places, not the frame's steps one to one, no step in two places, no label that is its own step's name or states a status, count, time or round.
+- The third try is never refused: each text is cut at its last sentence end inside its limit, and what else breaks a rule is dropped.
+- It warns of a count spelled out, as "three of five", a `focus` with no `why`, a key of the scene format (`title`, `why`, `scene`, `marks`), no `matters` in the first report, and a report equal to the last one.
+- It answers with what it dropped, warns of and kept from the last report, a picture it held, and `off_picture`: the live steps the page draws nowhere, neither in What asks you, the picture nor the agent step, which is the longest running when the report names none. The page counts the same steps in its chip row.
 
 ## When the operator writes one
 
-A report turn is its own kind of turn, in the notes lane, beside the status turn. Each report may carry a whole new scene; nothing about a scene is kept between runs, and the operator reads no earlier run.
+A report turn is its own kind of turn, in the notes lane, beside the status turn. The first is due one minute into the run. After it, the first of these triggers makes one due, and turns start at least 1 minute apart.
 
-- The first is due one minute into the run. After it, one is due after 5 updates or 5 minutes since the last report turn started, whichever comes first: `gen.report_after_updates` and `gen.report_every_minutes`, `0` turning that trigger off. An update is a step, nested ones included, that passed, failed, was retried or was sent back, or a request that opened or closed.
-- Turns start at least 1 minute apart. At most one waits: what becomes due while one waits or runs, off the picture too, is carried by the one that waits, or the next, and its prompt names every update since the last report.
-- A run has at most 24 report turns, `gen.max_reports`, plus one as it ends. A turn that ends with the one word `unchanged` posts nothing and counts, and the page keeps the last report with its age.
-- A report changes the scene once 3 minutes passed since the last report that did, the first included: `gen.redraw_every_minutes`, `0` for no limit. A report inside that time keeps the last scene and saves its own title, why and marks. A first scene after a report with none is never held.
-- `report.post` holds the rule, and its answer says the redraw was held and when a redraw is allowed. It costs no extra try. The turn's prompt says whether it may redraw.
-- The first turn's prompt holds the run's design. A later one carries the last report, for reference only: nothing of it carries over unless the operator writes it again. Each carries the notes added since, as the operator's evidence, at most 8 KB of the newest. The end's prompt asks for the outcome as the title, and one sentence on what a person should check or do next.
-- A report turn still queued as the run ends is dropped for the end's, and one running is ended. The end's report runs after the final note, with a wait of its own.
+| Trigger | When | Setting |
+| --- | --- | --- |
+| Updates | After 5 steps or items passed, failed, were retried or sent back, or requests opened or closed. | `gen.report_after_updates` |
+| Time | 5 minutes after the last report turn started. | `gen.report_every_minutes` |
+| The agent said something | A live agent step wrote a thought or a message since the last report turn started, at most once per 2 minutes. | `gen.agent_report_minutes` |
+| The agent went quiet | A live agent step stayed quiet past its `quiet_ok`, inside a tool call with no result or before its first record, or that silence ended. | `gen.quiet_ok_minutes` |
+| Off the picture | More than half of the live steps are neither in the picture nor the agent step, within the redraw limit. | `gen.redraw_every_minutes` |
+
+- A run has at most 60 report turns, `gen.max_reports`, plus one as it ends. A turn that ends with the one word `unchanged` posts nothing and counts.
+- At most one waits: what becomes due while one waits or runs is carried by the one that waits, or the next, and its prompt names every reason since the last.
+- The first turn's prompt holds the run's design. Each later one holds the last report as the page draws it and the notes added since, at most 8 KB of the newest. It also holds each live agent step's thoughts and messages since the last report turn, each with its `seq`, at most 8 KB of the newest, how long each has been quiet, and each open request's option ids.
+- A report turn still queued as the run ends is dropped for the end's, and one running is ended. The end's report runs after the final note, with a wait of its own, and its `now` is what the page says once the run ended.
 - A report turn has a cap of its own, 2 minutes and 100,000 tokens, apart from `[operator.budget]`.
 - Every report is an `operator` event of kind `report`, kept in `operator/reports.jsonl` in the run's own folder, so a page opened late, a replay and `runs status --web` read it. The terminal and MCP do not draw it.
 
@@ -104,7 +131,8 @@ A report turn is its own kind of turn, in the notes lane, beside the status turn
 
 | Tool | Kind | Gives |
 | ---- | ---- | ----- |
-| `run.outline` | read | This run as a tree: each step's ref, kind, state, rounds, send-backs and description, item counts and labels, each nested looprail's name and description, and the inputs, outputs and state keys. What passed or has not started is folded, and `open` lists a folded part whole. |
-| `report.post` | own | Posts the Gen view's picture, replacing the earlier report. It refuses a report over a limit or a scene that breaks a rule and says what to fix; that, or a report that fails its check, counts as a try. It answers with what it dropped, warns of and held, and with `off_picture`. |
+| `run.outline` | read | This run as a tree: each step's ref, kind, state, rounds, send-backs and description, item counts and labels, each nested looprail's name and description, the inputs, outputs and state keys, and the open requests with their option ids. What passed or has not started is folded. |
+| `report.post` | own | Posts the Gen view's report, keeping what it leaves out of the last as above. It refuses what breaks a rule and says what to fix; that, or a report that fails its check, counts as a try. It answers with what it dropped, warns of, kept and held, and with `off_picture`. |
+| `log.read` | read | A step's log, each line with its `seq`, which a `pin` names. |
 
 Folded, the outline of the deepest recorded run stays under 32 KB, about a ninth of a report turn's tokens. With `all`, which folds nothing, it can pass the 64 KB a tool result holds and be cut.

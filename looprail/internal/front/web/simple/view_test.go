@@ -113,6 +113,13 @@ func TestThePageHoldsNoLooprailsWords(t *testing.T) {
 		// The header's CODE total, as the Expert page names it, counts the
 		// lines any looprail's agents change: no looprail's own word.
 		page = strings.ReplaceAll(page, `<span class="stat s-code" data-stat="code"><span class="slabel">code</span>`, "")
+		// The key of a progress report's agent card that holds the parts an
+		// agent named of its own work is the report format's, no looprail's
+		// own word: front/gen names it once, as a constant and its json tag.
+		if name == filepath.Join("..", "..", "gen", "agent.go") {
+			page = strings.Replace(page, `json:"plan,omitempty"`, "", 1)
+			page = strings.Replace(page, `const plankey = "plan"`, "", 1)
+		}
 		if strings.HasSuffix(name, ".css") {
 			page = codeElement.ReplaceAllString(page, "$1$2")
 		}

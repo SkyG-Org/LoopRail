@@ -67,11 +67,13 @@ type OutlineItem struct {
 	Steps  []OutlineStep `json:"steps,omitempty"`
 }
 
-// OutlineAsk is one open request of the run.
+// OutlineAsk is one open request of the run, with the ids of its options,
+// which a note's lean names.
 type OutlineAsk struct {
-	Ref  string `json:"ref"`
-	Step string `json:"step,omitempty"`
-	Ask  string `json:"ask"`
+	Ref     string   `json:"ref"`
+	Step    string   `json:"step,omitempty"`
+	Ask     string   `json:"ask"`
+	Options []string `json:"options,omitempty"`
 }
 
 // refsHelp is what Outline.Refs says.
@@ -97,7 +99,12 @@ func OutlineOf(snap *progress.Snapshot, open []string, all bool) Outline {
 	o.Inputs = slices.Sorted(maps.Keys(run.Inputs[""]))
 	o.Outputs = slices.Sorted(maps.Keys(run.Outputs))
 	for _, r := range run.Requests {
-		o.Requests = append(o.Requests, OutlineAsk{Ref: RefRequest + r.ID, Step: r.Step, Ask: r.Ask})
+		ask := OutlineAsk{Ref: RefRequest + r.ID, Step: r.Step, Ask: r.Ask}
+		for _, op := range r.Options {
+			ask.Options = append(ask.Options, op.ID)
+		}
+		ask.Options = append(ask.Options, r.Choices...)
+		o.Requests = append(o.Requests, ask)
 	}
 	w := &outliner{tree: snap.Tree, open: open, all: all, described: map[string]bool{}}
 	o.Steps = w.frame(snap.Root)

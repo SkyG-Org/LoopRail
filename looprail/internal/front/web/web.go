@@ -20,6 +20,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/gen"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web/simple"
@@ -82,6 +83,10 @@ type Page struct {
 	// setting gen.batch_seconds, before it sends it; zero is
 	// defaultGenBatch.
 	GenBatch time.Duration
+	// GenQuietOK and GenRedraw are the settings gen.quiet_ok_minutes and
+	// gen.redraw_every_minutes, which the Gen view's stall rows and its
+	// Why this view read; zero for their defaults.
+	GenQuietOK, GenRedraw time.Duration
 	// Themes reads and saves the look the pages show, which their Theme
 	// dialog picks.
 	Themes Themes
@@ -153,6 +158,12 @@ type Web struct {
 	// live holds what the logs say each step does, trail the last lines of
 	// every step and records the last records, which no event carries.
 	live map[string]*liveStep
+	// agents are what each agent step's log says, as the Gen view's agent
+	// card reads it, by its name in the events, and decisions the questions
+	// the run asked, by id, with their answers once they came.
+	agents    map[string]*gen.Activity
+	decisions map[string]*simple.Decision
+	asked     []string
 	// times are the times of each step's runs, as the model last stood,
 	// which its lines are shown by.
 	times map[string]stepTimes
@@ -214,9 +225,10 @@ type Web struct {
 	// gen offers the Gen view, as Page.Gen says, and genBatch is its
 	// batch window. active is closed, and made again, whenever a step
 	// writes a line, which only the Gen view draws as it goes.
-	gen      bool
-	genBatch time.Duration
-	active   chan struct{}
+	gen                 bool
+	genBatch            time.Duration
+	genQuiet, genRedraw time.Duration
+	active              chan struct{}
 	// themes reads and saves the pages' look.
 	themes  Themes
 	waits   *simple.Waits
@@ -230,7 +242,7 @@ func New(addr, token string, ready func(url string)) *Web {
 	w := &Web{
 		token: token, ready: ready, url: PageURL(addr, token), flushWait: 5 * time.Second,
 		hosts: allowedHosts(addr), steps: map[string]*stepView{}, clients: map[*client]bool{}, sent: map[string]string{},
-		live: map[string]*liveStep{}, times: map[string]stepTimes{}, outputLogs: map[string]string{}, uploads: map[string][]string{},
+		live: map[string]*liveStep{}, agents: map[string]*gen.Activity{}, decisions: map[string]*simple.Decision{}, times: map[string]stepTimes{}, outputLogs: map[string]string{}, uploads: map[string][]string{},
 		uploadBytes: map[string]int64{}, answering: map[string]string{}, reserved: map[string]inFlight{}, uploadTotal: askhuman.MaxUploadTotal,
 		states: map[string]*stateView{}, startStates: map[string]bool{}, finished: make(chan struct{}), reflectWait: reflectWait, tailEvery: tailEvery,
 		closing: make(chan struct{}), stirred: make(chan struct{}), attached: make(chan struct{}),
@@ -259,6 +271,7 @@ func (w *Web) Begin(p Page) error {
 	w.page, w.kinds, w.given = page, p.Kinds, p.Given
 	w.expertFirst, w.updateURL, w.themes = p.ExpertFirst, p.UpdateURL, p.Themes
 	w.gen, w.genBatch = p.Gen, cmp.Or(p.GenBatch, defaultGenBatch)
+	w.genQuiet, w.genRedraw = p.GenQuietOK, p.GenRedraw
 	w.refreshRun()
 	w.mu.Unlock()
 	if w.ready != nil {
