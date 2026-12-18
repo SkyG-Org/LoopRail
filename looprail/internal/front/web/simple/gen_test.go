@@ -2,7 +2,6 @@ package simple
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,18 +14,27 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/gen"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-// genRun is a run of a looprail with an operator, built event by event: a
-// shell step, a looprail step per item with two steps of its own, a gate
-// that sends the run back to the first, and a last step.
+// genRun is a run of an invented looprail with an operator, built event by
+// event: a shell step, a looprail step per item with an agent step and a
+// shell step of its own, a gate that sends the run back to the first, and
+// a last step. agents are what each agent step's log says, and last the
+// report posted last.
 type genRun struct {
-	t   *testing.T
-	run *model.Run
-	w   *Waits
-	at  time.Time
+	t         *testing.T
+	run       *model.Run
+	w         *Waits
+	at        time.Time
+	agents    map[string]*gen.Activity
+	decisions []Decision
+	last      *gen.Report
+	pictures  []gen.Focus
+	seq       uint64
 }
 
 func genDesign() *events.Design {
@@ -41,9 +49,13 @@ func genDesign() *events.Design {
 }
 
 func newGenRun(t *testing.T) *genRun {
-	g := &genRun{t: t, run: model.New(), at: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}
+	return newGenRunOf(t, genDesign())
+}
+
+func newGenRunOf(t *testing.T, design *events.Design) *genRun {
+	g := &genRun{t: t, run: model.New(), at: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC), agents: map[string]*gen.Activity{}}
 	g.w = NewWaits(g.at)
-	g.apply(genDesign(), &events.Run{Event: "run", State: events.RunRunning, Operator: true, Inputs: map[string]map[string]any{"": {"parts": "a,b", "home": "https://example.org/x"}}})
+	g.apply(design, &events.Run{Event: "run", State: events.RunRunning, Operator: true, Inputs: map[string]map[string]any{"": {"parts": "a,b"}}})
 	return g
 }
 
@@ -64,30 +76,64 @@ func (g *genRun) step(name, status string, loops int, item *int, loopPath string
 	g.apply(&events.Step{Event: "step", Step: name, Status: status, Loops: loops, Item: item, LoopPath: loopPath, Started: started, Finished: finished})
 }
 
-// report posts body, as report.post validates and saves it on its last
-// try.
-func (g *genRun) report(body string) gen.Result {
-	g.t.Helper()
-	return postReport(g.t, g.run, g.at, body, g.apply)
+// sign adds a record of the agent step key's log, written now.
+func (g *genRun) sign(key, kind, text string) {
+	g.seq++
+	a := g.agents[key]
+	if a == nil {
+		a = &gen.Activity{}
+		g.agents[key] = a
+	}
+	s := gen.Sign{Seq: g.seq, At: g.at, Kind: kind, Block: strconv.FormatUint(g.seq, 10), Text: text}
+	switch kind {
+	case gen.SignCall:
+		s.Tool = text
+	case gen.SignFile:
+		s.Path, s.Edited = text, true
+	}
+	a.Add(1, s)
 }
 
-func postReport(t *testing.T, run *model.Run, at time.Time, body string, apply func(...any)) gen.Result {
-	t.Helper()
-	res, err := gen.Check([]byte(body), run, gen.Options{})
+// report posts body as report.post does on its last try: checked, with
+// what it leaves out carried over from the last, and stamped.
+func (g *genRun) report(body string) gen.Result {
+	g.t.Helper()
+	snap := progress.New(g.run, g.w.Waits, g.at, progress.Options{})
+	logs := func(key string) *gen.Activity { return g.agents[key] }
+	res, err := gen.Check([]byte(body), snap, gen.Options{Last: g.last, Pictures: g.pictures, Now: g.at, Logs: logs})
 	if err != nil {
-		t.Fatal(err)
+		g.t.Fatal(err)
 	}
-	res.Report.Posted, res.Report.Drawn = at, at
-	b, err := json.Marshal(res.Report)
+	rep := res.Report
+	rep.Carry(g.last)
+	rep.Posted, rep.Drawn = g.at, g.at
+	if g.last != nil {
+		if !rep.Redraws(*g.last) {
+			rep.Drawn = g.last.Drawn
+		}
+		rep.Earlier = append(slices.Clone(g.last.Earlier), gen.Said{Now: g.last.Said, At: g.last.Posted})
+	}
+	v := &gen.Values{Find: gen.NewFinder(snap), Run: g.run, Now: g.at, Logs: logs, Waits: g.w.Waits}
+	rep.Said = gen.Plain(v.Fill(rep.Now))
+	b, err := json.Marshal(rep)
 	if err != nil {
-		t.Fatal(err)
+		g.t.Fatal(err)
 	}
-	apply(&events.Operator{Event: "operator", Kind: "report", Text: res.Report.Title, Report: b})
+	g.apply(&events.Operator{Event: "operator", Kind: "report", Text: rep.Said, Report: b})
+	g.last = &rep
+	if rep.Focus != nil {
+		g.pictures = append(g.pictures, *rep.Focus)
+	}
 	return res
 }
 
+// raw posts a report as it was recorded, of any version.
+func (g *genRun) raw(body string) {
+	g.apply(&events.Operator{Event: "operator", Kind: "report", Report: []byte(body)})
+}
+
 func (g *genRun) view() View {
-	return Build(Input{Run: g.run, Now: g.at, Waits: g.w, View: ViewGen, Gen: true})
+	return Build(Input{Run: g.run, Now: g.at, Waits: g.w, View: ViewGen, Gen: true, Agents: g.agents, Decisions: g.decisions})
 }
 
 func (g *genRun) page() string {
@@ -106,7 +152,8 @@ func pageOf(t *testing.T, v View) string {
 
 func ptr[T any](v T) *T { return &v }
 
-// started runs prepare and the first item of work, which asks nothing yet.
+// started runs prepare and the first item of work, whose agent step
+// thinks, says, calls a tool and edits a file.
 func (g *genRun) started() {
 	s := g.at
 	g.step("prepare", "running", 1, nil, "", &s, nil)
@@ -116,6 +163,15 @@ func (g *genRun) started() {
 	g.step("work", "running", 1, nil, "", &w, nil)
 	g.step("work", "running", 1, ptr(0), "", &w, nil)
 	g.step("work[0]/do", "running", 1, nil, "work@1[0]/do", &w, nil)
+	g.later(10 * time.Second)
+	g.sign("work[0]/do", gen.SignThought, "Reading the part before changing it.")
+	g.later(10 * time.Second)
+	g.sign("work[0]/do", gen.SignMessage, "I will change the part in two steps.")
+	g.sign("work[0]/do", gen.SignCall, "Edit")
+	g.later(time.Second)
+	g.sign("work[0]/do", gen.SignResult, "")
+	g.sign("work[0]/do", gen.SignFile, "part.txt")
+	g.later(5 * time.Second)
 }
 
 // sentBack ends the first item, runs a second, and has the gate send the
@@ -140,12 +196,368 @@ func (g *genRun) sentBack() {
 	g.step("prepare", "running", 2, nil, "", &again, nil)
 }
 
-// partsScene is a scene of genRun: the parts are the pieces, through one
-// place that leaves the check out.
-const partsScene = `{"frame": "work", "pieces": {"of": "work", "noun": "part"}, "places": [{"label": "Making the change", "icon": "agent", "refs": ["work/do"], "show": {"last": true}}]}`
+// elements counts what the view draws under its sentence of now: the
+// rows of what asks a person, the picture, the agent's card or row.
+func elements(gv *Gen) (asks int, picture, card, row bool) {
+	return len(gv.Asks), gv.Picture != nil, gv.Agent != nil, gv.Row != nil
+}
 
-// cards are every card of the scene, row by row.
-func cards(sv *SceneView) []Card {
+// With no report the view draws a sentence by rule and the live agent
+// step's full card, and nothing else: no picture, no chip of the
+// operator's.
+func TestTheViewBeforeTheFirstReport(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	gv := g.view().Gen
+	if asks, pic, card, row := elements(gv); asks != 0 || pic || !card || row {
+		t.Fatalf("asks %d, picture %v, card %v, row %v", asks, pic, card, row)
+	}
+	if gv.Now.Op || partsText(gv.Now.Text) != "do: Does it." {
+		t.Errorf("now by rule: %+v", gv.Now)
+	}
+	c := gv.Agent
+	if partsText(c.Name) != "do" || c.Quote == nil || c.Quote.Text != "I will change the part in two steps." || c.Quote.Pinned ||
+		c.Facts != "1 tool call · 1 file edited · 2 notes" || c.Said == nil || c.Touched == nil || c.Href != "simple?pin=work%401%5B0%5D%2Fdo" || c.Beat == nil || len(c.Beat.Ticks) != 3 {
+		t.Errorf("the card %+v, quote %+v", c, c.Quote)
+	}
+	if slices.ContainsFunc(gv.Chips, func(c Chip) bool { return c.Key == "gen-why" || c.Key == "gen-said" }) {
+		t.Errorf("chips before a report: %+v", gv.Chips)
+	}
+}
+
+// A run of one short step draws now and one element.
+func TestAShortRunDrawsNowAndOneElement(t *testing.T) {
+	g := newGenRunOf(t, &events.Design{Event: "design", Looprail: "one", Steps: []events.DesignStep{{Step: "send", Kind: "shell", Description: "Sends the note."}}})
+	s := g.at
+	g.step("send", "running", 1, nil, "", &s, nil)
+	g.later(3 * time.Second)
+	g.report(`{"v": 3, "matters": "Whether the note goes out.", "now": "Sending the note", "focus": {"shape": "fact", "why": "One clock.", "ref": "send", "value": "{clock:send}", "label": "sending"}}`)
+	gv := g.view().Gen
+	if asks, pic, card, row := elements(gv); asks != 0 || !pic || card || row || gv.NotDrawn != 0 {
+		t.Errorf("asks %d, picture %v, card %v, row %v, not drawn %d", asks, pic, card, row, gv.NotDrawn)
+	}
+	if f := gv.Picture.Fact; f == nil || len(f.Value) != 1 || f.Value[0].Clock == nil || !f.Value[0].Clock.Big || partsText(f.Label) != "sending" {
+		t.Errorf("the fact %+v", gv.Picture.Fact)
+	}
+}
+
+// With nothing that asks a person the view draws at most now, one
+// picture and the agent card; a picture makes the card one row, and a
+// fact on the live agent step holds that row inside it.
+func TestTheBudget(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	g.report(`{"v": 3, "matters": "Whether both parts land.", "now": "The first part is being changed", "focus": {"shape": "flow", "why": "Three stages.",
+		"places": [{"label": "Getting set", "refs": ["prepare"]}, {"label": "The parts", "refs": ["work"]}, {"label": "The check", "refs": ["gate"]}]}}`)
+	gv := g.view().Gen
+	if asks, pic, card, row := elements(gv); asks != 0 || !pic || card || !row {
+		t.Fatalf("with a picture: asks %d, picture %v, card %v, row %v", asks, pic, card, row)
+	}
+	if fl := gv.Picture.Flow; len(fl) != 3 || fl[0].State != pDone || fl[1].State != pRun || fl[1].Clock == nil || fl[2].State != pTodo {
+		t.Errorf("the flow %+v", fl)
+	}
+	if r := gv.Row; r.Word != "working" || r.Line != "I will change the part in two steps." || r.Tools != "1 call" {
+		t.Errorf("the row %+v", r)
+	}
+	if !slices.ContainsFunc(gv.Chips, func(c Chip) bool { return c.Key == "gen-said" }) || !slices.ContainsFunc(gv.Chips, func(c Chip) bool { return c.Key == "gen-touched" }) {
+		t.Errorf("what it said and touched are not chips under a picture: %+v", gv.Chips)
+	}
+	g.later(4 * time.Minute)
+	g.report(`{"v": 3, "now": "The first part is being changed", "focus": {"shape": "fact", "why": "The agent is the run.", "ref": "work/do", "value": "{clock:work/do}", "label": "changing the first part"}}`)
+	gv = g.view().Gen
+	if asks, pic, card, row := elements(gv); asks != 0 || !pic || card || row || gv.Picture.Row == nil {
+		t.Errorf("a fact on the agent step: asks %d, picture %v, card %v, row %v, inside %v", asks, pic, card, row, gv.Picture.Row)
+	}
+}
+
+// An open request is always a row of what asks a person, with how long it
+// waited, its question and options; the operator's note on it puts its
+// crux in place of the question and marks its lean; the agent card is one
+// row.
+func TestARequestAsksYou(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	g.apply(&events.Question{Event: "question", ID: "q1", Step: "prepare", Ask: "Which way should the parts go? Left is shorter.", Choices: []string{"left", "right"}})
+	g.later(20 * time.Second)
+	gv := g.view().Gen
+	if len(gv.Asks) != 1 || gv.Row == nil || gv.Agent != nil {
+		t.Fatalf("asks %+v, row %v, card %v", gv.Asks, gv.Row, gv.Agent)
+	}
+	a := gv.Asks[0]
+	if a.Kind != "request" || a.Head != "Needs you" || a.Op || partsText(a.Crux) != "Which way should the parts go?" || len(a.Options) != 2 || a.Waited == nil || a.Waited.Text != "20 s" || a.Ask == nil || a.Href != "simple?pin=prepare" {
+		t.Errorf("the row %+v", a)
+	}
+	g.report(`{"v": 3, "now": "The parts wait on a way", "attention": [{"ref": "request:q1", "crux": "Short or safe?", "lean": "left", "sure": "some", "why": "The short way was enough last time."}]}`)
+	a = g.view().Gen.Asks[0]
+	if !a.Op || partsText(a.Crux) != "Short or safe?" || !a.Options[0].Lean || a.Options[0].Sure != "fairly sure" || a.Options[1].Lean || partsText(a.Why) == "" || a.Full == "" {
+		t.Errorf("with a note: %+v", a)
+	}
+	page := g.page()
+	for _, want := range []string{"Why the operator leans that way", "The full question", "the operator leans here", `class="btn primary lv-answer" data-path="prepare"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+}
+
+// A live agent step quiet past its quiet_ok is a row of what asks a
+// person, which a new record of it removes; quiet past its typical gap
+// but within quiet_ok, only its pulse turns amber.
+func TestAQuietAgentStepStalls(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	g.sign("work[0]/do", gen.SignCall, "Bash")
+	g.report(`{"v": 3, "now": "The first part is being changed", "agent": {"ref": "work/do", "as": "the maker", "quiet_ok": "4m"}}`)
+	g.later(2 * time.Minute)
+	gv := g.view().Gen
+	if len(gv.Asks) != 0 || gv.Agent == nil || gv.Agent.Class != "amber" || !strings.Contains(gv.Agent.Pulse.Tail, "inside one Bash call") {
+		t.Fatalf("within quiet_ok: asks %+v, card %+v", gv.Asks, gv.Agent)
+	}
+	g.later(3 * time.Minute)
+	gv = g.view().Gen
+	if len(gv.Asks) != 1 || gv.Asks[0].Kind != "stall" || gv.Asks[0].QuietOK != "quiet_ok 4 min" || !strings.Contains(gv.Asks[0].Call, "inside one Bash call since") || gv.Asks[0].Hush == "" || gv.Row == nil {
+		t.Fatalf("past quiet_ok: %+v", gv.Asks)
+	}
+	g.sign("work[0]/do", gen.SignResult, "")
+	if gv := g.view().Gen; len(gv.Asks) != 0 || gv.Agent == nil || gv.Agent.Class != "" {
+		t.Errorf("after a new record: %+v", gv.Asks)
+	}
+	// Past its call's result the agent thinks, and is not stuck, however
+	// long it writes nothing.
+	g.later(10 * time.Minute)
+	if gv := g.view().Gen; len(gv.Asks) != 0 || gv.Agent == nil || gv.Agent.Class != "" {
+		t.Errorf("thinking past its quiet_ok with no call open: asks %+v, card %+v", gv.Asks, gv.Agent)
+	}
+}
+
+// A failed part is always a row of what asks a person, with its last
+// lines, whatever the report says.
+func TestAFailedPartAsksYou(t *testing.T) {
+	g := newGenRun(t)
+	s := g.at
+	f := g.later(time.Minute)
+	g.apply(&events.Step{Event: "step", Step: "prepare", Status: "failed", Loops: 1, Started: &s, Finished: &f, Error: "exit 2: no disk"})
+	g.report(`{"v": 3, "now": "Getting set broke", "attention": [{"ref": "fault:prepare", "crux": "The disk is full"}]}`)
+	gv := g.view().Gen
+	if len(gv.Asks) != 1 || gv.Asks[0].Kind != "fault" || partsText(gv.Asks[0].Crux) != "The disk is full" || len(gv.Asks[0].Lines) == 0 {
+		t.Errorf("asks %+v", gv.Asks)
+	}
+}
+
+// The agent card shows the operator's words with their age, the parts the
+// agent named, a pinned line of its own with the operator's reason and the
+// newest under it, and what comes next.
+func TestTheAgentCard(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	g.report(`{"v": 3, "now": "The first part is being changed", "agent": {"ref": "work/do", "as": "the maker", "doing": "Changing the first part.", "next": "Then {round:work/do} checks.",
+		"plan": ["read", "change", "test"], "at": 1, "pin": {"seq": 1, "because": "Its plan for the part."}}}`)
+	g.later(time.Minute)
+	g.sign("work[0]/do", gen.SignThought, "Now the second step.")
+	c := g.view().Gen.Agent
+	if c == nil || partsText(c.Name) != "the maker" || !c.Op || partsText(c.Doing) != "Changing the first part." || c.DoingAge != "the operator wrote this 1 min ago · 1 agent note since" ||
+		len(c.Parts) != 3 || c.Parts[1].Class != "cur" || partsText(c.Next) != "Then 1 checks." {
+		t.Fatalf("the card %+v", c)
+	}
+	if q := c.Quote; !q.Pinned || q.Text != "Reading the part before changing it." || partsText(q.Because) != "Its plan for the part." || !strings.Contains(q.Newer, "Now the second step.") {
+		t.Errorf("the quote %+v", q)
+	}
+}
+
+// Each of the six shapes draws, at any depth of nested looprails, with
+// live values.
+func TestEachShapeDraws(t *testing.T) {
+	run, w, now := nestedRun(t)
+	draw := func(focus string) *Picture {
+		t.Helper()
+		g := &genRun{t: t, run: run, w: w, at: now, agents: map[string]*gen.Activity{}}
+		res := g.report(`{"v": 3, "now": "Parts are written", "focus": ` + focus + `}`)
+		if len(res.Drops) > 0 {
+			t.Fatalf("%s: drops %q", focus, res.Drops)
+		}
+		return g.view().Gen.Picture
+	}
+	if p := draw(`{"shape": "fact", "why": "x", "ref": "edition/langs/parts", "value": "{count:edition/langs/parts}", "label": "parts done"}`); p == nil || p.Fact == nil || len(p.Fact.Value) != 3 ||
+		p.Fact.Value[0].Text != "0" || !p.Fact.Value[1].Unit || p.Fact.Value[1].Text != "of" {
+		t.Errorf("fact: %+v", p)
+	}
+	if p := draw(`{"shape": "flow", "why": "x", "places": [{"label": "Planning", "refs": ["plan"]}, {"label": "Writing", "refs": ["edition/langs/parts/write"]}, {"label": "Publishing", "refs": ["publish"]}]}`); p == nil ||
+		len(p.Flow) != 3 || p.Flow[0].State != pDone || p.Flow[1].State != pAsk || p.Flow[2].State != pTodo {
+		t.Errorf("flow: %+v", p)
+	}
+	if p := draw(`{"shape": "items", "why": "x", "of": "edition/langs/parts", "noun": "part", "each": [{"label": "Writing", "refs": ["edition/langs/parts/write"]}, {"label": "Set", "refs": ["edition/langs/parts/set"]}]}`); p == nil ||
+		p.Items == nil || len(p.Items.Cards) != 4 || partsText(p.Caption) != "0 of 4 parts done · 4 in progress" || p.Items.Cards[0].Stops[0].Class != pRun || p.Items.Cards[0].Stops[1].Class != pTodo {
+		t.Errorf("items: %+v", p)
+	}
+	if p := draw(`{"shape": "loop", "why": "x", "ref": "edition/langs/parts/check", "work": "edition/langs/parts/write", "judge": "edition/langs/parts/check", "noun": "draft"}`); p == nil ||
+		len(p.Loop) != 1 || p.Loop[0].Class != "live" || !strings.Contains(p.Loop[0].Head, "draft 1:") {
+		t.Errorf("loop: %+v", p)
+	}
+	if p := draw(`{"shape": "fork", "why": "x", "ref": "edition/langs/parts/check", "pass": "The part is set.", "fail": "It is written again."}`); p == nil || p.Fork == nil || p.Fork.Took != "" {
+		t.Errorf("fork: %+v", p)
+	}
+	if p := draw(`{"shape": "scene", "why": "x", "frame": "edition/langs", "lanes": {"of": "edition/langs"}, "pieces": {"of": "edition/langs/parts", "noun": "part"},
+		"places": [{"label": "Drafting", "refs": ["edition/langs/parts/write"]}, {"label": "Setting the pages", "refs": ["edition/langs/parts/set"]}]}`); p == nil || p.Scene == nil || len(p.Scene.Lanes) != 2 {
+		t.Errorf("scene: %+v", p)
+	}
+	// Items of many tiles, with a legend.
+	run, w, now = manyItems(t, 30)
+	g := &genRun{t: t, run: run, w: w, at: now, agents: map[string]*gen.Activity{}}
+	g.report(`{"v": 3, "now": "Items go through", "focus": {"shape": "items", "why": "x", "of": "each", "noun": "item", "each": [{"label": "Doing", "refs": ["each"]}, {"label": "Done", "refs": ["each"]}]}}`)
+	if p := g.view().Gen.Picture; p.Items == nil || len(p.Items.Tiles) != 30 || len(p.Items.Legend) != 4 {
+		t.Errorf("tiles: %+v", p.Items)
+	}
+}
+
+// A gate that sent the run back draws a loop: the round it sent back,
+// with its own words, and the live round.
+func TestALoopDrawsItsRounds(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	g.sentBack()
+	g.report(`{"v": 3, "now": "The check wants another pass", "focus": {"shape": "loop", "why": "x", "ref": "gate", "work": "prepare", "judge": "gate", "noun": "pass"}}`)
+	p := g.view().Gen.Picture
+	if len(p.Loop) != 2 || p.Loop[0].Class != "back" || p.Loop[0].Head != "pass 1: sent back" || p.Loop[1].Class != "live" || partsText(p.Caption) != "1 sent back so far" {
+		t.Errorf("the loop %+v", p.Loop)
+	}
+	g.report(`{"v": 3, "now": "The check wants another pass", "focus": {"shape": "fork", "why": "x", "ref": "gate", "pass": "It wraps up.", "fail": "Another pass."}}`)
+	if p := g.view().Gen.Picture; p.Fork == nil || p.Fork.Took != "fail" {
+		t.Errorf("the fork %+v", p.Fork)
+	}
+}
+
+// A picture whose steps all finished stays, drawn as done, and 30 s on
+// the page draws a fact by rule on the longest-running live step in its
+// place, and says so; once the run ended, a fact by rule on the run.
+func TestAFinishedPictureAndTheEnd(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	g.report(`{"v": 3, "now": "Getting set", "focus": {"shape": "fact", "why": "x", "ref": "prepare", "value": "{clock:prepare}", "label": "getting set"}}`)
+	g.later(10 * time.Second)
+	if p := g.view().Gen.Picture; p.Note != "drawn as done" || p.State != pDone {
+		t.Errorf("just done: %+v", p)
+	}
+	g.later(time.Minute)
+	if p := g.view().Gen.Picture; !strings.Contains(p.Note, "the page shows the longest live step") || !p.Fact.By || partsText(p.Fact.Label) != "still running: do" {
+		t.Errorf("after 30 s: %+v", p)
+	}
+	g.later(time.Minute)
+	g.apply(&events.Done{Event: "done", Exit: 0, End: "passed"})
+	v := Build(Input{Run: g.run, Now: g.at, Waits: g.w, View: ViewGen, Gen: true, Over: true, Exit: ptr(0), Agents: g.agents})
+	gv := v.Gen
+	if partsText(gv.Now.Text) != "Finished: everything that ran passed" || gv.Picture == nil || gv.Picture.Note != "the run, by rule" || gv.Agent != nil || gv.Row != nil || len(gv.Asks) != 0 {
+		t.Errorf("the end: now %+v, picture %+v", gv.Now, gv.Picture)
+	}
+}
+
+// A report of version 2 draws its title as now, its why, and its scene
+// as a picture with the agent card as one row under it; one of version 1
+// its title and why.
+func TestOlderReportsStillDraw(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	g.raw(`{"v":2,"title":"Parts move one at a time","why":"Each needs a review.","scene":{"frame":"work","pieces":{"of":"work","noun":"part"},"places":[{"label":"Making the change","refs":["work/do"]}]},"posted":"2026-12-06T10:00:30Z"}`)
+	gv := g.view().Gen
+	if partsText(gv.Now.Text) != "Parts move one at a time" || partsText(gv.Now.Because) != "Each needs a review." || gv.Picture == nil || gv.Picture.Scene == nil || gv.Row == nil || gv.Agent != nil {
+		t.Errorf("a v2 report: now %+v, picture %+v, row %v", gv.Now, gv.Picture, gv.Row)
+	}
+	if cs := cardsOf(gv.Picture.Scene); len(cs) != 1 {
+		t.Errorf("the scene's cards %+v", cs)
+	}
+	g.raw(`{"v":1,"title":"Working","why":"Because.","lens":"flow"}`)
+	if gv := g.view().Gen; partsText(gv.Now.Text) != "Working" || gv.Picture != nil {
+		t.Errorf("a v1 report: %+v", gv.Now)
+	}
+}
+
+// cardsOf are every card of a scene, row by row.
+// onThePage checks that every live step of run is on its Gen view at at:
+// a step that asks a person or failed is a row of what asks you, and each
+// other running or waiting step is in the picture, is the agent's step,
+// or is counted in the chip row. While the picture is the report's, that
+// count is the one report.post answers the operator with as off_picture.
+func onThePage(t *testing.T, name string, run *model.Run, w *Waits, at time.Time, agents map[string]*gen.Activity) {
+	t.Helper()
+	gv := Build(Input{Run: run, Now: at, Waits: w, View: ViewGen, Gen: true, Agents: agents}).Gen
+	snap := progress.New(run, w.Waits, at, progress.Options{})
+	agent := ""
+	switch p := gv.Picture; {
+	case gv.Agent != nil:
+		agent = gv.Agent.Href
+	case gv.Row != nil:
+		agent = gv.Row.Href
+	case p != nil && p.Row != nil:
+		agent = p.Row.Href
+	}
+	counted := 0
+	for _, l := range snap.Tree.Leaves {
+		n := l.Node
+		if !progress.Live(n.St) || n.D.Kind == spec.KindLooprail {
+			continue
+		}
+		pin := pinOf(n.Loop)
+		switch {
+		case n.St == progress.Asking || n.St == progress.Failed:
+			if !slices.ContainsFunc(gv.Asks, func(a AskRow) bool { return strings.HasPrefix(a.Href, pin) }) {
+				t.Errorf("%s: %s, %s, is not in what asks you: %+v", name, n.Key, n.St, gv.Asks)
+			}
+		case gv.Picture != nil && gv.Picture.shows(n.Key), agent == pin:
+		default:
+			counted++
+		}
+	}
+	if gv.NotDrawn != counted {
+		t.Errorf("%s: the chip row counts %d not drawn, of %d", name, gv.NotDrawn, counted)
+	}
+	op := run.Operator
+	if op == nil || op.Report == nil || gv.Picture == nil || gv.Picture.focus == nil {
+		return
+	}
+	rep, err := gen.Parse(op.Report.Report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if off := rep.OffPicture(snap); len(off) != gv.NotDrawn {
+		t.Errorf("%s: the page counts %d not drawn, report.post %d", name, gv.NotDrawn, len(off))
+	}
+}
+
+// Every live step is on the page, at any depth, on a short run, a run
+// with a long agent step, a nested for_each and a gate loop, with and
+// without a report.
+func TestEveryLiveStepIsOnThePage(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	onThePage(t, "a long agent step, no report", g.run, g.w, g.at, g.agents)
+	g.report(`{"v": 3, "now": "Getting set", "focus": {"shape": "fact", "why": "x", "ref": "prepare", "value": "{clock:prepare}", "label": "getting set"}}`)
+	onThePage(t, "a picture of a step done", g.run, g.w, g.at, g.agents)
+	g.report(`{"v": 3, "now": "Parts move", "focus": {"shape": "items", "why": "x", "of": "work", "noun": "part", "each": [{"label": "making", "refs": ["work/do"]}, {"label": "checking", "refs": ["work/verify"]}]}}`)
+	onThePage(t, "the items of the parts", g.run, g.w, g.at, g.agents)
+	g.apply(&events.Question{Event: "question", ID: "q1", Step: "prepare", Ask: "Which way?", Choices: []string{"left", "right"}})
+	onThePage(t, "a request", g.run, g.w, g.at, g.agents)
+	g.sentBack()
+	g.report(`{"v": 3, "now": "Another pass", "focus": {"shape": "loop", "why": "x", "ref": "gate", "work": "prepare", "judge": "gate", "noun": "pass"}}`)
+	onThePage(t, "a gate loop", g.run, g.w, g.at, g.agents)
+
+	short := newGenRunOf(t, &events.Design{Event: "design", Looprail: "short", Steps: []events.DesignStep{{Step: "sort", Kind: "shell"}, {Step: "send", Kind: "shell", Needs: []string{"sort"}}}})
+	s := short.at
+	short.step("sort", "running", 1, nil, "", &s, nil)
+	onThePage(t, "a short run", short.run, short.w, short.later(time.Second), nil)
+	f := short.later(time.Second)
+	short.apply(&events.Step{Event: "step", Step: "sort", Status: "failed", Loops: 1, Started: &s, Finished: &f, Error: "exit 1"})
+	onThePage(t, "a failed step", short.run, short.w, short.at, nil)
+
+	run, w, at := nestedRun(t)
+	onThePage(t, "a nested for_each", run, w, at, nil)
+	run.Apply(&events.Operator{Event: "operator", Kind: "report", Report: []byte(`{"v":3,"now":"Parts are written","focus":{"shape":"fact","why":"x","ref":"edition/langs[0]/parts[1]/write","value":"{clock:edition/langs[0]/parts[1]/write}","label":"writing"}}`)})
+	onThePage(t, "a nested for_each, a fact on one part", run, w, at, nil)
+	run.Apply(&events.Operator{Event: "operator", Kind: "report", Report: []byte(`{"v":3,"now":"Parts are written","agent":{"ref":"edition/langs[0]/parts[0]/write"}}`)})
+	onThePage(t, "a nested for_each, an agent named", run, w, at, nil)
+	run, w, at = manyItems(t, 31)
+	onThePage(t, "many items", run, w, at, nil)
+}
+
+func cardsOf(sv *SceneView) []Card {
 	var out []Card
 	for _, l := range sv.Lanes {
 		for _, c := range l.Cells {
@@ -155,271 +567,167 @@ func cards(sv *SceneView) []Card {
 	return out
 }
 
-// With no report, the view draws the scene by rule and says so, with no
-// lens, card list, tile or list of every step; what asks a person shows
-// only once something does, above the scene.
-func TestTheGenViewDrawsTheSceneByRuleWithNoReport(t *testing.T) {
+// The chip row draws a chip only when it holds something: why this view,
+// the earlier sentences, the decisions, and an earlier picture more
+// names; each opens with no script, and links to the Simple page.
+func TestTheChips(t *testing.T) {
 	g := newGenRun(t)
 	g.started()
+	g.report(`{"v": 3, "matters": "Whether both parts land.", "now": "The first part is being changed", "because": "It is the larger part.", "focus": {"shape": "items", "why": "Parts.", "of": "work", "noun": "part",
+		"each": [{"label": "Making", "refs": ["work/do"]}, {"label": "Proving", "refs": ["work/verify"]}]}}`)
+	g.later(5 * time.Minute)
+	g.sign("work[0]/do", gen.SignThought, "Still on the first part.")
+	g.decisions = []Decision{{ID: "q0", Step: "prepare", Ask: "Go ahead?", Answer: "yes", Asked: g.at.Add(-time.Minute), At: g.at.Add(-30 * time.Second)}}
+	g.report(`{"v": 3, "now": "Still the first part", "focus": {"shape": "fact", "why": "x", "ref": "work/do", "value": "{clock:work/do}", "label": "changing"}, "more": ["items:work"]}`)
 	gv := g.view().Gen
-	if gv.Hero.Title != "demo" || gv.Hero.Reported || !gv.Hero.Rule || !strings.Contains(gv.Hero.By, "drawn by rule") || gv.Scene == nil {
-		t.Fatalf("with no report: %+v", gv.Hero)
+	var keys []string
+	for _, c := range gv.Chips {
+		keys = append(keys, c.Key)
 	}
-	if cs := cards(gv.Scene); len(cs) != 1 || cs[0].Name != "item 1" || len(gv.Attention) != 0 {
-		t.Errorf("cards %+v, attention %+v", cs, gv.Attention)
+	if !slices.Equal(keys, []string{"gen-why", "gen-said", "gen-touched", "gen-more-0", "gen-earlier", "gen-decisions"}) {
+		t.Fatalf("chips %q", keys)
+	}
+	why := gv.Chips[0].Panel.Rows
+	if len(why) != 3 || why[0].Gutter != "matters" || partsText(why[0].Text) != "Whether both parts land." || why[1].Gutter != "picture" {
+		t.Errorf("why this view %+v", why)
+	}
+	if p := gv.Chips[3].Panel.Picture; p == nil || p.Items == nil {
+		t.Errorf("more: %+v", gv.Chips[3])
+	}
+	if e := gv.Chips[4].Panel.Rows; len(e) != 1 || partsText(e[0].Text) != "The first part is being changed" || e[0].Gutter != "5 min ago" {
+		t.Errorf("earlier %+v", e)
+	}
+	if d := gv.Chips[5].Panel.Rows; len(d) != 1 || !strings.Contains(partsText(d[0].Text), "“yes” after 30 s") {
+		t.Errorf("decisions %+v", d)
+	}
+	if gv.Now.Stamp == nil || gv.Now.Stamp.Answer != "yes" {
+		t.Errorf("the answer's stamp %+v", gv.Now.Stamp)
 	}
 	page := g.page()
-	for _, no := range []string{"gn-att", "gn-tab", "gn-tiles", "All steps", "gn-spend", "gn-report", "gn-ring"} {
-		if strings.Contains(page, no) {
-			t.Errorf("the page has %q", no)
+	if n := strings.Count(page, `<details class="gn-chip" data-keep="gen-`); n != 6 {
+		t.Errorf("%d chips are details", n)
+	}
+	if strings.Contains(page, `<details class="gn-chip" data-keep="gen-why" open`) {
+		t.Error("a chip is drawn open")
+	}
+}
+
+// The view puts the run's own values in the operator's text: no token
+// reaches the page as written, and no text of a report or of an agent
+// reaches it as markup.
+func TestTokensAreFilledAndNoTextIsMarkup(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
+	g.sign("work[0]/do", gen.SignMessage, "I found <script>alert(1)</script> in the part.")
+	g.report(`{"v": 3, "matters": "<b>bold</b> parts", "now": "Part {count:work} done after {clock:work}", "agent": {"ref": "work/do", "as": "<i>maker</i>", "doing": "Making <img src=x>."}}`)
+	page := g.page()
+	if strings.Contains(page, "{count:") || strings.Contains(page, "{clock:") || !strings.Contains(page, `<span class="gn-ink">0 of 2</span>`) {
+		t.Errorf("the tokens are not filled")
+	}
+	for _, bad := range []string{"<script>alert", "<b>bold", "<i>maker", "<img src=x>"} {
+		if strings.Contains(page, bad) {
+			t.Errorf("the page holds %q as markup", bad)
 		}
 	}
+}
+
+// Every row, picture, card and panel of the view links to the step on the
+// Simple page.
+func TestEveryPartLinksToSimple(t *testing.T) {
+	g := newGenRun(t)
+	g.started()
 	g.apply(&events.Question{Event: "question", ID: "q1", Step: "work[0]/do", Ask: "Which way?", Choices: []string{"left", "right"}})
-	gv = g.view().Gen
-	if len(gv.Attention) != 1 || gv.Attention[0].Ask == nil {
-		t.Errorf("once it asks: attention %+v", gv.Attention)
-	}
-	page = g.page()
-	if !strings.Contains(page, "Which way?") || strings.Count(page, "lv-answer") != 2 || strings.Index(page, "gn-att") > strings.Index(page, "gn-scene") {
-		t.Errorf("the request has no attention row above the scene, or the piece no Answer button")
-	}
-}
-
-// A flat run of three steps is one row, its live step a card, with no
-// empty block.
-func TestAFlatRunDrawsOneRow(t *testing.T) {
-	run, w, now := flatRun(t)
-	v := Build(Input{Run: run, Now: now, Waits: w, View: ViewGen, Gen: true})
-	sv := v.Gen.Scene
-	if sv == nil || !sv.One || len(sv.Lanes) != 1 || len(sv.Places) != 1 || len(cards(sv)) != 1 || sv.Places[0].State != "live" {
-		t.Fatalf("the scene %+v", sv)
-	}
-	page := pageOf(t, v)
-	for _, no := range []string{"gn-att", "gn-loose", "gn-trail", "gn-lane-h"} {
-		if strings.Contains(page, no) {
-			t.Errorf("a flat run's page has %q", no)
-		}
-	}
-	for _, empty := range regexp.MustCompile(`<(section|ul|ol)\b[^>]*>\s*</(section|ul|ol)>`).FindAllString(page, -1) {
-		if !strings.Contains(empty, " hidden") {
-			t.Errorf("the page has an empty block: %s", empty)
-		}
-	}
-}
-
-// flatRun is a run of three steps, the second running.
-func flatRun(t *testing.T) (*model.Run, *Waits, time.Time) {
-	t.Helper()
-	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
-	f := at.Add(time.Minute)
-	run, w := runOf(&events.Design{Event: "design", Looprail: "three", Steps: []events.DesignStep{
-		{Step: "fetch", Kind: "shell"}, {Step: "sort", Kind: "agent", Needs: []string{"fetch"}}, {Step: "send", Kind: "shell", Needs: []string{"sort"}},
-	}}, &events.Run{Event: "run", State: events.RunRunning, Operator: true},
-		&events.Step{Event: "step", Step: "fetch", Status: "passed", Loops: 1, Started: &at, Finished: &f},
-		&events.Step{Event: "step", Step: "sort", Status: "running", Loops: 1, Started: &f})
-	return run, w, f.Add(time.Minute)
-}
-
-// A gate that sent the run back draws a loop over the places with its
-// round and its max_loops, and an attention row while its loop is live.
-func TestAGateThatSentTheRunBackDrawsALoop(t *testing.T) {
-	g := newGenRun(t)
-	g.started()
-	g.sentBack()
-	g.report(`{"v": 2, "title": "The check wants another pass", "scene": {"places": [{"label": "Getting set", "refs": ["prepare"]}, {"label": "The parts", "refs": ["work"]}, {"label": "Is it well", "icon": "shell-gate", "refs": ["gate"]}]}}`)
+	g.report(`{"v": 3, "now": "Waiting", "focus": {"shape": "flow", "why": "x", "places": [{"label": "Getting set", "refs": ["prepare"]}, {"label": "The parts", "refs": ["work"]}]}}`)
 	gv := g.view().Gen
-	if gv.Hero.Rule {
-		t.Fatalf("the operator's scene is not drawn: %+v", gv.Hero)
+	hrefs := []string{gv.Asks[0].Href, gv.Picture.Href, gv.Row.Href}
+	for _, f := range gv.Picture.Flow {
+		hrefs = append(hrefs, f.Href)
 	}
-	arcs := gv.Scene.Arcs
-	if len(arcs) != 1 || !strings.Contains(arcs[0].Label, "sent back once") || !strings.Contains(arcs[0].Label, "round 1 of at most 3") || arcs[0].Style != "grid-column:1 / 4" {
-		t.Errorf("arcs %+v", arcs)
+	for _, c := range gv.Chips {
+		hrefs = append(hrefs, c.Panel.Href)
 	}
-	if len(gv.Attention) != 1 || gv.Attention[0].Class != "st-sent" || gv.Attention[0].Name != "gate" {
-		t.Errorf("attention %+v", gv.Attention)
-	}
-	if p := gv.Scene.Places; p[0].State != "live" || p[1].State != "ahead" {
-		t.Errorf("places %+v", p)
-	}
-}
-
-// manyItems is a run whose one step runs per item, n of them, with one
-// failed and one asking among those that passed.
-func manyItems(t *testing.T, n int) (*model.Run, *Waits, time.Time) {
-	t.Helper()
-	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
-	evs := []any{&events.Run{Event: "run", State: events.RunRunning, Operator: true},
-		&events.Step{Event: "step", Step: "each", Status: "running", Loops: 1, Started: &at}}
-	for i := range n {
-		st := "passed"
-		switch {
-		case i == 5:
-			st = "failed"
-		case i == 7 || i >= n-20:
-			st = "running"
-		}
-		var fin *time.Time
-		if st != "running" {
-			fin = &at
-		}
-		evs = append(evs, &events.Step{Event: "step", Step: "each", Status: st, Loops: 1, Item: ptr(i), Started: &at, Finished: fin})
-	}
-	evs = append(evs, &events.Question{Event: "question", ID: "q7", Step: "each", Item: ptr(7), Ask: "Keep it?"})
-	run, w := runOf(&events.Design{Event: "design", Looprail: "many", Steps: []events.DesignStep{{Step: "each", Kind: "shell", ForEach: "{{ inputs.list }}"}}}, evs...)
-	return run, w, at.Add(time.Minute)
-}
-
-// A lane of 300 pieces draws 12 and counts the rest by state, every asking
-// and failed piece among those drawn.
-func TestALaneOfManyPiecesDrawsTwelve(t *testing.T) {
-	run, w, now := manyItems(t, 300)
-	sv := Build(Input{Run: run, Now: now, Waits: w, View: ViewGen, Gen: true}).Gen.Scene
-	cs := cards(sv)
-	if len(sv.Lanes) != 1 || len(cs) != gen.MaxPieces || !strings.Contains(sv.Lanes[0].More, "passed") || !strings.Contains(sv.Lanes[0].More, "not finished") {
-		t.Fatalf("%d cards, more %q", len(cs), sv.Lanes[0].More)
-	}
-	if more := sv.Lanes[0]; !strings.HasPrefix(more.More, "and 288 more pieces: ") || more.MoreHref != "simple?pin=each" {
-		t.Errorf("the rest %q links to %q", more.More, more.MoreHref)
-	}
-	if !slices.ContainsFunc(cs, func(c Card) bool { return c.Class == "st-stopped" }) || !slices.ContainsFunc(cs, func(c Card) bool { return c.Class == "st-asking" && c.Ask != nil }) {
-		t.Errorf("the failed or the asking piece is not drawn: %+v", cs)
-	}
-}
-
-// The report's scene is drawn as written: its places with the operator's
-// labels and icons, its pieces at them, no place it did not name, a step
-// in no place left out and counted in the footer, and the stickers where
-// they belong.
-func TestTheOperatorsSceneIsDrawnAsWritten(t *testing.T) {
-	g := newGenRun(t)
-	g.started()
-	d := g.later(time.Minute)
-	g.step("work", "running", 1, ptr(1), "", &d, nil)
-	g.step("work[1]/do", "running", 1, nil, "work@1[1]/do", &d, nil)
-	g.apply(&events.Question{Event: "question", ID: "q1", Step: "work[0]/do", Ask: "Which way?", Choices: []string{"left", "right"}})
-	res := g.report(`{"v": 2, "title": "Parts wait on one answer", "why": "The answer sets the way for every part.", "scene": ` + partsScene + `,
-		"marks": [{"ref": "request:q1", "tag": "do", "why": "answer first"}, {"ref": "work/do", "tag": "watch", "why": "slow to start"}, {"ref": "finish", "tag": "risk", "why": "may need a person"}]}`)
-	if len(res.Drops) > 0 {
-		t.Fatalf("drops %q", res.Drops)
-	}
-	gv := g.view().Gen
-	if gv.Hero.Title != "Parts wait on one answer" || gv.Hero.Why == "" || gv.Hero.Rule || !strings.HasPrefix(gv.Hero.By, "drawn by the operator") {
-		t.Errorf("the hero %+v", gv.Hero)
-	}
-	sv := gv.Scene
-	if len(sv.Places) != 1 || sv.Places[0].Label != "Making the change" || !strings.Contains(string(sv.Places[0].Icon), "agent") || len(sv.Places[0].Marks) != 1 {
-		t.Errorf("places %+v", sv.Places)
-	}
-	if cs := cards(sv); len(cs) != 2 || cs[0].Name != "item 1" || cs[0].Ask == nil || cs[1].Name != "item 2" {
-		t.Errorf("cards %+v", cs)
-	}
-	if gv.Foot.On != 1 || gv.Foot.Of != 5 {
-		t.Errorf("the footer %+v", gv.Foot)
-	}
-	if len(gv.Attention) != 1 || gv.Attention[0].Note == nil || gv.Attention[0].Note.Why != "answer first" {
-		t.Errorf("attention %+v", gv.Attention)
-	}
-	if len(gv.Loose) != 1 || gv.Loose[0].Where != "finish" {
-		t.Errorf("loose %+v", gv.Loose)
-	}
-	if len(gv.Trail) != 2 || gv.Trail[0].Name != "prepare" || gv.Trail[1].Name != "work" || !gv.Trail[1].Frame {
-		t.Errorf("the trail %+v", gv.Trail)
-	}
-	page := g.page()
-	for _, want := range []string{"Making the change", "slow to start", "tag-do", `href="simple"`, `href="expert"`, "1 of 5 steps of the run on the picture"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the page has no %q", want)
+	for _, h := range hrefs {
+		if !strings.HasPrefix(h, "simple") {
+			t.Errorf("a link to %q", h)
 		}
 	}
-	for _, no := range []string{">verify<", ">gate<", ">prepare<"} {
-		if strings.Contains(page[strings.Index(page, "gn-scene"):], no) {
-			t.Errorf("the scene draws %s, which no place holds", no)
+	if gv.Row.Href != "simple?pin=work%401%5B0%5D%2Fdo" {
+		t.Errorf("the row links to %q", gv.Row.Href)
+	}
+}
+
+// The view uses only the page's theme tokens and the icons of its sprite:
+// every colour of its CSS is a var() of a token the page defines, and
+// every icon it names is in the sprite.
+func TestTheViewUsesThePagesTokensAndIcons(t *testing.T) {
+	css := string(pageCSS)
+	i := strings.Index(css, "/* The Gen view")
+	if i < 0 {
+		t.Fatal("no Gen block in page.css")
+	}
+	block := css[i:]
+	if m := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(`).FindString(block); m != "" {
+		t.Errorf("the Gen CSS holds the colour %q", m)
+	}
+	defined := string(render.Tokens()+render.SimpleStyle()+render.HeaderStyle()) + css
+	for _, m := range regexp.MustCompile(`var\(--([a-z0-9-]+)`).FindAllStringSubmatch(block, -1) {
+		if !strings.Contains(defined, "--"+m[1]+":") && m[1] != "st" && m[1] != "k" {
+			t.Errorf("the Gen CSS uses --%s, which the page does not define", m[1])
 		}
 	}
-	// A step that passes, fails or asks changes its piece with no report.
-	f := g.later(time.Second)
-	g.step("work[1]/do", "failed", 1, nil, "work@1[1]/do", &d, &f)
-	if cs := cards(g.view().Gen.Scene); len(cs) != 2 || !slices.ContainsFunc(cs, func(c Card) bool { return c.Name == "item 2" && (c.Class == "st-stopped" || c.Class == "st-failed") }) {
-		t.Errorf("after a failure: %+v", cs)
+	sprite := string(render.Sprite())
+	src, err := os.ReadFile("genpicture.go")
+	if err != nil {
+		t.Fatal(err)
 	}
-	g.step("work[0]/do", "passed", 1, nil, "work@1[0]/do", &d, &f)
-	g.step("work[0]/verify", "running", 1, nil, "work@1[0]/verify", &f, nil)
-	gv = g.view().Gen
-	if cs := cards(gv.Scene); len(cs) != 2 || !slices.ContainsFunc(cs, func(c Card) bool { return c.Between && c.Way == "verify" }) {
-		t.Errorf("a piece at a step in no place is not drawn between the places with its name: %+v", cs)
+	for _, f := range []string{"gen.go", "genagent.go"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src = append(src, b...)
 	}
-}
-
-// A second report with another scene replaces the first whole.
-func TestASecondReportReplacesTheFirst(t *testing.T) {
-	g := newGenRun(t)
-	g.started()
-	g.report(`{"v": 2, "title": "First", "scene": ` + partsScene + `, "marks": [{"ref": "prepare", "tag": "watch", "why": "first sticker"}]}`)
-	g.later(4 * time.Minute)
-	g.report(`{"v": 2, "title": "Second", "scene": {"places": [{"label": "Readying", "refs": ["prepare"]}, {"label": "All of the parts", "refs": ["work", "gate"]}]}, "marks": [{"ref": "work", "tag": "slow", "why": "second sticker"}]}`)
-	page := g.page()
-	for _, no := range []string{"first sticker", "Making the change", ">First<"} {
-		if strings.Contains(page, no) {
-			t.Errorf("the second report's page has %q", no)
+	for _, m := range regexp.MustCompile(`icon\("([a-z-]+)"`).FindAllStringSubmatch(string(src), -1) {
+		if !strings.Contains(sprite, `id="icon-`+m[1]+`"`) {
+			t.Errorf("the view names the icon %s, which the sprite has not", m[1])
 		}
 	}
-	if !strings.Contains(page, "second sticker") || !strings.Contains(page, "All of the parts") {
-		t.Errorf("the second report is not drawn")
-	}
 }
 
-// No text of a report reaches the page as markup.
-func TestNoReportTextReachesThePageUnescaped(t *testing.T) {
-	const bad = `<script>alert(1)</script>`
+func TestGenIsOfferedOnlyWithAnOperator(t *testing.T) {
 	g := newGenRun(t)
 	g.started()
-	g.report(`{"v": 2, "title": "` + bad + `", "why": "` + bad + `", "scene": {"places": [{"label": "<b>x</b>", "refs": ["prepare"]}]}, "marks": [{"ref": "prepare", "tag": "do", "why": "` + bad + `"}]}`)
-	page := g.page()
-	if strings.Contains(page, "<script>alert") || strings.Contains(page, "<b>x</b>") {
-		t.Errorf("the page holds a report's markup")
+	if s := g.view().Selector(); s.Gen != GenURL || s.Here != ViewGen {
+		t.Errorf("on the Gen view the selector is %+v", s)
 	}
-	if !strings.Contains(page, "&lt;script&gt;alert(1)") {
-		t.Errorf("the title's tag is not shown as text")
+	if s := Build(Input{Run: g.run, Now: g.at, Waits: g.w, Gen: true}).Selector(); s.Gen != GenURL || s.Here != "simple" {
+		t.Errorf("on the Simple page the selector is %+v", s)
 	}
-}
-
-// A report of the first version still draws its title, why and marks, on
-// the scene by rule.
-func TestAFirstVersionReportStillDraws(t *testing.T) {
-	g := newGenRun(t)
-	g.started()
-	old := `{"v":1,"title":"Working through the parts","why":"Each part waits on the last.","lens":"flow","marks":[{"ref":"work","tag":"slow","why":"the big part"}],"body":[{"el":"text","md":"Old body."}],"posted":"2026-12-06T10:00:41Z"}`
-	g.apply(&events.Operator{Event: "operator", Kind: "report", Text: "Working through the parts", Report: []byte(old)})
-	gv := g.view().Gen
-	if gv.Hero.Title != "Working through the parts" || gv.Hero.Why == "" || !gv.Hero.Rule {
-		t.Fatalf("the hero %+v", gv.Hero)
+	run, w := runOf(genDesign(), &events.Run{Event: "run", State: events.RunRunning})
+	v := Build(Input{Run: run, Now: g.at, Waits: w, View: ViewGen, Gen: true})
+	if v.Gen != nil || v.Selector().Gen != "" || v.Selector().Here != "simple" {
+		t.Errorf("with no operator: gen %v, selector %+v", v.Gen, v.Selector())
 	}
-	page := g.page()
-	if !strings.Contains(page, "the big part") || strings.Contains(page, "Old body.") {
-		t.Errorf("the marks are not drawn, or the old body is")
+	page, err := Page(v)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-// While more than half of the live steps are off the operator's picture,
-// the page draws its scene by rule and says the picture is behind.
-func TestABehindSceneIsDrawnByRule(t *testing.T) {
-	g := newGenRun(t)
-	g.started()
-	g.report(`{"v": 2, "title": "Getting ready", "scene": {"places": [{"label": "Readying", "refs": ["prepare"]}]}}`)
-	gv := g.view().Gen
-	if !gv.Hero.Rule || !strings.Contains(gv.Hero.By, "behind") || len(cards(gv.Scene)) != 1 {
-		t.Errorf("a scene behind the run: %+v", gv.Hero)
+	if strings.Contains(string(page), `data-to="gen"`) || strings.Contains(string(page), `data-part="gen"`) {
+		t.Errorf("a run with no operator offers Gen")
+	}
+	// With the flag features.gen off, a run with an operator, even one that
+	// recorded a report, offers no Gen, and the Gen view is the Simple page.
+	g.report(`{"v":3,"now":"Working"}`)
+	off := Build(Input{Run: g.run, Now: g.at, Waits: g.w, View: ViewGen})
+	if off.Gen != nil || off.OffersGen || off.Selector().Gen != "" || off.Selector().Here != "simple" || off.Layers == nil {
+		t.Errorf("with the flag off: gen %v, selector %+v", off.Gen, off.Selector())
 	}
 }
 
 // nestedRun is an invented looprail with a for_each inside a for_each
 // inside a nested looprail, its first phase ended: two languages of two
 // parts each, every part writing, one of them asking.
-func nestedRun(t *testing.T) (*model.Run, *Waits, time.Time) { return nestedRunOf(t, true) }
-
-// nestedRunOf is nestedRun, or with all false, one part of the first
-// language writing and the other parts done.
-func nestedRunOf(t *testing.T, all bool) (*model.Run, *Waits, time.Time) {
+func nestedRun(t *testing.T) (*model.Run, *Waits, time.Time) {
 	t.Helper()
 	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	design := &events.Design{Event: "design", Looprail: "handbook", Steps: []events.DesignStep{
@@ -452,355 +760,68 @@ func nestedRunOf(t *testing.T, all bool) (*model.Run, *Waits, time.Time) {
 		evs = append(evs, st("edition/langs", "edition@1/langs", "running", l), st("edition/langs["+ls+"]/parts", "edition@1/langs@1["+ls+"]/parts", "running", -1))
 		for p := range 2 {
 			ps := strconv.Itoa(p)
-			st2 := "running"
-			if !all && (l != 0 || p != 1) {
-				st2 = "passed"
-			}
-			evs = append(evs, st("edition/langs["+ls+"]/parts", "edition@1/langs@1["+ls+"]/parts", st2, p),
-				st("edition/langs["+ls+"]/parts["+ps+"]/write", "edition@1/langs@1["+ls+"]/parts@1["+ps+"]/write", st2, -1))
+			evs = append(evs, st("edition/langs["+ls+"]/parts", "edition@1/langs@1["+ls+"]/parts", "running", p),
+				st("edition/langs["+ls+"]/parts["+ps+"]/write", "edition@1/langs@1["+ls+"]/parts@1["+ps+"]/write", "running", -1))
 		}
 	}
-	if all {
-		evs = append(evs, &events.Question{Event: "question", ID: "q1", Step: "edition/langs[1]/parts[0]/write", Ask: "Which term?"})
-	}
+	evs = append(evs, &events.Question{Event: "question", ID: "q1", Step: "edition/langs[1]/parts[0]/write", Ask: "Which term?"})
 	run, w := runOf(design, evs...)
 	return run, w, at.Add(time.Minute)
 }
 
-// On a run whose live steps are all inside a for_each of a for_each of a
-// nested looprail, the scene by rule is framed inside it: a row per outer
-// item with its inner items as pieces, and the trail of what finished on
-// the way in. A frame three levels down draws only what is inside it.
-func TestANestedRunReadsClearly(t *testing.T) {
-	run, w, now := nestedRun(t)
-	v := Build(Input{Run: run, Now: now, Waits: w, View: ViewGen, Gen: true})
-	gv := v.Gen
-	if len(gv.Scene.Lanes) != 2 || len(gv.Scene.Lanes[0].Cells) != 2 || len(cards(gv.Scene)) != 4 || gv.Scene.Lanes[0].Meter == nil {
-		t.Fatalf("the scene by rule %+v", gv.Scene)
-	}
-	if names := chipNames(gv.Trail); !slices.Equal(names, []string{"plan", "collect", "langs"}) || !gv.Trail[2].Frame {
-		t.Errorf("the trail %q", names)
-	}
-	if gv.Scene.Lanes[0].Name != "item 2" && gv.Scene.Lanes[0].Class != "st-asking" {
-		t.Errorf("the asking lane is not first: %+v", gv.Scene.Lanes[0])
-	}
-	one, ow, onow := nestedRunOf(t, false)
-	postReport(t, one, onow, `{"v": 2, "title": "One part of one language", "scene": {"frame": "edition/langs[0]/parts[1]", "places": [{"label": "Drafting", "refs": ["edition/langs/parts/write"]}, {"label": "Typesetting", "refs": ["edition/langs/parts/set"]}]}}`,
-		func(evs ...any) {
-			for _, ev := range evs {
-				one.Apply(ev)
-			}
-		})
-	gv = Build(Input{Run: one, Now: onow, Waits: ow, View: ViewGen, Gen: true}).Gen
-	if cs := cards(gv.Scene); gv.Hero.Rule || len(cs) != 1 || cs[0].Name != "write" || len(gv.Scene.Lanes) != 1 {
-		t.Errorf("a frame three levels down draws %+v, by rule %v", cs, gv.Hero.Rule)
-	}
-	if names := chipNames(gv.Trail); !slices.Equal(names, []string{"plan", "collect", "parts · item 2"}) || !gv.Trail[len(gv.Trail)-1].Frame {
-		t.Errorf("the trail into a deep frame %q", names)
-	}
-}
-
-func chipNames(chips []TrailChip) []string {
-	var out []string
-	for _, c := range chips {
-		out = append(out, c.Name)
-	}
-	return out
-}
-
-// Every place, piece, lane and trail chip links to that step's panel on
-// the Simple page, with no script.
-func TestEveryPartOfTheSceneLinks(t *testing.T) {
-	run, w, now := nestedRun(t)
-	gv := Build(Input{Run: run, Now: now, Waits: w, View: ViewGen, Gen: true}).Gen
-	var hrefs []string
-	for _, c := range gv.Trail {
-		hrefs = append(hrefs, c.Href)
-	}
-	for _, p := range gv.Scene.Places {
-		hrefs = append(hrefs, p.Href)
-	}
-	for _, l := range gv.Scene.Lanes {
-		hrefs = append(hrefs, l.Href)
-	}
-	for _, c := range cards(gv.Scene) {
-		hrefs = append(hrefs, c.Href)
-	}
-	for i, h := range hrefs {
-		if !strings.HasPrefix(h, "simple?pin=") {
-			t.Errorf("link %d is %q", i, h)
+// manyItems is a run whose one step runs per item, n of them, with one
+// failed and one asking among those that passed.
+func manyItems(t *testing.T, n int) (*model.Run, *Waits, time.Time) {
+	t.Helper()
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	evs := []any{&events.Run{Event: "run", State: events.RunRunning, Operator: true},
+		&events.Step{Event: "step", Step: "each", Status: "running", Loops: 1, Started: &at}}
+	for i := range n {
+		st := "passed"
+		switch {
+		case i == 5:
+			st = "failed"
+		case i == 7 || i >= n-20:
+			st = "running"
 		}
-	}
-}
-
-// genScenes are scenes the property test draws on a run: the scene by
-// rule, and scenes the operator might write, framed on each looprail step
-// of the run with its own steps as places, half of them, and none.
-func genScenes(run *model.Run) []*gen.Scene {
-	snap := progress.New(run, nil, time.Now(), progress.Options{})
-	out := []*gen.Scene{gen.DefaultScene(snap), {Places: []gen.Place{{Label: "x", Refs: []string{"nowhere"}}}}}
-	if run.Design == nil {
-		return out
-	}
-	kids := map[string][]string{}
-	for _, st := range run.Design.Steps {
-		parent := ""
-		if i := strings.LastIndex(st.Step, "/"); i >= 0 {
-			parent = st.Step[:i]
+		var fin *time.Time
+		if st != "running" {
+			fin = &at
 		}
-		kids[parent] = append(kids[parent], st.Step)
+		evs = append(evs, &events.Step{Event: "step", Step: "each", Status: st, Loops: 1, Item: ptr(i), Started: &at, Finished: fin})
 	}
-	for _, st := range append([]events.DesignStep{{Step: ""}}, run.Design.Steps...) {
-		if st.Step != "" && st.Kind != "looprail" {
-			continue
-		}
-		s := &gen.Scene{Frame: st.Step}
-		if st.ForEach != "" {
-			s.Pieces = &gen.Group{Of: st.Step}
-		}
-		for i, k := range kids[st.Step] {
-			if i%2 == 0 {
-				s.Places = append(s.Places, gen.Place{Label: "Stage " + strconv.Itoa(i), Refs: []string{k}})
-			}
-		}
-		if len(s.Places) > 0 {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
-// For any scene, every asking, failed or running step of the run is on a
-// piece, in Attention, or counted in the footer with a link: on each
-// recorded run, at several moments, with generated scenes.
-func TestEveryLiveStepIsOnThePage(t *testing.T) {
-	for _, name := range []string{"ci_fix", "file_issue", "gen_ci_fix", "gen_file_issue", "release", "single_ticket", "wave_tickets"} {
-		for _, line := range []int{60, 200, 1000, 1 << 30} {
-			r := replayRun(t, name, atLine(line))
-			if r.run.Operator == nil {
-				break
-			}
-			for i, s := range genScenes(r.run) {
-				b, _ := json.Marshal(gen.Report{V: gen.Version, Title: "x", Scene: s, Posted: r.now})
-				run := *r.run
-				op := *run.Operator
-				op.Report = &events.Operator{Event: "operator", Kind: "report", Report: b}
-				run.Operator = &op
-				v := Build(Input{Run: &run, Now: r.now, Waits: r.waits, View: ViewGen, Gen: true})
-				gv := v.Gen
-				cs := cards(gv.Scene)
-				// A card is of the step, or of an item of a for_each step
-				// that runs no looprail, as each@1[0].
-				onCard := func(loop string) bool {
-					return slices.ContainsFunc(cs, func(c Card) bool {
-						return c.key == loop || strings.HasPrefix(c.key, loop+"[") || strings.HasPrefix(c.key, loop+"@")
-					})
-				}
-				hrefs := func(chips []TrailChip) map[string]bool {
-					out := map[string]bool{}
-					for _, c := range chips {
-						if c.Href == "" {
-							t.Errorf("%s at %d, scene %d: %s in the footer has no link", name, line, i, c.Name)
-						}
-						out[c.Href] = true
-					}
-					return out
-				}
-				inFoot := hrefs(gv.Foot.Off)
-				inAttention := map[string]bool{}
-				for _, a := range gv.Attention {
-					inAttention[a.Href] = true
-				}
-				page, err := Page(v)
-				if err != nil {
-					t.Fatalf("%s at %d, scene %d: %v", name, line, i, err)
-				}
-				if gv.Foot.More > 0 && !strings.Contains(string(page), `href="simple">+`) {
-					t.Errorf("%s at %d, scene %d: the footer counts %d more with no link", name, line, i, gv.Foot.More)
-				}
-				snap := progress.New(&run, r.waits.Waits, r.now, progress.Options{})
-				notOnCard, counted := 0, 0
-				for _, l := range snap.Tree.Leaves {
-					if !gen.Live(l.Node.St) {
-						continue
-					}
-					if onCard(l.Node.Loop) {
-						continue
-					}
-					notOnCard++
-					href := ""
-					if ln := links(l.Node.Loop); ln != nil {
-						href = ln.Simple
-					}
-					switch {
-					case inFoot[href]:
-					case l.Node.St != progress.Running && inAttention[href]:
-					case counted < gv.Foot.More:
-						counted++
-					default:
-						t.Errorf("%s at %d, scene %d: the live step %s (%s) is on no piece, in no attention row and not in the footer", name, line, i, l.Node.Key, l.Node.St)
-					}
-				}
-				if shown := len(gv.Foot.Off) + gv.Foot.More; shown != notOnCard {
-					t.Errorf("%s at %d, scene %d: %d live steps on no card, the footer counts %d", name, line, i, notOnCard, shown)
-				}
-			}
-			if r.lines < line {
-				break
-			}
-		}
-	}
-}
-
-// sceneText is the scene of v as the golden file has it: the trail, the
-// places with their states, and each row with its cards by place.
-func sceneText(v View) string {
-	var b strings.Builder
-	gv := v.Gen
-	fmt.Fprintf(&b, "by: %s\n", gv.Hero.By)
-	fmt.Fprintf(&b, "trail: %s\n", strings.Join(chipNames(gv.Trail), " › "))
-	for _, p := range gv.Scene.Places {
-		fmt.Fprintf(&b, "place %q %s", p.Label, p.State)
-		if p.Show != "" {
-			fmt.Fprintf(&b, " show %q", p.Show)
-		}
-		b.WriteString("\n")
-	}
-	for _, a := range gv.Scene.Arcs {
-		fmt.Fprintf(&b, "loop %s %s\n", a.Style, a.Label)
-	}
-	for _, l := range gv.Scene.Lanes {
-		fmt.Fprintf(&b, "row %q %s", l.Name, l.Class)
-		if l.Meter != nil {
-			fmt.Fprintf(&b, " %d/%d", l.Meter.Used, l.Meter.Max)
-		}
-		b.WriteString("\n")
-		for _, c := range l.Cells {
-			for _, k := range c.Cards {
-				fmt.Fprintf(&b, "  at %q: %s %s", c.Place, k.Name, k.Class)
-				if k.Way != "" {
-					fmt.Fprintf(&b, " (%s)", k.Way)
-				}
-				b.WriteString("\n")
-			}
-		}
-		if l.More != "" {
-			fmt.Fprintf(&b, "  %s\n", l.More)
-		}
-	}
-	for _, f := range gv.Scene.Folded {
-		fmt.Fprintf(&b, "folded %s: %s\n", f.Words, strings.Join(chipNames(f.Lanes), ", "))
-	}
-	fmt.Fprintf(&b, "foot: %d of %d on the picture, %d off\n", gv.Foot.On, gv.Foot.Of, len(gv.Foot.Off)+gv.Foot.More)
-	return b.String()
-}
-
-// The scenes of three shapes, by rule and as an operator wrote them, and
-// of the recorded runs by rule, are the golden file's: a flat run, a run
-// with a loop and no for_each, and a for_each inside a for_each inside a
-// nested looprail. Two shapes with a scene each differ in frame, pieces
-// and places, and neither has the rows of its Steps panel.
-func TestTheScenesOfThreeShapes(t *testing.T) {
-	var b strings.Builder
-	flat, fw, fnow := flatRun(t)
-	fmt.Fprintf(&b, "## a flat run, by rule\n%s\n", sceneText(Build(Input{Run: flat, Now: fnow, Waits: fw, View: ViewGen, Gen: true})))
-	postReport(t, flat, fnow, `{"v": 2, "title": "Sorting the batch", "scene": {"places": [{"label": "Sorting", "icon": "agent", "refs": ["sort"], "show": {"last": true}}]}}`, func(evs ...any) {
-		for _, ev := range evs {
-			flat.Apply(ev)
-		}
-	})
-	flatView := Build(Input{Run: flat, Now: fnow, Waits: fw, View: ViewGen, Gen: true})
-	fmt.Fprintf(&b, "## a flat run, the operator's\n%s\n", sceneText(flatView))
-	g := newGenRun(t)
-	g.started()
-	g.sentBack()
-	fmt.Fprintf(&b, "## a run with a loop, by rule\n%s\n", sceneText(g.view()))
-	nested, nw, nnow := nestedRun(t)
-	fmt.Fprintf(&b, "## a for_each in a for_each in a nested looprail, by rule\n%s\n", sceneText(Build(Input{Run: nested, Now: nnow, Waits: nw, View: ViewGen, Gen: true})))
-	postReport(t, nested, nnow, `{"v": 2, "title": "Two languages, part by part", "scene": {"frame": "edition/langs", "lanes": {"of": "edition/langs"}, "pieces": {"of": "edition/langs/parts", "noun": "part"},
-		"places": [{"label": "Drafting and review", "icon": "agent-gate", "refs": ["edition/langs/parts/write", "edition/langs/parts/check"]}, {"label": "Typesetting", "refs": ["edition/langs/parts/set"]}]}}`, func(evs ...any) {
-		for _, ev := range evs {
-			nested.Apply(ev)
-		}
-	})
-	nestedView := Build(Input{Run: nested, Now: nnow, Waits: nw, View: ViewGen, Gen: true})
-	fmt.Fprintf(&b, "## a for_each in a for_each in a nested looprail, the operator's\n%s\n", sceneText(nestedView))
-	for _, name := range []string{"gen_ci_fix", "gen_file_issue", "wave_tickets"} {
-		r := replayRun(t, name, atLine(1000))
-		fmt.Fprintf(&b, "## %s at line 1000, by rule\n%s\n", name, sceneText(r.view(Input{View: ViewGen, Gen: true})))
-	}
-	got := b.String()
-	golden := filepath.Join("testdata", "gen_scenes.txt")
-	if *update {
-		if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(golden)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != string(want) {
-		t.Errorf("the scenes differ from %s; run with -update and check the diff:\n%s", golden, got)
-	}
-	a, c := flatView.Gen.Scene, nestedView.Gen.Scene
-	if len(a.Places) == len(c.Places) || a.One == c.One {
-		t.Errorf("two shapes draw alike scenes")
-	}
-	for _, v := range []View{flatView, nestedView} {
-		if steps := len(v.Gen.Foot.Off) + v.Gen.Foot.On; steps == v.Gen.Foot.Of && len(v.Gen.Scene.Places) == v.Gen.Foot.Of {
-			t.Errorf("a scene has the rows of its Steps panel")
-		}
-	}
-}
-
-func TestGenIsOfferedOnlyWithAnOperator(t *testing.T) {
-	g := newGenRun(t)
-	g.started()
-	if s := g.view().Selector(); s.Gen != GenURL || s.Here != ViewGen {
-		t.Errorf("on the Gen view the selector is %+v", s)
-	}
-	if s := Build(Input{Run: g.run, Now: g.at, Waits: g.w, Gen: true}).Selector(); s.Gen != GenURL || s.Here != "simple" {
-		t.Errorf("on the Simple page the selector is %+v", s)
-	}
-	run, w := runOf(genDesign(), &events.Run{Event: "run", State: events.RunRunning})
-	v := Build(Input{Run: run, Now: g.at, Waits: w, View: ViewGen, Gen: true})
-	if v.Gen != nil || v.Selector().Gen != "" || v.Selector().Here != "simple" {
-		t.Errorf("with no operator: gen %v, selector %+v", v.Gen, v.Selector())
-	}
-	page, err := Page(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(page), `data-to="gen"`) || strings.Contains(string(page), `data-part="gen"`) {
-		t.Errorf("a run with no operator offers Gen")
-	}
-	// With the flag features.gen off, a run with an operator, even one that
-	// recorded a report, offers no Gen, and the Gen view is the Simple page.
-	g.report(`{"v":2,"title":"Working"}`)
-	off := Build(Input{Run: g.run, Now: g.at, Waits: g.w, View: ViewGen})
-	if off.Gen != nil || off.OffersGen || off.Selector().Gen != "" || off.Selector().Here != "simple" || off.Layers == nil {
-		t.Errorf("with the flag off: gen %v, selector %+v", off.Gen, off.Selector())
-	}
+	evs = append(evs, &events.Question{Event: "question", ID: "q7", Step: "each", Item: ptr(7), Ask: "Keep it?"})
+	run, w := runOf(&events.Design{Event: "design", Looprail: "many", Steps: []events.DesignStep{{Step: "each", Kind: "shell", ForEach: "{{ inputs.list }}"}}}, evs...)
+	return run, w, at.Add(time.Minute)
 }
 
 // The Gen view of each shape, and of each recorded run that has an
 // operator, draws in the light and the dark theme, at a phone's 380 px and
-// at a desktop's 1280 px: the page is never wider than the window, its
-// scene fits one screen on a desktop and two on a phone.
+// at a desktop's 1280 px: the page is never wider than the window, and
+// the view fits one screen on a desktop and two on a phone.
 func TestTheGenViewAtAPhonesWidthInEachTheme(t *testing.T) {
 	browsertest.Chromium(t)
 	g := newGenRun(t)
 	g.started()
 	g.sentBack()
 	g.apply(&events.Question{Event: "question", ID: "q1", Step: "prepare", Ask: "Which way?", Choices: []string{"left", "right"}})
-	g.report(`{"v": 2, "title": "Parts wait on one answer", "why": "The answer sets the way for every part.", "scene": {"places": [{"label": "Getting set", "refs": ["prepare"]}, {"label": "The parts", "refs": ["work"]}, {"label": "Is it well", "refs": ["gate"]}]},
-		"marks": [{"ref": "request:q1", "tag": "do", "why": "answer first"}, {"ref": "gate", "tag": "risk", "why": "may send it back again"}]}`)
+	g.report(`{"v": 3, "matters": "Whether the parts hold.", "now": "Parts wait on one answer", "because": "The answer sets the way for every part.",
+		"focus": {"shape": "loop", "why": "x", "ref": "gate", "work": "prepare", "judge": "gate", "noun": "pass"},
+		"attention": [{"ref": "request:q1", "crux": "Short or safe?", "lean": "left", "sure": "some", "why": "Short was enough last time."}]}`)
 	views := []View{g.view()}
+	a := newGenRun(t)
+	a.started()
+	a.report(`{"v": 3, "matters": "Whether the part lands.", "now": "The first part is being changed", "agent": {"ref": "work/do", "as": "the maker", "doing": "Changing it.", "next": "Then the check.", "plan": ["read", "change", "test"], "at": 1, "pin": {"seq": 1, "because": "Its plan."}}}`)
+	views = append(views, a.view())
 	nested, nw, nnow := nestedRun(t)
-	views = append(views, Build(Input{Run: nested, Now: nnow, Waits: nw, View: ViewGen, Gen: true}))
+	n := &genRun{t: t, run: nested, w: nw, at: nnow, agents: map[string]*gen.Activity{}}
+	n.report(`{"v": 3, "now": "Parts are written", "focus": {"shape": "scene", "why": "x", "frame": "edition/langs", "lanes": {"of": "edition/langs"}, "pieces": {"of": "edition/langs/parts", "noun": "part"},
+		"places": [{"label": "Drafting", "refs": ["edition/langs/parts/write"]}, {"label": "Setting the pages", "refs": ["edition/langs/parts/set"]}]}}`)
+	views = append(views, n.view())
 	many, mw, mnow := manyItems(t, 300)
-	views = append(views, Build(Input{Run: many, Now: mnow, Waits: mw, View: ViewGen, Gen: true}))
+	m := &genRun{t: t, run: many, w: mw, at: mnow, agents: map[string]*gen.Activity{}}
+	m.report(`{"v": 3, "now": "Items go through", "focus": {"shape": "items", "why": "x", "of": "each", "noun": "item", "each": [{"label": "Doing", "refs": ["each"]}, {"label": "Done", "refs": ["each"]}]}}`)
+	views = append(views, m.view())
 	for _, name := range []string{"gen_ci_fix", "gen_file_issue"} {
 		views = append(views, replayRun(t, name, atLine(1000)).view(Input{View: ViewGen, Gen: true}))
 	}
@@ -808,9 +829,9 @@ func TestTheGenViewAtAPhonesWidthInEachTheme(t *testing.T) {
 document.addEventListener('DOMContentLoaded', function () { setTimeout(function () {
   var fail = function (why) { if (!document.body.dataset.failure) document.body.dataset.failure = why; };
   var w = document.documentElement.clientWidth, h = window.innerHeight;
-  ['.gn-hero', '.gn-scene', '.gn-foot'].forEach(function (s) { if (!document.querySelector(s)) fail('no ' + s); });
+  ['.gen', '.gn-chips'].forEach(function (s) { if (!document.querySelector(s)) fail('no ' + s); });
   if (document.documentElement.scrollWidth > w) { var wide = Array.from(document.querySelectorAll('body *')).filter(function (e) { return e.getBoundingClientRect().right > w + 1; }).slice(0, 4).map(function (e) { return e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right); }); fail('the page is ' + document.documentElement.scrollWidth + 'px wide in ' + w + ': ' + wide.join(', ')); }
-  var gen = document.querySelector('.gen'), foot = document.querySelector('.gn-foot');
+  var gen = document.querySelector('.gen'), foot = document.querySelector('.gn-chips');
   if (gen && foot) { var tall = foot.getBoundingClientRect().bottom - gen.getBoundingClientRect().top, screens = w < 600 ? 2 : 1; if (tall > screens * h) fail('the view is ' + Math.round(tall) + 'px tall, over ' + screens + ' screens of ' + h); }
   if (!document.body.dataset.failure) document.body.dataset.test = 'passed';
 }, 0); });</script>`

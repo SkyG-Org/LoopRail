@@ -53,31 +53,56 @@ When the run has an operator, the page shows it as one control in the header's t
 
 ## The Gen view
 
-The Gen view is a preview, off by default, behind the [feature flag](configuration.md#feature-flags) `features.gen`. With it on, a run with an operator has a Gen view, and the selector reads Gen, Simple, Expert on every page. Gen, at `<address>simple?view=gen`, draws one picture of what the run does now in place of the cards and the Steps panel, so a person who has not watched the run reads it in seconds.
+The Gen view is a preview, off by default, behind the [feature flag](configuration.md#feature-flags) `features.gen`. With it on, a run with an operator has a Gen view, and the selector reads Gen, Simple, Expert on every page. Gen, at `<address>simple?view=gen`, is a quiet page the operator's [report](progress-reports.md#what-a-report-is) composes, in place of the cards and the Steps panel, so a person who has not watched the run reads it in seconds.
 
 It is a view of the Simple page, drawn by its server and updated as it is, so the header, the run's state, the requests and Pause and Stop… are the same. With the flag off, for a run with no operator, and on a page `looprail render` wrote, there is no Gen entry, and the Gen address sends the browser to the Simple page. [Turning it on](progress-reports.md#turning-it-on) says how.
 
-The picture is the scene of the operator's [report](progress-reports.md#the-scene), or the [scene by rule](progress-reports.md#the-scene-by-rule) before its first and while its scene is behind. The page puts every live value on it. Top to bottom, and nothing else:
+Under the header, top to bottom, and nothing else:
 
 | Part | What it draws |
 | ---- | ------------- |
-| What asks you | Only while the run goes: each open request with its Answer button, each failed part with its last lines, each gate that sent the run back while its loop is live, and the steps queued for a slot. A `do` sticker on a request is its note. At most 5 rows, then a count. |
-| The trail | A chip for each finished step on the way into the scene's frame, then the frame's name. |
-| The headline | The report's title and why, with who drew the scene and when, the one estimate and the run's clock. |
-| The scene | A column per place, a row per lane, and the pieces at the places they are at. |
-| The footer | How many of the run's steps are in a place; each live step on no card, off the picture or past what a row or a piece draws, as a link, at most 3 and a count of the rest that links to Simple; and links to Simple and Expert. |
+| What asks you | Only when something does: each open request, each live agent step quiet past its `quiet_ok`, and each failed part, whatever the report says. |
+| Now | The report's `now`, large, with `because` under it when it fits one line. Before the first report, a sentence by rule from the longest-running live step's name and description. |
+| The picture | Only when the report asks for one: one of the [six shapes](progress-reports.md#the-picture), its step's icon, its live state and a link to Simple. |
+| The agent card | The live agent step the report names, else the longest running: a full card when nothing else is drawn, else one row. |
+| The chip row | Closed: what is one click away, each chip a `<details>` that opens with no script. |
 
-- No report can remove a row of What asks you, and a failure or a request outside the frame is there too.
-- A place with a piece in it is drawn large, a place every piece has passed is a tick, and a place not reached is an outline. A place's state is its steps' joint state.
-- A piece is the live card: its name, a clock, its last line and how long ago, context tokens, tool calls, its round, a sticker as its note, and the Answer button of its request, which opens the same modal as the "needs you" row. A piece at a step of a place with several steps names the step. A piece with several live steps at once has a card at each, at most 3.
-- A piece whose live step is in no place is drawn between the places around it, dashed, with the step's own name.
-- A loop is the send-back arc, with `sent back n times · round n of at most max`.
-- A lane's row shows its name and the run bar's meter of its pieces passed, counted with the pieces' `noun`. At most 6 live lanes are drawn, asking and failed first; finished, waiting and further lanes fold into one line of names each by state. A lane draws at most 12 pieces, asking and failed first, and counts the rest by state, as "and 288 more chapters: 280 passed · 8 running", a link to the pieces' step.
-- Every place, piece, lane and trail chip links to that step's panel on the Simple page, `simple?pin=`, with no script.
-- A sticker pins on the place, piece or row of what asks you that draws its ref. One whose part changed state since the report fades and reads `as of the report`. One on a part the scene does not draw is listed under the headline, with that part's live state.
-- At a phone's width the places and the cells stack, each cell named by its place.
-- Clocks count on in the browser. A change of state reaches the page at once; the live steps' lines and counts reach it in batches of `gen.batch_seconds`, 2 seconds by default, every piece's newest values together.
-- No text of a report reaches the page as markup: every value is escaped.
+With nothing in What asks you, the view draws at most now, the picture and the agent card, and a run of one short step draws now and one element. Three kinds of text are on the page: the operator's words, from the report; values the page computes, as states, clocks, counts and rounds, which it fills in place of the report's [tokens](progress-reports.md#tokens); and the agent's own words, from its step's log, never rewritten.
+
+## What asks you
+
+| Row | What it draws |
+| --- | --- |
+| A request | `Needs you`, how long it waited, which step asked, its first sentence, its options and the Answer button. The operator's note puts its `crux` in place of the question, marks the option it leans to and how sure it is, and adds the folds `Why the operator leans that way` and `The full question`. |
+| A stall | A live agent step inside one call with no result, or with no record, past its `quiet_ok`: how long, the call and since when, the `quiet_ok` in force, `Open the step in Simple` and `Keep waiting`, which hides it for 5 minutes here. The operator's note adds its words. A new record removes it. |
+| A failed part | The part, its state and its last lines; the operator's note adds its `crux`. |
+
+No report can remove a row. A gate that sent the run back and steps queued for a slot are no rows: neither asks a person anything, and a `loop` picture shows a send-back.
+
+## Now, the picture and the agent card
+
+- For 4 minutes after a request is answered, a line under now says `You answered "…" 15 s ago`, with a link to the decision. Once the run ended, now is the last report's when it was posted as the run ended, else `Finished: everything that ran passed` or how the run ended, and the picture is the run's time and how many agent steps ran.
+- A `fact`'s number is large and its unit small beside it, with its label under it. A `fact` on the live agent step holds the agent's one row inside it. A `scene` is drawn inside the picture's card, with its lanes, places and pieces, and the agent card as one row under it.
+- The full agent card opens with its icon in a ring coloured by state, the operator's name for it, its round, time in step and model, and the pulse. Then come what it is doing in the operator's words, with their age; the parts of its work, when the agent named them; and a quote of its own words, the operator's pin or its newest line. Under them are a heartbeat with a tick for each thought, message and file edit, what comes next, and its tool calls, files edited and notes, with the chips `What it said` and `What it touched`.
+- The pulse says `last sign 8 s ago`, with the call it is in once one is open for 15 seconds, and `paused on its question` while it asks. It turns amber, `quiet 2 min 10 s`, when the step is quiet, inside a call with no result or before its first record, past 90 seconds or 8 times its median gap between records, whichever is longer. Nothing else on the page changes for amber.
+- The one row draws the icon, the name, `working`, the amber pulse or `stopped, waiting for your answer`, its clock and tool calls, and its newest line with its age.
+- A quotable line starts a sentence and is no JSON blob; others are skipped.
+
+## The chip row
+
+| Chip | Holds |
+| ---- | ----- |
+| `Why this view` | What matters, the picture's shape and why, when it was chosen and that a redraw is held to once per `gen.redraw_every_minutes`, and `because`. |
+| `What it said · n` | The agent step's newest thoughts and messages, newest first, each with its age, at most 7 rows, a silence of 90 seconds or more a row of its own. On the full card, it is in the card's facts. |
+| `What it touched · n` | The files the step edited, newest first, at most 8. On the full card, it is in the card's facts. |
+| `more: …` | A picture of an earlier report the report's `more` names, drawn live. |
+| `Earlier · n` | The `now` of the run's last six earlier reports, with their ages. |
+| `Decisions · n` | Each answered request: its question's first line, the answer, how long it waited. |
+
+- A chip is drawn only when it holds something. The row also counts the running steps neither the picture nor the agent card draws, and links to Simple.
+- Every row, picture, card and panel links to its step's panel on the Simple page, `simple?pin=`, with no script, and the view uses only the page's theme tokens, its 12 icons and its mini shapes.
+- At a phone's width the stages stack and the agent's row wraps. Clocks count on in the browser. A change of state reaches the page at once; the agents' lines and counts reach it in batches of `gen.batch_seconds`, 2 seconds by default.
+- No text of a report or of an agent's line reaches the page as markup: every value is escaped.
 
 ## The Steps panel
 

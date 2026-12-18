@@ -105,13 +105,13 @@ func TestTheOutlineOfADeepRunFitsAReportTurn(t *testing.T) {
 }
 
 // report.post works only in a report turn, saves what it keeps with the
-// time and the count of the notes, answers with what it dropped and warns
-// of, and posts at most three times a turn.
+// time, the count of the notes and its now as the page says it, answers
+// with what it dropped and warns of and the live steps the page does not
+// draw, and posts at most three times a turn.
 func TestReportPostAnswersWithItsDropsAndWarnings(t *testing.T) {
 	c, dir, now, _ := replayRun(t, "ci_fix", 186)
-	report := map[string]any{"v": 2, "title": "Mending the build", "why": "All of it passed.", "marks": []any{map[string]any{"ref": "status", "tag": "urgent"}}, "scene": map[string]any{
-		"places": []any{map[string]any{"label": "Reading the checks", "icon": "shell", "refs": []any{"status"}}},
-	}}
+	report := map[string]any{"v": 3, "matters": "Whether main turns green.", "now": "Reading the checks of main", "because": "All of it passed.",
+		"focus": map[string]any{"shape": "fact", "ref": "status", "value": "{clock:status}", "label": "reading the checks"}}
 	startTurn(t, dir, operator.TurnNote)
 	if msg := c.fails("report.post", report); !strings.Contains(msg, "report") {
 		t.Errorf("report.post in a note turn: %s", msg)
@@ -119,41 +119,45 @@ func TestReportPostAnswersWithItsDropsAndWarnings(t *testing.T) {
 	startTurn(t, dir, operator.TurnReport)
 	var out reportPostOut
 	c.call("report.post", report, &out)
-	if len(out.Dropped) != 1 || !strings.Contains(out.Dropped[0], "watch is used") || len(out.Warnings) == 0 || out.Places != 1 || out.Marks != 1 || slices.Contains(out.OffPicture, "status") {
+	if !strings.Contains(strings.Join(out.Warnings, "\n"), "focus has no why") || out.Shape != gen.ShapeFact || slices.Contains(out.OffPicture, "status") {
 		t.Errorf("the answer %+v", out)
 	}
-	b, err := os.ReadFile(filepath.Join(dir, operator.Dir, "reports.jsonl"))
-	if err != nil {
-		t.Fatal(err)
+	reps := savedReports(t, dir)
+	if len(reps) != 1 || reps[0].Now != "Reading the checks of main" || !reps[0].Posted.Equal(now.UTC()) || reps[0].Focus == nil || reps[0].Focus.Ref != "status" ||
+		reps[0].Drawn.IsZero() || reps[0].Said == "" || strings.Contains(reps[0].Said, "{") {
+		t.Errorf("the saved report %+v", reps)
 	}
-	rep, err := gen.Parse([]byte(strings.TrimSpace(string(b))))
-	if err != nil || rep.Title != "Mending the build" || !rep.Posted.Equal(now.UTC()) || rep.Scene == nil || rep.Scene.Places[0].Refs[0] != "status" || rep.Drawn.IsZero() {
-		t.Errorf("the saved report %+v, %v", rep, err)
+	// A second report keeps what it leaves out of the last, and the last's
+	// sentence among the earlier ones.
+	c.call("report.post", map[string]any{"v": 3, "now": "Still reading the checks"}, &out)
+	reps = savedReports(t, dir)
+	if last := reps[len(reps)-1]; last.Matters != "Whether main turns green." || last.Focus == nil || last.Because != "" || len(last.Earlier) != 1 || last.Earlier[0].Now != "Reading the checks of main" ||
+		!slices.Contains(out.Kept, "matters") {
+		t.Errorf("the second report %+v, answer %+v", last, out)
 	}
-	c.call("report.post", report, &out)
 	c.call("report.post", report, &out)
 	if msg := c.fails("report.post", report); !strings.Contains(msg, "most a turn posts") {
 		t.Errorf("a fourth post: %s", msg)
 	}
 }
 
-// report.post refuses a why over its limit on a turn's first and second
-// try, naming the excess and saving nothing, and saves it cut on the
+// report.post refuses what breaks a rule on a turn's first and second
+// try, naming it and saving nothing, and saves it cut or dropped on the
 // third. Each counts as a try, a report that fails its check too, and the
 // count is the turn journal's, so a restarted tool server keeps it.
 func TestReportPostRefusesThenCuts(t *testing.T) {
 	c, dir, now, _ := replayRun(t, "ci_fix", 186)
 	turn := startTurn(t, dir, operator.TurnReport)
-	why := strings.Repeat("The checks wait on one flaky test. ", 8)
-	report := map[string]any{"v": 2, "title": "The build waits on one flaky test", "why": why}
-	n := len(strings.TrimSpace(why))
-	if msg := c.fails("report.post", report); !strings.Contains(msg, "why: "+strconv.Itoa(n)+" characters, "+strconv.Itoa(n-gen.MaxWhy)+" over") || !strings.Contains(msg, "try 1 of 3") {
+	because := strings.Repeat("The checks wait on one flaky test. ", 8)
+	report := map[string]any{"v": 3, "now": "The build waits on one flaky test", "because": because}
+	n := len(strings.TrimSpace(because))
+	if msg := c.fails("report.post", report); !strings.Contains(msg, "because: "+strconv.Itoa(n)+" characters, "+strconv.Itoa(n-gen.MaxBecause)+" over") || !strings.Contains(msg, "try 1 of 3") {
 		t.Errorf("try 1: %s", msg)
 	}
 	c = connect(t, dir)
 	c.srv.now = func() time.Time { return now }
-	if msg := c.fails("report.post", map[string]any{"v": 3, "title": "The build waits on one flaky test"}); !strings.Contains(msg, "try 2 of 3 failed") {
-		t.Errorf("try 2, a report of v 3 on a restarted server: %s", msg)
+	if msg := c.fails("report.post", map[string]any{"v": 3, "now": "The build waits on 1 flaky test"}); !strings.Contains(msg, "try 2 of 3") || !strings.Contains(msg, "types a number") {
+		t.Errorf("try 2, a digit, on a restarted server: %s", msg)
 	}
 	if _, err := os.Stat(filepath.Join(dir, operator.Dir, "reports.jsonl")); err == nil {
 		t.Error("a refused report was saved")
@@ -164,7 +168,7 @@ func TestReportPostRefusesThenCuts(t *testing.T) {
 	var out reportPostOut
 	c.call("report.post", report, &out)
 	reps := savedReports(t, dir)
-	if len(reps) != 1 || len(reps[0].Why) > gen.MaxWhy || !strings.HasSuffix(reps[0].Why, "test.") {
+	if len(reps) != 1 || len(reps[0].Because) > gen.MaxBecause || !strings.HasSuffix(reps[0].Because, "test.") {
 		t.Errorf("the third try saved %+v", reps)
 	}
 	if msg := c.fails("report.post", report); !strings.Contains(msg, "most a turn posts") {
@@ -189,15 +193,16 @@ func savedReports(t *testing.T, dir string) []gen.Report {
 	return out
 }
 
-// A report that changes the scene within the redraw interval of the last
-// that did is saved with that report's scene and its own words, and says
-// when a redraw is allowed; after the interval, or with no limit, it
-// redraws. A first scene after a report with none is never held.
+// A report that changes the picture within the redraw interval of the
+// last that did is saved with that report's picture and its own words,
+// and says when a redraw is allowed; after the interval, or with no
+// limit, it redraws. A first picture after a report with none is never
+// held.
 func TestReportPostHoldsARedrawThatComesTooSoon(t *testing.T) {
 	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
-	draft := &gen.Scene{Places: []gen.Place{{Label: "Drafting", Refs: []string{"draft"}}}}
-	review := &gen.Scene{Places: []gen.Place{{Label: "Under review", Refs: []string{"review"}}}}
-	first := gen.Report{V: gen.Version, Title: "a", Scene: draft, Posted: at, Drawn: at}
+	draft := &gen.Focus{Shape: gen.ShapeFact, Ref: "draft", Value: "{clock:draft}", Label: "drafting"}
+	review := &gen.Focus{Shape: gen.ShapeFact, Ref: "review", Value: "{clock:review}", Label: "under review"}
+	first := gen.Report{V: gen.Version, Now: "a", Focus: draft, Posted: at, Drawn: at}
 	for _, c := range []struct {
 		name   string
 		after  time.Duration
@@ -205,23 +210,46 @@ func TestReportPostHoldsARedrawThatComesTooSoon(t *testing.T) {
 		redraw bool
 	}{{"2 min after", 2 * time.Minute, 3 * time.Minute, false}, {"3 min after", 3 * time.Minute, 3 * time.Minute, true},
 		{"no limit", time.Second, 0, true}, {"1 min limit, 30 s after", 30 * time.Second, time.Minute, false}, {"1 min limit, 1 min after", time.Minute, time.Minute, true}} {
-		rep := gen.Report{V: gen.Version, Title: "b", Why: "c", Scene: review, Marks: []gen.Mark{{Ref: "draft", Tag: gen.TagWatch}}}
+		rep := gen.Report{V: gen.Version, Now: "b", Because: "c", Focus: review}
 		now := at.Add(c.after)
 		held := redraw(&rep, &first, c.every, now)
 		switch {
-		case c.redraw && (held != "" || rep.Scene != review || !rep.Drawn.Equal(now)):
+		case c.redraw && (held != "" || rep.Focus != review || !rep.Drawn.Equal(now)):
 			t.Errorf("%s: held %q, %+v", c.name, held, rep)
-		case !c.redraw && (!strings.Contains(held, "allowed in "+(c.every-c.after).String()) || rep.Scene != draft || rep.Title != "b" || len(rep.Marks) != 1 || !rep.Drawn.Equal(at)):
+		case !c.redraw && (!strings.Contains(held, "allowed in "+(c.every-c.after).String()) || rep.Focus != draft || rep.Now != "b" || !rep.Drawn.Equal(at)):
 			t.Errorf("%s: held %q, %+v", c.name, held, rep)
 		}
 	}
-	same := gen.Report{V: gen.Version, Title: "d", Scene: draft}
+	same := gen.Report{V: gen.Version, Now: "d", Focus: draft}
 	if held := redraw(&same, &first, 3*time.Minute, at.Add(time.Minute)); held != "" || !same.Drawn.Equal(at) {
-		t.Errorf("a revision on the same scene: %q, %+v", held, same)
+		t.Errorf("a revision on the same picture: %q, %+v", held, same)
 	}
-	none := gen.Report{V: gen.Version, Title: "e", Posted: at, Drawn: at}
-	rep := gen.Report{V: gen.Version, Title: "f", Scene: draft}
-	if held := redraw(&rep, &none, 3*time.Minute, at.Add(time.Minute)); held != "" || rep.Scene != draft {
-		t.Errorf("a first scene after a report with none is held: %q", held)
+	none := gen.Report{V: gen.Version, Now: "e", Posted: at}
+	if redraw(&none, nil, 3*time.Minute, at); !none.Drawn.IsZero() {
+		t.Errorf("a first report with no picture notes a redraw at %s", none.Drawn)
+	}
+	rep := gen.Report{V: gen.Version, Now: "f", Focus: draft}
+	if held := redraw(&rep, &none, 3*time.Minute, at.Add(time.Minute)); held != "" || rep.Focus != draft {
+		t.Errorf("a first picture after a report with none is held: %q", held)
+	}
+	cleared := gen.Report{V: gen.Version, Now: "e", Cleared: true}
+	cleared.Carry(&first)
+	if held := redraw(&cleared, &first, 3*time.Minute, at.Add(3*time.Minute)); held != "" || cleared.Focus != nil {
+		t.Fatalf("a clear after the interval: held %q, %+v", held, cleared)
+	}
+	again := gen.Report{V: gen.Version, Now: "f", Focus: review}
+	if held := redraw(&again, &cleared, 3*time.Minute, at.Add(4*time.Minute)); !strings.Contains(held, "cleared") || again.Focus != nil {
+		t.Errorf("a picture a minute after a clear: held %q, %+v", held, again)
+	}
+	for _, c := range []struct {
+		after time.Duration
+		held  bool
+	}{{time.Minute, true}, {3 * time.Minute, false}} {
+		clear := gen.Report{V: gen.Version, Now: "g", Cleared: true}
+		clear.Carry(&first)
+		held := redraw(&clear, &first, 3*time.Minute, at.Add(c.after))
+		if c.held && (held == "" || clear.Focus != draft) || !c.held && (held != "" || clear.Focus != nil) {
+			t.Errorf("a picture cleared %s after: held %q, focus %+v", c.after, held, clear.Focus)
+		}
 	}
 }

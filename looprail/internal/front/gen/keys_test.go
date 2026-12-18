@@ -1,174 +1,187 @@
 package gen
 
 import (
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 )
 
-func checkWith(t *testing.T, raw string, opts Options) Result {
-	t.Helper()
-	res, err := Check([]byte(raw), testRun(), opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res
-}
+func refusals(res Result) string { return strings.Join(res.Refusals, "\n") }
 
-// A title alone is a whole report, warned that the page draws its scene
-// by rule.
-func TestATitleAloneIsAReport(t *testing.T) {
-	res := checkWith(t, `{"v": 2, "title": "Parts go through one at a time"}`, Options{Refuse: true})
-	if res.Report.Title != "Parts go through one at a time" || res.Report.Scene != nil || len(res.Drops)+len(res.Refusals) > 0 ||
-		len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "no scene") {
-		t.Errorf("a title alone: %+v", res)
+// A sentence of now is a whole report, warned that it says nothing of
+// what matters.
+func TestNowAloneIsAReport(t *testing.T) {
+	res := checkWith(t, `{"v": 3, "now": "Parts go through one at a time"}`, Options{Refuse: true})
+	if res.Report.Now != "Parts go through one at a time" || res.Report.Focus != nil || len(res.Drops)+len(res.Refusals) > 0 ||
+		len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "no matters") {
+		t.Errorf("now alone: %+v", res)
+	}
+	if res := checkWith(t, `{"v": 3, "matters": "Whether the parts hold."}`, Options{Refuse: true}); !strings.Contains(refusals(res), "now: every report") {
+		t.Errorf("no now: %q", res.Refusals)
 	}
 }
 
-// Each key is kept as written.
-func TestEachKeyIsKept(t *testing.T) {
-	res := checkWith(t, `{"v": 2, "title": "Parts wait on one answer", "why": "The answer decides the way for every part.", "scene": `+partsScene+`,
-		"marks": [{"ref": "request:q1", "tag": "do", "why": "answer first"}, {"ref": "gate@1", "tag": "risk", "why": "may send it back"}]}`, Options{Refuse: true})
-	r := res.Report
-	if len(res.Drops)+len(res.Refusals) > 0 || r.Why == "" || r.Scene == nil || len(r.Marks) != 2 || r.Marks[0].Tag != TagDo {
-		t.Errorf("kept %+v, drops %q, refusals %q", r, res.Drops, res.Refusals)
-	}
-}
-
-// Over a limit, a report is refused on the first and second try, naming
-// the excess, and cut at the last sentence end on the third.
+// A text over its limit is refused, then cut on the last try; a key of
+// the scene format is warned of, and an unknown key dropped.
 func TestOverALimitIsRefusedThenCut(t *testing.T) {
-	why := strings.Repeat("Every part waits on the same answer. ", 7)
-	raw := `{"v": 2, "title": "Parts wait", "why": "` + why + `"}`
-	n := len(strings.TrimSpace(why))
-	res := checkWith(t, raw, Options{Refuse: true})
-	want := "why: " + strconv.Itoa(n) + " characters, " + strconv.Itoa(n-MaxWhy) + " over"
-	if !strings.Contains(strings.Join(res.Refusals, "\n"), want) {
-		t.Errorf("refusals %q, want %q", res.Refusals, want)
-	}
-	res = checkWith(t, raw, Options{})
-	if len(res.Refusals) > 0 || len(res.Report.Why) > MaxWhy || !strings.HasSuffix(res.Report.Why, "answer.") {
-		t.Errorf("the last try: why %q, refusals %q", res.Report.Why, res.Refusals)
-	}
-	for _, c := range []struct{ name, field string }{
-		{"a mark's why", `"marks": [{"ref": "prepare", "tag": "watch", "why": "` + strings.Repeat("y", MaxMarkWhy+1) + `"}]`},
-		{"a place's label", `"scene": {"frame": "work", "pieces": {"of": "work"}, "places": [{"label": "` + strings.Repeat("y", MaxPlaceLabel+1) + `", "refs": ["work/do"]}]}`},
-		{"a title", `"title": "` + strings.Repeat("y", MaxTitle+1) + `"`},
-	} {
-		body := `{"v": 2, "title": "Parts wait", ` + c.field + `}`
-		if c.name == "a title" {
-			body = `{"v": 2, ` + c.field + `}`
-		}
-		if res := checkWith(t, body, Options{Refuse: true}); !strings.Contains(strings.Join(res.Refusals, "\n"), "1 over") {
-			t.Errorf("%s: refusals %q", c.name, res.Refusals)
-		}
-	}
-}
-
-// A title that opens with the looprail's name is refused, and loses the
-// name on the last try.
-func TestATitleThatOpensWithTheNameIsRefused(t *testing.T) {
-	raw := `{"v": 2, "title": "demo: parts wait on one answer"}`
-	if res := checkWith(t, raw, Options{Refuse: true}); len(res.Refusals) != 1 {
+	long := strings.Repeat("Parts wait on one answer. ", 8)
+	raw := `{"v": 3, "now": "` + long + `"}`
+	if res := checkWith(t, raw, Options{Refuse: true}); !strings.Contains(refusals(res), "now: ") || !strings.Contains(refusals(res), "over its limit of 140") {
 		t.Errorf("refusals %q", res.Refusals)
 	}
-	if res := checkWith(t, raw, Options{}); res.Report.Title != "Parts wait on one answer" {
-		t.Errorf("the last try: %q", res.Report.Title)
+	if res := checkWith(t, raw, Options{}); len(res.Report.Now) > MaxNow || !strings.HasSuffix(res.Report.Now, ".") || len(res.Refusals) > 0 {
+		t.Errorf("cut to %q, refusals %q", res.Report.Now, res.Refusals)
 	}
-	if res := checkWith(t, `{"v": 2, "title": "DEMO — été bloqué"}`, Options{}); res.Report.Title != "Été bloqué" {
-		t.Errorf("the last try, before a wide letter: %q", res.Report.Title)
-	}
-	if res := checkWith(t, `{"v": 2, "title": "Demonstrating parts wait"}`, Options{Refuse: true}); len(res.Refusals) != 0 || res.Report.Title != "Demonstrating parts wait" {
-		t.Errorf("a word the name only starts: refusals %q, title %q", res.Refusals, res.Report.Title)
+	res := checkWith(t, `{"v": 3, "now": "Waiting", "title": "Old", "lens": "x"}`, Options{Refuse: true})
+	if !strings.Contains(strings.Join(res.Warnings, "\n"), `"title" is a key of the scene format`) || !strings.Contains(strings.Join(res.Drops, "\n"), `"lens"`) {
+		t.Errorf("old and unknown keys: warnings %q, drops %q", res.Warnings, res.Drops)
 	}
 }
 
-// What names no part of the run, or is one too many, is dropped with a
-// line that says why; an unknown tag becomes watch.
-func TestWhatTheKeysCannotTakeIsDropped(t *testing.T) {
-	mark := `{"ref": "prepare", "tag": "watch", "why": "x"}`
-	cases := []struct{ name, keys, drop string }{
-		{"a mark on nothing", `"marks": [{"ref": "nowhere", "tag": "do"}]`, `"nowhere" is no step, item, round or request`},
-		{"a mark on an input", `"marks": [{"ref": "input:parts", "tag": "do"}]`, `"input:parts" is no step`},
-		{"a sixth mark", `"marks": [` + strings.Repeat(mark+",", 5) + mark + `]`, "at most 5 marks"},
-		{"a key of the older format", `"lens": "flow"`, `the field "lens"`},
-		{"an unknown tag", `"marks": [{"ref": "prepare", "tag": "urgent"}]`, "watch is used"},
-	}
-	for _, c := range cases {
-		res := checkWith(t, `{"v": 2, "title": "Parts wait", `+c.keys+`}`, Options{Refuse: true})
-		if !strings.Contains(strings.Join(res.Drops, "\n"), c.drop) || len(res.Refusals) > 0 {
-			t.Errorf("%s: drops %q, refusals %q", c.name, res.Drops, res.Refusals)
+// The operator never types a state, count, clock or round: a digit
+// outside a token, an id or backticks is refused; a count spelled out is
+// warned of; a token is refused unless it is one of Tokens on a part of
+// the run.
+func TestTheOperatorTypesNoNumber(t *testing.T) {
+	for _, now := range []string{"Part 2 of 5 is done", "Waited 10 minutes", "Review round 3", "On round-3", "Pass -3 failed", "Draft.2 is out", "Scaled x10", "The LRP-0046 draft waits", "Fixing #12b"} {
+		res := checkWith(t, `{"v": 3, "now": "`+now+`"}`, Options{Refuse: true})
+		if !strings.Contains(refusals(res), "types a number") {
+			t.Errorf("%q: refusals %q", now, res.Refusals)
+		}
+		if res := checkWith(t, `{"v": 3, "now": "`+now+`"}`, Options{}); res.Report.Now != "" || len(res.Drops) == 0 {
+			t.Errorf("%q on the last try: %+v", now, res)
 		}
 	}
-	res := checkWith(t, `{"v": 2, "title": "Parts wait", "marks": [{"ref": "prepare", "tag": "urgent"}]}`, Options{})
-	if len(res.Report.Marks) != 1 || res.Report.Marks[0].Tag != TagWatch {
-		t.Errorf("an unknown tag: %+v", res.Report.Marks)
+	for _, now := range []string{"Part {count:work} is done after {clock:work}", "Fixing #123 in `v2.go`", "The `LRP-0046` draft waits", "Waiting on {waited:q1}"} {
+		if res := checkWith(t, `{"v": 3, "now": "`+now+`"}`, Options{Refuse: true}); len(res.Refusals) > 0 || res.Report.Now != now {
+			t.Errorf("%q: refusals %q", now, res.Refusals)
+		}
 	}
-}
-
-// narratingRun is a run of an invented looprail, as a report shaped like
-// those before the Gen view's fourth version narrates it.
-func narratingRun() *model.Run {
-	run := model.New()
-	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
-	for _, ev := range []any{
-		&events.Design{Event: "design", Looprail: "photo-archive", Description: "Archives the photos of each album.", Steps: []events.DesignStep{
-			{Step: "scan-folders", Kind: "shell"},
-			{Step: "resize", Kind: "agent", Needs: []string{"scan-folders"}},
-			{Step: "upload", Kind: "shell", Needs: []string{"resize"}},
-			{Step: "check-uploads", Kind: "shell-gate", Needs: []string{"upload"}, OnFail: "resize"},
-		}},
-		&events.Run{Event: "run", State: events.RunRunning, Operator: true},
-		&events.Step{Event: "step", Step: "scan-folders", Status: "passed", Loops: 1, Started: &at, Finished: &at},
-		&events.Step{Event: "step", Step: "resize", Status: "running", Loops: 1, Started: &at},
+	if res := checkWith(t, `{"v": 3, "now": "Three of five parts are done"}`, Options{Refuse: true}); len(res.Refusals) > 0 || !strings.Contains(strings.Join(res.Warnings, "\n"), "spells out a count") {
+		t.Errorf("a spelled count: %+v", res)
+	}
+	for tok, want := range map[string]string{
+		"{speed:work}":           "none of the tokens",
+		"{clock:nowhere}":        "names no step",
+		"{left:work/do}":         "sends the run back",
+		"{tools:prepare}":        "names no agent step",
+		"{waited:q9}":            "no open request",
+		"{count:work:finished}":  "takes no :finished",
+		"{count:work:running}":   "",
+		"{left:gate}":            "",
+		"{silence:work/do}":      "",
+		"{round:work[0]/do}":     "",
+		"{waited:request:q1}":    "",
+		"{files:work/do}":        "",
+		"{tools:work[0]/do}":     "",
+		"{clock:work[0]/verify}": "",
 	} {
-		run.Apply(ev)
-	}
-	return run
-}
-
-// A report that narrates the run, as the reports before this version did,
-// draws the title refusal and the narration, sequence, ids and words
-// warnings.
-func TestANarratingReportIsWarnedOf(t *testing.T) {
-	raw := `{"v": 2, "title": "photo-archive: resizing albums 3fa9c21e and 77be01d9",
-		"why": "The run scanned the folders with scan-folders, then resize started on album #412 and it works through each album in turn now. Once resize has finished, upload follows and check-uploads checks each copy against the album list it read. After that the run ends and the albums are archived for good."}`
-	res, err := Check([]byte(raw), narratingRun(), Options{Refuse: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(strings.Join(res.Refusals, "\n"), "title: it opens with \"photo-archive\"") {
-		t.Errorf("no title refusal: %q", res.Refusals)
-	}
-	warns := strings.Join(res.Warnings, "\n")
-	for _, want := range []string{"why has 3 sentences", "why names the steps", "why narrates", "ids with no gloss", "words, over 50"} {
-		if !strings.Contains(warns, want) {
-			t.Errorf("no warning %q in:\n%s", want, warns)
+		res := checkWith(t, `{"v": 3, "now": "Now `+tok+`"}`, Options{Refuse: true})
+		if got := refusals(res); want == "" && got != "" || want != "" && !strings.Contains(got, want) {
+			t.Errorf("%s: refusals %q, want %q", tok, got, want)
 		}
 	}
 }
 
-// A report that says what the last one said is warned of.
+// A note on a row of what asks a person needs that row open now, and a
+// lean an option of its request with sure and why.
+func TestANoteNeedsAnOpenRow(t *testing.T) {
+	for note, want := range map[string]string{
+		`{"ref": "request:q1", "crux": "Which way the parts go"}`:                               "",
+		`{"ref": "request:q1", "lean": "left", "sure": "some", "why": "Short is enough here."}`: "",
+		`{"ref": "request:q9", "crux": "Gone"}`:                                                 "no open request",
+		`{"ref": "request:q1", "lean": "up", "sure": "some", "why": "Up."}`:                     `"up" is no option of request:q1, whose options are left, right`,
+		`{"ref": "request:q1", "lean": "left"}`:                                                 "a lean needs sure",
+		`{"ref": "request:q1", "lean": "left", "sure": "very", "why": "Yes."}`:                  "a lean needs sure",
+		`{"ref": "fault:prepare", "crux": "It broke"}`:                                          "no step that failed",
+		`{"ref": "stall:work/do", "crux": "Stuck"}`:                                             "is no live agent step",
+		`{"ref": "gate", "crux": "Watch it"}`:                                                   "none of request",
+	} {
+		res := checkWith(t, `{"v": 3, "now": "Waiting", "attention": [`+note+`]}`, Options{Refuse: true})
+		if got := refusals(res); want == "" && got != "" || want != "" && !strings.Contains(got, want) {
+			t.Errorf("%s: refusals %q, want %q", note, got, want)
+		}
+	}
+}
+
+// A live agent step quiet past its quiet_ok is a row a note may name;
+// one that wrote within it is not.
+func TestAStallNoteNeedsAQuietStep(t *testing.T) {
+	run := nestedRun()
+	a := &Activity{}
+	a.Add(1, Sign{Seq: 4, At: sceneAt.Add(10 * time.Second), Kind: SignCall, Block: "4", Tool: "Bash"})
+	logs := func(string) *Activity { return a }
+	at := func(d time.Duration) *progress.Snapshot {
+		return progress.New(run, nil, sceneAt.Add(d), progress.Options{})
+	}
+	raw := `{"v": 3, "now": "Waiting", "agent": {"ref": "edition/langs/parts/write", "quiet_ok": "3m"}, "attention": [{"ref": "stall:edition/langs/parts/write", "crux": "It may wait on input"}]}`
+	if res, _ := Check([]byte(raw), at(5*time.Minute), Options{Refuse: true, Logs: logs}); len(res.Refusals) > 0 || len(res.Report.Attention) != 1 {
+		t.Errorf("quiet past its quiet_ok: %+v", res)
+	}
+	if res, _ := Check([]byte(raw), at(2*time.Minute), Options{Refuse: true, Logs: logs}); !strings.Contains(refusals(res), "not quiet past its quiet_ok of 3 min") {
+		t.Errorf("within its quiet_ok: %q", res.Refusals)
+	}
+	if res, _ := Check([]byte(raw), at(5*time.Minute), Options{Refuse: true}); !strings.Contains(refusals(res), "no live agent step") {
+		t.Errorf("with no logs: %q", res.Refusals)
+	}
+}
+
+// What a report leaves out of matters, focus and the agent's ref, as and
+// quiet_ok carries over from the last; nothing else does, and an agent of
+// another step keeps none of the last one's.
+func TestWhatCarriesOver(t *testing.T) {
+	last := &Report{V: Version, Matters: "Whether the parts hold.", Now: "Old", Because: "Old because.", Focus: &Focus{Shape: ShapeFact, Ref: "work", Value: "{clock:work}", Label: "working"},
+		Agent: &Agent{Ref: "work/do", As: "the maker", QuietOK: "4m", Doing: "Making."}, Attention: []Note{{Ref: "request:q1", Crux: "x"}}}
+	r := Report{V: Version, Now: "New"}
+	r.Carry(last)
+	if r.Matters != last.Matters || r.Focus == nil || r.Focus.Ref != "work" || r.Agent == nil || r.Agent.As != "the maker" || r.Agent.QuietOK != "4m" ||
+		r.Agent.Doing != "" || r.Because != "" || r.Attention != nil {
+		t.Errorf("carried %+v, agent %+v", r, r.Agent)
+	}
+	r = Report{V: Version, Now: "New", Agent: &Agent{Ref: "gate"}}
+	r.Carry(last)
+	if r.Agent.As != "" || r.Agent.QuietOK != "" {
+		t.Errorf("another step keeps %+v", r.Agent)
+	}
+	r = Report{V: Version, Now: "New", Cleared: true}
+	r.Carry(last)
+	if r.Focus != nil {
+		t.Errorf("a cleared picture carried %+v", r.Focus)
+	}
+}
+
+// A report that says what the last said is warned of.
 func TestTheSameReportIsWarnedOf(t *testing.T) {
-	raw := `{"v": 2, "title": "Parts wait on one answer", "scene": ` + partsScene + `}`
+	raw := `{"v": 3, "now": "Parts wait", "matters": "Whether they hold."}`
 	first := checkWith(t, raw, Options{Refuse: true})
 	last := first.Report
-	last.Posted = time.Now()
+	last.Posted = testAt
 	res := checkWith(t, raw, Options{Refuse: true, Last: &last})
 	if !strings.Contains(strings.Join(res.Warnings, "\n"), "unchanged") {
 		t.Errorf("warnings %q", res.Warnings)
 	}
-	if !first.Report.Same(last) || first.Report.Redraws(last) {
-		t.Error("a report and the same report posted later differ")
+}
+
+// more names earlier pictures of this run, at most two, kept in the
+// shelf.
+func TestMoreNamesEarlierPictures(t *testing.T) {
+	pics := []Focus{{Shape: ShapeItems, Of: "work", Noun: "part"}, {Shape: ShapeFork, Ref: "gate", Pass: "On.", Fail: "Back."}}
+	res := checkWith(t, `{"v": 3, "now": "Waiting", "more": ["items:work"]}`, Options{Refuse: true, Pictures: pics})
+	if len(res.Refusals) > 0 || len(res.Report.Shelf) != 1 || res.Report.Shelf[0].Of != "work" {
+		t.Errorf("more: %+v", res)
+	}
+	res = checkWith(t, `{"v": 3, "now": "Waiting", "more": ["loop:gate"]}`, Options{Refuse: true, Pictures: pics})
+	if !strings.Contains(refusals(res), "no picture of an earlier report") {
+		t.Errorf("an unknown picture: %q", res.Refusals)
+	}
+	res = checkWith(t, `{"v": 3, "now": "Waiting", "more": ["items:work", "fork:gate", "items:work"]}`, Options{Refuse: true, Pictures: pics})
+	if !strings.Contains(refusals(res), "3 pictures, over the limit of 2") {
+		t.Errorf("three more: %q", res.Refusals)
 	}
 }
 
-// The cut ends at the last sentence end inside the limit, else at a word
-// with an ellipsis.
 func TestCut(t *testing.T) {
 	for _, c := range []struct {
 		s    string

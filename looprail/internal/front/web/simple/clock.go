@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/gen"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
@@ -21,6 +22,10 @@ type Clock struct {
 	Base  int64
 	Since string
 	Text  string
+	// Words says the clock counts in words, as 7 min 05 s, rather than as
+	// a stopwatch, and Big that it is a fact's large value, its units
+	// drawn small.
+	Words, Big bool
 }
 
 // clockOf is a clock that shows value now, and counts on while running.
@@ -47,21 +52,7 @@ func clock(d time.Duration) string {
 }
 
 // span is a duration in words: 45 s, 12 min, 1 h 05 min.
-func spanWords(d time.Duration) string {
-	s := max(int64((d+time.Second/2)/time.Second), 0)
-	switch {
-	case s < 60:
-		return fmt.Sprintf("%d s", s)
-	case s < 600:
-		if s%60 == 0 {
-			return fmt.Sprintf("%d min", s/60)
-		}
-		return fmt.Sprintf("%d min %02d s", s/60, s%60)
-	case s < 3600:
-		return fmt.Sprintf("%d min", (s+30)/60)
-	}
-	return fmt.Sprintf("%d h %02d min", s/3600, s/60%60)
-}
+func spanWords(d time.Duration) string { return gen.Words(d) }
 
 // inWords is how long something runs so far, in whole minutes: a time
 // line drawn again every few seconds says the same until a minute passes.

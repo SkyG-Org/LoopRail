@@ -47,7 +47,7 @@ agent = { name = "watcher" }
 | A person asks a question | Answers from the status, its notes and the logs. |
 | The run ends | Writes a final note and, with `features.gen` on, its last progress report. A reflection becomes available. |
 
-The spec's [event table](../../docs/LRPS/operator.md#what-it-does-on-each-event) is the source of this one. The run's title and the progress reports are run behaviour beyond it, and change no file. With the [flag](configuration.md#feature-flags) `features.gen` on, off by default, the operator writes a progress report one minute into the run, then after 5 updates or 5 minutes, whichever comes first. An update is a step, nested ones included, that passes, fails, is retried or sent back, or a request that opens or closes. See [Progress reports](progress-reports.md#when-the-operator-writes-one).
+The spec's [event table](../../docs/LRPS/operator.md#what-it-does-on-each-event) is the source of this one. The run's title and the progress reports are run behaviour beyond it, and change no file. With the [flag](configuration.md#feature-flags) `features.gen` on, off by default, the operator writes a progress report one minute into the run, then after 5 updates or 5 minutes, whichever comes first, and as a live agent step writes or goes quiet. See [Progress reports](progress-reports.md#when-the-operator-writes-one).
 
 ## The run's title
 
@@ -235,7 +235,7 @@ It gets every tool below. [Progress reports](progress-reports.md#its-tools) deta
 | ---- | ---- | ------- |
 | `run.status`, `run.events`, `run.question`, `run.capacity`, `run.inputs`, `run.outputs`, `run.file`, `run.brief`, `run.outline` | read | The run's state and steps, also as a tree, its events, the open question, slots in use, inputs as recorded, a step's outputs, the file as loaded, a step's brief. |
 | `run.progress`, `run.timing`, `run.eta`, `step.activity`, `run.limits` | read | Step n of m, items, loops, send-backs. How long finished work took, waits for a person apart. Time left to the run and its step, as on the page, or why unknown. What a running step does now. Each limit's use and cap. Each step a provider refused, for a limit with its reset or a 4xx or 5xx API error. |
-| `log.read`, `log.search`, `log.summary`, `log.fix` | read | Log lines by range (at most 500 a call), matching lines, the failure summary, a fix step's log. |
+| `log.read`, `log.search`, `log.summary`, `log.fix` | read | Log lines by range (at most 500 a call), each with its `seq`, which a progress report's pin names; matching lines; the failure summary; a fix step's log. |
 | `fs.glob` | read | Files that match a glob, with `**` for any folders, newest first. |
 | `fs.grep` | read | Lines that match a regular expression, with lines around them. It passes over binary files, `.git` and, in a git repo, the files git ignores. |
 | `fs.tree`, `fs.stat` | read | Files under a folder with their sizes; a file's size, mode, time, owner and symlink target. |
@@ -247,7 +247,7 @@ It gets every tool below. [Progress reports](progress-reports.md#its-tools) deta
 | `git.grep`, `git.ls_files`, `git.branches`, `git.worktrees`, `git.state` | read | Matching lines of a commit; tracked, untracked or ignored files; branches with their upstream, ahead and behind; worktrees; a merge, rebase, cherry-pick, revert or bisect in progress, and the stash count. |
 | `session.transcript` | read | What a step's agent said and did, from the harness's transcript. |
 | `notes.read`, `notes.write`, `notes.title` | own | The notes so far; append a note for a step; set the [run's title](#the-runs-title), or with `step` the [title of a looprail step's item's run](item-run-titles.md) in its own `operator/title.txt`, the one write outside `operator/`, unless a person's stands. |
-| `status.post`, `report.post` | own | In a status turn, once: a status update to `operator/status.jsonl`, with the operator's own estimate and its basis, or else the run's estimate as `run.eta` gives it then, or unknown. In a report turn, the Gen view's picture; a try refused or failing its check saves nothing and counts. |
+| `status.post`, `report.post` | own | In a status turn, once: a status update to `operator/status.jsonl`, with the operator's own estimate and its basis, or else the run's estimate as `run.eta` gives it then, or unknown. In a report turn, the Gen view's report; a try refused or failing its check counts. |
 | `script.write`, `script.run`, `script.list` | own | Validate and save a script to `operator/scripts/<name>.star`; run it with a JSON input; list scripts and their past runs. |
 | `propose.answer` | propose | Marks one of the question's choices as recommended, with feedback text and evidence. |
 | `propose.value` | propose | In a proposal turn: the answer to an agent's question, a value in its kind, with a note and evidence. A value that does not fit the question is the tool's error. Ends the turn. |

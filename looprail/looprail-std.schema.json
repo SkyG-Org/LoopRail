@@ -1712,7 +1712,7 @@
         },
         "report": {
           "type": "object",
-          "description": "For report: the report as report.post kept it: v, title, why, scene, marks, posted, notes and drawn; one of v 1 has lens, focus, names and body for scene. Absent for any other kind."
+          "description": "For report: the report report.post kept, v 3: now, matters, because, focus, agent, attention, more, posted, notes, drawn, said, earlier, shelf; v 2: title, why, scene, marks. Absent otherwise."
         }
       },
       "description": "The run's operator did something, as kind says, or a person ran the fix step it proposed.",

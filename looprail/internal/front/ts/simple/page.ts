@@ -431,8 +431,76 @@ function tick(): void {
     const since = Date.parse(t.dataset.since ?? '');
     const base = Number(t.dataset.base ?? '0');
     if (Number.isNaN(since)) return;
-    const text = looprail.format.stopwatch(base + (Date.now() - since) / 1000);
-    if (t.textContent !== text) t.textContent = text;
+    const seconds = base + (Date.now() - since) / 1000;
+    const text = t.dataset.words === undefined ? looprail.format.stopwatch(seconds) : words(seconds);
+    if (t.dataset.drawn === text) return;
+    t.dataset.drawn = text;
+    if (t.dataset.big === undefined) {
+      t.textContent = text;
+      return;
+    }
+    // A fact's large value draws its units small.
+    t.replaceChildren(
+      ...text.split(/(\d+)/).filter((p) => p.trim() !== '').map((p) => {
+        if (/^\d+$/.test(p)) return document.createTextNode(p);
+        const u = document.createElement('span');
+        u.className = 'u';
+        u.textContent = p.trim();
+        return u;
+      }),
+    );
+  });
+  hushed();
+}
+
+// words is a duration of seconds in words, as the Gen view writes it: 45 s,
+// 7 min 05 s, 12 min, 1 h 05 min.
+function words(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const pad = (n: number) => (n < 10 ? '0' : '') + n;
+  if (s < 60) return s + ' s';
+  if (s < 600) return s % 60 === 0 ? s / 60 + ' min' : Math.floor(s / 60) + ' min ' + pad(s % 60) + ' s';
+  if (s < 3600) return Math.floor((s + 30) / 60) + ' min';
+  return Math.floor(s / 3600) + ' h ' + pad(Math.floor(s / 60) % 60) + ' min';
+}
+
+// hushKey is where this browser keeps the stall rows a person chose to
+// keep waiting on, each until when, and hushFor how long.
+const hushKey = 'looprail.gen.hush';
+const hushFor = 5 * 60 * 1000;
+
+function hushes(): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(hushKey) ?? '{}') as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+// hushed hides each stall row of the Gen view a person chose to keep
+// waiting on, while that lasts.
+function hushed(): void {
+  const h = hushes();
+  document.querySelectorAll<HTMLElement>('[data-hush]').forEach((row) => {
+    const hide = (h[row.dataset.hush ?? ''] ?? 0) > Date.now();
+    if (row.hidden !== hide) row.hidden = hide;
+  });
+}
+
+// hush keeps waiting on the stall row key for hushFor in this browser.
+function hush(key: string): void {
+  const h = hushes();
+  const now = Date.now();
+  for (const k of Object.keys(h)) if ((h[k] ?? 0) < now) delete h[k];
+  h[key] = now + hushFor;
+  try {
+    localStorage.setItem(hushKey, JSON.stringify(h));
+  } catch {
+    // A browser that keeps nothing hides the row until the page reloads.
+  }
+  hushed();
+  document.querySelectorAll<HTMLElement>('[data-hush]').forEach((row) => {
+    if (row.dataset.hush === key) row.hidden = true;
   });
 }
 
@@ -611,6 +679,8 @@ function start(): void {
       e.preventDefault();
       showOperator(false, true);
     }
+    const wait = t?.closest<HTMLButtonElement>('button[data-hush-for]');
+    if (wait) hush(wait.dataset.hushFor ?? '');
     const log = t?.closest<HTMLButtonElement>('button[data-log]');
     if (log) void readLog(log);
     const a = t?.closest<HTMLAnchorElement>('a[data-pin]');

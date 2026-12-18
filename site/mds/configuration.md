@@ -30,8 +30,7 @@ agent = 2
 - `web.first_page` is the page `run --web` and `runs status --web` open first: exactly `simple`, the [Simple page](glossary.md#simple-page), or `expert`, the [Expert page](glossary.md#expert-page). Each page links to the other, as [The Simple and Expert pages](running.md#the-simple-and-expert-pages) says. Any other value, `Expert` too, is refused, in the file, in `config set` and in `LOOPRAIL_WEB_FIRST_PAGE`, with an error that names the two.
 - If you ran `--web` before, you now land on the Simple page. `looprail config set web.first_page expert` keeps the Expert page first.
 - `web.theme_mode`, `web.theme_style` and `web.color_vision` are the look of the run pages, which their [Theme dialog](looprail-page.md#the-views) sets as you pick. `theme_mode` takes `auto`, which follows the device, `light` or `dark`. `theme_style` takes `autumn`, `hearth`, `oat`, `ink-and-cream`, `clay`, `moss`, `plum`, `harbour`, `tidewater`, `kingfisher` or `letterpress`. `color_vision` takes `none`, `protanopia`, `deuteranopia` or `tritanopia`. Any other value is refused, with an error that names the ones it takes. The dialog unsets a key you set back to its default.
-- `gen.*` are the settings of the [Gen view](progress-reports.md#when-the-operator-writes-one), used while `features.gen` is on. A run reads `report_after_updates`, `report_every_minutes`, `max_reports` and `redraw_every_minutes` as it starts: a report is due after that many updates or minutes since the last, at most `max_reports` a run. A report may change the [scene](progress-reports.md#the-scene) once every `redraw_every_minutes`, and one inside that time keeps the last scene. `0` turns a trigger or the redraw limit off.
-- `gen.batch_seconds`, a whole number from 1 to 10, is read by the process that serves the page.
+- `gen.*` are the settings of the [Gen view](progress-reports.md#when-the-operator-writes-one), used while `features.gen` is on, as [The Gen view](#the-gen-view) says.
 
 ## Every setting
 
@@ -50,13 +49,33 @@ agent = 2
 | `web.color_vision` | none | none | `none` |
 | `gen.report_after_updates` | none | none | `5` |
 | `gen.report_every_minutes` | none | none | `5` |
-| `gen.max_reports` | none | none | `24` |
+| `gen.max_reports` | none | none | `60` |
 | `gen.redraw_every_minutes` | none | none | `3` |
 | `gen.batch_seconds` | none | none | `2` |
+| `gen.agent_report_minutes` | none | none | `2` |
+| `gen.quiet_ok_minutes` | none | none | `5` |
 | `global_limits.agent`, `.shell`, `.mcp`, `.api`, `.script` | `--kind-limit kind=N` on `run` and `mcp` | none | 30, 10 per CPU, 50, 50, 4 per CPU |
 | `features.<name>`, one per [feature flag](#feature-flags) | none | `LOOPRAIL_FEATURE_<NAME>` | `false` |
 
 The file never holds what a run talks to or where its data goes: the models, the MCP servers and the URLs. A [feature flag](#feature-flags) may turn on a feature of looprail itself, and nothing more. `LOOPRAIL_MODELS`, `LOOPRAIL_MCP_SERVERS`, `LOOPRAIL_TELEMETRY_URL`, `LOOPRAIL_UPDATE_URL` and every flag of one run stay in the environment and on the command line. Telemetry's ID, queue and notice, the update check's cache in `~/.looprail/update/` and the slots in `~/.looprail/slots/` are state, not settings, and stay where they are.
+
+## The Gen view
+
+The `gen.*` settings shape the [Gen view](simple-page.md#the-gen-view) and the operator's [report turns](progress-reports.md#when-the-operator-writes-one) while `features.gen` is on. A run reads them once, as it starts; the process that serves the page reads `batch_seconds`, `quiet_ok_minutes` and `redraw_every_minutes`.
+
+| Key | What it does |
+| --- | ------------ |
+| `report_after_updates` | A report is due after this many updates since the last report turn started. |
+| `report_every_minutes` | A report is due this many minutes after the last report turn started. |
+| `agent_report_minutes` | A report is due when a live agent step wrote a thought or a message since the last report turn started, at most once this many minutes. |
+| `quiet_ok_minutes` | A live agent step may stay quiet this long, 1 to 15 minutes, inside one tool call with no result or before its first record, before the page puts it in What asks you and a report is due. A report's `agent.quiet_ok` overrides it for that step. |
+| `max_reports` | The most report turns a run takes, beside the one as it ends. A turn that ends with `unchanged` counts. |
+| `redraw_every_minutes` | How long after a report changed the picture the next change is held. |
+| `batch_seconds` | How many seconds, 1 to 10, the page collects the live steps' lines and counts before it sends them together. |
+
+`0` turns a trigger, or the redraw limit, off; `quiet_ok_minutes` takes no `0`.
+
+What the agent triggers can cost, by their rules and not measured: during a long agent step that writes every few seconds, `agent_report_minutes` makes a report due at most every 2 minutes, where the timer alone makes one every 5. Over a 40-minute agent step that is at most 20 report turns with it on and 8 with it off, each capped at 100,000 tokens. A turn ended with `unchanged` posts nothing. The quiet trigger adds a turn only as a call passes `quiet_ok` with no result and as it ends. `agent_report_minutes = 0` keeps the reports on the timer alone.
 
 ## Which source wins
 
@@ -87,7 +106,7 @@ The table lists every flag looprail knows, live or retired, and a test keeps it 
 
 | Flag | Stage | What it turns on |
 | ---- | ----- | ---------------- |
-| `features.gen` | preview | The [Gen view](progress-reports.md): the operator draws a picture of what the run does now, as a third page beside Simple and Expert. Off, the operator takes no report turn, and the pages offer no Gen. |
+| `features.gen` | preview | The [Gen view](progress-reports.md): a run with an operator has a Gen view, a quiet page the operator's progress report composes, centred on the agent at work, as [The Gen view](simple-page.md#the-gen-view) says. Off, the operator takes no report turn, and the pages offer no Gen. |
 
 A live flag's row gives its key, such as `features.<name>` in backticks, the stage `preview`, and what it turns on, with a link to its feature's page. When the flag is retired, its row stays, with the stage `retired` and what became of the feature in its last cell.
 
