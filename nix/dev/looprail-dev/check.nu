@@ -535,9 +535,14 @@ def lrp [c: record] {
   go-tests $c lrp
 }
 
-# Every Python file under python/, generated module included.
+# Every Python file under python/, generated module included, and under
+# nix/dev/. The ones outside python/ take its rules through --config.
 def python-files [root: path] {
-  glob ($root | path join "python" "**" "*.py") | where {|p| ($p | path type) == file } | sort
+  [python nix/dev]
+  | each {|d| glob ($root | path join $d "**" "*.py") }
+  | flatten
+  | where {|p| ($p | path type) == file }
+  | sort
 }
 
 # A temp directory whose caches stay out of the checkout. Checks only read it.
@@ -575,32 +580,46 @@ export def python-archive-problems [kind: string, root: path, version: string] {
   $run.stdout | lines | where {|l| ($l | str trim) != "" }
 }
 
+# Ruff runs inside python/ with --config pyproject.toml, so every file
+# follows the package's rules. Ruff resolves the config's relative paths,
+# such as src = ["src"], against its working directory, so python/ keeps
+# looprail first-party for isort.
 def python-lint [c: record] {
-  cd $c.root
+  cd ($c.root | path join python)
   let files = python-files $c.root
   let work = python-work lint
   let bin = python-tool ruff
   with-env (python-env $work) {
-    logged $c $bin check --no-cache ...$files | ignore
+    logged $c $bin check --no-cache --config pyproject.toml ...$files | ignore
   }
 }
 
 def python-format [c: record] {
-  cd $c.root
+  cd ($c.root | path join python)
   let files = python-files $c.root
   let work = python-work format
   let bin = python-tool ruff
   with-env (python-env $work) {
-    logged $c $bin format --check --no-cache ...$files | ignore
+    logged $c $bin format --check --no-cache --config pyproject.toml ...$files | ignore
   }
 }
 
+# ty checks the package with its own settings inside python/, and the files
+# outside it with the same Python version and warnings as errors.
 def python-types [c: record] {
   let work = python-work types
   let bin = python-tool ty
-  cd ($c.root | path join python)
+  let package = $c.root | path join python | path expand
+  let others = python-files $c.root | where {|p| not ($p | path expand | str starts-with $"($package)/") }
+  cd $package
   with-env (python-env $work) {
     logged $c $bin check | ignore
+  }
+  if ($others | is-not-empty) {
+    cd $c.root
+    with-env (python-env $work) {
+      logged $c $bin check --python-version 3.11 --error-on-warning ...$others | ignore
+    }
   }
 }
 

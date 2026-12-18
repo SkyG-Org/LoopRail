@@ -6,6 +6,7 @@ use test.nu *
 use shared.nu [go-generate go-packages packages_file failure-dir nix-files merging scratch-dir use-scratch-dir commit-message record-ticket branch-ticket]
 use scratch.nu *
 use gen.nu [tree-state]
+use python-tools.nu [python-tool]
 use branch.nu *
 use diff.nu *
 use autofix.nu *
@@ -544,12 +545,13 @@ def "test python fixers are in the go group before generated" [] {
 
 # A tiny package the Python checks accept, so a later edit is the only violation.
 def python-sample [top: path] {
-  mkdir ($top | path join python/src/looprail) ($top | path join python/tests)
+  mkdir ($top | path join python/src/looprail) ($top | path join python/tests) ($top | path join nix/dev)
   "[project]\nname = \"looprail\"\nrequires-python = \">=3.11\"\ndependencies = []\ndynamic = [\"version\"]\n\n[tool.ruff]\ntarget-version = \"py311\"\nline-length = 100\nsrc = [\"src\"]\n\n[tool.ruff.lint]\nselect = [\"E\", \"F\", \"I\", \"UP\", \"ANN\"]\n\n[tool.ty.environment]\npython-version = \"3.11\"\nroot = [\"./src\"]\n\n[tool.ty.src]\ninclude = [\"src\", \"tests\"]\n\n[tool.ty.terminal]\nerror-on-warning = true\n" | save --force ($top | path join python/pyproject.toml)
   "\"\"\"Package.\"\"\"\n\n__version__ = \"0.dev0\"\n" | save --force ($top | path join python/src/looprail/__init__.py)
   "\"\"\"A clean module.\"\"\"\n\n\ndef ready(value: int) -> int:\n    return value\n" | save --force ($top | path join python/src/looprail/clean.py)
   "\"\"\"Generated stand-in.\"\"\"\n\n\ndef ready(value: int) -> int:\n    return value\n" | save --force ($top | path join python/src/looprail/protocol.py)
   "\"\"\"Tests.\"\"\"\n\nimport unittest\n\nfrom looprail.clean import ready\n\n\nclass ReadyTest(unittest.TestCase):\n    def test_ready(self) -> None:\n        self.assertEqual(ready(1), 1)\n" | save --force ($top | path join python/tests/test_ready.py)
+  "\"\"\"A script outside the package.\"\"\"\n\n\ndef ready(value: int) -> int:\n    return value\n" | save --force ($top | path join nix/dev/script.py)
 }
 
 def "test python checks fail on a seeded violation of their own rule" [] {
@@ -558,14 +560,21 @@ def "test python checks fail on a seeded violation of their own rule" [] {
   assert equal (run-checks $top [python-lint python-format python-types python-unit]) []
   let test_file = $top | path join python/tests/test_ready.py
   let protocol = $top | path join python/src/looprail/protocol.py
+  let script = $top | path join nix/dev/script.py
   "\ndef broken(value):\n    return value\n" | save --append $test_file
   "\ndef broken(value):\n    return value\n" | save --append $protocol
+  # Ruff's defaults leave an unannotated function be: only the package's rules fail it.
+  "\ndef broken(value):\n    return value\n" | save --append $script
   let lint = check-runs $top [python-lint]
   assert equal ($lint | first | get status) failed
   assert str contains ($lint | first | get report) "tests/test_ready.py"
   assert str contains ($lint | first | get report) "src/looprail/protocol.py"
+  assert str contains ($lint | first | get report) "nix/dev/script.py"
   python-sample $top
   "def ready(value: int)->int:\n    return value\n" | save --force ($top | path join python/src/looprail/clean.py)
+  assert equal (run-checks $top [python-format]) [python-format]
+  python-sample $top
+  "\"\"\"Script.\"\"\"\n\n\ndef ready(value: int)->int:\n    return value\n" | save --force $script
   assert equal (run-checks $top [python-format]) [python-format]
   python-sample $top
   "def broken(value: int) -> str:\n    return value\n" | save --force $test_file
@@ -575,8 +584,27 @@ def "test python checks fail on a seeded violation of their own rule" [] {
   assert str contains ($types | first | get report) "tests/test_ready.py"
   assert str contains ($types | first | get report) "protocol.py"
   python-sample $top
+  "def broken(value: int) -> str:\n    return value\n" | save --force $script
+  let script_types = check-runs $top [python-types]
+  assert equal ($script_types | first | get status) failed
+  assert str contains ($script_types | first | get report) "nix/dev/script.py"
+  python-sample $top
   "\"\"\"Tests.\"\"\"\n\nimport unittest\n\n\nclass ReadyTest(unittest.TestCase):\n    def test_seed(self) -> None:\n        self.fail(\"seed\")\n" | save --force $test_file
   assert equal (run-checks $top [python-unit]) [python-unit]
+  rm --recursive --force $top
+}
+
+# The package's src = ["src"] makes looprail first-party, so it sorts in its
+# own block after a third-party import, in the check and in the fixer alike.
+def "test python-lint and its fixer sort looprail as first-party" [] {
+  let top = repo
+  python-sample $top
+  let test_file = $top | path join python/tests/test_ready.py
+  let text = "\"\"\"Tests.\"\"\"\n\nimport unittest\n\nimport requests\n\nfrom looprail.clean import ready\n\n\nclass ReadyTest(unittest.TestCase):\n    def test_ready(self) -> None:\n        self.assertEqual(ready(1), 1)\n        self.assertIsNotNone(requests)\n"
+  $text | save --force $test_file
+  assert equal (run-checks $top [python-lint]) []
+  do ((fixers).python-lint.run) $top
+  assert equal (open --raw $test_file) $text
   rm --recursive --force $top
 }
 
@@ -599,6 +627,8 @@ def "test auto-fix rewrites handwritten python once and leaves protocol.py" [] {
   let proto = $top | path join python/src/looprail/protocol.py
   let proto_text = "import os\n\n\ndef stay(value: int)->int:\n    return value\n"
   $proto_text | save --force $proto
+  let script = $top | path join nix/dev/script.py
+  "def ready(value: int)->int:\n    return value\n" | save --force $script
   let real = fixers
   let registry = {
     go-format: { group: go, check: go-format, run: {|top| null } }
@@ -615,10 +645,25 @@ def "test auto-fix rewrites handwritten python once and leaves protocol.py" [] {
   assert not ($fixed | str contains "import os")
   assert ($fixed | str contains "-> ")
   assert equal (open --raw $proto) $proto_text
+  assert ((open --raw $script) | str contains "-> ")
   let state = tree-state $top
   assert equal (run-fixers $top $names --registry $registry) []
   assert equal (tree-state $top) $state
   rm --recursive --force $top
+}
+
+# With no ruff on PATH, python-tool says to enter nix develop, and builds nothing.
+def "test python-tool fails when the tool is not on PATH and starts no nix" [] {
+  let bin = ^mktemp -d -t looprail-bin.XXXXXX | str trim
+  let marker = $bin | path join nix-ran
+  $"#!/bin/sh\ntouch '($marker)'\n" | save ($bin | path join nix)
+  ^chmod +x ($bin | path join nix)
+  let msg = with-env { PATH: [$bin] } {
+    try { python-tool ruff; "" } catch {|e| $e.msg }
+  }
+  assert equal $msg "ruff is not on PATH: run this inside nix develop"
+  assert not ($marker | path exists)
+  rm --recursive --force $bin
 }
 
 # A wheel tree the archive rules accept, then one wrong version and one extra file.
@@ -1776,8 +1821,10 @@ def main [] {
     { name: "nix-build builds the release and the site, from every file they read", run: { test nix-build builds the release and the site, from every file they read } }
     { name: "python fixers are in the go group before generated", run: { test python fixers are in the go group before generated } }
     { name: "python checks fail on a seeded violation of their own rule", run: { test python checks fail on a seeded violation of their own rule } }
+    { name: "python-lint and its fixer sort looprail as first-party", run: { test python-lint and its fixer sort looprail as first-party } }
     { name: "a staged python check ignores an unstaged edit", run: { test a staged python check ignores an unstaged edit } }
     { name: "auto-fix rewrites handwritten python once and leaves protocol.py", run: { test auto-fix rewrites handwritten python once and leaves protocol.py } }
+    { name: "python-tool fails when the tool is not on PATH and starts no nix", run: { test python-tool fails when the tool is not on PATH and starts no nix } }
     { name: "python-dist rejects a version mismatch and an unexpected file", run: { test python-dist rejects a version mismatch and an unexpected file } }
     { name: "the python-dist check builds the package and fails on an unexpected file", run: { test the python-dist check builds the package and fails on an unexpected file } }
     { name: "nix-build skips a change that reaches no source and refuses an untracked source", run: { test nix-build skips a change that reaches no source and refuses an untracked source } }

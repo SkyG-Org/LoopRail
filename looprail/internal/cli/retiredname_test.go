@@ -9,7 +9,9 @@ import (
 )
 
 // TestNoTrackedFileHoldsTheRetiredName keeps the project's former name out of
-// the repo, in any case. The word is built from parts so this file passes.
+// the repo, in any case. The word is built from parts so this file passes. It
+// skips nix/dev/schemas/, the SchemaStore copies kept as SchemaStore serves
+// them, where an escaped newline before "both" matches.
 func TestNoTrackedFileHoldsTheRetiredName(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	args := []string{"-C", root, "grep"}
@@ -18,7 +20,7 @@ func TestNoTrackedFileHoldsTheRetiredName(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, ".git")); err != nil {
 		args = append(args, "--no-index")
 	}
-	out, err := exec.Command("git", append(args, "-Iil", "nb"+"ot")...).CombinedOutput()
+	out, err := exec.Command("git", append(args, "-Iil", "nb"+"ot", "--", ".", ":(exclude)nix/dev/schemas")...).CombinedOutput()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 1 && len(out) == 0 {
 		return

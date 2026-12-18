@@ -23,7 +23,10 @@ import sys
 import tarfile
 import tempfile
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
+
+Reader = Callable[[str], str]
 
 UNSTAMPED = '__version__ = "0.dev0"'
 
@@ -39,7 +42,7 @@ if looprail.__version__ != sys.argv[1]:
 """
 
 
-def forbidden(name):
+def forbidden(name: str) -> bool:
     text = name.replace("\\", "/")
     return (
         text.endswith(".go")
@@ -54,8 +57,8 @@ def forbidden(name):
     )
 
 
-def meta_problems(text, version, kind):
-    found = []
+def meta_problems(text: str, version: str, kind: str) -> list[str]:
+    found: list[str] = []
     lines = text.splitlines()
     if f"Version: {version}" not in lines:
         found.append(f"{kind} version does not match {version}")
@@ -64,13 +67,13 @@ def meta_problems(text, version, kind):
     return found
 
 
-def version_literal(text, version, kind):
+def version_literal(text: str, version: str, kind: str) -> list[str]:
     if f'__version__ = "{version}"' in text:
         return []
     return [f"{kind} _version.py is not {version}"]
 
 
-def wheel_problems(names, read, version):
+def wheel_problems(names: list[str], read: Reader, version: str) -> list[str]:
     ok = {
         "looprail/__init__.py",
         "looprail/_version.py",
@@ -96,7 +99,7 @@ def wheel_problems(names, read, version):
     return found
 
 
-def sdist_problems(names, read, version):
+def sdist_problems(names: list[str], read: Reader, version: str) -> list[str]:
     ok = {
         "PKG-INFO",
         "pyproject.toml",
@@ -120,9 +123,7 @@ def sdist_problems(names, read, version):
     if not any(n.startswith("tests/") and n.endswith(".py") for n in names):
         found.append("sdist is missing the tests")
     unexpected = [
-        n
-        for n in names
-        if n not in ok and not (n.startswith("tests/") and n.endswith(".py"))
+        n for n in names if n not in ok and not (n.startswith("tests/") and n.endswith(".py"))
     ]
     if unexpected:
         found.append("unexpected sdist files: " + " ".join(unexpected))
@@ -133,17 +134,17 @@ def sdist_problems(names, read, version):
     return found
 
 
-def tree_problems(kind, root, version):
-    root = Path(root)
-    names = sorted(
-        path.relative_to(root).as_posix()
-        for path in root.rglob("*")
-        if path.is_file()
-    ) if root.is_dir() else []
+def tree_problems(kind: str, root: str, version: str) -> list[str]:
+    base = Path(root)
+    names = (
+        sorted(path.relative_to(base).as_posix() for path in base.rglob("*") if path.is_file())
+        if base.is_dir()
+        else []
+    )
     found = [f"forbidden: {name}" for name in names if forbidden(name)]
 
-    def read(name):
-        return (root / name).read_text()
+    def read(name: str) -> str:
+        return (base / name).read_text()
 
     if kind == "wheel":
         found.extend(wheel_problems(names, read, version))
@@ -154,7 +155,7 @@ def tree_problems(kind, root, version):
     return found
 
 
-def sdist_members(tar, version):
+def sdist_members(tar: tarfile.TarFile, version: str) -> tuple[list[str], dict[str, str]]:
     members = [m.name for m in tar.getmembers() if m.isfile()]
     forms = {version, version.replace("+", "_")}
     prefixes = [f"looprail-{form}/" for form in sorted(forms)]
@@ -164,12 +165,12 @@ def sdist_members(tar, version):
     )
     if prefix is None:
         raise SystemExit("sdist directory is not " + " or ".join(prefixes))
-    rels = []
-    blobs = {}
+    rels: list[str] = []
+    blobs: dict[str, str] = {}
     for member in tar.getmembers():
         if not member.isfile():
             continue
-        rel = member.name[len(prefix):]
+        rel = member.name[len(prefix) :]
         if rel.startswith("/") or ".." in Path(rel).parts:
             raise SystemExit(f"sdist path escapes: {member.name}")
         extracted = tar.extractfile(member)
@@ -180,51 +181,51 @@ def sdist_members(tar, version):
     return rels, blobs
 
 
-def dist_problems(dist, version):
-    dist = Path(dist)
-    wheels = list(dist.glob("*.whl"))
-    sdists = list(dist.glob("*.tar.gz"))
+def dist_problems(dist: str | Path, version: str) -> list[str]:
+    folder = Path(dist)
+    wheels = list(folder.glob("*.whl"))
+    sdists = list(folder.glob("*.tar.gz"))
     if len(wheels) != 1 or len(sdists) != 1:
         raise SystemExit(f"want one wheel and one sdist, got {wheels} {sdists}")
-    found = []
+    found: list[str] = []
     with zipfile.ZipFile(wheels[0]) as zipped:
         names = [n for n in zipped.namelist() if not n.endswith("/")]
         found.extend(f"forbidden: {n}" for n in names if forbidden(n))
 
-        def read(name, archive=zipped):
+        def read(name: str, archive: zipfile.ZipFile = zipped) -> str:
             return archive.read(name).decode()
 
         found.extend(wheel_problems(names, read, version))
     with tarfile.open(sdists[0]) as tar:
         rels, blobs = sdist_members(tar, version)
         found.extend(f"forbidden: {n}" for n in rels if forbidden(n))
-        found.extend(sdist_problems(rels, blobs.get, version))
+        found.extend(sdist_problems(rels, blobs.__getitem__, version))
     return found
 
 
-def release_problem(version, day):
+def release_problem(version: str, day: str) -> str | None:
     if re.fullmatch(re.escape(day) + r"(\.post[1-9][0-9]*)?", version):
         return None
     return f"{version} is not {day} or {day}.postN"
 
 
-def run(*args, **kwargs):
-    subprocess.run([sys.executable, *args], check=True, **kwargs)
+def run(*args: str, cwd: str | None = None, env: dict[str, str] | None = None) -> None:
+    subprocess.run([sys.executable, *args], check=True, cwd=cwd, env=env)
 
 
-def build(src, version, day=None):
+def build(src: str, version: str, day: str | None = None) -> list[str]:
     if day is not None:
         problem = release_problem(version, day)
         if problem:
             return [problem]
-    src = Path(src)
-    version_file = src / "src" / "looprail" / "_version.py"
+    tree = Path(src)
+    version_file = tree / "src" / "looprail" / "_version.py"
     text = version_file.read_text()
     if UNSTAMPED not in text:
         return [f"{version_file} has no {UNSTAMPED} literal to stamp"]
     version_file.write_text(text.replace(UNSTAMPED, f'__version__ = "{version}"'))
-    dist = src / "dist"
-    run("-m", "build", "--no-isolation", "--sdist", "--outdir", str(dist), str(src))
+    dist = tree / "dist"
+    run("-m", "build", "--no-isolation", "--sdist", "--outdir", str(dist), str(tree))
     sdists = list(dist.glob("*.tar.gz"))
     if len(sdists) != 1:
         return [f"want one sdist, got {sdists}"]
@@ -241,7 +242,7 @@ def build(src, version, day=None):
     return []
 
 
-def main(argv):
+def main(argv: list[str]) -> int:
     if len(argv) == 4 and argv[0] == "files":
         found = tree_problems(argv[1], argv[2], argv[3])
     elif len(argv) in (3, 4) and argv[0] == "build":
