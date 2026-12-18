@@ -283,7 +283,7 @@ run = [
 ]
 accept_exit = [0]
 on_fail = "round"
-max_loops = 2
+max_loops = 3
 
 [outputs.must_fix]
 description = "The must_fix findings the last review left after the coder's two rounds to fix them, each with a title, a body, its category, the files it concerns and its evidence; empty when it left none."

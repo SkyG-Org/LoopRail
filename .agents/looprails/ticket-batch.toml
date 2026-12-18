@@ -165,7 +165,7 @@ description = "Groups all ready tickets into a single wave for approval."
 needs = ["schedule"]
 when = '{{ steps.schedule.outputs.answer == "One parallel wave" }}'
 run = [
-  """jq -n --argjson tickets {{ inputs.tickets }} '{tickets: $tickets, summary: ("One parallel wave without overlap checks: #" + ($tickets | join(", #")))}' > "$LOOPRAIL_OUTPUTS" """
+  """jq -n --args '{tickets: ($ARGS.positional | map(tonumber)), summary: ("One parallel wave without overlap checks: #" + ($ARGS.positional | join(", #")))}' -- {{ inputs.tickets }} > "$LOOPRAIL_OUTPUTS" """
 ]
 outputs = {
   tickets = {
