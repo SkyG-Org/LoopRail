@@ -14,7 +14,9 @@ use python-tools.nu [python-tool]
 # Python fixers. Those run before generated, which writes protocol.py.
 # Only what rewrites files belongs here, never what only reports.
 def python-handwritten [top: path] {
-  glob ($top | path join "python" "**" "*.py")
+  [python nix/dev]
+  | each {|d| glob ($top | path join $d "**" "*.py") }
+  | flatten
   | where {|p| ($p | path type) == file and not ($p | str ends-with "python/src/looprail/protocol.py") }
   | sort
 }
@@ -28,21 +30,22 @@ export def fixers [] {
       group: go
       check: python-lint
       run: {|top|
-        cd $top
+        cd ($top | path join python)
         let files = python-handwritten $top
         let bin = python-tool ruff
         # With no file, ruff reads stdin. The generated module is not here.
-        if ($files | is-not-empty) { ^$bin check --fix --no-cache ...$files }
+        # Inside python/, the config's src keeps looprail first-party.
+        if ($files | is-not-empty) { ^$bin check --fix --no-cache --config pyproject.toml ...$files }
       }
     }
     python-format: {
       group: go
       check: python-format
       run: {|top|
-        cd $top
+        cd ($top | path join python)
         let files = python-handwritten $top
         let bin = python-tool ruff
-        if ($files | is-not-empty) { ^$bin format --no-cache ...$files }
+        if ($files | is-not-empty) { ^$bin format --no-cache --config pyproject.toml ...$files }
       }
     }
     generated: { group: go, check: generated, run: {|top| cd $top; main gen } }

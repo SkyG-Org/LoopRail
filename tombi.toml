@@ -22,10 +22,9 @@ include = [
   ".agents/looprails/**/*.toml",
 ]
 
-# Temporary. The bundled pyproject schema references hatch, ruff and ty
-# schemas this Tombi build does not ship, and offline lint fails closed on
-# that. The stand-in checks project, build-system and the tool keys, and
-# leaves only those three sub-schemas open. Remove it when Tombi ships them.
+# Copies of SchemaStore's pyproject schema and the hatch, ruff and ty schemas
+# it points to (nix/dev/schemas/README.md). Tombi bundles pyproject.json
+# without those three, and the check runs offline, so it cannot fetch them.
 [[schemas]]
-path = "nix/dev/pyproject.schema.json"
+path = "nix/dev/schemas/pyproject.json"
 include = ["python/pyproject.toml"]
