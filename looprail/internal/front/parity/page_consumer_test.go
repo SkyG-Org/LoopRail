@@ -63,7 +63,7 @@ var pageConsumer = Consumer{
 		"design.looprail", "design.description", "design.path", "design.limits",
 		"design.steps", "design.steps.step", "design.steps.kind", "design.steps.description", "design.steps.needs",
 		"design.steps.on_fail", "design.steps.for_each", "design.steps.brief", "design.steps.agents",
-		"design.steps.max_loops",
+		"design.steps.max_loops", "design.steps.runtime",
 		"design.steps.runs", "design.steps.runs.looprail", "design.steps.runs.path",
 		"design.agents", "design.agents.name", "design.agents.lifetime", "design.agents.files",
 		"design.agents.llm", "design.agents.llm.provider", "design.agents.llm.model", "design.agents.llm.command",

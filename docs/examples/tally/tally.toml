@@ -1,0 +1,54 @@
+[metadata]
+spec_version = "1.2.7"
+name = "tally"
+description = "Lists the TODO and FIXME comments of a folder, then counts them by file with a Python script."
+
+[inputs.static]
+target = {
+  description = "The folder whose TODO and FIXME comments to count, from where the run starts.",
+  schema = { type = "string", minLength = 1 }
+}
+
+[state.total]
+description = "How many TODO and FIXME comments the folder holds."
+schema = { type = "integer", minimum = 0 }
+
+# The runtime the script runs on: Python, isolated from the user's site
+# packages. The script's path is added as the last argument.
+[runtimes.python]
+command = ["python3", "-I"]
+
+[[step.list]]
+kind = "shell"
+description = "Lists each TODO and FIXME comment of the folder as file:line:text."
+run = [
+  "grep -rnIE '\\b(TODO|FIXME)\\b' {{ inputs.target }} | jq -R -s '{comments: [split(\"\\n\")[] | select(length > 0)]}' >>\"$LOOPRAIL_OUTPUTS\"",
+]
+
+[step.list.outputs]
+comments = {
+  description = "One entry per comment, as grep prints it.",
+  schema = { type = "array", items = { type = "string" } }
+}
+
+# The script reads the list as JSON on stdin and prints one JSON object,
+# whose keys are exactly the outputs below.
+[[step.count]]
+kind = "script"
+description = "Counts the comments, in all and by file."
+needs = ["list"]
+runtime = "python"
+file = "tally.py"
+input = { comments = "{{ steps.list.outputs.comments }}" }
+timeout = "30s"
+state_update = { set = { total = "{{ outputs.total }}" } }
+
+[step.count.outputs]
+total = {
+  description = "How many comments there are.",
+  schema = { type = "integer", minimum = 0 }
+}
+by_file = {
+  description = "How many comments each file holds, by its path.",
+  schema = { type = "object", additionalProperties = { type = "integer" } }
+}

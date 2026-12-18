@@ -203,13 +203,14 @@ type Event struct {
 
 // OutputLog is the file in the folder of a shell or shell-gate step's run
 // that holds the output of all the commands it ran, appended as they write.
-// A wait step on until.command keeps one too.
+// A script step keeps its command's stderr in one, and a wait step on
+// until.command keeps one too.
 const OutputLog = "output.log"
 
-// WritesOutputLog says the runs of s keep an OutputLog: s is a shell or a
-// shell-gate step, or a wait step on until.command.
+// WritesOutputLog says the runs of s keep an OutputLog: s is a shell, a
+// shell-gate or a script step, or a wait step on until.command.
 func WritesOutputLog(s *spec.Step) bool {
-	return s.Kind == spec.KindShell || s.Kind == spec.KindShellGate || s.Kind == spec.KindWait && s.Until.Condition() == spec.UntilCommand
+	return s.Kind == spec.KindShell || s.Kind == spec.KindShellGate || s.Kind == spec.KindScript || s.Kind == spec.KindWait && s.Until.Condition() == spec.UntilCommand
 }
 
 // Observer hears every change, with a copy of all step states after it.

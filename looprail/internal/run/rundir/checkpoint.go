@@ -32,8 +32,12 @@ type Checkpoint struct {
 	SpecVersions map[string]string `json:"spec_versions,omitempty"`
 	// Briefs is always written, so a nil map means an older build saved it.
 	Briefs map[string]string `json:"briefs"`
-	Inputs map[string]any    `json:"inputs"`
-	Saved  time.Time         `json:"saved"`
+	// Scripts holds the text of every script file the run read when it
+	// loaded, by its resolved path, which a continued run runs in place of
+	// what the file holds then (LRP-0047).
+	Scripts map[string]string `json:"scripts,omitempty"`
+	Inputs  map[string]any    `json:"inputs"`
+	Saved   time.Time         `json:"saved"`
 	engine.Checkpoint
 }
 
@@ -44,7 +48,7 @@ func Head(f *spec.File, inputs map[string]any) Checkpoint {
 	childVersions(f, versions)
 	return Checkpoint{
 		Looprail: f.Name, Hash: f.Hash, SpecVersion: f.SpecVersion,
-		Files: f.Files(), SpecVersions: versions, Briefs: f.Briefs(), Inputs: inputs,
+		Files: f.Files(), SpecVersions: versions, Briefs: f.Briefs(), Scripts: f.Scripts(), Inputs: inputs,
 	}
 }
 

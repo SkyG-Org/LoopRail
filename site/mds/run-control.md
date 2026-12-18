@@ -126,6 +126,7 @@ All runs in your home share a limit per step kind, whoever started them, counted
 | `shell`, `shell-gate`   | 10 per CPU |
 | `mcp`                   | 50         |
 | `api`, `decision-model` | 50         |
+| `script`                | 4 per CPU  |
 
 - A step whose kind is full waits for a slot and says so on stderr. No run is refused for the number of runs.
 - `[global_limits]` in your [config file](configuration.md) sets a kind's limit for every run. `--kind-limit kind=N`, repeatable, on `run` and `mcp`, goes over it kind by kind.

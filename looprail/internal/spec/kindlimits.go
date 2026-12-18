@@ -11,18 +11,20 @@ import (
 // run of one user, whichever run or server started them. They count load,
 // where a looprail's own [limits] cap one run.
 const (
-	KindLimitAgent = "agent"
-	KindLimitShell = "shell"
-	KindLimitMCP   = "mcp"
-	KindLimitAPI   = "api"
+	KindLimitAgent  = "agent"
+	KindLimitShell  = "shell"
+	KindLimitMCP    = "mcp"
+	KindLimitAPI    = "api"
+	KindLimitScript = "script"
 )
 
-var KindLimitKeys = []string{KindLimitAgent, KindLimitShell, KindLimitMCP, KindLimitAPI}
+var KindLimitKeys = []string{KindLimitAgent, KindLimitShell, KindLimitMCP, KindLimitAPI, KindLimitScript}
 
 // DefaultKindLimits are the kind limits when nothing overrides them: 30
-// agents, 10 shells per CPU, 50 MCP calls and 50 API calls.
+// agents, 10 shells per CPU, 50 MCP calls, 50 API calls and 4 script steps
+// per CPU.
 func DefaultKindLimits(cpus int) map[string]int {
-	return map[string]int{KindLimitAgent: 30, KindLimitShell: max(cpus, 1) * 10, KindLimitMCP: 50, KindLimitAPI: 50}
+	return map[string]int{KindLimitAgent: 30, KindLimitShell: max(cpus, 1) * 10, KindLimitMCP: 50, KindLimitAPI: 50, KindLimitScript: max(cpus, 1) * 4}
 }
 
 // KindLimit is the kind limit a step counts against, or "" for one that
@@ -38,6 +40,8 @@ func (s *Step) KindLimit() string {
 		return KindLimitMCP
 	case KindAPI, KindDecisionModel:
 		return KindLimitAPI
+	case KindScript:
+		return KindLimitScript
 	}
 	return ""
 }
@@ -59,11 +63,14 @@ func ParseKindLimit(arg string) (string, int, error) {
 }
 
 // StartsProcess tells whether the step starts a process that may use a temp
-// folder of the run: its shell commands, its harness or its MCP server.
+// folder of the run: its shell commands, its harness, its MCP server or
+// the command of its external runtime.
 func (s *Step) StartsProcess() bool {
 	switch s.Kind {
 	case KindShell, KindShellGate, KindAgent, KindAgentGate, KindMCP:
 		return true
+	case KindScript:
+		return !BuiltinRuntime(s.Runtime)
 	}
 	return false
 }

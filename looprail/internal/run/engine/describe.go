@@ -57,6 +57,8 @@ func describe(f *spec.File, s *spec.Step) (model, brief, input string) {
 		input = "tool " + s.Tool
 	case s.Kind == spec.KindWait:
 		input = "waiting for: " + s.Description
+	case s.Kind == spec.KindScript:
+		input = scriptInput(s)
 	case brief != "":
 		input = "brief " + filepath.Base(brief)
 	case s.Looprail != "":
@@ -83,4 +85,14 @@ func summarize(st StepState) string {
 		parts[i] = fmt.Sprintf("%s=%v", k, st.Outputs[k])
 	}
 	return summaryLine(strings.Join(parts, "; "))
+}
+
+// scriptInput is what a script step runs on and runs: its runtime, by
+// name, and its file, or an inline script.
+func scriptInput(s *spec.Step) string {
+	what := "an inline script"
+	if s.ScriptFile != "" {
+		what = s.ScriptFile
+	}
+	return "runtime " + s.Runtime + ": " + what
 }

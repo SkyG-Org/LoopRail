@@ -1,0 +1,20 @@
+`[runtimes.<name>]` names an external runtime: a command that runs the script of a [script step](#script-steps) of the same file, which names it with `runtime = "<name>"`.
+
+- **File-local.** A runtime is the file's own. A looprail another one runs cannot name it, and names runtimes of its own.
+- **Used.** Each runtime must be named by a script step of the file.
+- **Builtin runtimes.** A `runtime` may also name a runtime looprail provides itself, whose name a table cannot take. Looprail provides none yet.
+
+{% table "runtime" %}
+
+## How a runtime runs a script
+
+- **Command.** `command` runs with the path of the saved script as its last argument, found on `PATH` as a shell command would be.
+- **Input.** The step's rendered `input` arrives on standard input as one JSON value.
+- **Result.** The command writes one JSON value on standard output and exits 0. Any other exit, a termination, or output that is not exactly one JSON value fails the step.
+- **Log.** Standard error goes to the step run's log.
+- **Where.** It runs in the step's `cwd`, with the run's environment.
+- **Checks.** An external runtime's script is checked only when it runs, never at load.
+
+{% examples "runtimes" %}
+
+{% lrps 47 %}

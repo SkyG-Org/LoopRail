@@ -14,6 +14,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 var lineNow = time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)
@@ -90,6 +91,17 @@ func TestStatusLine(t *testing.T) {
 	writeLiveRun(t, project, "docs-sync-1", docsRun(), true)
 	if got, want := statusLineFor(t, sessionJSON(project), home), "⚙ 2 runs: single-ticket 3/5, docs-sync 1/3\n"; got != want {
 		t.Errorf("two runs:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestStatusLineNamesAScriptStepsRuntime(t *testing.T) {
+	project, home := t.TempDir(), t.TempDir()
+	st := rundir.State{Looprail: "tally", Started: *ago(time.Minute), Steps: []engine.StepState{
+		{Name: "count", Kind: spec.KindScript, Status: engine.Running, Started: ago(10 * time.Second), Input: "runtime helper: an inline script"},
+	}}
+	writeLiveRun(t, project, "tally-1", st, true)
+	if got, want := statusLineFor(t, sessionJSON(project), home), "⚙ tally 0/1 · count (runtime helper: an inline script) 10s\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 

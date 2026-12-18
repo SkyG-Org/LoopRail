@@ -59,6 +59,9 @@ func (v *validator) refs(s *Step) {
 	if s.Kind == KindHuman && s.Input != nil {
 		v.humanRefs(sc, s)
 	}
+	if s.Kind == KindScript && s.ScriptInput != nil {
+		v.scriptRefs(sc, s.Field+".input", s.ScriptInput)
+	}
 	if s.Kind == KindWait && s.Until != nil {
 		v.waitRefs(sc, s)
 	}

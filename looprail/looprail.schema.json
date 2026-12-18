@@ -588,6 +588,25 @@
       ],
       "type": "object"
     },
+    "runtime": {
+      "additionalProperties": false,
+      "description": "An external runtime, which a script step of the file names in `runtime`. It runs the step's script with its `command`.",
+      "properties": {
+        "command": {
+          "additionalProperties": true,
+          "description": "The command and its arguments. `command[0]` is found on `PATH`. The script is saved as a file, and its path is added as the last argument.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
+    },
     "schema": {
       "additionalProperties": false,
       "description": "A JSON Schema, draft 2020-12, of the keywords a looprail schema may hold. A keyword that holds a schema holds one that follows these same rules, or `true` or `false`.",
@@ -886,6 +905,9 @@
               "choices": false,
               "command": false,
               "decision-model": false,
+              "file": {
+                "const": ""
+              },
               "headers": false,
               "input": false,
               "looprail": {
@@ -901,6 +923,12 @@
                 "const": ""
               },
               "run": false,
+              "runtime": {
+                "const": ""
+              },
+              "script": {
+                "const": ""
+              },
               "server": {
                 "const": ""
               },
@@ -960,6 +988,9 @@
                   "human"
                 ]
               },
+              "file": {
+                "const": ""
+              },
               "headers": false,
               "idle_limit": {
                 "const": ""
@@ -973,6 +1004,12 @@
               },
               "override": false,
               "questions": false,
+              "runtime": {
+                "const": ""
+              },
+              "script": {
+                "const": ""
+              },
               "server": {
                 "const": ""
               },
@@ -1020,6 +1057,9 @@
               "choices": false,
               "command": false,
               "decision-model": false,
+              "file": {
+                "const": ""
+              },
               "headers": false,
               "input": false,
               "looprail": {
@@ -1035,6 +1075,12 @@
                 "const": ""
               },
               "run": false,
+              "runtime": {
+                "const": ""
+              },
+              "script": {
+                "const": ""
+              },
               "server": {
                 "const": ""
               },
@@ -1094,6 +1140,9 @@
                   "human"
                 ]
               },
+              "file": {
+                "const": ""
+              },
               "headers": false,
               "idle_limit": {
                 "const": ""
@@ -1107,6 +1156,12 @@
               },
               "override": false,
               "questions": false,
+              "runtime": {
+                "const": ""
+              },
+              "script": {
+                "const": ""
+              },
               "server": {
                 "const": ""
               },
@@ -1162,6 +1217,9 @@
                   "human"
                 ]
               },
+              "file": {
+                "const": ""
+              },
               "headers": false,
               "idle_limit": {
                 "const": ""
@@ -1180,6 +1238,12 @@
                 "const": ""
               },
               "run": false,
+              "runtime": {
+                "const": ""
+              },
+              "script": {
+                "const": ""
+              },
               "server": {
                 "const": ""
               },
@@ -1239,9 +1303,15 @@
                   "human"
                 ]
               },
+              "file": {
+                "const": ""
+              },
               "headers": false,
               "idle_limit": {
                 "const": ""
+              },
+              "input": {
+                "$ref": "#/$defs/human-input"
               },
               "looprail": {
                 "const": ""
@@ -1257,6 +1327,12 @@
                 "const": ""
               },
               "run": false,
+              "runtime": {
+                "const": ""
+              },
+              "script": {
+                "const": ""
+              },
               "server": {
                 "const": ""
               },
@@ -1314,6 +1390,9 @@
                   "human"
                 ]
               },
+              "file": {
+                "const": ""
+              },
               "idle_limit": {
                 "const": ""
               },
@@ -1324,6 +1403,12 @@
               "override": false,
               "questions": false,
               "run": false,
+              "runtime": {
+                "const": ""
+              },
+              "script": {
+                "const": ""
+              },
               "server": {
                 "const": ""
               },
@@ -1376,6 +1461,9 @@
                   "human"
                 ]
               },
+              "file": {
+                "const": ""
+              },
               "idle_limit": {
                 "const": ""
               },
@@ -1393,6 +1481,12 @@
                 "const": ""
               },
               "run": false,
+              "runtime": {
+                "const": ""
+              },
+              "script": {
+                "const": ""
+              },
               "state": {
                 "const": ""
               },
@@ -1445,6 +1539,9 @@
               "failover": {
                 "const": ""
               },
+              "file": {
+                "const": ""
+              },
               "headers": false,
               "idle_limit": {
                 "const": ""
@@ -1468,6 +1565,12 @@
                 "const": ""
               },
               "run": false,
+              "runtime": {
+                "const": ""
+              },
+              "script": {
+                "const": ""
+              },
               "server": {
                 "const": ""
               },
@@ -1529,6 +1632,9 @@
                   "human"
                 ]
               },
+              "file": {
+                "const": ""
+              },
               "headers": false,
               "idle_limit": {
                 "const": ""
@@ -1543,6 +1649,12 @@
               "override": false,
               "questions": false,
               "run": false,
+              "runtime": {
+                "const": ""
+              },
+              "script": {
+                "const": ""
+              },
               "server": {
                 "const": ""
               },
@@ -1558,6 +1670,77 @@
             },
             "required": [
               "until"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "script"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "accept": {
+                "const": ""
+              },
+              "accept_exit": false,
+              "agent": false,
+              "arguments": false,
+              "ask": {
+                "const": ""
+              },
+              "body": false,
+              "brief": {
+                "const": ""
+              },
+              "choices": false,
+              "command": false,
+              "decision-model": false,
+              "env": false,
+              "failover": {
+                "enum": [
+                  "",
+                  "human"
+                ]
+              },
+              "headers": false,
+              "idle_limit": {
+                "const": ""
+              },
+              "looprail": {
+                "const": ""
+              },
+              "method": {
+                "const": ""
+              },
+              "override": false,
+              "questions": false,
+              "run": false,
+              "runtime": {
+                "minLength": 1
+              },
+              "server": {
+                "const": ""
+              },
+              "state": {
+                "const": ""
+              },
+              "tool": {
+                "const": ""
+              },
+              "until": false,
+              "url": {
+                "const": ""
+              }
+            },
+            "required": [
+              "runtime"
             ]
           }
         },
@@ -1686,6 +1869,10 @@
           "description": "What happens when the step fails and `on_fail` does not apply. `human`, the default, asks a person. `agent`, only on an agent or agent-gate step, hands the failure to a new session of the agent. See [Failure](#failure).",
           "type": "string"
         },
+        "file": {
+          "description": "The path of a file holding a script step's script, relative to the looprail file, as a `brief` is. It is read at load, taken as written, and a continued run runs the text the run first loaded.",
+          "type": "string"
+        },
         "for_each": {
           "description": "One reference to a list: an `array` output, or another for_each step's `steps.<name>.outputs`. The step runs once per item, the items at the same time, and `{{ each }}` is the item. See [for_each](#for_each).",
           "type": "string"
@@ -1710,8 +1897,8 @@
           "type": "string"
         },
         "input": {
-          "$ref": "#/$defs/human-input",
-          "description": "The kind of answer a human step asks for, and what goes with it: its options, a form's schema, a default and files to show. Unset, the reply is text. A step sets `choices` or `input`, not both. See [Input](#input)."
+          "additionalProperties": true,
+          "description": "On a human step, the kind of answer it asks for, and what goes with it: its options, a form's schema, a default and files to show. Unset, the reply is text. A step sets `choices` or `input`, not both. See [Input](#input). On a script step, any value, the one JSON value the script receives, whose strings are templates rendered as an api step's `body` is, and which may not reference `env`. Unset, it is `{}`. See [Script steps](#script-steps)."
         },
         "kind": {
           "description": "What the step does. See [Kinds](#kinds).",
@@ -1725,7 +1912,8 @@
             "api",
             "mcp",
             "looprail",
-            "wait"
+            "wait",
+            "script"
           ],
           "type": "string"
         },
@@ -1821,6 +2009,14 @@
           },
           "minItems": 1,
           "type": "array"
+        },
+        "runtime": {
+          "description": "The runtime a script step runs its script with: a `[runtimes.<name>]` of the file, or a builtin runtime looprail provides. Looprail provides none yet.",
+          "type": "string"
+        },
+        "script": {
+          "description": "A script step's script, as text, taken as written: a template in it is not rendered. A step sets `script` or `file`, not both.",
+          "type": "string"
         },
         "server": {
           "description": "The `[mcp-servers.<name>]` of the file an mcp step calls, in place of `url` or `command`. The step reaches the server's `url` with its `headers`, and signs in where it sets `auth`. A step that names a server sets no `headers` and no `env` of its own.",
@@ -2256,6 +2452,10 @@
           },
           "type": "object"
         },
+        "script": {
+          "$ref": "#/$defs/limit",
+          "description": "Caps script steps. Each for_each item takes its own slot, and a retry keeps the slot it has."
+        },
         "shell": {
           "$ref": "#/$defs/limit",
           "description": "Caps shell and shell-gate steps."
@@ -2353,6 +2553,16 @@
         "$ref": "#/$defs/looprail-output"
       },
       "description": "What the looprail hands back to the looprail step that runs it, by name, which the caller reads as `{{ steps.<step>.outputs.<name> }}`. A file no looprail step runs may set them too, and they go unread. See [Looprail outputs](#looprail-outputs).",
+      "type": "object"
+    },
+    "runtimes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/runtime"
+      },
+      "description": "External runtimes, by name, which script steps of the file name with `runtime = \"<name>\"`. Each must be named by such a step, and a looprail this one runs cannot name one. See [Runtimes](#runtimes).",
+      "propertyNames": {
+        "pattern": "^[^\"{}]+$"
+      },
       "type": "object"
     },
     "state": {

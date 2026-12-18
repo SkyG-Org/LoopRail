@@ -63,7 +63,7 @@ type Config struct {
 	// it.
 	Command []string
 	// KindLimits override the kind limits each child caps its steps with,
-	// a kind (agent, shell, mcp or api) to N. A kind left out keeps its
+	// a kind (agent, shell, mcp, api or script) to N. A kind left out keeps its
 	// default.
 	KindLimits map[string]int
 	// Log receives the supervisor's own lines. Nil discards them.

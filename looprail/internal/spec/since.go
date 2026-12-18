@@ -101,6 +101,8 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 		"mcp-auth.type", "mcp-auth.scopes", "mcp-auth.client", "mcp-client.id", "mcp-client.secret", "mcp-client.issuer",
 		"step.server",
 	},
+}, "1.2.7": {
+	47: {KindPlace(KindScript), "step.runtime", "step.script", "step.file", "runtimes", "runtime.command", "limits.script"},
 }})
 
 // sinceByLRP turns the places each LRP brought in, by the spec version
@@ -130,6 +132,8 @@ var placeTables = map[string]string{
 	"inputs.static":           "input",
 	"limits.agent":            "limit",
 	"limits.shell":            "limit",
+	"limits.script":           "limit",
+	"runtimes":                "runtime",
 	"limits.decision-model":   "limit",
 	"step.agent":              "agent",
 	"step.decision-model":     "step-decision-model",
@@ -230,7 +234,7 @@ func keyPlaces(k toml.Key) []placeUse {
 		}
 		place := placeIn(table, k[i])
 		out = append(out, placeUse{field: fieldName(k[:i+1]), place: place})
-		t = sf.Type
+		t = FieldType(sf)
 		for t.Kind() == reflect.Pointer {
 			t = t.Elem()
 		}
@@ -270,7 +274,7 @@ func Places() []string {
 				continue
 			}
 			seen[place] = true
-			ft := sf.Type
+			ft := FieldType(sf)
 			for ft.Kind() == reflect.Pointer {
 				ft = ft.Elem()
 			}
@@ -316,4 +320,16 @@ func (v *validator) since() {
 			check(s.Field+".kind", "the kind "+s.Kind+" ", KindPlace(s.Kind))
 		}
 	}
+}
+
+var primitiveType = reflect.TypeFor[toml.Primitive]()
+
+// FieldType is the Go type of what a field of the format holds: its own,
+// or for input, which each kind decodes on its own, a human step's input,
+// whose fields the format lists. A script step's input holds any value.
+func FieldType(sf reflect.StructField) reflect.Type {
+	if sf.Type == primitiveType {
+		return reflect.TypeFor[*HumanInput]()
+	}
+	return sf.Type
 }

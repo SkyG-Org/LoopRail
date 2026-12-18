@@ -54,6 +54,7 @@ func (m *model) schema() ([]byte, error) {
 		"if":   map[string]any{"required": []string{"max_loops"}},
 		"then": map[string]any{"required": []string{"on_fail"}, "properties": map[string]any{"on_fail": map[string]any{"minLength": 1}}},
 	})
+	inputByKind(m.defs["step"])
 	m.defs["schema"] = schemaDef()
 	m.defs["question"]["allOf"] = questionRules()
 	m.defs["agent"]["anyOf"] = []any{map[string]any{"required": []string{"name"}}, map[string]any{"required": []string{"provider"}}, map[string]any{"required": []string{"command"}}}
@@ -63,6 +64,28 @@ func (m *model) schema() ([]byte, error) {
 	}}
 	m.defs["llm"]["anyOf"] = []any{map[string]any{"required": []string{"provider"}}, map[string]any{"required": []string{"command"}}}
 	s["$defs"] = m.defs
+	return encode(s)
+}
+
+// inputByKind lets a step's input hold any value, as a script step's does,
+// and has a step of any other kind hold the human input it decodes as.
+func inputByKind(step map[string]any) {
+	input := step["properties"].(map[string]any)["input"].(map[string]any)
+	ref := input["$ref"]
+	delete(input, "$ref")
+	input["additionalProperties"] = true
+	for _, r := range step["allOf"].([]any) {
+		rule := r.(map[string]any)
+		kind := rule["if"].(map[string]any)["properties"]
+		if kind == nil || kind.(map[string]any)["kind"].(map[string]any)["const"] != spec.KindHuman {
+			continue
+		}
+		props := rule["then"].(map[string]any)["properties"].(map[string]any)
+		props["input"] = map[string]any{"$ref": ref}
+	}
+}
+
+func encode(s map[string]any) ([]byte, error) {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)

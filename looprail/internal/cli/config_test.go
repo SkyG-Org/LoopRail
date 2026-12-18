@@ -532,7 +532,7 @@ var completionCases = []struct {
 }{
 	{[]string{"config", "get", "no"}, []string{"notify.command", "notify.detail", "notify.enabled", "notify.events"}},
 	{[]string{"config", "unset", ""}, sortedNames()},
-	{[]string{"config", "edit", "global"}, []string{"global_limits.agent", "global_limits.api", "global_limits.mcp", "global_limits.shell"}},
+	{[]string{"config", "edit", "global"}, []string{"global_limits.agent", "global_limits.api", "global_limits.mcp", "global_limits.script", "global_limits.shell"}},
 	{[]string{"config", "set", "notify.detail", ""}, []string{"false", "true"}},
 	{[]string{"config", "pa"}, []string{"path"}},
 }

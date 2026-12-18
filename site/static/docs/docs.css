@@ -51,6 +51,10 @@
     --k: var(--k-inputs);
     --kf: var(--f-inputs);
 }
+.k-script {
+    --k: var(--k-script);
+    --kf: var(--f-script);
+}
 /* The run states, from live.css. */
 :root {
     --st-pending: light-dark(#8a7360, #a8927c);

@@ -191,6 +191,9 @@ func runSummary(r activeRun, now time.Time) string {
 		step := s.Name
 		if s.Model != "" {
 			step += " (" + s.Model + ")"
+		} else if s.Kind == spec.KindScript && s.Input != "" {
+			// A script step shows the runtime it runs on, as an agent step its model.
+			step += " (" + s.Input + ")"
 		}
 		step += " " + text.Elapsed(s.Started, s.Finished, now)
 		if len(running) > 1 {

@@ -55,8 +55,8 @@ func readThemeBlocks(t *testing.T) []themeBlock {
 var liveTokens = []string{"--st-pending", "--st-running", "--st-asking", "--st-passed", "--st-failed", "--st-skipped", "--st-waiting",
 	"--sat", "--on-sat", "--end-passed", "--end-cancelled", "--on-end", "--track-done"}
 
-// The eleven kinds, as their --k-* and --f-* name them.
-var themeKinds = []string{"shell", "shell-gate", "agent", "agent-gate", "decision-model", "human", "api", "mcp", "looprail", "wait", "inputs"}
+// The kinds, as their --k-* and --f-* name them.
+var themeKinds = []string{"shell", "shell-gate", "agent", "agent-gate", "decision-model", "human", "api", "mcp", "looprail", "wait", "inputs", "script"}
 
 // Each style sets every colour autumn has, and the state, end and track
 // colours of the live page; each correction sets the kinds' colours and

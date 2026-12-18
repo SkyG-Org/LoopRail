@@ -76,7 +76,7 @@ var Tags = []string{TagDo, TagRisk, TagCause, TagWatch, TagSlow}
 var keys = []string{"v", "title", "why", "scene", "marks"}
 
 // Icons are the step kinds whose icon a place may carry.
-var Icons = []string{"shell", "agent", "shell-gate", "agent-gate", "decision-model", "human", "api", "mcp", "looprail", "wait"}
+var Icons = []string{"shell", "agent", "shell-gate", "agent-gate", "decision-model", "human", "api", "mcp", "looprail", "wait", "script"}
 
 // Report is a progress report: what the operator wrote, and when. Posted
 // and Notes are the tool's: when it took the report, and how many of the

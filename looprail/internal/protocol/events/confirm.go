@@ -144,12 +144,12 @@ func init() {
 			"agents.pinned": {Type: "integer", What: "The index in models of the one model the run is pinned to, which it never fails over from. Absent when the agent uses its models in order."},
 
 			"limits":        {Type: "array", What: "The limits that cap this run's steps, one per key a step counts against."},
-			"limits.key":    {Type: "string", What: "The limit's key: shell, agent.<command> or decision-model.<provider>."},
+			"limits.key":    {Type: "string", What: "The limit's key: shell, script, agent.<command> or decision-model.<provider>."},
 			"limits.max":    {Type: "integer", What: "The cap on steps of the key running at once in this run. Absent when no cap holds."},
 			"limits.source": {Type: "string", What: "Where the cap comes from: file, nested (only a looprail it runs sets it), flag or none."},
 
 			"kinds":        {Type: "array", What: "The kind limits, which cap the steps of a kind across every run of your home."},
-			"kinds.key":    {Type: "string", What: "The kind: agent, shell, mcp or api."},
+			"kinds.key":    {Type: "string", What: "The kind: agent, shell, mcp, api or script."},
 			"kinds.max":    {Type: "integer", What: "The cap on steps of the kind running at once across every run."},
 			"kinds.source": {Type: "string", What: "Where the cap comes from: default or flag."},
 		},

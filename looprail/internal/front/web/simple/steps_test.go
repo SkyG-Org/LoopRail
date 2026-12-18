@@ -38,6 +38,17 @@ func stopsOf(v View) []Stop {
 // Every stop and every item the page draws is a link that pins it: one
 // that passed, failed, was skipped or has not started, a ghost item, and
 // an item that runs no looprail.
+func TestAScriptStepShowsItsRuntime(t *testing.T) {
+	n := &progress.Node{D: events.DesignStep{Kind: "script", Runtime: "helper"}}
+	var got []string
+	for _, f := range config(n) {
+		got = append(got, f.Name+"="+f.Value)
+	}
+	if !slices.Contains(got, "kind=script") || !slices.Contains(got, "runtime=helper") {
+		t.Errorf("config %v", got)
+	}
+}
+
 func TestEveryStopIsALink(t *testing.T) {
 	for _, c := range []struct {
 		run string

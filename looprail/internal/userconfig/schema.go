@@ -111,8 +111,11 @@ func buildKeys() []Key {
 	defaults := spec.DefaultKindLimits(runtime.NumCPU())
 	for _, kind := range spec.KindLimitKeys {
 		def := strconv.Itoa(defaults[kind])
-		if kind == spec.KindLimitShell {
+		switch kind {
+		case spec.KindLimitShell:
 			def = "10 per CPU"
+		case spec.KindLimitScript:
+			def = "4 per CPU"
 		}
 		keys = append(keys, Key{Name: "global_limits." + kind, Type: Int, Default: def, Flag: "--kind-limit " + kind + "=N",
 			Doc: "How many " + kind + " steps run at once, across every run in this home.", check: checkLimit})

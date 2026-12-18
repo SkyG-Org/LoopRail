@@ -378,6 +378,11 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	if err != nil {
 		return 2, err
 	}
+	if resume != nil {
+		// A continued run runs the script files as it first loaded them
+		// (LRP-0047).
+		f.UseScripts(resume.Scripts)
+	}
 	grants, err := signIn(ctx, cfg, inputs)
 	if err != nil {
 		return 2, err

@@ -25,7 +25,7 @@ agent = 2
 - [Every setting](#every-setting) lists the keys with their defaults. [Watch and answer a run](../docs/#watch) sets `notify.command`, and [Control how much runs at once](../docs/#parallel) the kind limits.
 - An unknown table or key, or a value of the wrong type, is an error that names the file, the line and the column, with the nearest key when one is close, such as `did you mean notify.events?`.
 - `notify.events` is one comma-separated string, read as `run --notify` reads it, as [Notifications](notifications.md#turning-them-off-or-picking-the-events) says.
-- `[global_limits]` takes the keys `agent`, `shell`, `mcp` and `api`, each a whole number of at least 1. Each caps the steps of its kind running at once across every run of your home, as [Limits across runs](run-control.md#limits-across-runs) says.
+- `[global_limits]` takes the keys `agent`, `shell`, `mcp`, `api` and `script`, each a whole number of at least 1. Each caps the steps of its kind running at once across every run of your home, as [Limits across runs](run-control.md#limits-across-runs) says.
 - `run.dir` may start with `~` for your home. A relative folder is read against the working directory, as `LOOPRAIL_RUN_DIR` is.
 - `web.first_page` is the page `run --web` and `runs status --web` open first: exactly `simple`, the [Simple page](glossary.md#simple-page), or `expert`, the [Expert page](glossary.md#expert-page). Each page links to the other, as [The Simple and Expert pages](running.md#the-simple-and-expert-pages) says. Any other value, `Expert` too, is refused, in the file, in `config set` and in `LOOPRAIL_WEB_FIRST_PAGE`, with an error that names the two.
 - If you ran `--web` before, you now land on the Simple page. `looprail config set web.first_page expert` keeps the Expert page first.
@@ -53,7 +53,7 @@ agent = 2
 | `gen.max_reports` | none | none | `24` |
 | `gen.redraw_every_minutes` | none | none | `3` |
 | `gen.batch_seconds` | none | none | `2` |
-| `global_limits.agent`, `.shell`, `.mcp`, `.api` | `--kind-limit kind=N` on `run` and `mcp` | none | 30, 10 per CPU, 50, 50 |
+| `global_limits.agent`, `.shell`, `.mcp`, `.api`, `.script` | `--kind-limit kind=N` on `run` and `mcp` | none | 30, 10 per CPU, 50, 50, 4 per CPU |
 | `features.<name>`, one per [feature flag](#feature-flags) | none | `LOOPRAIL_FEATURE_<NAME>` | `false` |
 
 The file never holds what a run talks to or where its data goes: the models, the MCP servers and the URLs. A [feature flag](#feature-flags) may turn on a feature of looprail itself, and nothing more. `LOOPRAIL_MODELS`, `LOOPRAIL_MCP_SERVERS`, `LOOPRAIL_TELEMETRY_URL`, `LOOPRAIL_UPDATE_URL` and every flag of one run stay in the environment and on the command line. Telemetry's ID, queue and notice, the update check's cache in `~/.looprail/update/` and the slots in `~/.looprail/slots/` are state, not settings, and stay where they are.

@@ -249,7 +249,7 @@ func runFlags(fs *flag.FlagSet, opts *runOptions, cont, fresh *bool) (parseSets 
 		opts.limits[key] = n
 		return err
 	})
-	fs.Func("kind-limit", "`kind=N` cap the steps of a kind (agent, shell, mcp or api) running at once across every run in your home; merges kind by kind over [global_limits] in ~/.looprail/config.toml (repeatable)", func(s string) error {
+	fs.Func("kind-limit", "`kind=N` cap the steps of a kind (agent, shell, mcp, api or script) running at once across every run in your home; merges kind by kind over [global_limits] in ~/.looprail/config.toml (repeatable)", func(s string) error {
 		kind, n, err := spec.ParseKindLimit(s)
 		opts.kinds[kind] = n
 		return err

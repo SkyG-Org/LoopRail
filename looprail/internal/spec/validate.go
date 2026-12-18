@@ -41,11 +41,13 @@ func validate(f *File) Errors {
 	v.operator()
 	v.tmpdirs()
 	v.mcpServers()
+	v.runtimes()
 	for _, s := range f.Steps {
 		v.step(s)
 	}
 	v.unused()
 	v.unusedServers()
+	v.unusedRuntimes()
 	if !v.graph() {
 		return v.errs
 	}
@@ -122,6 +124,7 @@ var KindFields = map[string][]string{
 	KindMCP:           {"tool"},
 	KindLooprail:      {"looprail"},
 	KindWait:          {"until"},
+	KindScript:        {"runtime"},
 }
 
 // KindOptional lists the fields a kind may set but does not need, besides
@@ -136,6 +139,7 @@ var KindOptional = map[string][]string{
 	KindLooprail:  {"override"},
 	KindHuman:     {"choices", "input"},
 	KindWait:      AttemptFields,
+	KindScript:    append([]string{"script", "file", "input"}, AttemptFields...),
 }
 
 // CommonFields are the fields every kind may set, besides kind,
@@ -193,7 +197,7 @@ func setFields(s *Step) []string {
 		{"questions", s.Questions != nil},
 		{"ask", s.Ask != ""},
 		{"choices", s.Choices != nil},
-		{"input", s.Input != nil},
+		{"input", s.hasInput},
 		{"method", s.Method != ""},
 		{"url", s.URL != ""},
 		{"headers", s.Headers != nil},
@@ -206,6 +210,9 @@ func setFields(s *Step) []string {
 		{"looprail", s.Looprail != ""},
 		{"override", s.Override != nil},
 		{"until", s.Until != nil},
+		{"runtime", s.Runtime != ""},
+		{"script", s.Script != ""},
+		{"file", s.ScriptFile != ""},
 	} {
 		if f.set {
 			set = append(set, f.name)
@@ -269,6 +276,9 @@ func (v *validator) step(s *Step) {
 	}
 	if s.Kind == KindWait {
 		v.waitUntil(s)
+	}
+	if s.Kind == KindScript {
+		v.script(s)
 	}
 	for _, f := range set {
 		if f == "provider" && s.Kind == KindDecisionModel {
