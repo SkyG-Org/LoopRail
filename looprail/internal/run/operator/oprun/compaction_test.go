@@ -14,6 +14,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // looprailLines is the texts of the looprail lines of turn n's lines.jsonl,
@@ -159,6 +160,14 @@ func TestAFallingContextIsALineOfItsTurn(t *testing.T) {
 		acptest.Play{When: "## Run ended", Context: 10000, Window: 200000, Calls: []acptest.PlayCall{r.note("", "The run ended.")}},
 	)
 	o := r.start(Config{})
+	// The run's end waits for the start's worker to wait for a job, so that
+	// worker, and not a second one of the notes lane in a session of its
+	// own, takes the final note.
+	waitfor.WaitFor(t, "the run's start to end and its worker to wait", func() bool {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		return o.lanes[laneNotes].idle == 1
+	})
 	o.End(context.Background(), 0)
 	turns := r.turns()
 	if len(turns) != 2 || turns[0].Session != turns[1].Session {
