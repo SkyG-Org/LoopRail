@@ -75,6 +75,7 @@ The runner takes the signal in `replies.jsonl`, as a `signal` reply with an id o
 - Each stopped step's error says it needs a person, and the run ends failed, exit 1. Its record keeps the step that asked, the question whole and the command that continues it: `looprail runs status` shows them, as [What a run folder holds](run-folder.md#what-a-run-folder-holds) says.
 - Inputs it was not given, and a checkpoint with neither `--continue` nor `--fresh`, are exit 2 rather than a question, and no confirmation is shown.
 - An MCP server to sign in to is exit 2 too, before any step, naming each server. Sign in from `looprail list` first, as [Signing in to MCP servers](mcp-sign-in.md#when-a-run-asks) says.
+- A harness that refuses a session for want of a sign-in is exit 2 the same way, before any step, when a named agent has no row on a harness that may run. Otherwise the refused row moves the agent to its next row. Sign in with [`looprail login`](harness-sign-in.md#looprail-login) first, as [Signing in to agent harnesses](harness-sign-in.md#when-a-run-asks) says.
 - The flag holds for one invocation and is not stored. A continued run asks a person unless it is given again, to `run --continue` or to `runs resume`, and the command a run prints to continue it never carries it. The MCP tools `start_looprail` and `resume_looprail` take it as `unattended`.
 
 ## Changing a step for one run

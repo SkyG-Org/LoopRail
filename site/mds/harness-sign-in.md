@@ -42,7 +42,6 @@ What each built-in harness advertised to `TestACPContractAuth` with an empty hom
 | `codex-acp` 2.9.0 | `chat-gpt`, and `api-key`, which reads the key from codex's own environment | A link that comes back to `127.0.0.1:1455`: paste the address from elsewhere | `codex login` |
 | `grok` | `grok.com` | A device-code link: approve it, and nothing is pasted | `grok login` |
 | `goose` 1.60.2 | `goose-provider` | Signs nothing in, so its entry fails | `goose configure` |
-
 A method that would have looprail hold a key, of ACP's `env_var` type, is never offered. Set such a key in the harness's own environment.
 
 ## From looprail list

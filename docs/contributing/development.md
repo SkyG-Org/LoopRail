@@ -44,6 +44,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 - `looprail/internal/agent/`: the agent harnesses and sessions.
 - `looprail/internal/run/`: running a looprail, which `internal/runner` starts.
 - `looprail/internal/front/`: the front ends, which follow a run through `--std`, as [Front-end parity](parity.md) says.
+- `looprail/internal/harnessauth` and `internal/procpty`: signing in to agent harnesses, and the pseudo-terminal a terminal sign-in runs in. They import nothing under `internal/run/` or `internal/front/`, as [The layer map](structure.md#the-layer-map) says.
 - `looprail/lrp`: the LRPs and the migration guides, as [Proposals in the code](#proposals-in-the-code) says.
 - `looprail/sitegen/`: the site generator, which [The website](site.md) covers.
 - `looprail/bgtask` and `looprail/lrinfo`: outside `internal/`, because another repo imports them.
