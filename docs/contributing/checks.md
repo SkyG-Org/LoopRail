@@ -2,273 +2,135 @@
 
 This page covers the repo's read-only checks, the tests that call outside tools, and the Git hooks. The test modes are in [Development](development.md#tests).
 
+## Running checks
+
 Enter `nix develop`, then run `looprail-dev check <name>` for one check, or `looprail-dev check all` for all of them, which reports every failure.
 
-With `--json`, a named check prints one object, such as `{"name":"docs","status":"passed","report":""}`. Running all checks prints `{"checks":[...]}` in execution order. Progress and tool output go to stderr.
-
-The `report` string is empty for `passed`, holds the first failure for `flaky` (the retry passed), and holds the retry's failure for `failed`. The command exits 1 if any result is `failed` and 0 otherwise.
-
-`--state` is for a looprail's shell step. It appends each `failed` result to the looprail's `failures` state, and exits 0 even when a check failed. The output stays as it is without it; add `--json` for the document.
+- `--json` prints one object for a named check, such as `{"name":"docs","status":"passed","report":""}`, and `{"checks":[...]}` in execution order for all of them. Progress and tool output go to stderr.
+- A status is `passed`, `flaky` or `failed`, as [Failure files](#failure-files) says, and `report` holds the failure. The command exits 1 if any result is `failed` and 0 otherwise.
+- `--state` is for a looprail's shell step. It appends each `failed` result to the looprail's `failures` state, and exits 0 even when a check failed.
 
 What runs them:
 
 - The [Git hooks](#git-hooks) run the fast checks at each commit, and the rest with the affected tests at each push.
-- CI runs every check, the auto-fixes and the tests on `main`. It runs the tests only under `-race`, one job per Go package, and its `tests (-race)` job passes when every package passed, as [Tests](development.md#tests) says. Its `lint` job fails when `looprail-dev auto-fix all` changes a tracked file or leaves an untracked one. That also covers stale and missing generated files.
-- The `site` workflow builds the site and checks its built pages on a pull request that touches what it is built from, and `pages` deploys it at a release, as [The website](site.md#how-it-is-checked) says.
+- CI runs every check, the auto-fixes and the tests on `main`, the tests under `-race` with one job per Go package. Its `lint` job fails when `looprail-dev auto-fix all` changes a tracked file or leaves an untracked one, which also covers stale generated files.
+- The `site` workflow builds and checks the site, as [The website](site.md#how-it-is-checked) says.
 - An agent runs only the checks and tests its change touches, and never all of them as a last pass unless its brief asks.
 
-Checks change nothing. To fix what they find (review the result yourself):
+## Fixing what they find
 
-- `looprail-dev auto-fix all` runs every fixer of the auto-fix registry, in `nix/dev/looprail-dev/autofix.nu`. Each rewrites files so the check it names passes:
+Checks change nothing. Review what a fixer rewrites yourself.
 
-  | Fixer         | Runs                                       | Group | Check it fixes |
-  | ------------- | ------------------------------------------ | ----- | -------------- |
-  | `go-format`   | `gofmt -w .` in `looprail/`                | `go`  | `go-format`    |
-  | `tidy`        | `go mod tidy` in `looprail/`               | `go`  | `tidy`         |
-  | `toml-format` | `tombi format --offline` on the TOML files | `go`  | `toml-format`  |
-  | `python-lint` | `ruff check --fix` on handwritten Python, not `protocol.py` | `go` | `python-lint` |
-  | `python-format` | `ruff format` on the same handwritten files | `go` | `python-format` |
-  | `generated`   | `looprail-dev gen`                         | `go`  | `generated`    |
-  | `nix-format`  | `nixpkgs-fmt` on the Nix files             | `nix` | `nix-format`   |
+- `looprail-dev auto-fix all` runs every fixer of the registry in `nix/dev/looprail-dev/autofix.nu`. Each rewrites files so the check it names passes: formatting, `go mod tidy`, the Python lint fixes and the generated files.
+- `looprail-dev auto-fix <group>` or `<fixer>` runs only those. A fixer that fails prints its error and the others still run.
+- `looprail-dev lint [go|nix|all]` formats, then runs `go generate`, `go vet` and `staticcheck`, which only report: fix those by hand. `--watch` reruns it when a Go or Nix file changes.
 
-  `looprail-dev auto-fix <group>` or `<fixer>` runs only those. A fixer that fails, such as `gofmt` on Go that does not parse, prints its error and the others still run; its check then reports it. A new fixer is one more registry entry, which `auto-fix` completes with no other change. The `tooling` check fails when a fixer names a check that does not exist.
+## The checks
 
-- `looprail-dev lint [go|nix|all]`, `all` by default, runs the registry's `go-format` and `nix-format`, which rewrite files, then `go generate`, `go vet` and `staticcheck`, which only report: fix those by hand. `--watch` reruns it when a Go or Nix file changes.
+The registry in `nix/dev/looprail-dev/check.nu` is the only list of checks, and names each one's tier. `nix/dev/go-packages.toml` holds the Go checks' packages and test filters, and is read from the checkout every time.
 
-| Name          | What runs                                                                                                                                                                                                                                                                                                   |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `conflicts`   | Fails on an unmerged file, or a tracked or untracked line starting with `<<<<<<<` or `>>>>>>>`                                                                                                                                                                                                              |
-| `docs`        | Fails on a Markdown file, tracked or not, that breaks one of the four [docs rules](updating-docs.md#the-rules-every-doc-follows): over 300 lines, a cell over 300 characters, a sentence over 50 words or a line over 600 characters. It names each file, line, rule and size. No file is exempt            |
-| `lrp`         | Fails on a format change with no new LRP in `looprail/lrp/proposals/`, or a change to a released migrator's test data, then runs the `internal/spec/migrate` tests. It reads the load-rule ids from the Go sources, as [the lrp check](#the-lrp-check) says |
-| `naming`      | Fails when a looprail in `.agents/looprails/` has no entry in `looprail_titles` in `nix/dev/looprail-dev/check.nu`, an entry names no file, or a `[metadata] name` differs from its entry, naming the file and the declared and expected titles |
-| `go-format`   | `gofmt -l`                                                                                                                                                                                                                                                                                                  |
-| `nix-format`  | `nixpkgs-fmt --check` on the Nix files                                                                                                                                                                                                                                                                      |
-| `toml-format` | `tombi format --offline --check` using the repository’s `tombi.toml`                                                                                                                                                                                                                                        |
-| `toml-lint`   | `tombi lint --offline --error-on-warnings` using the same configuration and local Looprail schema, so a warning fails the check                                                                                                                                                                             |
-| `vet`         | `go vet ./...`                                                                                                                                                                                                                                                                                              |
-| `staticcheck` | `staticcheck ./...`                                                                                                                                                                                                                                                                                         |
-| `tidy`        | `go mod tidy -diff`, which rewrites nothing                                                                                                                                                                                                                                                                 |
-| `parity`      | The `internal/front/parity` tests but the page's replay: event coverage for each consumer, field provenance, replies, element coverage, the import rules and the MCP replay. [Front-end parity](#front-end-parity) says what each covers |
-| `structure`   | The `internal/structure` tests but `TestVocabulary*`: the copy census and the layer map. [The structure checks](structure.md) say what each fails on and how to answer it |
-| `python-lint` | `ruff check` on every file under `python/`, the generated module and the tests included, with annotation rules on functions |
-| `python-format` | `ruff format --check` on the same files |
-| `python-types` | `ty check` on `python/`, generated code and tests included, for Python 3.11, failing on a warning |
-| `python-unit` | `unittest` discovery under `python/tests/` on Python 3.11 and the Nix default interpreter |
-| `generated`   | Schema, guide and `docgen/python` tests: the schemas and `protocol.py` match their sources, and the Spec page builds. [The generated check](#the-generated-check) has the detail |
-| `format`      | `internal/docgen/specdoc`, `internal/spec`, `spec/rules`, `spec/tmpl`, `spec/schema` and `looprail/lrp` tests: schema matches loader, documented examples, load errors, field and rule coverage, LRP and migration parsing, and the breaking-LRP-needs-guide rule                                                        |
-| `std`         | The `internal/front/std`, `internal/protocol/events` and `internal/notify` tests: wire field coverage, accepted replies, the engine's JSON of a step and a failure, and what each recorded event notifies. The D-Bus sink's test starts a private `dbus-daemon`, and skips when it is not on `PATH` |
-| `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree, and a status shows the TUI's facts of each recorded run. `TestAnswersAreEveryToolAndRunResource`, `TestEachReplyGoesToALiveRunAsItsType` and the goldens of `testdata/runs/` are in [Front-end parity](#front-end-parity) |
-| `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged                                                                                                                   |
-| `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR                                                                                                                                                                                       |
-| `web`         | Every test in `internal/front/render`, `internal/front/progress`, `internal/front/web/simple` and `sitegen/...`, whose tests build the site, and `TestRender*`, `TestWebServesAWaitingRun` and `TestStatusWeb*` in `internal/cli`. [The web check](#the-web-check) has the detail                                         |
-| `structure-vocabulary` | `TestVocabulary*` in `internal/structure`, at the `push` tier because they type-check the packages they hold: the vocabulary owners. [The structure checks](structure.md#the-vocabulary-owners) say what it fails on |
-| `tooling`     | Runs every `*_test.nu` in `nix/dev/looprail-dev/`, which check the developer commands, the launcher's choice of scripts and its quoting of arguments, failure files, staged checks, Git hooks, completions, auto-fixes, package selection and LRP checks                                                                                 |
-| `looprails`   | Builds `looprail` from the checkout, then runs `looprail validate` from the root on every `*.toml` in `.agents/looprails/` and below `docs/examples/`, with the looprails each one runs. It names each file that does not load                                                                              |
-| `python-dist` | Builds the wheel and sdist in a temporary copy, checks their version and contents, and imports the wheel offline |
-| `nix-build`   | `nix build --no-link --no-update-lock-file` of `looprail`, `looprail-release`, `looprail-site`, `looprail-python` and `looprail-python-dist` when a file under `nix_build_sources` changed, `python/` included |
-| `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy                                                                                                                                                                                     |
+| Area                  | Checks                                                                          | What they guard                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| The tree              | `conflicts`, `docs`, `naming`, `security`                                       | No merge markers, the four [docs rules](updating-docs.md#the-rules-every-doc-follows), each repo looprail's title, known vulnerabilities and secrets |
+| Formatting            | `go-format`, `nix-format`, `toml-format`, `toml-lint`                           | Formatted Go, Nix and TOML, and TOML that lints with no warning                                                                         |
+| Go                    | `vet`, `staticcheck`, `tidy`                                                    | `go vet`, `staticcheck` and a tidy `go.mod`                                                                                             |
+| Python                | `python-lint`, `python-format`, `python-types`, `python-unit`, `python-dist`    | The Python package: lint, format, types, unit tests, and a wheel and sdist that build and import                                        |
+| The file format       | `lrp`, `format`, `generated`, `looprails`                                       | A format change has its LRP, the schema matches the loader, generated files match their sources, and every repo looprail loads         |
+| The protocols         | `std`, `mcp`, `acp`, `shell`                                                    | The `--std` wire, the MCP tools, the harness argv passed unchanged, and a shell step's environment                                      |
+| The front ends        | `parity`, `web`                                                                 | The page, the TUI and MCP show the same run, and the pages and the site work in headless Chromium                                       |
+| The module's design   | `structure`, `structure-vocabulary`                                             | No new copy, denied import or re-declared vocabulary, as [The structure checks](structure.md) say                                       |
+| The repo's own tools  | `tooling`, `nix-build`                                                          | The `looprail-dev` commands and hooks, and the Nix packages when what they are built from changed                                       |
 
-- The Go checks' packages and `-run` and `-skip` filters come from `nix/dev/go-packages.toml`, read from the checkout every time. A change that moves a Go package updates that file, with no need to re-enter `nix develop`. The `tooling` check fails when a path it lists is missing.
-- Go checks run with `-count=1` and a five-minute timeout per package. `acp` calls no paid model and needs no credentials.
-- These checks catch regressions. They do not prove backwards compatibility, or replace reviewing a deliberate format or protocol change. Nor do they enforce design, beyond the import rules of `parity` and what `structure` names: a new copy, a denied import, a re-declared vocabulary. Nor do they enforce comment quality, every documentation rule, or deterministic concurrency.
-- Keep the rules in the testing skill. `looprail-dev test affected` can include external integration tests.
-
-## What the larger checks cover
+- Go checks run with `-count=1` and a five-minute timeout per package. None calls a paid model or needs credentials.
+- The checks catch regressions. They do not prove backwards compatibility, or replace reviewing a deliberate format or protocol change.
+- Nor do they enforce design beyond what `parity` and `structure` name, comment quality, every documentation rule, or deterministic concurrency.
 
 ### The lrp check
 
-- It compares the checkout, untracked files included, with its merge-base with origin/main, or origin/main itself during a merge. It passes on main.
-- A format change is a change to `looprail.schema.json` other than its descriptions or an `"additionalProperties": true`, which JSON Schema assumes when it is missing. A change to `internal/spec/since.go` other than its comments is one too, and so is a change to the ids of the load rules.
-- A format change fails unless it adds a new LRP under `looprail/lrp/proposals/` and bumps `spec.Version`, and that LRP's `since` is the new version. A draft LRP the merge-base holds with no `since` counts as new once the change sets its `since`. A bump with no new LRP fails too.
-- The rule ids are compared over all load rules as one set: each `rules.New` call in `looprail/internal/spec/rules.go` and `looprail/internal/spec/tmpl/rules.go`, an id given as a constant read from its declaration in `looprail/internal/spec/schema/load.go`, at the merge-base and in the checkout. So a rule may be reworded or move file with no LRP. An id added or removed is a format change named with its file, and an id declared twice counts as added.
-- `TestTheLRPCheckReadsEveryLoadRule`, in `looprail/internal/spec/`, fails on a `rules.New` call the check would miss: one in a Go file that `rule_files` in `nix/dev/looprail-dev/check.nu` does not name, one through another name for the package, or one whose group is not `rules.<Group>` or whose id is neither a string nor a constant.
-- A released migrator is frozen. A file under `internal/spec/migrate/testdata/<version>/` that the merge-base holds fails when it changes or goes, and `<version>` is at or below the merge-base's `spec.Version`. A new file, and any file of a later version, is free.
-- The `internal/spec/migrate` tests check that each migrator's guide steps are its fixes, with the same ids, marks and order. Each fix has a before and after pair in TOML and JSON, which that fix alone turns one into the other.
-- The corpus of past-spec looprails migrates with no error. Only the lines a change names differ, and a second run changes nothing. Once the places left by hand are done, the file loads to the same schemas and agents as its hand-moved copy. The Doc keeps its comments, order and layout.
+It compares the checkout with its merge-base with origin/main, and passes on main.
+
+- A format change is a change to the looprail schema beyond its descriptions, to `internal/spec/since.go` beyond its comments, or to the set of load-rule ids. A rule may be reworded or move file with no LRP.
+- A format change fails unless it adds a new LRP under `looprail/lrp/proposals/` and bumps `spec.Version`, and that LRP's `since` is the new version. A bump with no new LRP fails too.
+- A released migrator is frozen: its test data, for a version at or below the merge-base's, may not change or go.
+- It then runs the `internal/spec/migrate` tests, which fail on a missing migrator, fix or before-and-after pair, and migrate the corpus of past-spec looprails.
 
 ### The generated check
 
-- `looprail-gen` writes the two JSON Schemas and `python/src/looprail/protocol.py`. `TestSpecMatchesTheCommittedFiles` fails when `looprail spec --json` or `looprail spec --std` does not print its schema byte for byte. The tests in `internal/docgen/python` fail when `protocol.py` differs from a fresh generation, or a registered event or reply has no class.
-- The spec's pages and the reference (the MCP, protocol, telemetry and command line pages, the command line's an index and a section per command) are built in memory and written nowhere. The `sitegen/guide` tests build the Spec page from the checkout, so each failure [The spec page](site.md#the-spec-page) lists fails the check, a command's section that does not match its node's flags and exit codes among them.
-- `TestEveryGlossaryTermIsLinked` in `looprail/sitegen/guide/docs_test.go` checks every anchor of `site/mds/glossary.md` is linked from another guide, a page of `docs/` or `README.md`, and every such link names an anchor that exists. `TestRelativeLinksLeadToFiles`, in the same package, holds every relative link of `docs/`, `README.md` and `.agents/skills/` to a file that exists or a page the spec page holds, links in code blocks and absolute, other-site and pure-anchor targets excepted.
-- `TestNoTrackedFileHoldsTheRetiredName` fails when a tracked file holds the project's former name, in any case. `TestSourceDrawsOnTheOutputPackage` fails on a non-test file of `internal/cli` that writes an ANSI escape, imports lipgloss or writes a usage line of its own outside `help.go`, so the commands draw on `internal/front/ui`.
-- `TestNoTrackedFileNamesARenamedCommandByItsOldName` git-greps the tracked files for `looprail (ask|reflect|status|answer)` and fails on a line that names a command moved under runs by its old name. Its allow-lists spare the alias table of `site/mds/configuration.md`, the pi extension and the LRP pages, which keep the names of their time.
+- `looprail-gen` writes the two JSON Schemas and `python/src/looprail/protocol.py`. The check fails when a committed one differs from a fresh generation.
+- The spec's pages and the reference are built in memory and written nowhere. The check builds them from the checkout, so each failure [The spec page](site.md#the-spec-page) lists fails it.
+- It also holds the docs' relative links to files that exist and the glossary's terms to their links, and fails on a retired name of the project or of a command.
 
 ### The web check
 
-- The page's own scripts are TypeScript, compiled in strict mode by the page's tsconfig when `go generate` runs.
-- `TestPageScriptsTypeCheck` type-checks the browser tests' scripts with `tsc --checkJs`. It checks them against the declarations `tsc` emits from the Expert page's TypeScript, and the tests' own globals in `testdata/test-globals.d.ts`. A script that calls what the root `looprail` does not have fails it, as `TestPageScriptsTypeCheckCatchesAnUnknownCall` shows. A missing `tsc` skips them, or fails them when `CI` is set.
-- `TestPagesDefineNoGlobalButTheRoot`: the pages `looprail render` writes and the live page define no global of their own but `looprail`, the root [ts/README.md](../../looprail/internal/front/ts/README.md#the-root) gives the reasons for.
-- `TestPageScriptsLint` and `TestPageScriptsLintCatchesEachRule` lint the pages' TypeScript under `looprail/internal/front/` with `biome` and `front/biome.json`: no `any` without a stated reason, no unused code, no floating promise, no `@ts-ignore`, namespace not `module`. The `html-sinks.grit` plugin holds every HTML sink to a static string and refuses `document.write`. `ts/common/markup.ts` is the one script it leaves out, and `TestEveryMarkupCallIsARowOfTheLintReadme` holds each call of it to a row of `front/lint/README.md`.
-- The tests hold the same files to the rules biome has no rule for: no `@ts-nocheck`, no source suppression but an `any` with its reason, `///` references only by path, and no literal character of the private use area, written as an escape such as `\uE000`. The rules live in `looprail/internal/front/lint/README.md`. A missing `biome` skips the tests, or fails them when `CI` is set. Like every test of the `web` check, CI runs them with the tests.
-- The page draws no graph, its links land, and its markup is balanced and carries every hook the scripts reach for.
-- In headless Chromium the page shows the Line view with its on_fail paths, the Setup view, step details, the filter, the chooser and the Theme dialog, whose choices survive a reload.
-- The live page draws the looprail from a `design` event and follows a faked run. It finds each element of the web inventory by its `data-el`. It shows a shell step's whole output, a `for_each` step's rows, the Setup limits and the status bar's Pause, Resume and Stop…, which asks first.
-- It covers the operator's note lines, trail and live work on a failure, and the failure bar and modal with its decision bar, keys and operator column. It also covers the shared modal shell (`TestLiveModal`), In and out (`TestLiveIO`), an editable fix, and Ask Operator and Self-reflect with their Stop. On the page `run --web` serves, the header shows the Simple page's Ask Operator control, which opens the Ask Operator view and, as Close Operator, leaves it (`TestLiveServedAskOperatorIsTheSimplePagesControl`).
-- Setup hides key values. The default live page shows recorded questions and failures, and draws a run whose looprail file was deleted.
-- The Simple page's tests replay trimmed real runs and check the Now strip, counts and time line at chosen points, the page drawn on the server, and the Steps panel of a pinned step of each kind and state. Edits of the replays add a failure that asks, a question while pinned and a resumed run with no earlier `output.log`. The panel's headings and classes must stay the Expert page's.
-- In headless Chromium, the Simple page's script swaps in a change and pins a stop with no reload, moving the focus to the panel and back. Fed events by render's `live-prelude.js`, the Expert page's scripts it carries open the request, failure, Stop and Outputs modals, and the value viewer and the `+n` inputs modal open above a modal: the header's row of inputs stays pressable above the scrim of an open modal. Render's `live-inputs.js` checks the same `+n` on the Expert page run `--web` serves, its inputs drawn from the view stream.
-- Each test binary runs its page tests in parallel tabs of one shared headless Chromium, as the doc comment of `internal/front/render/browsertest` says, which [Where code goes](development.md#where-code-goes) says how to read.
-- The site's tests are the tests of `looprail/sitegen/sitetest`, which build the site from `site/` and check every page: the header and footer, links, nothing loaded from another site, render's look, the release downloads, and each page in headless Chromium, as [The website](site.md#how-it-is-checked) says.
+- It type-checks and lints the pages' TypeScript, with the rules in `looprail/internal/front/lint/README.md`.
+- It drives the Expert page, the Simple page and the live page in headless Chromium, against faked and recorded runs.
+- It runs the page's pure modules in `node`, and builds the site and checks every page, as [The website](site.md#how-it-is-checked) says.
+- A missing `tsc`, `biome` or `node` skips its tests, or fails them when `CI` is set.
 
-## Front-end parity
+### Front-end parity
 
 The page, the TUI and the MCP server show the same run, each from `front/model` alone. [Front-end parity](parity.md) says what each part covers, what its failure says, and what to do when you add an event, a field, a reply, a tool or a resource.
 
-| Part                     | Runs                                                                                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Event coverage           | `check parity`: each consumer, the model, the page, the TUI and MCP, consumes or ignores every event and field of `--std` on its own |
-| Field provenance         | `check parity`: each field of an MCP answer names its `--std` names in a `std` tag, or is a server fact of `parity.toml`            |
-| Replies                  | `check parity`: each reply is sent by an MCP tool or ignored, and MCP writes to a run only by a reply or the `Runs` interface        |
-| Answers                  | `check mcp`: `mcpserver.Answers()` names every MCP tool and resource of runs, and each tool sends the replies its `Answer` names     |
-| Import rules             | `check parity`: the pages, the TUI and the MCP server reach none of `run/engine`, `run/flow`, `run/operator`, `run/supervisor` and `run/rundir`. Each package `importRules` names keeps the import rule of its doc comment, and every package has a doc comment |
-| Element coverage         | `check parity`: each element of the page names its TUI pane and its MCP tools and resources, or an exemption                          |
-| Same facts, MCP and TUI  | `check parity`: each recorded run read through MCP's tools shows the TUI's facts, and each tool answers what its resource gives       |
-| Same facts, page and TUI | With the tests, in headless Chromium                                                                                                  |
-| Same call                | With the tests: `run --web`, `runs status --web`, `runs status --watch` and `looprail mcp` get the same events from `front/follow`    |
-| Goldens of MCP           | `check mcp`: the answers of each recorded run, replayed to its first stop                                                             |
+## Tests no check runs
 
-## Command line tests
+`looprail-dev test` runs these, and each test's doc comment says what it checks.
 
-The `internal/cli` tests hold every node of the command registry, as [Commands](development.md#commands) says. No check runs them: `looprail-dev test` does, and CI's race job of `internal/cli`.
+### Command line tests
 
-- The registry tests: `TestEveryNodeIsComplete` fails on a node that lacks what every node declares, or on two top-level commands at one position of a group. `TestDispatchAcceptsOnlyNodes` checks that each node's path calls it, and that any other word exits 2 with `"<word>" is not a command`. `TestCompleteEveryNode` completes each command, flag and argument kind.
-- The behaviour test, `TestEveryNodeHelpBehaves`: `<command> --help` and `-h` print on stdout what `help <command>` prints and exit 0, with no escape code written to a buffer, and an unknown flag exits 2 with a line on stderr. The help goldens test, `TestHelpMatchesTheGoldens`, pins the help of the overview and of every command that is not hidden, plain and coloured, against the goldens in `internal/cli/testdata/help/`, and the test's `-update` flag rewrites them.
-- The `generated` check runs the `sitegen/guide` tests, which hold each command's section to its node's flags and exit codes.
-- `TestBashCompletionShell`, `TestZshCompletionShell`, `TestFishCompletionShell` and `TestNushellCompletionShell` in `looprail/internal/cli/completion_shell_test.go` source the script `looprail completion` prints in each shell and compare its candidates with the engine's, and `TestOldBashCompletionShell` runs the pre-protocol bash script `testdata/completion/looprail-v1.bash` against this binary. A missing shell skips its test; `nix develop` provides bash, zsh, fish and nushell. The nushell test pins nushell 0.116.1, because its completion API changes between releases.
+The `internal/cli` tests hold every node of the command registry, as [Commands](development.md#commands) says: each node is complete, dispatches, completes and prints its help. The help goldens are in `internal/cli/testdata/help/`, and the test's `-update` flag rewrites them. The completion tests source the script in bash, zsh, fish and nushell, and a missing shell skips its test.
 
-## Harness contract tests
+### Harness contract tests
 
-A contract test checks that an outside tool still behaves as looprail expects.
+A contract test checks that an outside tool still behaves as looprail expects. `TestACPContract*`, in `internal/agent/harness`, start each built-in harness with an empty `HOME` and check the ACP handshake. Others check a read-only session, a blocking tool call and a compaction.
 
-- `TestACPContract*` in `internal/agent/harness` start each built-in harness through `harness.Start`, in a temporary directory, with an empty `HOME` and no harness's key or setting in the environment. The codex and grok blocking tool and read-only tests and the compaction tests of all but claude are the exception, below.
-- With an empty `HOME`, pi's Command Code provider has no cached catalog, so pi waits up to 10 seconds for the live one before it answers. `acptest.IsolatedEnv` points `COMMANDCODE_MODELS_URL` at a closed local port, so pi starts without the network.
-- Each handshake has 30 seconds, and pi's has 2 minutes. pi-acp starts two Node processes, and pi transforms its TypeScript extension with Babel unless `TMPDIR` caches it. That is under a second on an idle machine, but took 17 to 59 seconds with 30 busy processes per core, as on a runner during the race tests.
-- They check that initialize agrees on the ACP version and that `session/new` returns a session id.
+- `nix develop` provides `claude-agent-acp`, `codex-acp` and `pi-acp`. The others come from your machine's PATH.
+- A missing binary skips its test, or fails it when `LOOPRAIL_HARNESS_TESTS=1` is set.
+- The claude tests run against a fake Anthropic API and need no login. A test that prompts another harness's real model uses your own login, so it skips unless `LOOPRAIL_PAID_TESTS=1` is set.
+- `LOOPRAIL_BLOCKING_TOOL_WAIT`, a Go duration, sets how long the blocking tool waits. A run longer than `go test`'s `-timeout` needs that flag raised, with `go test` from `looprail/`.
+- No CI job runs them, and the `acp` check leaves them out, because they run the tools on your PATH.
 
-| Test                                                      | Binary and arguments |
-| --------------------------------------------------------- | -------------------- |
-| `TestACPContractClaude`                                   | `claude-agent-acp`   |
-| `TestACPContractCodex`                                    | `codex-acp`          |
-| `TestACPContractGrok`                                     | `grok agent stdio`   |
-| `TestACPContractGoose`                                    | `goose acp`          |
-| `TestACPContractPi`                                       | `pi-acp`             |
-| `TestACPContractClaudeServerTools`                        | `claude-agent-acp`   |
-| `TestACPContractClaudeReadOnly`                           | `claude-agent-acp`   |
-| `TestACPContractCodexReadOnly`                            | `codex-acp`          |
-| `TestACPContractGrokReadOnly`                             | `grok agent stdio`   |
-| `TestACPContractClaudeBlockingTool`                       | `claude-agent-acp`   |
-| `TestACPContractClaudeAskHuman` (in `internal/run/kinds`) | `claude-agent-acp`   |
-| `TestACPContractCodexBlockingTool`                        | `codex-acp`          |
-| `TestACPContractGrokBlockingTool`                         | `grok agent stdio`   |
-| `TestACPContractClaudeCompaction`                         | `claude-agent-acp`   |
-| `TestACPContractCodexCompaction`                          | `codex-acp`          |
-| `TestACPContractGrokCompaction`                           | `grok agent stdio`   |
-| `TestACPContractGooseCompaction`                          | `goose acp`          |
-| `TestACPContractPiCompaction`                             | `pi-acp`             |
+### pi extension and page module tests
 
-- `nix develop` provides `claude-agent-acp`, `codex-acp` and `pi-acp`. The others come from your machine's PATH. A missing binary skips with `<binary> is not on PATH`, or fails when `LOOPRAIL_HARNESS_TESTS=1` is set.
-- No CI job runs them. A job that runs them on a schedule would label the issue it opens for a failure `tests`.
-- The claude tests also send one prompt, to a fake Anthropic API. The others call no model, except the codex and grok blocking tool and read-only tests and the compaction tests.
-- The `*BlockingTool` tests give the session one MCP server, served by the test binary, whose tool blocks and then answers. The turn must end with that answer, after the block. [A tool call that waits for a person](../../site/mds/agent-setup.md#a-tool-call-that-waits-for-a-person) has what they found.
-- The block is `LOOPRAIL_BLOCKING_TOOL_WAIT`, a Go duration: 75 seconds by default, longer than the 60 seconds a harness caps an MCP call at when it takes the MCP SDKs' default, and `65m` for the long run.
-- `go test` stops every test at its `-timeout`, 10 minutes by default, and `looprail-dev test` has no flag for it. Run the long run from `looprail/` as `LOOPRAIL_BLOCKING_TOOL_WAIT=65m go test -timeout 80m -run 'BlockingTool$' ./internal/agent/harness/`. A `-timeout` shorter than the block and 2 minutes fails the tests at once, naming the one they need.
-- The codex and grok ones prompt the real model with your own login, so they skip unless `LOOPRAIL_PAID_TESTS=1` is set.
-- The `*Compaction` tests run a read-only session, as a gate's is: a first turn, the harness's `/compact` command, and a turn after it. No turn may fail, a refused permission above all, `Spec.OnCompaction` must hear a completed compaction, and the last message of the turn after it must hold no compaction notice. Claude's must also carry its tokens.
-- A `*Compaction` test logs what the harness sent, each session update's kind, title, tool kind, status, `_meta` and `rawOutput` and each other notification or request, when it fails, and with `-v` when it passes.
-- `TestACPContractClaudeCompaction` runs against the fake Anthropic API and needs no login. The codex, grok, goose and pi ones prompt the real model with your own login, so they skip unless `LOOPRAIL_PAID_TESTS=1` is set.
-- What each harness sent on 2026-11-26:
+`looprail/internal/install/pi` tests the pi extension that `looprail install` writes, with the `node`, `tsc` and `pi` of `nix develop`. `TestPageModulesInNode` runs `node --test` on every `*.test.js` under `looprail/internal/front/ts/`, so a new module's test needs no change to it. A missing tool skips either, or fails it when `CI` is set.
 
-  | Harness                         | What it sent                                                                                                                                                                                        | Result |
-  | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-  | claude-agent-acp 0.100.0        | A `Compact conversation` tool call of kind think, ended with no figures, then an update with no status whose `_meta.jetbrains.air.contextCompaction` holds the trigger, the tokens and the duration | passes |
-  | codex-acp 2.8.0 (codex 0.171.0) | The same tool call, with no figures at all, and a `usage_update` before and after                                                                                                                   | passes |
-  | grok 1.0.77                     | Only the extension notification `_x.ai/session_notification`, whose update `auto_compact_completed` holds `tokens_before` and `tokens_after`, and no `usage_update` at all                          | passes |
-  | goose 1.51.0                    | With the `claude-acp` provider, a message that `/compact` is not available, as that provider manages its own context                                                                                | fails  |
-  | pi                              | Not run: `pi-acp` was not on PATH                                                                                                                                                                   | -      |
+### System One live tests
 
-- `TestACPContractClaudeServerTools` runs the session read-only with one MCP server, served by the test binary, whose tools it may call, as the operator's session runs. The model calls that server's tool, then asks to write a file and to run a command: the tool must run, and the file and the command must not be made.
-- The `*ReadOnly` tests run a read-only session with that server, as the operator's runs. The model reads, greps and lists a file in a folder outside the session's, calls the server's tool, and asks to run a command. No read, search, list or server call may be refused, and the command must not run.
-- `TestACPContractClaudeReadOnly` runs against the fake Anthropic API. It also checks that Bash, Write and Edit are not offered, and that a refusal's reason, for another server's tool, reaches the model. The codex and grok ones prompt the real model with your own login, so they skip unless `LOOPRAIL_PAID_TESTS=1` is set. A refusal there must be of a command.
-- `TestACPContractClaudeAskHuman` runs an agent step through the engine on the real `claude-agent-acp`, against the fake Anthropic API, whose model calls [`ask_human`](../../site/mds/agent-questions.md). The tool server is the test binary serving the hidden `ask-tools` command, and the person's answer must reach the model as the tool's result. It skips or fails as the claude tests above do.
-- With the empty `HOME` no harness is logged in. A harness may refuse `session/new` with ACP's auth_required error, or, as goose does, with an internal error saying a configuration value is not found. That passes when initialize agreed on the ACP version.
-- A handshake has 30 seconds. `TestACPContractFailsOnABrokenCommand` checks that a bad command fails at initialize, with no ACP version agreed, rather than hangs.
-
-They run the tools on your PATH, so the `acp` check leaves them out. Run them with `looprail-dev test`.
-
-## pi extension tests
-
-`looprail/internal/install/pi` tests the pi extension that `looprail install` writes, with the `node`, `tsc` and `pi` that `nix develop` provides.
-
-| Test                            | What it checks                                                                                                                                               | Needs       |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
-| `TestExtensionTypeChecks`       | `index.ts` type-checks against the declarations of the `pi` on PATH                                                                                          | `tsc`, `pi` |
-| `TestOpenQuestion*`, `TestLog*` | the log readers, cut out of `index.ts`                                                                                                                       | `node`      |
-| `TestExtensionStateLogic`       | the whole extension against a stub pi, with its own clock: first look, end, question, resume, cancel, a question an hour old, two copies, a load thrown away | `node`      |
-
-- A missing tool skips the test, or fails it when `CI` is set.
-
-## Page module tests
-
-`TestPageModulesInNode` in `looprail/internal/front/render` runs `node --test` on every `*.test.js` under `looprail/internal/front/ts/`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them. The test is part of the `web` check, and CI runs it with the tests. The TypeScript modules are namespaces under the one `looprail` global, and the tests run each from its compiled script through `ts/load.js`.
-`live-notes-model` (what a note says, where the notes go for a width, the stored toggle) is `ts/expert/notes/live-notes-model.ts`. `live-trail-names` (how the trail's jump index names an item) is `ts/expert/trail/live-trail-names.ts`, `line-fit` (when the Line draws its rows anew) is `ts/expert/page/line-fit.ts`, and `markdown` (how agent text and briefs render as Markdown) is `ts/common/markdown.ts`.
-`live-loopback` (how the Line names an item and words a loop back) and `live-model` (what the rows read of a step's runs and items, and the folding rules) are `ts/expert/model/live-loopback.ts` and `ts/expert/model/live-model.ts`, and `live` (how the run's messages make its run, step and request views) is `ts/expert/core/live.ts`. Each is tested beside it.
-
-- A missing `node` skips the test, or fails it when `CI` is set.
-- A new pure TypeScript module's test needs no change to the test, and the page carries a compiled script by its base name in `pageScripts` (or `stateScripts`, or `theme-head.js`). When its name starts with `live`, the live page carries it on its own.
-
-## System One live tests
-
-`TestLive*` in `looprail/internal/systemone/live_test.go` make real calls to each decision-model provider preset of `systemone.Lookup`, at its own endpoint and in its own wire format. Each test asks a yes/no, a choice and a score question at once.
-
-| Test | Preset | Model | Key |
-| ---- | ------ | ----- | --- |
-| `TestLiveTypeSafe` | `typesafe` | `jev-latest` | `TYPESAFE_API_KEY` |
-| `TestLiveCommandCode` | `commandcode` | `typesafe/jev` | `COMMAND_CODE_API_KEY`, or for now `COMMAND_CODE_API_KEY2` when it is set |
-| `TestLiveOpencode` | `opencode` | `jev-1.14` | `OPENCODE_API_KEY` |
-| `TestLiveOpenRouter` | `openrouter`, and its `/api/alpha/decisions` route | `typesafe/jev-1.14` | `OPENROUTER_API_KEY` |
-| `TestLiveOpenAI` | `openai` | `gpt-6-luna` | `OPENAI_API_KEY` |
-| `TestLiveGoogle` | `google`, which no live call has verified yet | `gemini-decision-1` | `GEMINI_API_KEY` |
+`TestLive*`, in `looprail/internal/systemone/live_test.go`, make real calls to each decision-model provider preset, with that provider's API key from the environment.
 
 - They skip under `-short`, when their key is not set, and when the provider is overloaded or unreachable.
 - With `LOOPRAIL_HARNESS_TESTS=1`, every skip except `-short` is a failure.
-- The offline tests check each preset's answers and error bodies against the fake server in `systemonetest`. The samples they use are in `looprail/internal/systemone/testdata/`.
+- The offline tests check each preset against the fake server in `systemonetest`.
 
 ## What the tests leave out
 
-These areas are accepted as untested: no job and no measure covers them. A change of mind means adding the job or the measure and taking the line out of this table.
+These areas are accepted as untested. A change of mind means adding the job or the measure and taking the line out of this table.
 
-| Area                  | Not tested                                                                                                                                                                                                                                                                  | Why it is accepted                                                                    | What covers part of it                                                                                         |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Platforms             | linux arm64 and darwin arm64, which `nix/packages/release-targets.json` ships beside linux amd64. Every job of `main-checks.yml` runs on the self-hosted NixOS runner, so the tests run on linux amd64 only. `proc_other.go`, in `internal/run/supervisor`, runs in no test | No runner of another platform                                                         | `nix-build` cross-compiles every target in `looprail-release`, but runs none; `proc_other.go` is a small file    |
-| System One live calls | `TestLive*` run in no CI job, so no CI run calls a real provider                                                                                                                                                                                                              | No API key in CI                                                                      | The fake backend in `systemonetest` and the offline tests; see [System One live tests](#system-one-live-tests) |
-| The page's scripts    | Which lines of the page's scripts the tests reach — the TypeScript under `front/ts/` and its compiled output in `assets/gen/`; nothing measures it                                                                                                                            | The page is not Go, and a coverage tool for headless Chromium is not worth its upkeep   | Headless Chromium tests and the build's strict `tsc`                                                             |
-| Smaller               | `nix/packages/install.sh` is run by no test, and the only fuzz target is `FuzzValidate` in `internal/scripting`; the spec loader and `spec/tmpl` have none                                                                                                                  | A short script, and a loader the format tests already pin                             | `TestTheInstallScriptDownloadsFromTheRelease` reads the script's base address; the `format` check's tests of the loader and `spec/tmpl`          |
+| Area                  | Not tested                                                              | What covers part of it                                         |
+| --------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Platforms             | linux arm64 and darwin arm64: every CI job runs on linux amd64          | `nix-build` cross-compiles every release target, but runs none |
+| System One live calls | No CI job has an API key, so none calls a real provider                 | The fake backend and the offline tests                         |
+| The page's scripts    | Nothing measures which lines of the page's scripts the tests reach      | Headless Chromium tests and the build's strict `tsc`           |
+| Smaller               | No test runs `nix/packages/install.sh`, and the spec loader has no fuzz target | The `format` check's tests of the loader                |
 
 ## Failure files
 
-- A check that fails runs once more on its own, and passes if that rerun passes. A check passes only when a run of it passes; nothing is skipped.
-- A check that fails both runs exits 1 and writes the rerun's output to `.tmp/checks/<name>.failure`, also with `--staged`, for a person to read.
+- A check that fails runs once more on its own, and passes if that rerun passes. Nothing is skipped.
+- A check that fails both runs exits 1 and writes the rerun's output to `.tmp/checks/<name>.failure`.
 - A check that passes only on the rerun is flaky: it writes the first failure's output to `.tmp/checks/<name>.flaky`, says so on stderr and exits 0.
-- A check that passes removes the file it did not write: a first-run pass removes both.
-- `.tmp/` is ignored by Git. Two runs of the same check in one checkout share the file.
-- `check all` runs the checks one after another and exits 1 if any failed.
+- A check that passes removes the file it did not write. `.tmp/` is ignored by Git.
 
 ## Git hooks
 
-`nix develop` registers the repo's hooks: entered inside a checkout, it sets `git config core.hooksPath .githooks`. The path is relative, so each worktree runs the hook files of its own branch, though the checks they call are the main checkout's, as [Environment](development.md#environment) says.
+`nix develop` registers the repo's hooks: entered inside a checkout, it sets `git config core.hooksPath .githooks`. The path is relative, so each worktree runs the hook files of its own branch. A value that points somewhere else is left alone, and the shell says so on entry.
 
-A `core.hooksPath` that points at this repo's `.githooks` by an absolute path, the main checkout's or a worktree's, is rewritten to that relative path, and the shell says so once. A value that points somewhere else is left alone, and the shell says so on entry.
+| Hook         | Runs                                                                        | On                                                  |
+| ------------ | --------------------------------------------------------------------------- | --------------------------------------------------- |
+| `pre-commit` | `looprail-dev hook pre-commit`: the checks of the `commit` tier, each with `--staged` | What is staged                            |
+| `pre-push`   | `looprail-dev hook pre-push`: the checks of the `push` tier, then `looprail-dev test affected` | The checkout as it is, uncommitted changes included |
 
-| Hook         | Runs                                                                                                                                                                                                  | On                                                  |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `naming`, `go-format`, `nix-format`, `toml-format`, `toml-lint`, `vet`, `staticcheck`, `tidy`, `parity`, `structure`, `python-lint`, `python-format`, `python-types` and `python-unit`, each with `--staged` | What is staged |
-| `pre-push`   | `looprail-dev hook pre-push`: the `push` tier, every other check, then `looprail-dev test affected`                                                                                                   | The checkout as it is, uncommitted changes included |
-
-- Each check in the registry, `registry` in `nix/dev/looprail-dev/check.nu`, names its tier, and the registry is the only list of checks. The `tooling` check fails on a check with no tier or an unknown one, and so does each hook.
-- A hook runs every check of its tier and the tests, reports each failure, and stops the commit or push when any failed. A failed check reruns once, as [Failure files](#failure-files) says.
-- `.githooks/pre-commit` and `.githooks/pre-push` call `looprail-dev` directly when it is on the PATH, and through `nix develop --command` otherwise, so a hook enters the dev shell at most once. A push that only deletes remote branches runs nothing.
+- A hook runs every check of its tier, reports each failure, and stops the commit or push when any failed.
 - Skip a hook once with `git commit --no-verify` or `git push --no-verify`.
+- Hooks are local and can be skipped. They are not a server-side merge check or a security boundary.
 
 To run a hook's checks yourself:
 
@@ -277,24 +139,6 @@ looprail-dev hook pre-commit
 looprail-dev check tidy --staged
 ```
 
-**The staged export.**
-
-- Each check exports the staged files with `git checkout-index` to an emptied folder, `looprail-staged/<checkout hash>/<check>` in `$XDG_CACHE_HOME` or `~/.cache`. Untracked files and unstaged edits cannot make it pass.
-- The folder is the same on every run, because `go vet` and `staticcheck` cache their results by path. Two staged runs of one check in one checkout at once share it.
-- The export changes nothing in your checkout and is removed afterwards. To test work in progress, run `looprail-dev check all`.
-- Stage new check tooling before you try its staged form. Do not change what is staged while a hook runs.
-- Ignored local caches, config and Git submodules are missing from the export, so checks must not need them.
-
-**The Nix build.**
-
-- **What.** `nix-build` builds the packages `nix_build` names in `nix/dev/go-packages.toml`: `looprail`, `looprail-release`, `looprail-site`, `looprail-python` and `looprail-python-dist`. To build them regardless, run `nix build` on each.
-- **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/`, `python/`, `site/`, `docs/` and `assets/`.
-- **Compared to.** `--staged` compares what is staged to HEAD. Without it, as at pre-push, checks compare to the merge-base with origin/main plus local and untracked changes, falling back to HEAD.
-- **Staged.** The build uses a path flake of the export, with HEAD's commit timestamp as `lastModified` and the revision `dirty`.
-- **Standalone.** The check refuses an untracked file under those sources, because a Git-flake build would leave them out. Stage the inputs you have reviewed. Checks never stage for you.
-- **Hash mismatch.** After a dependency change causes one, review the update, then set `vendorHash` in `flake.nix` to the reported `got:` hash.
-- **Tests.** Nix packaging skips them, so the contract and affected tests run separately.
-
-**Limits.**
-
-- The first run may fetch a lot. It can be slow, or fail without network or cache access. A successful build proves the current platform only. Hooks are local and can be skipped. They are not a server-side merge check or a security boundary.
+- **The staged export.** A `--staged` check runs on a copy of the staged files, outside the checkout, so untracked files and unstaged edits cannot make it pass. Ignored local files and Git submodules are missing from it, so checks must not need them.
+- **The Nix build.** `nix-build` builds the packages `nix_build` names in `nix/dev/go-packages.toml`, when a file under `nix_build_sources` there changed. It refuses an untracked file under those sources: stage the inputs you have reviewed, as checks never stage for you.
+- **A hash mismatch.** After a dependency change causes one, review the update, then set `vendorHash` in `flake.nix` to the reported `got:` hash.

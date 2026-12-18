@@ -112,7 +112,7 @@ A [harness](glossary.md#harness) compacts a long session's conversation by itsel
 
 - A grok compaction shows as `looprail: compaction started`, then `looprail: compaction completed: <before> to <after> tokens`, with its duration when grok gives one, or `looprail: compaction failed: <error>`. grok gives no trigger, and `cancelled` is the error of a cancelled one.
 - A fall in the context size that no compaction the harness reported covers counts as a compaction too: a report under two thirds of the one before, and at least 10000 tokens lower. A fall while a reported compaction runs, or at the first report after it ends, is that compaction's. One seen this way shows as `looprail: compaction seen: the context fell from <before> to <after> tokens`. It has no duration and no trigger, and looprail does not see it start.
-- goose is listed as unverified because only that context-size rule covers it, and no contract test has shown that it reports a context size that falls when it compacts. [The harness contract tests](../../docs/contributing/checks.md#harness-contract-tests) have what each harness sent.
+- goose is listed as unverified because only that context-size rule covers it, and no contract test has shown that it reports a context size that falls when it compacts. [The harness contract tests](../../docs/contributing/checks.md#harness-contract-tests) include a compaction test of each harness.
 - codex's own plain-text notices of a compaction are kept out of a step's last message, so they never reach its outputs.
 - A `[harnesses.<name>]` row is covered by the context-size rule only, whatever its harness does.
 - A step sets a harness's variable through its [`env`](../../docs/LRPS/steps.md), such as `env = { DISABLE_AUTO_COMPACT = "1" }` for claude.

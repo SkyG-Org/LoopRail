@@ -11,7 +11,7 @@ description: Use when choosing which tests to run for a change to the Looprail r
 | How do I keep a test deterministic under `-race`? | The rules at the end of the same section |
 | Should it be a unit test, or a case in an existing integration test? | "Tests stay small and few" in the same section |
 | How does a test keep telemetry off, or turn it on against a fake collector? | The doc comments of `internal/telemetry` and `internal/telemetry/telemetrytest`, with `go doc` |
-| Why did a contract or live test skip, and how do I make a skip fail? | "Harness contract tests", "HTTP contract tests" and "System One live tests" in `docs/contributing/checks.md` |
+| Why did a contract or live test skip, and how do I make a skip fail? | "Harness contract tests" and "System One live tests" in `docs/contributing/checks.md` |
 | What does a green run not prove? | "What the tests leave out" in `docs/contributing/checks.md` |
 
 Run tests inside `nix develop`, through `looprail-dev test <mode>`.
