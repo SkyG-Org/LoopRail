@@ -12,7 +12,6 @@ import (
 	"math"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -21,6 +20,8 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/harnessauth"
+	"github.com/SkyG-Org/Looprail/looprail/internal/install"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/systemone"
@@ -32,19 +33,6 @@ import (
 // doctorWait bounds how long one harness has to start and close. Every
 // harness starts at once, so it bounds doctor's probes as a whole too.
 const doctorWait = 2 * time.Minute
-
-// doctorLogins is how to sign in to each built-in harness, by the first word
-// of its command. Checked against the help of claude 2.1.332, codex-cli
-// 0.172.0, grok 1.0.77, goose 1.60.2 and pi 1.5.2. pi's own sign-in, which
-// asks for the provider, is its /login, typed in pi and not on its command
-// line; pi auth login needs a provider doctor does not know.
-var doctorLogins = map[string]string{
-	"claude-agent-acp": "claude auth login",
-	"codex-acp":        "codex login",
-	"grok":             "grok login",
-	"goose":            "goose configure",
-	"pi-acp":           "run pi, then /login",
-}
 
 // knownHarnesses are the harnesses doctor looks for on PATH, besides the
 // ones a looprail names: the built-in recipes.
@@ -103,6 +91,26 @@ type harnessReport struct {
 	Version      string        `json:"version,omitempty"`
 	Models       []modelReport `json:"models"`
 	DefaultModel string        `json:"default_model,omitempty"`
+	// AuthMethods are the ways to sign in the harness advertised in
+	// initialize: those of type agent when it started, and of type
+	// terminal too when it refused the session for want of a sign-in.
+	AuthMethods []authMethodReport `json:"auth_methods,omitempty"`
+}
+
+// authMethodReport is one way a harness offers to sign in.
+type authMethodReport struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	Description string `json:"description,omitempty"`
+}
+
+func authMethodReports(ms []harness.AuthMethod) []authMethodReport {
+	var out []authMethodReport
+	for _, m := range ms {
+		out = append(out, authMethodReport{ID: m.ID, Name: m.Name, Type: m.Type, Description: m.Description})
+	}
+	return out
 }
 
 type modelReport struct {
@@ -140,7 +148,7 @@ func init() {
 		summary: "Check the harnesses a looprail uses", example: "looprail doctor --json .agents/looprails/checks.toml",
 		details: []string{
 			"Validates the looprail, applies any --set, then starts every harness and model it names at once and checks the model is offered. It runs no step, and exits 1 when a line fails.",
-			"With no looprail, checks the built-in providers, such as claude-agent-acp, codex-acp, grok agent stdio and goose acp. A harness not installed is no failure; one that does not start is.",
+			"With no looprail, checks the built-in providers' harnesses. One not installed is no failure; one that does not start is. One not signed in is fixed by looprail login, and looprail list marks it.",
 			"A line per check, then each fix once as a hint naming its lines; --verbose adds raw errors and logs. Notes nix and nix-shell on PATH. Fails if ~/.looprail/config.toml does not parse or is not private.",
 			"Lists each decision-model preset with env, key_set and a note, calls no provider, and fails a decision-model step none of whose llm rows has its key set.",
 			"At a terminal, without --json, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate --write's update, and checked once updated.",
@@ -169,7 +177,7 @@ type doctorOptions struct {
 
 func doctorFlags(fs *flag.FlagSet) any {
 	o := &doctorOptions{sets: spec.Sets{}}
-	fs.BoolVar(&o.asJSON, "json", false, "print the report as JSON: the same checks as one object, with the harnesses, each named agent with its llm rows, the models a step could switch to, and nix")
+	fs.BoolVar(&o.asJSON, "json", false, "print the report as JSON: the same checks as one object, with the harnesses and the ways each offers to sign in, each named agent with its llm rows, the models a step could switch to, and nix")
 	fs.BoolVar(&o.verbose, "verbose", false, "show under each check the harness's path, how long it took, its raw error and its own log lines; with --json the log lines go to stderr")
 	o.parseSets = setFlag(fs, o.sets, nil)
 	return o
@@ -223,12 +231,13 @@ func doctorCmd(c *call) int {
 	}
 	var named []*namedUse
 	var rows []*rowProbe
+	records := env.harnessRecords()
 	if f != nil {
-		named, rows = newRowChecker().plan(f)
+		named, rows = newRowChecker(records).plan(f)
 	}
 	var checks []*harnessCheck
 	if o.asJSON || f == nil {
-		checks = harnessChecks(f, named)
+		checks = harnessChecks(f, named, records)
 	}
 	for _, p := range spec.Providers {
 		r.Providers = append(r.Providers, providerReportOf(p))
@@ -380,15 +389,18 @@ func nixToolReports() []nixToolReport {
 }
 
 // harnessCheck is one harness doctor starts with no model and no env, and
-// what it offers, once its probe is done.
+// what it offers, once its probe is done: err is why it failed, which
+// report.Error gives as text.
 type harnessCheck struct {
 	probe  *doctorProbe
 	report harnessReport
+	err    error
 }
 
 // harnessChecks plans a check of each known harness and each one the
-// looprail names, in a step, a named agent's row or under [harnesses].
-func harnessChecks(f *spec.File, named []*namedUse) []*harnessCheck {
+// looprail names, in a step, a named agent's row or under [harnesses],
+// each noting what it found of the harness's sign-in in records.
+func harnessChecks(f *spec.File, named []*namedUse, records harnessauth.Store) []*harnessCheck {
 	commands := knownHarnesses()
 	add := func(cmd []string) {
 		if len(cmd) > 0 && !slices.ContainsFunc(commands, func(c []string) bool { return slices.Equal(c, cmd) }) {
@@ -411,10 +423,11 @@ func harnessChecks(f *spec.File, named []*namedUse) []*harnessCheck {
 		path, err := exec.LookPath(cmd[0])
 		if err != nil {
 			// A harness that is not installed needs no probe.
-			c.report.Error = fmt.Sprintf("%s is not on PATH", cmd[0])
+			c.err = fmt.Errorf("%s is not on PATH", cmd[0])
+			c.report.Error = c.err.Error()
 		} else {
 			c.probe = newProbe(strings.Join(cmd, " "), func(ctx context.Context, p *doctorProbe) {
-				c.report = probeHarness(ctx, cmd, path, p)
+				c.report, c.err = probeHarness(ctx, cmd, path, p, records)
 			})
 		}
 		out = append(out, c)
@@ -422,22 +435,64 @@ func harnessChecks(f *spec.File, named []*namedUse) []*harnessCheck {
 	return out
 }
 
-func probeHarness(ctx context.Context, cmd []string, path string, p *doctorProbe) harnessReport {
+// probeHarness starts the harness cmd, and notes in records whether it
+// took a session. One that refused it for want of a sign-in is started
+// again, to sign in, for every way it offers.
+func probeHarness(ctx context.Context, cmd []string, path string, p *doctorProbe, records harnessauth.Store) (harnessReport, error) {
 	h := harnessReport{Command: cmd, Models: []modelReport{}, Found: true, Path: path}
 	ctx, cancel := context.WithTimeout(ctx, doctorWait)
 	defer cancel()
 	s, err := harness.Start(ctx, harness.Spec{Command: cmd, Stderr: &p.log})
+	noteSignIn(records, cmd, s, err)
 	if err != nil {
 		h.Error = err.Error()
-		return h
+		if harness.IsAuthRequired(err) {
+			p.setPhase("reading its sign-in methods")
+			h.AuthMethods = authMethodReports(signInMethods(ctx, cmd, p))
+		}
+		return h, err
 	}
 	h.OK, h.Name, h.Version, h.DefaultModel = true, s.Agent, s.Version, s.DefaultModel
+	h.AuthMethods = authMethodReports(s.AuthMethods)
 	for _, m := range s.Models {
 		h.Models = append(h.Models, modelReport{ID: m.ID, Name: m.Name})
 	}
 	p.setPhase("closing")
 	s.Close()
-	return h
+	return h, nil
+}
+
+// signInMethods are the ways the harness cmd offers to sign in, as it
+// gives them to a client that signs in, or none when it does not start.
+func signInMethods(ctx context.Context, cmd []string, p *doctorProbe) []harness.AuthMethod {
+	s, err := harness.Start(ctx, harness.Spec{Command: cmd, Stderr: &p.log, AuthOnly: true})
+	if err != nil {
+		return nil
+	}
+	defer s.Close()
+	return s.AuthMethods
+}
+
+// noteSignIn keeps in records what a start of the harness cmd found of its
+// sign-in: a session it took, which Store.Opened weighs, needed when it
+// refused one for want of a sign-in, and nothing when it failed before it
+// could tell.
+func noteSignIn(records harnessauth.Store, cmd []string, s *harness.Session, err error) {
+	var se *harness.StartError
+	switch {
+	case err == nil && s != nil:
+		records.Opened(cmd, s.Agent, s.Version, false)
+	case harness.IsAuthRequired(err):
+		errors.As(err, &se)
+		agent, version := "", ""
+		if se != nil {
+			agent, version = se.Agent, se.Version
+		}
+		records.Refused(cmd, agent, version)
+	case errors.As(err, &se) && (se.Stage == "model" || se.Stage == "config"):
+		// The session opened before its model or config failed.
+		records.Opened(cmd, se.Agent, se.Version, false)
+	}
 }
 
 // doctorProbe is one harness start, run beside all the others. The
@@ -569,14 +624,24 @@ func printProbeLogs(w io.Writer, probes []*doctorProbe) {
 
 var configValueNotFound = regexp.MustCompile(`Configuration value not found: (\w+)`)
 
-// explainError turns a probe's raw error into a few words and the one
-// command that fixes it, or no command when doctor knows none. bin is the
-// first word of the harness's command, and again the doctor command that
-// shows the raw error and the harness's log. Of a JSON-RPC error it does not
-// know it keeps the message, and from any other error it cuts the JSON, so
-// the line never shows raw JSON. --json keeps every error raw.
-func explainError(bin, raw, again string) (msg, fix string) {
+// explainError turns a probe's error into a few words and the one command
+// that fixes it, or no command when doctor knows none. cmd is the
+// harness's command, and again the doctor command that shows the raw
+// error and the harness's log. A harness that refused for want of a
+// sign-in is signed in to with looprail login. Of a JSON-RPC error it does
+// not know it keeps the message, and from any other error it cuts the
+// JSON, so the line never shows raw JSON. --json keeps every error raw.
+func explainError(cmd []string, err error, again string) (msg, fix string) {
+	if err == nil {
+		return "", ""
+	}
+	raw, bin := err.Error(), ""
+	if len(cmd) > 0 {
+		bin = cmd[0]
+	}
 	switch {
+	case harness.IsAuthRequired(err):
+		return "not signed in", loginFix(cmd)
 	case strings.Contains(raw, "is not on PATH"), strings.Contains(raw, exec.ErrNotFound.Error()):
 		return "not installed", ""
 	case strings.Contains(raw, context.DeadlineExceeded.Error()):
@@ -585,21 +650,11 @@ func explainError(bin, raw, again string) (msg, fix string) {
 	if m := configValueNotFound.FindStringSubmatch(raw); m != nil {
 		fix := "set " + m[1]
 		if bin == "goose" {
-			fix = doctorLogins["goose"]
+			fix = harnessauth.KnownHint(bin)
 		}
 		return fmt.Sprintf("no provider set (%s is unset)", m[1]), fix
 	}
-	e, ok := jsonRPCError(raw)
-	// -32000 is ACP's auth_required. A harness can also give the bare text.
-	if strings.Contains(strings.ToLower(raw), "authentication required") ||
-		ok && (e.Code == -32000 || strings.Contains(strings.ToLower(e.Message), "authentication")) {
-		fix := doctorLogins[bin]
-		if fix == "" && bin != "" {
-			fix = "sign in to " + filepath.Base(bin)
-		}
-		return "not signed in", fix
-	}
-	if ok {
+	if e, ok := jsonRPCError(raw); ok {
 		return cmp.Or(strings.ToLower(e.Message), fmt.Sprintf("error %d", e.Code)), again
 	}
 	// Any other JSON the error carries is cut from the line: --verbose
@@ -608,6 +663,21 @@ func explainError(bin, raw, again string) (msg, fix string) {
 		return cmp.Or(text, "error"), again
 	}
 	return raw, ""
+}
+
+// loginFix is the command that signs in to the harness cmd starts:
+// looprail login with its provider for a built-in harness, else with the
+// command itself.
+func loginFix(cmd []string) string {
+	for _, r := range harness.Recipes() {
+		if slices.Equal(r.Command, cmd) {
+			return "looprail login " + r.Provider
+		}
+	}
+	if len(cmd) == 0 {
+		return "looprail login"
+	}
+	return "looprail login -- " + install.ShellCommand(cmd)
 }
 
 // rpcError is a JSON-RPC error object.
@@ -659,9 +729,9 @@ func withoutJSON(raw string) (string, bool) {
 	return strings.TrimRight(strings.TrimSpace(b.String()), ":;, "), true
 }
 
-// failure is a failed line's result for a probe's raw error.
-func failure(bin, raw, again string) doctorResult {
-	msg, fix := explainError(bin, raw, again)
+// failure is a failed line's result for a probe's error.
+func failure(cmd []string, err error, again string) doctorResult {
+	msg, fix := explainError(cmd, err, again)
 	return doctorResult{state: doctorFailed, detail: msg, fix: fix}
 }
 
@@ -699,7 +769,7 @@ func harnessLines(checks []*harnessCheck, again string, verbose bool) []*doctorL
 			case !h.Found:
 				r = doctorResult{state: doctorSkipped, detail: "not installed"}
 			case !h.OK:
-				r = failure(h.Command[0], h.Error, again)
+				r = failure(h.Command, c.err, again)
 			default:
 				var ids []string
 				for _, m := range h.Models {
@@ -781,7 +851,7 @@ func decisionLines(f *spec.File) []*doctorLine {
 		r := doctorResult{state: doctorOK, detail: "decision-model " + s.Provider + " " + s.Model}
 		if !s.OK {
 			// Its error names the keys not set, so it needs no fix.
-			r = failure("", s.Error, "")
+			r = failure(nil, errors.New(s.Error), "")
 		}
 		out = append(out, staticLine(sectionSteps, "step "+s.Step, r))
 	}

@@ -392,14 +392,18 @@ func (st *State) done(v *events.Done) []Notification {
 }
 
 // authorize raises the sign-in form once, by its id, which its closed
-// event closes: the form is sent again each time a server's state changes.
+// event closes: the form is sent again each time a server's or a
+// harness's state changes.
 func (st *State) authorize(v *events.Authorize) []Notification {
 	if _, waits := st.open[v.ID]; waits {
 		return nil
 	}
-	names := make([]string, len(v.Servers))
-	for i, s := range v.Servers {
-		names[i] = s.Name
+	var names []string
+	for _, s := range v.Servers {
+		names = append(names, s.Name)
+	}
+	for _, h := range v.Harnesses {
+		names = append(names, h.Name)
 	}
 	out := st.raise("authorize", Notification{ref: v.ID, Step: v.Step, Detail: "Sign in to " + strings.Join(names, ", ")})
 	st.open[v.ID] = len(out) > 0

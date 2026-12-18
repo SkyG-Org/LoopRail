@@ -84,6 +84,7 @@ var seeAlso = map[string][]link{
 	"list":               {{"Starting a run from the list", "../../../site/mds/list.md"}, {"Ways to run one", "../../../site/mds/running.md#ways-to-run-one"}},
 	"validate":           {{"Changing a step for one run", "../../../site/mds/run-control.md#changing-a-step-for-one-run"}, {"Load rules", "../../LRPS/rules/README.md"}},
 	"render":             {{"The looprail page", "../../../site/mds/looprail-page.md"}},
+	"login":              {{"Signing in to agent harnesses", "../../../site/mds/harness-sign-in.md"}, {"Checking with doctor", "../../../site/mds/agent-setup.md#checking-with-doctor"}},
 	"doctor":             {{"Checking with doctor", "../../../site/mds/agent-setup.md#checking-with-doctor"}, {"The Nix dev shell", "../../../site/mds/nix-shell.md"}},
 	"migrate":            {{"Updating an older file", "../../../site/mds/running.md#updating-an-older-file"}, {"Migrating to 1.0.0", "../../LRPS/migrations/1.0.0.md"}, {"Migrating to 1.1.0", "../../LRPS/migrations/1.1.0.md"}},
 	"spec":               {{"The looprail file format", "../../LRPS/README.md"}},

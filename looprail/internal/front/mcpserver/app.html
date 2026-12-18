@@ -221,10 +221,74 @@ function pendingCard(st, p) {
     return el("div", { class: "card" }, head, (p.errors || []).map((e) => el("p", { class: "error" }, (e.field ? e.field + ": " : "") + e.message)),
       inputFields(fields, d, key), el("button", { class: "primary", onclick: () => provide({ inputs: d.values }) }, "Send inputs"));
   }
+  if (p.kind === "authorize" && p.authorize) return authorizeCard(p, d, key, provide, head);
   const answer = el("textarea", { placeholder: "Your answer", "data-key": key + " text", oninput: (e) => { d.raw.text = e.target.value; } }, d.raw.text);
   if (p.source === "agent" || p.question_kind) return typedCard(p, d, key, provide, answer);
   const choices = (p.choices || []).map((c) => el("button", { onclick: () => provide(answer.value ? { action: c, text: answer.value } : { action: c }) }, c));
   return el("div", { class: "card" }, head, ask, answer, el("button", { class: "primary", onclick: () => provide({ text: answer.value }) }, "Answer"), choices);
+}
+
+// harnessActions are the actions a person may take on the acting harness
+// h of a sign-in, as HarnessActions of protocol/events says them.
+function harnessActions(h) {
+  const out = [], m = (h.methods || []).find((x) => x.id === h.method);
+  if (h.state === "choose" || (h.methods || []).length > 1 && h.state === "failed") out.push("method");
+  if (h.state === "open" && h.redirect) out.push("paste");
+  if (h.state === "open" && m && m.type === "terminal") out.push("input");
+  if (h.skippable) out.push("skip");
+  return out.concat(["retry", "cancel"]);
+}
+
+// actingHarness is the harness of the form a person acts on, as
+// ActingHarness of protocol/events picks it.
+function actingHarness(a) {
+  const hs = a.harnesses || [];
+  return hs.find((h) => ["open", "choose", "failed", "waiting"].includes(h.state)) || hs.find((h) => h.state !== "signed-in" && h.state !== "skipped") || null;
+}
+
+// authorizeCard is the card of a sign-in: each server, or each harness,
+// with where it stands, and the answers the one acted on takes. A paste
+// and an input go in the authorize argument, which the run hands to its
+// sign-in and never keeps; the input is a password field, emptied once it
+// is sent.
+function authorizeCard(p, d, key, provide, head) {
+  const a = p.authorize, ask = p.ask ? said("p", "", p.ask) : null;
+  const send = (authorize) => provide({ authorize });
+  const link = (href) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, href);
+  if (!(a.harnesses || []).length) {
+    const url = el("input", { placeholder: "The address the browser ended on", "data-key": key + " url", oninput: (e) => { d.raw.url = e.target.value; } });
+    url.value = d.raw.url || "";
+    return el("div", { class: "card" }, head, ask,
+      (a.servers || []).map((s) => el("div", { class: "row" }, said("b", "", s.name), said("span", "muted", s.url), said("span", "state", s.state), s.link ? link(s.link) : null, s.error ? said("span", "error", s.error) : null)),
+      url, el("button", { class: "primary", onclick: () => send({ action: "paste", url: url.value }) }, "Send the address"),
+      el("button", { onclick: () => send({ action: "retry" }) }, "Try again"), el("button", { onclick: () => send({ action: "cancel" }) }, "Cancel"));
+  }
+  const h = actingHarness(a), actions = h ? harnessActions(h) : ["retry", "cancel"];
+  const rows = a.harnesses.map((x) => el("div", { class: "row" }, said("b", "", x.name), said("span", "muted", (x.command || []).join(" ")), said("span", "state", x.state),
+    (x.agents || []).length ? said("span", "muted", "agents " + x.agents.join(", ")) : null));
+  const parts = [];
+  if (h) {
+    if (h.link) parts.push(el("p", {}, "Open ", link(h.link)));
+    if ((h.terminal || []).length) parts.push(said("pre", "", h.terminal.join("\n")));
+    if (h.hint) parts.push(said("p", "muted", "Outside looprail: " + h.hint));
+    if (h.error) parts.push(said("p", "error", h.error));
+    if (actions.includes("method")) parts.push((h.methods || []).map((m) => el("button", { title: m.description || "", onclick: () => send({ action: "method", method: m.id }) }, m.name)));
+    if (actions.includes("paste")) {
+      const url = el("input", { placeholder: "The address the browser ended on, " + h.redirect, "data-key": key + " url", oninput: (e) => { d.raw.url = e.target.value; } });
+      url.value = d.raw.url || "";
+      parts.push(url, el("button", { class: "primary", onclick: () => send({ action: "paste", url: url.value }) }, "Send the address"));
+    }
+    if (actions.includes("input")) {
+      const text = el("input", { type: "password", autocomplete: "off", placeholder: "What the sign-in asks for", "data-key": key + " input", oninput: (e) => { d.raw.input = e.target.value; } });
+      text.value = d.raw.input || "";
+      const typed = () => { const v = text.value; text.value = ""; d.raw.input = ""; send({ action: "input", text: v }); };
+      text.addEventListener("keydown", (e) => { if (e.key === "Enter" && !composing) { e.preventDefault(); typed(); } });
+      parts.push(text, el("button", { class: "primary", onclick: typed }, "Send"));
+    }
+  }
+  if (actions.includes("skip")) parts.push(el("button", { onclick: () => send({ action: "skip" }) }, "Skip it"));
+  parts.push(el("button", { onclick: () => send({ action: "retry" }) }, h && h.state === "failed" ? "Try again" : "Start again"), el("button", { onclick: () => send({ action: "cancel" }) }, "Cancel"));
+  return el("div", { class: "card" }, head, ask, rows, parts);
 }
 
 // said is an element whose text is s, set as textContent: what an agent

@@ -4,9 +4,9 @@ Validates the looprail, applies any --set, then starts every harness and model
 it names at once and checks the model is offered. It runs no step, and exits 1
 when a line fails.
 
-With no looprail, checks the built-in providers, such as claude-agent-acp,
-codex-acp, grok agent stdio and goose acp. A harness not installed is no
-failure; one that does not start is.
+With no looprail, checks the built-in providers' harnesses. One not installed is
+no failure; one that does not start is. One not signed in is fixed by looprail
+login, and looprail list marks it.
 
 A line per check, then each fix once as a hint naming its lines; --verbose adds
 raw errors and logs. Notes nix and nix-shell on PATH. Fails if
@@ -36,9 +36,10 @@ outdated or missing, with the fix. Never fails.
 
 \e[1mFlags\e[0m
   \e[36m--json\e[0m                         print the report as JSON: the same checks as
-                                 one object, with the harnesses, each named
-                                 agent with its llm rows, the models a step
-                                 could switch to, and nix
+                                 one object, with the harnesses and the ways
+                                 each offers to sign in, each named agent with
+                                 its llm rows, the models a step could switch
+                                 to, and nix
   \e[36m--set\e[0m \e[2mstep|*|@agent\e[0m \e[2mkey=V,...\e[0m  set an agent step's idle_limit or env.NAME, or
                                  a named agent's model, provider, command, llm
                                  or config.OPTION, which the operator and every

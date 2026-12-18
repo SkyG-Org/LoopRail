@@ -193,6 +193,9 @@ func (t *tracker) provide(ctx context.Context, runID, id string, a answer) (runV
 		if r := a.Authorize.Check(); r != nil {
 			return runView{}, r
 		}
+		if len(q.Authorize.Harnesses) == 0 && slices.Contains([]string{events.AuthorizeMethodPick, events.AuthorizeInput, events.AuthorizeSkip}, a.Authorize.Action) {
+			return runView{}, &events.AuthorizeRefusal{Field: "authorize.action", Reason: a.Authorize.Action + " answers a sign-in to agent harnesses only: this one signs in to MCP servers"}
+		}
 	}
 	files, err := storeFiles(rv.facts.Dir, q.ID, a.Files)
 	if err != nil {

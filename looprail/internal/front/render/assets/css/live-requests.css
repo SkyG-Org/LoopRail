@@ -68,6 +68,10 @@ body[data-rail="on"] > .requests { max-height: 45vh; max-height: 45dvh; overflow
 .lrq-signin-steps .lrq-text { margin: .15rem 0 .35rem }
 .lrq-signin-open { display: inline-flex; min-height: 44px; align-items: center; text-decoration: none }
 .lrq-signin-error { font-size: .9rem; font-weight: 650; color: var(--fail) }
+.lrq-signin-methods { display: flex; flex-wrap: wrap; gap: .5rem; margin: .35rem 0 .7rem }
+.lrq-signin-term { margin: .7rem 0; padding: .55rem .7rem; max-height: 14rem; overflow: auto; font: .85rem/1.35 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--muted); border-radius: 3px }
+.lrq-signin-paste { margin: .7rem 0 }
+.lrq-signin-hint { font-size: .85rem; color: var(--muted) }
 .lrq-label { display: block; font-size: .85rem; font-weight: 600 }
 .lrq-label + .lrq-box { margin-top: .3rem }
 

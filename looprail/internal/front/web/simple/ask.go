@@ -10,7 +10,8 @@ import (
 )
 
 // The page answers no request on the server. Every request, agent
-// question, failure and offer to update the files is answered in the
+// question, failure, sign-in to MCP servers or agent harnesses and offer
+// to update the files is answered in the
 // Expert page's modals, which the page carries and builds from the run's
 // events in the browser (../../ts/expert/requests/live-requests.ts and the
 // scripts beside it): they draw the "needs you" rows in #requests, and the

@@ -2,7 +2,7 @@
 
 This page covers the table and the run form of [`looprail list`](../../docs/reference/cli/list.md) at a terminal. [See which looprails exist](../docs/#list) gives its commands, where it looks and its main keys.
 
-- Each row shows a looprail's name, scope, its inputs and how many are required, its steps as one letter per kind, and its status: `ready`, `not valid`, `name clash` or `running`. A looprail that must [sign in to an MCP server](mcp-sign-in.md#from-looprail-list) says `needs login` or `may need login` in place of `ready`, and `l` on its row signs in.
+- Each row shows a looprail's name, scope, its inputs and how many are required, its steps as one letter per kind, and its status: `ready`, `not valid`, `name clash` or `running`. A looprail that must [sign in to an MCP server](mcp-sign-in.md#from-looprail-list), or whose [harness](harness-sign-in.md#from-looprail-list) a check last found not signed in, says `needs login` or `may need login` in place of `ready`, and `l` on its row signs in.
 - Space shows the description, each input with its schema and each step. `f` cycles the scope, `s` the sort, `e` uses `$VISUAL` or `$EDITOR`, and `r` reads the files again.
 - A name that clashes starts by the file's path, so `run` cannot pick the other file.
 - The run form, which Enter opens inside the row, holds one field per input, checked against its schema as the confirmation checks it, then the run mode, `unattended` and the overrides. Under it is the exact `looprail run` command it starts, which changes as you edit. Enter or Space on the Start row starts the run, and Ctrl-S starts from any field; the first field in error gets the keys instead.

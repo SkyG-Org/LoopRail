@@ -34,6 +34,12 @@
 //                         one at a time: the one open, failed or waiting,
 //                         else the next not signed in; its index, and how
 //                         many servers the form has.
+//   signInHarness(form)   The same for a form of harnesses: the harness
+//                         whose sign-in runs, whose method is to be picked,
+//                         or that failed or waits, else the next not
+//                         settled.
+//   harnessActions(h)     The actions a person may take on the harness h,
+//                         as HarnessActions says in protocol/events.
 namespace looprail.requests {
   // Answering is the request c a drawer answers: what live-requests.js
   // gives it, as its header says.
@@ -183,5 +189,38 @@ namespace looprail.requests {
     let index = servers.findIndex((s) => s.state === 'open' || s.state === 'failed' || s.state === 'waiting');
     if (index < 0) index = servers.findIndex((s) => s.state !== 'signed-in');
     return { server: index < 0 ? null : servers[index], index, total: servers.length };
+  }
+
+  // HarnessSignIn is the harness of a form of harnesses the page shows, its
+  // index, and how many harnesses the form has.
+  export interface HarnessSignIn {
+    harness: LooprailAuthorizeHarness | null;
+    index: number;
+    total: number;
+  }
+
+  // signInHarness picks the harness of form the page shows, as
+  // ActingHarness does in protocol/events: the one whose sign-in runs,
+  // whose method is to be picked, or that failed or waits, else the first
+  // not signed in or skipped.
+  export function signInHarness(form: LooprailAuthorize | undefined): HarnessSignIn {
+    const hs = (form && form.harnesses) || [];
+    let index = hs.findIndex((h) => h.state === 'open' || h.state === 'choose' || h.state === 'failed' || h.state === 'waiting');
+    if (index < 0) index = hs.findIndex((h) => h.state !== 'signed-in' && h.state !== 'skipped');
+    return { harness: index < 0 ? null : hs[index], index, total: hs.length };
+  }
+
+  // harnessActions are the actions a person may take on h, the acting
+  // harness of a form, as HarnessActions says in protocol/events.
+  export function harnessActions(h: LooprailAuthorizeHarness): string[] {
+    const out: string[] = [];
+    const methods = h.methods || [];
+    if (h.state === 'choose' || (methods.length > 1 && h.state === 'failed')) out.push('method');
+    if (h.state === 'open' && h.redirect) out.push('paste');
+    const m = methods.find((x) => x.id === h.method);
+    if (h.state === 'open' && h.method && m && m.type === 'terminal') out.push('input');
+    if (h.skippable) out.push('skip');
+    out.push('retry', 'cancel');
+    return out;
   }
 }

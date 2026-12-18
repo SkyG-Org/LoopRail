@@ -1,6 +1,8 @@
 // Package harness drives an agent harness over the Agent Client Protocol:
 // it spawns the harness, opens a session, applies the model through the
-// session's config options and runs one prompt turn.
+// session's config options and runs one prompt turn. It also starts a
+// harness to sign it in, with the methods it advertises, and tells a
+// refusal for want of a sign-in apart from other errors.
 package harness
 
 import (
@@ -126,6 +128,10 @@ type Spec struct {
 	OnWaiting func(string)
 	// OnTask hears each background task update.
 	OnTask func(bgtask.Update)
+	// AuthOnly starts the harness to sign it in: initialize tells it the
+	// client runs terminal sign-ins, and no session is opened. Its
+	// AuthMethods then hold every method it offers.
+	AuthOnly bool
 	// wire hears every byte the harness writes to stdout, as it comes, for
 	// the contract tests to name what a harness sent.
 	wire io.Writer
@@ -312,6 +318,11 @@ type Session struct {
 	Version string
 	// Protocol is the ACP version the harness agreed to in initialize.
 	Protocol int
+	// AuthMethods are the ways to sign in the harness advertised in
+	// initialize; its terminal ones only on a session Spec.AuthOnly
+	// started. CanLogout says it advertised logout.
+	AuthMethods []AuthMethod
+	CanLogout   bool
 	// Models are what the session's model option offers, and DefaultModel
 	// the one it held before any was applied. Both are empty when the
 	// harness has no model option.
@@ -336,7 +347,9 @@ type Model struct {
 
 // Start spawns the harness, initializes it, opens a session in the spec's
 // directory and applies the model. A model that is not offered, or not
-// applied, is an error naming the model.
+// applied, is an error naming the model. A harness that refuses the
+// session for want of a sign-in fails with an AuthRequiredError. With
+// Spec.AuthOnly it opens no session.
 func Start(ctx context.Context, spec Spec) (*Session, error) {
 	if len(spec.Command) == 0 {
 		return nil, errors.New("the agent has no command")
@@ -442,14 +455,18 @@ func call[T any](ctx context.Context, s *Session, what string, f func(context.Co
 }
 
 func (s *Session) open(ctx context.Context, cwd string) (string, error) {
+	caps := acp.ClientCapabilities{
+		Fs:   acp.FileSystemCapabilities{ReadTextFile: true, WriteTextFile: !s.spec.ReadOnly},
+		Meta: bgtask.ClientMeta(nil),
+	}
+	if s.spec.AuthOnly {
+		caps.Auth.Terminal = true
+	}
 	init, err := call(ctx, s, "initialize", func(ctx context.Context) (acp.InitializeResponse, error) {
 		return s.conn.Initialize(ctx, acp.InitializeRequest{
-			ProtocolVersion: acp.ProtocolVersionNumber,
-			ClientCapabilities: acp.ClientCapabilities{
-				Fs:   acp.FileSystemCapabilities{ReadTextFile: true, WriteTextFile: !s.spec.ReadOnly},
-				Meta: bgtask.ClientMeta(nil),
-			},
-			ClientInfo: &acp.Implementation{Name: "looprail", Version: "1"},
+			ProtocolVersion:    acp.ProtocolVersionNumber,
+			ClientCapabilities: caps,
+			ClientInfo:         &acp.Implementation{Name: "looprail", Version: "1"},
 		})
 	})
 	if err != nil {
@@ -460,13 +477,18 @@ func (s *Session) open(ctx context.Context, cwd string) (string, error) {
 	}
 	s.Protocol = int(init.ProtocolVersion)
 	s.async = bgtask.Advertised(init.Meta)
+	s.AuthMethods = authMethods(init.AuthMethods)
+	s.CanLogout = init.AgentCapabilities.Auth.Logout != nil
+	if s.spec.AuthOnly {
+		return "", nil
+	}
 	options, loaded := s.load(ctx, cwd, init.AgentCapabilities.LoadSession)
 	if !loaded {
 		sess, err := call(ctx, s, "session/new", func(ctx context.Context) (acp.NewSessionResponse, error) {
 			return s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: s.mcpServers(), Meta: claudeSessionMeta(s.spec)})
 		})
 		if err != nil {
-			return "session/new", err
+			return "session/new", authRequired(err)
 		}
 		s.id, options = sess.SessionId, sess.ConfigOptions
 	}
@@ -771,7 +793,7 @@ func (s *Session) Prompt(ctx context.Context, text string) (Turn, error) {
 		if isLimitError(err) {
 			return turn, &LimitedError{Msg: err.Error()}
 		}
-		return turn, err
+		return turn, authRequired(err)
 	}
 	if turn.Stop == acp.StopReasonRefusal {
 		return turn, errors.New("the harness refused the prompt")

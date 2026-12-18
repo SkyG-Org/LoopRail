@@ -111,11 +111,13 @@ func eachStop(t *testing.T, check func(t *testing.T, rv runView, tui *model.Run)
 }
 
 // stops are where the replay of lines stops: at each question's last
-// revision while it waits, and at the end.
+// revision while it waits, at each revision of a sign-in form, and at the
+// end.
 func stops(t *testing.T, lines [][]byte) []int {
 	t.Helper()
 	at := map[string]int{}
 	closed := map[string]bool{}
+	var forms []int
 	for i, raw := range lines {
 		l, err := events.Decode(raw)
 		if err != nil {
@@ -126,11 +128,13 @@ func stops(t *testing.T, lines [][]byte) []int {
 			if !closed[ev.ID] {
 				at[ev.ID] = i + 1
 			}
+		case *events.Authorize:
+			forms = append(forms, i+1)
 		case *events.Closed:
 			closed[ev.ID] = true
 		}
 	}
-	var out []int
+	out := forms
 	for _, n := range at {
 		out = append(out, n)
 	}

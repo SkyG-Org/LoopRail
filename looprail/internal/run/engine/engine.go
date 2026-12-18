@@ -569,6 +569,9 @@ type Task struct {
 	// MCPAuth authorizes the step's calls to a server with auth of its
 	// file. It may be nil.
 	MCPAuth MCPAuth
+	// HarnessAuth signs in to a harness that refused the step's session or
+	// prompt for want of a sign-in. It may be nil.
+	HarnessAuth HarnessAuth
 	// Done lists the shell commands a checkpoint says already exited 0, and
 	// Prefill is the outputs file they left.
 	Done    []int
@@ -707,6 +710,9 @@ type Engine struct {
 	// MCPAuth authorizes the calls of the run's mcp steps to the servers
 	// with auth of its file (LRP-0046). Nil authorizes none.
 	MCPAuth MCPAuth
+	// HarnessAuth signs in to the harness a step's agent runs on when it
+	// refuses for want of a sign-in. Nil signs in none.
+	HarnessAuth HarnessAuth
 	// Log is the run folder's log, which each unit's Task.Log writes to.
 	// Nil opens one in RunDir, closed when the run ends.
 	Log *logs.Log
@@ -790,6 +796,29 @@ func (e Event) MarshalJSON() ([]byte, error) {
 		out.Accepted = &e.Accepted
 	}
 	return json.Marshal(out)
+}
+
+// HarnessAuth signs in to an agent harness that refused a step's session or
+// prompt for want of a sign-in, through the authorize form.
+type HarnessAuth interface {
+	// SignIn asks a person to sign in to h, under step, and returns nil
+	// once h is signed in or skipped, or at once when h was skipped before.
+	SignIn(ctx context.Context, h Harness, step string) error
+	// Skipped says a person skipped the harness command starts: its agents
+	// run on their other rows.
+	Skipped(command []string) bool
+}
+
+// Harness is a harness a step's agent runs on, as HarnessAuth signs in to
+// it.
+type Harness struct {
+	// Name is the harness as a person knows it: its provider, or the first
+	// word of its command.
+	Name    string
+	Command []string
+	Agent   string
+	// Skippable says the agent has a row on another harness.
+	Skippable bool
 }
 
 // MCPAuth authorizes an mcp step's calls to a server with auth of its file

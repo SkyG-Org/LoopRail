@@ -1190,6 +1190,85 @@ class ProceedEvent:
 
 
 @dataclass(frozen=True, kw_only=True)
+class AuthorizeEventHarnessesItemMethodsItem:
+    id: str
+    name: str
+    type: str
+    args: list[str] | Unset = UNSET
+    description: str | Unset = UNSET
+
+    @classmethod
+    def from_json(cls, value: JSON) -> AuthorizeEventHarnessesItemMethodsItem:
+        obj = _object(value)
+        return cls(
+            id=_req(obj, "id", _str),
+            name=_req(obj, "name", _str),
+            type=_req(obj, "type", _str),
+            args=_opt(obj, "args", _lists(_str)),
+            description=_opt(obj, "description", _str),
+        )
+
+    def to_json(self) -> dict[str, JSON]:
+        out: dict[str, JSON] = {}
+        _assign(out, "id", self.id)
+        _assign(out, "name", self.name)
+        _assign(out, "type", self.type)
+        _assign(out, "args", self.args)
+        _assign(out, "description", self.description)
+        return out
+
+
+@dataclass(frozen=True, kw_only=True)
+class AuthorizeEventHarnessesItem:
+    command: list[str] | None
+    name: str
+    state: str
+    agents: list[str] | Unset = UNSET
+    error: str | Unset = UNSET
+    hint: str | Unset = UNSET
+    link: str | Unset = UNSET
+    method: str | Unset = UNSET
+    methods: list[AuthorizeEventHarnessesItemMethodsItem] | Unset = UNSET
+    redirect: str | Unset = UNSET
+    skippable: bool | Unset = UNSET
+    terminal: list[str] | Unset = UNSET
+
+    @classmethod
+    def from_json(cls, value: JSON) -> AuthorizeEventHarnessesItem:
+        obj = _object(value)
+        return cls(
+            command=_req_null(obj, "command", _lists(_str)),
+            name=_req(obj, "name", _str),
+            state=_req(obj, "state", _str),
+            agents=_opt(obj, "agents", _lists(_str)),
+            error=_opt(obj, "error", _str),
+            hint=_opt(obj, "hint", _str),
+            link=_opt(obj, "link", _str),
+            method=_opt(obj, "method", _str),
+            methods=_opt(obj, "methods", _lists(AuthorizeEventHarnessesItemMethodsItem.from_json)),
+            redirect=_opt(obj, "redirect", _str),
+            skippable=_opt(obj, "skippable", _bool),
+            terminal=_opt(obj, "terminal", _lists(_str)),
+        )
+
+    def to_json(self) -> dict[str, JSON]:
+        out: dict[str, JSON] = {}
+        _assign(out, "command", self.command)
+        _assign(out, "name", self.name)
+        _assign(out, "state", self.state)
+        _assign(out, "agents", self.agents)
+        _assign(out, "error", self.error)
+        _assign(out, "hint", self.hint)
+        _assign(out, "link", self.link)
+        _assign(out, "method", self.method)
+        _assign(out, "methods", self.methods)
+        _assign(out, "redirect", self.redirect)
+        _assign(out, "skippable", self.skippable)
+        _assign(out, "terminal", self.terminal)
+        return out
+
+
+@dataclass(frozen=True, kw_only=True)
 class AuthorizeEventServersItem:
     name: str
     state: str
@@ -1231,6 +1310,8 @@ class AuthorizeEvent:
     servers: list[AuthorizeEventServersItem] | None
     event: Literal["authorize"] = "authorize"
     file: str | Unset = UNSET
+    harnesses: list[AuthorizeEventHarnessesItem] | Unset = UNSET
+    intake: str | Unset = UNSET
     step: str | Unset = UNSET
 
     @classmethod
@@ -1242,6 +1323,8 @@ class AuthorizeEvent:
             redirect=_req(obj, "redirect", _str),
             servers=_req_null(obj, "servers", _lists(AuthorizeEventServersItem.from_json)),
             file=_opt(obj, "file", _str),
+            harnesses=_opt(obj, "harnesses", _lists(AuthorizeEventHarnessesItem.from_json)),
+            intake=_opt(obj, "intake", _str),
             step=_opt(obj, "step", _str),
         )
 
@@ -1252,6 +1335,8 @@ class AuthorizeEvent:
         _assign(out, "servers", self.servers)
         _assign(out, "event", self.event)
         _assign(out, "file", self.file)
+        _assign(out, "harnesses", self.harnesses)
+        _assign(out, "intake", self.intake)
         _assign(out, "step", self.step)
         return out
 
@@ -2669,6 +2754,8 @@ class ContinueReply:
 class AuthorizeReplyAuthorize:
     action: str
     form: str
+    method: str | Unset = UNSET
+    text: str | Unset = UNSET
     url: str | Unset = UNSET
 
     @classmethod
@@ -2677,6 +2764,8 @@ class AuthorizeReplyAuthorize:
         return cls(
             action=_req(obj, "action", _str),
             form=_req(obj, "form", _str),
+            method=_opt(obj, "method", _str),
+            text=_opt(obj, "text", _str),
             url=_opt(obj, "url", _str),
         )
 
@@ -2684,6 +2773,8 @@ class AuthorizeReplyAuthorize:
         out: dict[str, JSON] = {}
         _assign(out, "action", self.action)
         _assign(out, "form", self.form)
+        _assign(out, "method", self.method)
+        _assign(out, "text", self.text)
         _assign(out, "url", self.url)
         return out
 

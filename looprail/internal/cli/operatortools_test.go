@@ -86,6 +86,25 @@ func TestOperatorToolsServesTheOperatorsTools(t *testing.T) {
 		if hasGit := slices.Contains(got, "git_status"); hasGit != git {
 			t.Errorf("git %v: the git tools are served: %v", git, hasGit)
 		}
+		// No tool answers an authorize form, of servers or of harnesses,
+		// nor hands a sign-in a paste or an input: only a person signs in.
+		for _, tool := range tools.Tools {
+			b, _ := json.Marshal(tool.InputSchema)
+			var schema struct {
+				Properties map[string]any `json:"properties"`
+			}
+			json.Unmarshal(b, &schema)
+			for _, key := range []string{"authorize", "form", "intake"} {
+				if _, ok := schema.Properties[key]; ok {
+					t.Errorf("the operator's tool %s takes %s", tool.Name, key)
+				}
+			}
+			for _, word := range []string{"authoriz", "login", "sign_in"} {
+				if strings.Contains(tool.Name, word) {
+					t.Errorf("the operator has the tool %s", tool.Name)
+				}
+			}
+		}
 		sess.Close()
 		select {
 		case c := <-code:

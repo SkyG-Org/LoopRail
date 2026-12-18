@@ -1,6 +1,7 @@
 // Package catalog validates looprail files and lists the looprails of a
 // project and of the home directory. looprail validate and list print what
-// it finds, and so do the MCP tools.
+// it finds, and so do the MCP tools. Where a looprail's logins stand it
+// reads from the grants and records kept, and it never starts a harness.
 package catalog
 
 import (
@@ -116,9 +117,11 @@ type Listed struct {
 	Errors      []LoadError    `json:"errors,omitempty"`
 	// Login is needed, may-need or signed-in for a looprail that names a
 	// server with auth, or runs one that does, and Servers those servers;
-	// Logins sets them (LRP-0046).
-	Login   string        `json:"login,omitempty"`
-	Servers []ServerLogin `json:"servers,omitempty"`
+	// Logins sets them (LRP-0046). It is needed too when the record of a
+	// harness of Harnesses, those its agents run on, says so.
+	Login     string         `json:"login,omitempty"`
+	Servers   []ServerLogin  `json:"servers,omitempty"`
+	Harnesses []HarnessLogin `json:"harnesses,omitempty"`
 
 	decls []spec.Input
 	file  *spec.File

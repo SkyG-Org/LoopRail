@@ -5,6 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -134,5 +138,168 @@ func TestTheSignInScreenIsLeftWhileAServerDoesNotAnswer(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatalf("%q did not leave the screen", key)
 		}
+	}
+}
+
+const (
+	harnessChoose = `{"event":"authorize","id":"authorize-harness-1","file":"triage.toml","servers":[],"redirect":"","intake":"http://127.0.0.1:9/i","harnesses":[{"name":"pi","command":["pi","--mode","acp"],"agents":["coder"],"state":"choose","skippable":true,"hint":"run pi /login","methods":[{"id":"browser","name":"Browser","description":"Signs in in a browser.","type":"agent"},{"id":"login","name":"Terminal login","type":"terminal","args":["/login"]}]},{"name":"grok","command":["grok"],"state":"pending"}]}`
+	harnessOpen   = `{"event":"authorize","id":"authorize-harness-1","file":"triage.toml","servers":[],"redirect":"","intake":"http://127.0.0.1:9/i","harnesses":[{"name":"pi","command":["pi","--mode","acp"],"agents":["coder"],"state":"open","method":"login","link":"https://login.example.com/device","terminal":["Open https://login.example.com/device","Code: ***"],"skippable":true,"hint":"run pi /login","methods":[{"id":"browser","name":"Browser","type":"agent"},{"id":"login","name":"Terminal login","type":"terminal","args":["/login"]}]},{"name":"grok","command":["grok"],"state":"pending"}]}`
+)
+
+// A form of harnesses shows the methods to pick from, then the link and
+// the terminal's last lines of the one picked, with the choices its state
+// allows.
+func TestTheHarnessSignInShowsItsMethodsThenItsTerminal(t *testing.T) {
+	d := drive(t, 140, `{"event":"run","state":"starting"}`, harnessChoose)
+	d.after(time.Second)
+	screen := d.screen()
+	for _, want := range []string{"Sign in to the agent harnesses of triage.toml · 0 of 2 done", "choose a method", "pi --mode acp", "Agents: coder",
+		"· Browser: Signs in in a browser.", "1  Sign in with Browser", "2  Sign in with Terminal login", "3  Skip pi: its agents run on another llm row",
+		"4  Start the sign-in again", "5  Cancel the run", "Outside looprail: run pi /login"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("the screen shows no %q:\n%s", want, screen)
+		}
+	}
+	d.feed(harnessOpen)
+	screen = d.screen()
+	for _, want := range []string{"Method: Terminal login", "1  Open this link in a browser and sign in", "https://login.example.com/device",
+		"│ Code: ***", "1  Open the link in this machine's browser", "2  Copy the link", "3  Type into the sign-in", "4  Sign in full screen in this terminal",
+		"5  Skip pi", "6  Start the sign-in again", "7  Cancel the run"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("once open the screen shows no %q:\n%s", want, screen)
+		}
+	}
+	if strings.Contains(screen, "Paste the address") {
+		t.Errorf("a sign-in with no redirect offers a paste:\n%s", screen)
+	}
+}
+
+// A method, a typed line and skip each answer the form, the typed line in a
+// field that shows stars and is empty once it is sent.
+func TestTheHarnessSignInIsAnsweredFromTheScreen(t *testing.T) {
+	start := `{"event":"run","state":"starting"}`
+	replies, _ := answering(t, []string{start, harnessChoose}, 1, press("2"))
+	if a := replies[0]["authorize"].(map[string]any); a["action"] != "method" || a["method"] != "login" || a["form"] != "authorize-harness-1" {
+		t.Errorf("the method reply %v", a)
+	}
+
+	// A typed line goes to the form's intake, and never into the replies,
+	// which take the skip after it.
+	typed := make(chan events.AuthorizeChoice, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var c events.AuthorizeChoice
+		json.NewDecoder(r.Body).Decode(&c)
+		typed <- c
+	}))
+	t.Cleanup(srv.Close)
+	open := strings.Replace(harnessOpen, "http://127.0.0.1:9/i", srv.URL+"/i", 1)
+	replies, _ = answering(t, []string{start, open}, 1, press("3"), typing("hunter2"), press("enter"), press("5"))
+	if len(replies) != 1 || replies[0]["authorize"].(map[string]any)["action"] != "skip" {
+		t.Errorf("the replies %v, want the skip alone", replies)
+	}
+	select {
+	case c := <-typed:
+		if c.Action != events.AuthorizeInput || c.Text != "hunter2" || c.Form != "authorize-harness-1" {
+			t.Errorf("the intake got %+v", c)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the intake got no input")
+	}
+
+	d := drive(t, 140, start, harnessOpen)
+	d.after(time.Second)
+	d.press("3", "h", "u", "n", "t", "e", "r", "2")
+	if screen := d.screen(); strings.Contains(screen, "hunter2") || !strings.Contains(screen, "*******") {
+		t.Errorf("the typed line shows in plain, or not as stars:\n%s", screen)
+	}
+	l := d.requests().authList(d.run.Requests[0])
+	move, _ := l.key(press("enter"))
+	if move.text != "hunter2" || l.input.Value() != "" || l.typing {
+		t.Errorf("Enter gave %q and left %q in the field", move.text, l.input.Value())
+	}
+}
+
+// The full-screen sign-in runs the first word of the harness's command,
+// then the arguments of its terminal method, and only for a terminal
+// method that runs or failed.
+func TestTheFullScreenSignInRunsTheTerminalMethod(t *testing.T) {
+	var form events.Authorize
+	if err := json.Unmarshal([]byte(harnessOpen), &form); err != nil {
+		t.Fatal(err)
+	}
+	h := form.Harnesses[0]
+	if got := fullScreenArgv(h); !slices.Equal(got, []string{"pi", "/login"}) {
+		t.Errorf("the argv %q", got)
+	}
+	h.Method = "browser"
+	if got := fullScreenArgv(h); got != nil {
+		t.Errorf("an agent method runs %q", got)
+	}
+	h.Method, h.State = "login", events.AuthorizePending
+	if got := fullScreenArgv(h); got != nil {
+		t.Errorf("a pending harness runs %q", got)
+	}
+
+	// Back from the full screen, the form is answered with retry.
+	var ran []string
+	full := fullScreen
+	fullScreen = func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
+		ran = c.Args
+		return func() tea.Msg { return done(nil) }
+	}
+	t.Cleanup(func() { fullScreen = full })
+	replies, _ := answering(t, []string{`{"event":"run","state":"starting"}`, harnessOpen}, 1, press("4"))
+	if !slices.Equal(ran, []string{"pi", "/login"}) || replies[0]["authorize"].(map[string]any)["action"] != "retry" {
+		t.Errorf("the full screen ran %q and answered %v", ran, replies)
+	}
+}
+
+// The sign-in screen of no run hands a line typed into a harness's sign-in
+// to the form's intake, never to the form's answers.
+func TestTheSignInScreenOfNoRunTypesIntoTheIntake(t *testing.T) {
+	got := make(chan events.AuthorizeChoice, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var c events.AuthorizeChoice
+		json.NewDecoder(r.Body).Decode(&c)
+		got <- c
+	}))
+	t.Cleanup(srv.Close)
+	var form events.Authorize
+	if err := json.Unmarshal([]byte(harnessOpen), &form); err != nil {
+		t.Fatal(err)
+	}
+	form.Intake = srv.URL + "/i"
+	m := &signIn{title: "Sign in to pi", pane: newRequestsPane()}
+	answers := make(chan events.AuthorizeChoice, 1)
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m.Update(signInForm{form: form, answers: answers})
+	if screen := m.View(); !strings.Contains(screen, "· 0 of 2 done") {
+		t.Errorf("the title says not how many harnesses are done:\n%s", screen)
+	}
+	m.Update(press("3"))
+	m.Update(press("q"))
+	if m.left {
+		t.Fatal("q in the field left the screen")
+	}
+	_, cmd := m.Update(press("enter"))
+	if cmd == nil {
+		t.Fatal("the input did nothing")
+	}
+	m.Update(cmd())
+	select {
+	case c := <-got:
+		if c.Form != form.ID || c.Action != events.AuthorizeInput || c.Text != "q" {
+			t.Errorf("the intake got %+v", c)
+		}
+	default:
+		t.Error("the intake got nothing")
+	}
+	select {
+	case c := <-answers:
+		t.Errorf("the input went to the form's answers: %+v", c)
+	default:
+	}
+	if noted := m.pane.noted[form.ID]; noted != "Looprail typed it into the sign-in." {
+		t.Errorf("the screen notes %q", noted)
 	}
 }

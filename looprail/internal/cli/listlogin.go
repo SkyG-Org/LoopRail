@@ -10,6 +10,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/harnessauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/mcpauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
@@ -17,21 +18,25 @@ import (
 )
 
 // The sign-in of looprail list (LRP-0046): l on a row whose looprail names
-// a server with auth with no grant signs in to its servers in a screen of
-// its own, asking first, in the run form, for any input a server's address
-// needs, and runs no step. The list then comes back, its marks read again.
+// a server with auth with no grant, or runs on a harness whose record says
+// it needs a sign-in, signs in to its servers and then its harnesses in a
+// screen of its own, asking first, in the run form, for any input a
+// server's address needs, and runs no step. The list then comes back, its
+// marks read again.
 
-// loginWords say where a server stands, as the opened row lists it.
+// loginWords say where a server or a harness stands, as the opened row
+// lists it.
 var loginWords = map[string]string{
 	catalog.LoginNeeded:   "needs login",
 	catalog.LoginMayNeed:  "may need login",
 	catalog.LoginSignedIn: "signed in",
+	catalog.LoginUnknown:  "not checked",
 }
 
-// loginLines lead an opened row whose looprail names a server with auth:
-// each server and where it stands.
+// loginLines lead an opened row whose looprail names a server with auth,
+// or runs agents: each server and each harness, and where it stands.
 func (v listView) loginLines(e listEntry, width int) []string {
-	if len(e.Servers) == 0 {
+	if len(e.Servers) == 0 && len(e.Harnesses) == 0 {
 		return nil
 	}
 	var parts []string
@@ -46,9 +51,20 @@ func (v listView) loginLines(e listEntry, width int) []string {
 		}
 		parts = append(parts, part+" ("+where+") "+loginWords[s.Login])
 	}
-	lead := v.strong(ui.Yellow, "! login ")
-	if e.Login == catalog.LoginSignedIn {
-		lead = v.strong(ui.Good, "✓ login ")
+	for _, h := range e.Harnesses {
+		part := "harness " + h.Name
+		if h.Step != "" {
+			part = h.Step + "/" + part
+		}
+		if len(h.Agents) > 0 {
+			part += " (agent " + strings.Join(h.Agents, ", ") + ")"
+		}
+		parts = append(parts, part+" "+loginWords[h.Login])
+	}
+	needs := e.Login == catalog.LoginNeeded || e.Login == catalog.LoginMayNeed
+	lead := v.strong(ui.Good, "✓ login ")
+	if needs {
+		lead = v.strong(ui.Yellow, "! login ")
 	}
 	var out []string
 	for i, l := range wordWrap(strings.Join(parts, " · "), width-8) {
@@ -58,7 +74,7 @@ func (v listView) loginLines(e listEntry, width int) []string {
 		}
 		out = append(out, "        "+l)
 	}
-	if e.Login != catalog.LoginSignedIn {
+	if needs {
 		out = append(out, v.out.Faint("        l signs in now, and runs no step."))
 	}
 	return out
@@ -103,7 +119,7 @@ func (v *listView) startLogin() {
 		return
 	}
 	if e.Errors != nil || e.Login == "" || e.Login == catalog.LoginSignedIn {
-		v.note = e.Name + " needs no login: it names no MCP server with auth that has no grant."
+		v.note = e.Name + " needs no login: it names no MCP server with auth that has no grant, and no harness of it was found to need one. looprail login " + e.Name + " checks its harnesses."
 		return
 	}
 	if addressFromInputs(e) {
@@ -134,7 +150,8 @@ type signing struct {
 }
 
 // signInListed signs in to the servers of the looprail s names that have
-// no grant, on a screen of its own, and says what came of it.
+// no grant, then to its harnesses that need a sign-in, on a screen of its
+// own, and says what came of it.
 func signInListed(ctx context.Context, env environ, project string, s signing, in, out *os.File) string {
 	f, errs := catalog.LoadAll(s.entry.File, project)
 	if errs != nil {
@@ -148,21 +165,50 @@ func signInListed(ctx context.Context, env environ, project string, s signing, i
 	if len(unknown) > 0 {
 		after = " " + strings.Join(unknown, ", ") + " take their address from what the run gives them, so the run signs in to them."
 	}
-	if len(servers) == 0 {
+	hs := fileHarnesses(f)
+	if len(servers) == 0 && len(hs) == 0 {
 		return "Nothing to sign in to from the list:" + after
 	}
-	err = tui.SignIn(ctx, "Sign in to the MCP servers of "+s.entry.Name, in, out, func(ctx context.Context, ask mcpauth.Asker) error {
-		_, err := mcpauth.Open(ctx, servers, mcpauth.Options{Store: env.grants(), Ask: ask, File: s.entry.File})
-		return err
+	what := "the MCP servers and harnesses"
+	switch {
+	case len(hs) == 0:
+		what = "the MCP servers"
+	case len(servers) == 0:
+		what = "the harnesses"
+	}
+	err = tui.SignIn(ctx, "Sign in to "+what+" of "+s.entry.Name, in, out, func(ctx context.Context, ask mcpauth.Asker) error {
+		if len(servers) > 0 {
+			if _, err := mcpauth.Open(ctx, servers, mcpauth.Options{Store: env.grants(), Ask: ask, File: s.entry.File}); err != nil {
+				return err
+			}
+		}
+		if len(hs) == 0 {
+			return nil
+		}
+		return signInNeeded(ctx, harnessauth.New(harnessauth.Options{Store: env.harnessRecords(), Ask: ask, File: s.entry.File, Env: env.vars, Cwd: project}), hs)
 	})
 	switch {
 	case err == nil:
-		return "Signed in to the servers of " + s.entry.Name + "." + after
+		return "Signed in to " + what + " of " + s.entry.Name + "." + after
 	case errors.Is(err, mcpauth.ErrDeclined):
-		return "The sign-in to the servers of " + s.entry.Name + " was cancelled."
+		return "The sign-in to " + what + " of " + s.entry.Name + " was cancelled."
 	default:
 		return "Not signed in: " + err.Error()
 	}
+}
+
+// signInNeeded checks each of hs, and signs in to those that need it.
+func signInNeeded(ctx context.Context, s *harnessauth.Session, hs []harnessauth.Harness) error {
+	var need []harnessauth.Harness
+	for _, st := range s.Check(ctx, hs) {
+		if st.State == harnessauth.StateNeeded {
+			need = append(need, st.Harness)
+		}
+	}
+	if len(need) == 0 {
+		return nil
+	}
+	return s.SignIn(ctx, need, "")
 }
 
 // listServers are the servers with auth of f, with inputs, and those of

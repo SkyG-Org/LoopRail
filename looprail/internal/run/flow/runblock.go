@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/harnessauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -41,6 +42,9 @@ type runBlock struct {
 	// authDir and redirect are the run's, which the looprail's runs sign
 	// in with.
 	authDir, redirect string
+	// harnesses are the run's checks and sign-ins of agent harnesses,
+	// which the looprail's runs share.
+	harnesses *harnessauth.Session
 }
 
 func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
@@ -79,7 +83,7 @@ func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
 		Front: prefixed{f: b.front, prefix: prefix + "/", looped: looped + "/", tally: b.tally, rec: b.rec, dir: engine.InRunDir(t.RunDir, dir)}, Output: b.output, Slots: b.slots, KindSlots: b.kinds, Gate: b.gate, Tally: b.tally,
 		Pool: t.Pool, Within: append(slices.Clone(t.Within), place), runners: b.runners, track: b.track, Gone: b.gone, Report: &report,
 		operator: op, child: true, tmpdirs: t.Tmpdirs, Unattended: b.nobody != nil, NoSignIn: b.noSignIn, nobody: b.nobody.under(prefix + "/"),
-		AuthDir: b.authDir, redirect: b.redirect,
+		AuthDir: b.authDir, redirect: b.redirect, harnesses: b.harnesses,
 	})
 	if err != nil {
 		return engine.Result{Err: fmt.Errorf("%s: %w", s.Looprail, err)}

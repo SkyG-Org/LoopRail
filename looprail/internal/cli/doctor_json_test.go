@@ -72,7 +72,7 @@ func wantKeys(t *testing.T, what string, m map[string]any, required, optional []
 var (
 	reportKeys   = []string{"version", "ok", "exit", "harnesses", "steps", "named_agents", "providers", "nix", "config"}
 	harnessKeys  = []string{"command", "found", "ok", "models"}
-	harnessOpt   = []string{"path", "error", "name", "version", "default_model"}
+	harnessOpt   = []string{"path", "error", "name", "version", "default_model", "auth_methods"}
 	stepKeys     = []string{"step", "kind", "model", "env", "ok"}
 	stepOpt      = []string{"description", "agent", "llm", "command", "provider", "pinned", "error"}
 	agentKeys    = []string{"name", "lifetime", "steps", "llm", "ok"}

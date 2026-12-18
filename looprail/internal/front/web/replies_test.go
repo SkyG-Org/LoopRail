@@ -974,3 +974,44 @@ func TestTheSignInIsAnAuthorizeReply(t *testing.T) {
 		t.Errorf("the paste: %d %v", p.code, p.body)
 	}
 }
+
+// A form of harnesses takes method with a method's id, input with the
+// text typed and skip, each an authorize reply that names the form. The
+// input's text goes in the reply, which rundir.AppendReply hands to the
+// form's intake and keeps out of the run folder.
+func TestTheHarnessSignInTakesMethodInputAndSkip(t *testing.T) {
+	a := attachTo(t, t.TempDir())
+	form := events.Authorize{Event: "authorize", ID: "authorize-harness-1", Servers: []events.AuthorizeServer{}, Intake: "http://127.0.0.1:33419/intake",
+		Harnesses: []events.AuthorizeHarness{{Name: "pi", Command: []string{"pi", "--acp"}, State: events.AuthorizeChoose, Skippable: true,
+			Methods: []events.AuthorizeMethod{{ID: "login", Name: "Log in", Type: events.MethodTerminal, Args: []string{"login"}}}}}}
+	a.feed(t, events.Run{Event: "run", State: events.RunStarting}, form)
+	if p := answer(t, a.post("answer", `{"id":"authorize-harness-1","authorize":{"action":"method"}}`, nil)); p.code != http.StatusBadRequest || a.replied() != 0 {
+		t.Errorf("a method with no id: %d %v", p.code, p.body)
+	}
+	got := a.post("answer", `{"id":"authorize-harness-1","authorize":{"action":"method","method":" login "}}`, nil)
+	if r := a.reply(t, 1)["authorize"].(map[string]any); r["form"] != "authorize-harness-1" || r["action"] != "method" || r["method"] != "login" {
+		t.Errorf("the method reply %v", r)
+	}
+	form.Harnesses[0].State, form.Harnesses[0].Method, form.Harnesses[0].Terminal = events.AuthorizeOpen, "login", []string{"Email:"}
+	a.feed(t, form)
+	if p := answer(t, got); p.code != http.StatusOK {
+		t.Errorf("the method: %d %v", p.code, p.body)
+	}
+	got = a.post("answer", `{"id":"authorize-harness-1","authorize":{"action":"input","text":"me@example.com"}}`, nil)
+	if r := a.reply(t, 2)["authorize"].(map[string]any); r["action"] != "input" || r["text"] != "me@example.com" || r["method"] != nil {
+		t.Errorf("the input reply %v", r)
+	}
+	form.Harnesses[0].Terminal = []string{"Email: ***", "Code:"}
+	a.feed(t, form)
+	if p := answer(t, got); p.code != http.StatusOK {
+		t.Errorf("the input: %d %v", p.code, p.body)
+	}
+	got = a.post("answer", `{"id":"authorize-harness-1","authorize":{"action":"skip","text":"ignored"}}`, nil)
+	if r := a.reply(t, 3)["authorize"].(map[string]any); r["action"] != "skip" || r["text"] != nil {
+		t.Errorf("the skip reply %v", r)
+	}
+	a.feed(t, events.Closed{Event: "closed", ID: "authorize-harness-1"})
+	if p := answer(t, got); p.code != http.StatusOK {
+		t.Errorf("the skip: %d %v", p.code, p.body)
+	}
+}

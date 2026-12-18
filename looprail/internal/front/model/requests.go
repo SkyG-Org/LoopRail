@@ -72,7 +72,8 @@ type Request struct {
 	Finished []string
 	Why      string
 	// Authorize is the sign-in form (LRP-0046), as its latest event has
-	// it. Its ID is the form's.
+	// it: of MCP servers, or of agent harnesses, whose entries it carries
+	// whole. Its ID is the form's.
 	Authorize *events.Authorize
 
 	// at is the status the question's step, or item, had when it was

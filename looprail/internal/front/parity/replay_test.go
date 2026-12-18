@@ -21,6 +21,7 @@ import (
 	"github.com/charmbracelet/x/exp/teatest"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
@@ -52,12 +53,12 @@ type shown map[string]map[string][]string
 // events, said as name, and the records its logs held then, up to the
 // record of its asked-th question, or all of them when asked is 0.
 // designed says the design came by then, offer that the offer to update
-// the files waits, and taken that the confirmation came after the offer,
-// or the run ran, which closed it.
+// the files waits, taken that the confirmation came after the offer, or
+// the run ran, which closed it, and form that a sign-in form waits.
 type cut struct {
-	name                   string
-	lines, asked           int
-	designed, offer, taken bool
+	name                         string
+	lines, asked                 int
+	designed, offer, taken, form bool
 }
 
 // fixtureNames are the recorded runs.
@@ -84,8 +85,9 @@ func eventLines(t *testing.T, fixture string) [][]byte {
 
 // cuts are where the replay of the lines stops: while the offer to update
 // the files waits, as its last revision has it, where it was taken, while
-// each question waits, as its last revision before it closed has it, and
-// at the end, unless a cut before stops there.
+// each question waits, as its last revision before it closed has it, while
+// a sign-in form waits, at each of its revisions, as its harnesses and
+// servers change state, and at the end, unless a cut before stops there.
 func cuts(t *testing.T, lines [][]byte) []cut {
 	t.Helper()
 	type waits struct {
@@ -94,6 +96,7 @@ func cuts(t *testing.T, lines [][]byte) []cut {
 		closed       bool
 	}
 	var open []*waits
+	var forms []cut
 	asked := 0
 	// design is the line of the first design, offer that of the offer's
 	// last revision, and taken the first line after it that answers it:
@@ -129,6 +132,8 @@ func cuts(t *testing.T, lines [][]byte) []cut {
 			if w := open[j]; !w.closed {
 				w.lines, w.asked = i+1, asked
 			}
+		case *events.Authorize:
+			forms = append(forms, cut{name: "while " + ev.ID + " waits, revision " + strconv.Itoa(len(forms)+1), lines: i + 1, asked: asked, form: true})
 		case *events.Closed:
 			for _, w := range open {
 				if w.id == ev.ID {
@@ -151,6 +156,9 @@ func cuts(t *testing.T, lines [][]byte) []cut {
 	}
 	for _, w := range open {
 		out = append(out, at(cut{name: "while " + w.id + " waits", lines: w.lines, asked: w.asked}))
+	}
+	for _, f := range forms {
+		out = append(out, at(f))
 	}
 	if slices.ContainsFunc(out, func(c cut) bool { return c.lines == len(lines) }) {
 		return out
@@ -292,8 +300,9 @@ func differences(els []element, page, screen shown) []string {
 
 // Each recorded run, replayed into the page and into the TUI, shows the
 // same facts in each element and its pane: while its offer to update the
-// files waits, once it was taken, while each of its questions waits, and
-// at its end. The offer shows in both while it waits, and in neither once
+// files waits, once it was taken, while each of its questions waits, at
+// each revision of a sign-in form, which shows as a request, and at its
+// end. The offer shows in both while it waits, and in neither once
 // the design came and the confirmation, or the run, answered it.
 func TestTheSameRunShowsTheSameFacts(t *testing.T) {
 	browsertest.Chromium(t)
@@ -320,6 +329,9 @@ func TestTheSameRunShowsTheSameFacts(t *testing.T) {
 					}
 					if c.taken && (len(offered[0]) > 0 || len(offered[1]) > 0) {
 						t.Errorf("the offer to update the files still shows once it was taken: the page %q, the TUI %q", offered[0], offered[1])
+					}
+					if c.form && !slices.Contains(screen["requests"]["requests"], model.KindAuthorize) {
+						t.Errorf("the sign-in form shows as no request: the TUI %q", screen["requests"]["requests"])
 					}
 					for _, d := range differences(els, page, screen) {
 						t.Error(d)
@@ -486,7 +498,7 @@ var (
 	runsShape  = regexp.MustCompile(`^(\d+) runs$`)
 	foldShape  = regexp.MustCompile(`^[+-] (\d+ .+)$`)
 	tryShape   = regexp.MustCompile(`^try \d+$`)
-	titleShape = regexp.MustCompile(`^(?:> |  )?(?:Step (\S+) (failed|asks)|(The run needs its inputs)|(Continue from the checkpoint\?)|(The checkpoint does not match the looprail)|(The run ended: finish the operator's queued turns\?)|(Review the run before it starts))$`)
+	titleShape = regexp.MustCompile(`^(?:> |  )?(?:Step (\S+) (failed|asks)|(The run needs its inputs)|(Continue from the checkpoint\?)|(The checkpoint does not match the looprail)|(The run ended: finish the operator's queued turns\?)|(Review the run before it starts)|(Sign in to the (?:MCP servers|agent harnesses)\b.*))$`)
 	// choiceShape is a row of a choice list: its number, then its label,
 	// the operator's recommendation starred.
 	choiceShape = regexp.MustCompile(`^(?:▸| ) (\d)  (?:★ )?(.+?)…?$`)
@@ -582,6 +594,8 @@ var screenReaders = map[string]func(rows []string) []string{
 				out = append(out, "operator")
 			case m[7] != "":
 				out = append(out, "confirm")
+			case m[8] != "":
+				out = append(out, "authorize")
 			}
 		}
 		return out

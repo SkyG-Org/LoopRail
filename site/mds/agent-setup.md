@@ -6,7 +6,7 @@ This page covers what looprail needs of each agent backend it can prompt: the pr
 
 - An `agent` or `agent-gate` [step](glossary.md#step) names a [named agent](glossary.md#named-agent), `agent = { name = "<name>" }`, and the agent's `[[agents.<name>.llm]]` rows name its backend. [Agents](../../docs/LRPS/agents.md) sets this out.
 - A `provider` is a name looprail resolves to a [harness](glossary.md#harness) it starts and talks [ACP](glossary.md#acp) to. looprail calls no backend itself.
-- Login, keys and accounts are each tool's own. Set them up with the tool before a run; the file never holds a key.
+- Login, keys and accounts are each tool's own, and the file never holds a key. A run asks you to sign in to a harness that needs it, through the form, and [`looprail login`](harness-sign-in.md#looprail-login) signs in with no step run, as [Signing in to agent harnesses](harness-sign-in.md) says.
 - `looprail doctor <looprail>` starts each harness and model the file names, as [Checking with doctor](#checking-with-doctor) says. It opens a session and sets the model and `config`, but sends no prompt, so an account with no usage left still passes. `looprail doctor` with no file lists the models each harness offers.
 - To check every backend below at once, run the [`hello-providers`](examples.md#hello-providers) example. It has each one write a file and read it back, and reports which passed, failed or were skipped. A backend added to this page needs a row and a step in it, or its test fails.
 - **When a provider fails.** A usage limit, or an API error with a 4xx or 5xx status, moves a named agent to its next llm row in the same step, and no one is asked. That covers a paused model or a server error, whatever the message says, as [Sessions](../../docs/LRPS/agents.md#sessions) says.
@@ -80,7 +80,7 @@ Without `--json`, doctor prints a checklist:
 
 | The harness's error | The line says | Its fix |
 | ------------------- | ------------- | ------- |
-| `{"code":-32000,...}`, or `Authentication required` alone or as a JSON-RPC message | not signed in | `claude auth login`, `codex login`, `grok login` or `goose configure` |
+| ACP's `auth_required`, `{"code":-32000,...}`, or `Authentication required` | not signed in | `looprail login <provider>`, or `looprail login -- <command>` for a `command` row |
 | `Configuration value not found: GOOSE_PROVIDER` | no provider set | `goose configure` |
 | Not on `PATH` | not installed | None: with no looprail, a skip |
 | No answer within 2 minutes | no answer within 2m0s | `looprail doctor --verbose` |
@@ -88,7 +88,8 @@ Without `--json`, doctor prints a checklist:
 
 `--json` prints the same checks as one object:
 
-- `harnesses` lists the built-in providers, then each harness the file names.
+- `harnesses` lists the built-in providers, then each harness the file names. Each has `auth_methods`, the ways it advertised to sign in, once it started.
+- Each harness it starts leaves a record of whether it was signed in, which `looprail list` reads, as [What looprail keeps](harness-sign-in.md#what-looprail-keeps) says.
 - A step that names an agent has `agent`, and once a row starts, `llm`, its index, and `pinned`, the Claude version it runs on.
 - `named_agents` lists each named agent by name, with `lifetime`, `steps` (as `--set` names them, `run/fix` for a child's step), `ok`, `error`, and `row`, the row its first step starts on.
 - Its `llm` lists every row, `--set` applied: `index`, `provider`, `model`, `pinned`, `command` (the harness it resolves to), `config`, `checked`, `ok`, `error` and `note`.

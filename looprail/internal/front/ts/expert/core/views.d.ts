@@ -646,6 +646,42 @@ interface LooprailAuthorize {
   step?: string;
   redirect: string;
   servers: LooprailAuthorizeServer[];
+  // harnesses are the agent harnesses to sign in to, on a form of
+  // harnesses, whose servers is empty; intake takes its pastes and inputs.
+  harnesses?: LooprailAuthorizeHarness[];
+  intake?: string;
+}
+
+// LooprailAuthorizeHarness is one agent harness of the sign-in form. state
+// is pending, waiting, choose, open, failed, signed-in or skipped; method
+// is the id of the method it signs in with, link the address to open once
+// it gave one, redirect the address that link's browser comes back to,
+// terminal the last lines a terminal method printed, and error why it
+// failed, or what it waits for.
+interface LooprailAuthorizeHarness {
+  name: string;
+  command: string[];
+  agents?: string[];
+  state: string;
+  methods?: LooprailAuthorizeMethod[];
+  method?: string;
+  link?: string;
+  redirect?: string;
+  terminal?: string[];
+  hint?: string;
+  skippable?: boolean;
+  error?: string;
+}
+
+// LooprailAuthorizeMethod is one way a harness signs in: type agent, where
+// the harness signs in itself, or terminal, where looprail runs its login
+// command, args after the first word of the harness's command.
+interface LooprailAuthorizeMethod {
+  id: string;
+  name: string;
+  description?: string;
+  type: string;
+  args?: string[];
 }
 
 // LooprailAuthorizeServer is one server of the sign-in form. state is

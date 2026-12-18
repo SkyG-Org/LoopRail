@@ -29,7 +29,7 @@ func init() {
 			"Enter opens the run form in the row: the inputs, checked against their schemas, the run mode and --unattended. It shows the looprail run command it starts, and a run started detached comes back.",
 			"Ctrl-O opens the overrides of one run: pin an agent's or a decision model's model, limits, an agent step's idle_limit and env, notify, --migrate and --dir. A secret env goes through a pipe.",
 			"A file that does not load is listed with its errors and cannot start, and list still exits 0. A name more than one file has is marked as a clash, and starts by its path.",
-			"A looprail with an MCP server to sign in to says needs login or may need login, and l on its row signs in. --json gives each input as a --std inputs field, and such a looprail's login.",
+			"A looprail with an MCP server to sign in to, or a harness found not signed in, says needs login or may need login; l signs in. --json gives each input as a --std inputs field, its login and harnesses.",
 		},
 		values:     map[string]value{"project": {complete: completeFolder}, "dir": {complete: completeFolder}},
 		deprecated: []string{"dir"},
@@ -83,7 +83,7 @@ func listCmd(c *call) int {
 		errOut.Error(err.Error())
 		return 2
 	}
-	res.Logins(env.grants(), env.lookup)
+	res.Logins(env.grants(), env.harnessRecords(), env.lookup)
 	if o.asJSON {
 		stdout.Write(res.JSON())
 		return 0
@@ -176,7 +176,7 @@ func shortPath(file, project, home string) string {
 // screen draws on the terminal out, and errOut writes errors.
 func browseLooprails(ctx context.Context, env environ, project, home string, global bool, screen *ui.Out, in, out *os.File, errOut *ui.Out) int {
 	stderr := errOut.W
-	mark := func(res *catalog.Listing) { res.Logins(env.grants(), env.lookup) }
+	mark := func(res *catalog.Listing) { res.Logins(env.grants(), env.harnessRecords(), env.lookup) }
 	load := func() ([]listEntry, []catalog.Clash, error) { return loadLooprails(project, home, global, mark) }
 	v := newListView(project, home, global, screen, load)
 	acts := listActs{

@@ -48,6 +48,11 @@ var tuiConsumer = Consumer{
 		"authorize", "authorize.event", "authorize.id", "authorize.file", "authorize.step", "authorize.servers", "authorize.servers.name",
 		"authorize.servers.url", "authorize.servers.issuer", "authorize.servers.scopes", "authorize.servers.state", "authorize.servers.link",
 		"authorize.servers.error",
+		"authorize.harnesses", "authorize.harnesses.name", "authorize.harnesses.command", "authorize.harnesses.agents",
+		"authorize.harnesses.state", "authorize.harnesses.methods", "authorize.harnesses.methods.id", "authorize.harnesses.methods.name",
+		"authorize.harnesses.methods.description", "authorize.harnesses.methods.type", "authorize.harnesses.methods.args",
+		"authorize.harnesses.method", "authorize.harnesses.link", "authorize.harnesses.redirect", "authorize.harnesses.terminal",
+		"authorize.harnesses.hint", "authorize.harnesses.skippable", "authorize.harnesses.error",
 
 		"proceed", "proceed.event", "proceed.dir", "proceed.why",
 
@@ -122,6 +127,7 @@ var tuiConsumer = Consumer{
 		"design.steps.state_file": "the TUI shows no state yet, so it says nothing of the state file a step gets",
 		"design.steps.max_loops":  "the TUI says which run or loop a step is on, not how many it may make",
 		"authorize.redirect":      "the sign-in screen says to come back to it; the redirect address is where looprail listens for the browser itself",
+		"authorize.intake":        "the screen appends a harness's paste or input to the run's replies, which rundir hands to the intake; only the sign-in screen of no run posts to it itself",
 		"design.agents.files":     "the Setup view shows each agent's lifetime and llm rows, not the files it is given",
 
 		"run.title_by": "the TUI shows the title, whoever set it",

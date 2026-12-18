@@ -48,3 +48,9 @@ exempt = [
     keep = "supervisor.Run is the MCP server's Facts, declared there so the server reaches no run package"
   },
 ]
+
+[[rule]]
+name = "harness-sign-in-imports-no-run-or-front-end"
+from = ["internal/harnessauth", "internal/procpty"]
+deny = ["internal/run/...", "internal/front/..."]
+why = "a harness's sign-in is driven by the runner, the front ends and looprail login alike, so it asks through mcpauth.Asker and reaches none of them"

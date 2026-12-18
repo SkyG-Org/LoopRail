@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/fsx"
+	"github.com/SkyG-Org/Looprail/looprail/internal/harnessauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/mcpauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
@@ -551,54 +552,68 @@ func (w *waker) close() error {
 
 // deliverPasted hands the address a browser ended on, which an authorize
 // reply pastes, to the redirect address of the form it answers, where the
-// run's sign-in waits for it (LRP-0046). delivered says it was a paste with
-// an address, which then goes no further: the address holds a code, which
-// the run folder never keeps, and the form it ended has no answer to take.
-// Only a paste delivers: another action that carries an address is refused,
-// so it is neither taken for a paste nor kept with its address.
+// run's sign-in waits for it (LRP-0046); or, on a form of harnesses, a
+// paste or an input to the form's intake. delivered says it was such a
+// reply, which then goes no further: the address holds a code, and an
+// input what a harness asked for, which the run folder never keeps, and
+// the form it ended has no answer to take. Only a paste delivers an
+// address and only an input a text: another action that carries one is
+// refused, so it is neither taken for one nor kept with it.
 func deliverPasted(dir string, fields map[string]json.RawMessage) (delivered bool, err error) {
 	raw, ok := fields["authorize"]
 	if !ok {
 		return false, nil
 	}
 	var c events.AuthorizeChoice
-	if json.Unmarshal(raw, &c) != nil || c.URL == "" {
+	if json.Unmarshal(raw, &c) != nil || c.URL == "" && c.Text == "" {
 		return false, nil
 	}
-	if c.Action != events.AuthorizePaste {
+	if c.URL != "" && c.Action != events.AuthorizePaste {
 		return false, fmt.Errorf("authorize.url goes only with the action %s, not %q", events.AuthorizePaste, c.Action)
 	}
-	redirect, err := formRedirect(dir, c.Form)
+	if c.Text != "" && c.Action != events.AuthorizeInput {
+		return false, fmt.Errorf("authorize.text goes only with the action %s, not %q", events.AuthorizeInput, c.Action)
+	}
+	if r := c.Check(); r != nil {
+		return false, r
+	}
+	form, err := openForm(dir, c.Form)
 	if err != nil {
 		return false, err
 	}
-	return true, mcpauth.Deliver(context.Background(), redirect, c.URL)
+	if form.Intake != "" {
+		return true, harnessauth.Deliver(context.Background(), form.Intake, c)
+	}
+	if c.Action != events.AuthorizePaste {
+		return false, errors.New("authorize.text goes only to a form of harnesses")
+	}
+	return true, mcpauth.Deliver(context.Background(), form.Redirect, c.URL)
 }
 
-// formRedirect is the redirect address of the authorize form id that the
-// run in dir shows, the newest of that id.
-func formRedirect(dir, id string) (string, error) {
+// openForm is the authorize form id that the run in dir shows, the newest
+// of that id.
+func openForm(dir, id string) (events.Authorize, error) {
 	r := ReadEvents(dir, func() bool { return false })
 	defer r.Close()
-	redirect := ""
+	var found events.Authorize
 	for {
 		line, err := r.Next(context.Background())
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return "", err
+			return found, err
 		}
 		if !bytes.Contains(line, []byte(`"authorize"`)) {
 			continue
 		}
 		var form events.Authorize
 		if json.Unmarshal(line, &form) == nil && form.Event == "authorize" && form.ID == id {
-			redirect = form.Redirect
+			found = form
 		}
 	}
-	if redirect == "" {
-		return "", errors.New("the run shows no sign-in form " + id)
+	if found.Redirect == "" && found.Intake == "" {
+		return found, errors.New("the run shows no sign-in form " + id)
 	}
-	return redirect, nil
+	return found, nil
 }

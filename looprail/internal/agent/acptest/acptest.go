@@ -91,6 +91,10 @@ type options struct {
 	hang          bool
 	play          string
 	sessions      string
+	authFile      string
+	authMethods   string
+	authOnPrompt  bool
+	terminalLogin bool
 }
 
 type agent struct {
@@ -258,7 +262,11 @@ func serve(args []string) int {
 	var opt options
 	fs := flag.NewFlagSet(marker, flag.ContinueOnError)
 	fs.StringVar(&opt.models, "models", "", "comma-separated models offered")
-	fs.BoolVar(&opt.authRequired, "auth-required", false, "refuse session/new with ACP's auth_required error, as a harness that is not logged in does")
+	fs.BoolVar(&opt.authRequired, "auth-required", false, "refuse session/new with ACP's auth_required error, as a harness that is not logged in does, unless -auth-file exists")
+	fs.BoolVar(&opt.authOnPrompt, "auth-on-prompt", false, "refuse each prompt with ACP's auth_required error unless -auth-file exists, as a harness that only refuses at the prompt does")
+	fs.StringVar(&opt.authFile, "auth-file", "", "the file a sign-in creates and logout removes, which stands for the harness's own credentials; it advertises logout")
+	fs.StringVar(&opt.authMethods, "auth-methods", "", "comma-separated sign-in methods to advertise: browser, device, terminal or noop, as AuthBrowser says")
+	fs.BoolVar(&opt.terminalLogin, "terminal-login", false, "run as the terminal sign-in: ask for a code and create -auth-file")
 	fs.BoolVar(&opt.noApply, "no-apply", false, "accept set_config_option but keep the model")
 	fs.StringVar(&opt.reply, "reply", "", "the final message")
 	fs.StringVar(&opt.failoverReply, "failover-reply", "", "the final message when the prompt tells of a failure")
@@ -279,8 +287,8 @@ func serve(args []string) int {
 	fs.StringVar(&opt.prompts, "prompts", "", "append each prompt to this file")
 	fs.StringVar(&opt.replies, "replies", "", "the final message of each call in turn, split by ReplySeparator; the last one repeats")
 	fs.StringVar(&opt.calls, "calls", "", "count the calls in this file, for -replies")
-	fs.StringVar(&opt.envFile, "env-file", "", "write the environment it was started with to this file, one KEY=value per line")
-	fs.StringVar(&opt.argvFile, "argv-file", "", "write the arguments it was started with to this file, one a line")
+	fs.StringVar(&opt.envFile, "env-file", "", "write the environment it was started with to this file, one KEY=value per line, once initialize shows a session's start and not a check of its sign-in")
+	fs.StringVar(&opt.argvFile, "argv-file", "", "write the arguments it was started with to this file, one a line, once initialize shows a session's start and not a check of its sign-in")
 	fs.StringVar(&opt.think, "think", "", "stream this thought, a few characters a chunk, before replying")
 	fs.BoolVar(&opt.air, "air", false, "advertise the AIR asyncTasks capability when the client declares it, as claude-agent-acp does")
 	fs.BoolVar(&opt.keepTasks, "keep-tasks", false, "answer a stop of a background task with {stopped: false}, as claude-agent-acp does for one it cannot stop")
@@ -296,15 +304,8 @@ func serve(args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if opt.envFile != "" {
-		if err := os.WriteFile(opt.envFile, []byte(strings.Join(os.Environ(), "\n")+"\n"), 0o644); err != nil {
-			return 2
-		}
-	}
-	if opt.argvFile != "" {
-		if err := os.WriteFile(opt.argvFile, []byte(strings.Join(os.Args, "\n")+"\n"), 0o644); err != nil {
-			return 2
-		}
+	if opt.terminalLogin {
+		return terminalLogin(opt.authFile)
 	}
 	a := &agent{opt: opt, config: map[string]string{}, ready: make(chan struct{})}
 	if models := a.models(); len(models) > 0 {
@@ -414,6 +415,17 @@ func Calls(t testing.TB, path string) []string {
 func (a *agent) Initialize(_ context.Context, p acp.InitializeRequest) (acp.InitializeResponse, error) {
 	resp := acp.InitializeResponse{ProtocolVersion: acp.ProtocolVersionNumber, AgentInfo: &acp.Implementation{Name: "fake", Version: "1"}, AuthMethods: []acp.AuthMethod{}}
 	resp.AgentCapabilities.LoadSession = a.opt.sessions != ""
+	if a.opt.authMethods != "" {
+		resp.AuthMethods = a.authMethods(p.ClientCapabilities.Auth.Terminal)
+	}
+	if a.opt.authFile != "" {
+		resp.AgentCapabilities.Auth.Logout = &acp.LogoutCapabilities{}
+	}
+	if !p.ClientCapabilities.Auth.Terminal {
+		if err := a.writeStart(); err != nil {
+			return acp.InitializeResponse{}, err
+		}
+	}
 	if a.opt.air && bgtask.Advertised(p.ClientCapabilities.Meta) {
 		resp.Meta = bgtask.ClientMeta(nil)
 		a.mu.Lock()
@@ -421,6 +433,21 @@ func (a *agent) Initialize(_ context.Context, p acp.InitializeRequest) (acp.Init
 		a.mu.Unlock()
 	}
 	return resp, nil
+}
+
+// writeStart writes the -env-file and the -argv-file. A client that runs
+// terminal sign-ins is looprail checking the harness's sign-in, which is
+// no start of a step's session, so it writes neither.
+func (a *agent) writeStart() error {
+	if a.opt.envFile != "" {
+		if err := os.WriteFile(a.opt.envFile, []byte(strings.Join(os.Environ(), "\n")+"\n"), 0o644); err != nil {
+			return err
+		}
+	}
+	if a.opt.argvFile != "" {
+		return os.WriteFile(a.opt.argvFile, []byte(strings.Join(os.Args, "\n")+"\n"), 0o644)
+	}
+	return nil
 }
 
 func (a *agent) NewSession(_ context.Context, p acp.NewSessionRequest) (acp.NewSessionResponse, error) {
@@ -440,7 +467,7 @@ func (a *agent) NewSession(_ context.Context, p acp.NewSessionRequest) (acp.NewS
 	if err := a.record("session/new"); err != nil {
 		return acp.NewSessionResponse{}, err
 	}
-	if a.opt.authRequired {
+	if a.refused(a.opt.authRequired) {
 		return acp.NewSessionResponse{}, acp.NewAuthRequired(nil)
 	}
 	id := acp.SessionId("s-1")
@@ -527,6 +554,9 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 	}
 	if err := a.record("session/prompt"); err != nil {
 		return acp.PromptResponse{}, err
+	}
+	if a.refused(a.opt.authOnPrompt) {
+		return acp.PromptResponse{}, acp.NewAuthRequired(nil)
 	}
 	if a.opt.prompts != "" {
 		f, err := os.OpenFile(a.opt.prompts, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
@@ -681,14 +711,6 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		}
 	}
 	return acp.PromptResponse{StopReason: acp.StopReasonEndTurn, Usage: &acp.Usage{InputTokens: 10, OutputTokens: 5, CachedReadTokens: new(100), TotalTokens: 115}}, nil
-}
-
-func (a *agent) Authenticate(context.Context, acp.AuthenticateRequest) (acp.AuthenticateResponse, error) {
-	return acp.AuthenticateResponse{}, nil
-}
-
-func (a *agent) Logout(context.Context, acp.LogoutRequest) (acp.LogoutResponse, error) {
-	return acp.LogoutResponse{}, nil
 }
 
 // Cancel ends the autonomous turns still live and reports each stopped, as

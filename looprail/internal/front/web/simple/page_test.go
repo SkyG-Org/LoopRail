@@ -76,8 +76,9 @@ func TestAnUpdateSwapsThePartsIn(t *testing.T) {
 // The page answers the run through the Expert page's scripts, which it
 // carries and which read the run's events, as testdata/simple-modals.js
 // checks with render's stand-in for the server: the request and failure
-// modals, the Steps panel's row, Stop, the value viewer over an open
-// modal, the +N chip's modal of every input and the Outputs modal.
+// modals, a sign-in to agent harnesses, the Steps panel's row, Stop, the
+// value viewer over an open modal, the +N chip's modal of every input and
+// the Outputs modal.
 func TestTheExpertModalsAnswerTheRunOnThePage(t *testing.T) {
 	browsertest.Chromium(t)
 	started := time.Now()

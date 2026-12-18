@@ -1,0 +1,144 @@
+{
+  "get_looprail_design": {
+    "event": "design",
+    "looprail": "code",
+    "description": "Writes a change with an agent.",
+    "path": "/w/002/code.toml",
+    "steps": [
+      {
+        "step": "code",
+        "kind": "agent",
+        "description": "Writes the change.",
+        "agents": [
+          "coder"
+        ]
+      },
+      {
+        "step": "ship",
+        "kind": "shell",
+        "description": "Ships it.",
+        "needs": [
+          "code"
+        ]
+      }
+    ],
+    "agents": [
+      {
+        "name": "coder",
+        "lifetime": "step",
+        "llm": [
+          {
+            "command": [
+              "pi-acp"
+            ]
+          }
+        ],
+        "files": []
+      }
+    ]
+  },
+  "get_looprail_inputs": {
+    "run_id": "harness-signin",
+    "runs": []
+  },
+  "get_looprail_limits": {
+    "run_id": "harness-signin",
+    "limits": {}
+  },
+  "get_looprail_operator": {
+    "error": "run harness-signin has no operator"
+  },
+  "get_looprail_requests": {
+    "run_id": "harness-signin",
+    "requests": [
+      {
+        "id": "authorize-harness-1",
+        "kind": "authorize",
+        "ask": "Sign in to agent harness pi (pi-acp) before the run's steps start.",
+        "authorize": {
+          "event": "authorize",
+          "id": "authorize-harness-1",
+          "file": "code.toml",
+          "servers": [],
+          "harnesses": [
+            {
+              "name": "pi",
+              "command": [
+                "pi-acp"
+              ],
+              "agents": [
+                "coder"
+              ],
+              "state": "pending",
+              "hint": "run pi, then /login"
+            }
+          ],
+          "redirect": "",
+          "intake": "http://127.0.0.1:41733/5f0c2a9e4b7d1c3a8e6f0b2d4c6a8e0f"
+        },
+        "answer": "{\"run_id\":\"harness-signin\",\"id\":\"authorize-harness-1\",\"authorize\":{\"action\":\"\u003cretry|cancel\u003e\"}}"
+      }
+    ]
+  },
+  "get_looprail_state": {
+    "error": "run harness-signin has no [state]"
+  },
+  "get_looprail_status": {
+    "runs": [
+      {
+        "run_id": "harness-signin",
+        "looprail": "code",
+        "state": "needs_input",
+        "starting": true,
+        "started": "2026-11-24T00:00:00Z",
+        "session": 1,
+        "line": "looprail-run: harness-signin needs_input 0/0",
+        "done": 0,
+        "total": 0,
+        "steps": [],
+        "pending": [
+          {
+            "id": "authorize-harness-1",
+            "kind": "authorize",
+            "ask": "Sign in to agent harness pi (pi-acp) before the run's steps start.",
+            "authorize": {
+              "event": "authorize",
+              "id": "authorize-harness-1",
+              "file": "code.toml",
+              "servers": [],
+              "harnesses": [
+                {
+                  "name": "pi",
+                  "command": [
+                    "pi-acp"
+                  ],
+                  "agents": [
+                    "coder"
+                  ],
+                  "state": "pending",
+                  "hint": "run pi, then /login"
+                }
+              ],
+              "redirect": "",
+              "intake": "http://127.0.0.1:41733/5f0c2a9e4b7d1c3a8e6f0b2d4c6a8e0f"
+            },
+            "answer": "{\"run_id\":\"harness-signin\",\"id\":\"authorize-harness-1\",\"authorize\":{\"action\":\"\u003cretry|cancel\u003e\"}}"
+          }
+        ],
+        "last_event": "2026-11-24T23:00:00Z",
+        "follow": {
+          "terminal": "looprail runs status --watch '/p/.looprail/runs/harness-signin'",
+          "browser": "looprail runs status --web '/p/.looprail/runs/harness-signin'"
+        },
+        "resumable": false,
+        "dir": "/p/.looprail/runs/harness-signin"
+      }
+    ],
+    "cursor": 7,
+    "next": "Ask the user what the run's pending request authorize-harness-1 asks, unless they already answered it, then call provide_looprail_input {\"run_id\":\"harness-signin\",\"id\":\"authorize-harness-1\",\"authorize\":{\"action\":\"\u003cretry|cancel\u003e\"}} with their answer."
+  },
+  "get_looprail_steps": {
+    "run_id": "harness-signin",
+    "steps": []
+  }
+}

@@ -876,6 +876,9 @@ func TestMCPShowsTheSameFactsAsTheTUI(t *testing.T) {
 					screen := screenFacts(t, dir, els)
 					client := mcpSession(t, dir, !ended(t, lines[:c.lines]))
 					v := readMCP(t, client)
+					if c.form && !slices.Contains(screen["requests"]["requests"], model.KindAuthorize) {
+						t.Errorf("the sign-in form shows as no request: the TUI %q", screen["requests"]["requests"])
+					}
 					for _, d := range mcpDifferences(els, mcpFacts(v, els), screen) {
 						t.Error(d)
 					}

@@ -367,3 +367,51 @@ func TestAPastedAddressGoesToItsRedirectAndNotToTheReplies(t *testing.T) {
 		t.Error("a paste nobody took was appended")
 	}
 }
+
+// On a form of harnesses, a paste and an input go to the form's intake and
+// no reply reaches the runner, an input on a form of servers or with
+// another action is refused, and a skip is a reply like any other.
+func TestAnInputGoesToTheIntakeAndNotToTheReplies(t *testing.T) {
+	dir := t.TempDir()
+	holdRunLock(t, dir)
+	var got atomic.Value
+	intake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var c events.AuthorizeChoice
+		json.NewDecoder(r.Body).Decode(&c)
+		got.Store(c.Action + " " + c.Text + c.URL)
+	}))
+	defer intake.Close()
+	forms := []events.Authorize{
+		{Event: "authorize", ID: "authorize-1", Redirect: "http://127.0.0.1:9/callback"},
+		{Event: "authorize", ID: "authorize-harness-2", Intake: intake.URL, Harnesses: []events.AuthorizeHarness{{Name: "pi", State: events.AuthorizeOpen}}},
+	}
+	var lines []byte
+	for _, f := range forms {
+		b, _ := json.Marshal(f)
+		lines = append(append(lines, b...), '\n')
+	}
+	if err := os.WriteFile(filepath.Join(dir, EventsFile), lines, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{
+		`{"authorize":{"form":"authorize-1","action":"input","text":"CODE-1"}}`,
+		`{"authorize":{"form":"authorize-harness-2","action":"retry","text":"CODE-1"}}`,
+	} {
+		if err := AppendReply(dir, "test", []byte(bad)); err == nil {
+			t.Errorf("%s was taken", bad)
+		}
+	}
+	if err := AppendReply(dir, "test", []byte(`{"authorize":{"form":"authorize-harness-2","action":"input","text":"CODE-1"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if g, _ := got.Load().(string); g != "input CODE-1" {
+		t.Errorf("the intake got %q", g)
+	}
+	if err := AppendReply(dir, "test", []byte(`{"authorize":{"form":"authorize-harness-2","action":"skip"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, RepliesFile))
+	if bytes.Contains(b, []byte("CODE-1")) || !bytes.Contains(b, []byte(`"skip"`)) {
+		t.Errorf("the replies hold %s", b)
+	}
+}

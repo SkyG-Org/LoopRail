@@ -5,7 +5,8 @@
 // close and a reopen, Ctrl+Enter, a checkpoint, a mismatch, the operator
 // queue, each with focus where it lands, the operator's command, edited,
 // and a sign-in, one server at a time: its three steps, a failure and the
-// pasted address; failed steps through the failure bar and the failure modal, with
+// pasted address; a sign-in to agent harnesses, its methods, its terminal
+// and the password field that sending clears, and skip; failed steps through the failure bar and the failure modal, with
 // its keys, its Feedback and Ask box, a
 // refused answer and two failures at once. With two open requests answering
 // the first shows the second, whatever its kind; a request the person
@@ -172,6 +173,46 @@ document.addEventListener('DOMContentLoaded', async function () {
  await answered({ id: 'a1', authorize: {} }, 'Send the address');
  check(JSON.stringify(last().authorize) === JSON.stringify({ action: 'paste', url: 'http://127.0.0.1:33418/callback?code=c1&state=s1' }), 'Send the address posted ' + JSON.stringify(last()));
  await send({ type: 'closed', id: 'a1' });
+
+ // A sign-in to agent harnesses shows one harness at a time: its methods
+ // to pick from, then its terminal's lines with a password field, which
+ // sending clears and a changed form keeps with its focus, Enter sends,
+ // and Skip it. The modal stays as the form changes under its id.
+ const harness = h => ({ type: 'request', request: { id: 'a2', kind: 'authorize', authorize: { id: 'a2', file: 'ship.toml', redirect: '', servers: [], intake: 'http://127.0.0.1:33419/intake', harnesses: [
+  Object.assign({ name: 'pi', command: ['pi', '--acp'], agents: ['coder'], skippable: true, hint: 'run pi login in a terminal',
+   methods: [{ id: 'browser', name: 'Browser', type: 'agent' }, { id: 'login', name: 'Log in', description: 'Runs pi login', type: 'terminal', args: ['login'] }] }, h),
+  { name: 'codex', command: ['codex-acp'], state: 'pending' }] } } });
+ const secret = () => /** @type {HTMLInputElement} */ ($('input.lrq-secret', rsheet()));
+ const idle = what => until(() => !rsheet().hasAttribute('aria-busy'), what + ' taken');
+ await send(harness({ state: 'choose' }));
+ check(rshown() && rtitle() === 'Sign in to pi' && rsub() === 'Harness 1 of 2 for ship.toml. Nothing runs until you have signed in to each.' && qrow('a2').dataset.kind === 'authorize', 'the harness sign-in shows ' + rtitle() + ': ' + rsub());
+ check(named(rsheet(), 'Browser') && named(rsheet(), 'Log in').title === 'Runs pi login' && named(rsheet(), 'Skip it') && !secret() && !rbox(), 'the methods show ' + rsheet().textContent);
+ click(named(rsheet(), 'Log in'));
+ await answered({ id: 'a2', authorize: {} }, 'Log in');
+ check(JSON.stringify(last().authorize) === JSON.stringify({ action: 'method', method: 'login' }), 'Log in posted ' + JSON.stringify(last()));
+ await idle('the method');
+ await send(harness({ state: 'open', method: 'login', terminal: ['Welcome to pi', 'Email:'] }));
+ check(rshown() && rtitle() === 'Sign in to pi' && $('.lrq-signin-term', rsheet()).textContent === 'Welcome to pi\nEmail:', 'the terminal shows ' + rsheet().textContent);
+ check(secret() && secret().type === 'password' && secret().autocomplete === 'off' && named(rsheet(), 'Send') && !named(rsheet(), 'Browser'), 'the password field shows ' + rsheet().innerHTML);
+ type(secret(), 'me@example.com');
+ click(named(rsheet(), 'Send'));
+ check(secret().value === '', 'the password field still holds what was sent');
+ await answered({ id: 'a2', authorize: {} }, 'Send');
+ check(JSON.stringify(last().authorize) === JSON.stringify({ action: 'input', text: 'me@example.com' }), 'Send posted ' + JSON.stringify(last()));
+ await idle('the input');
+ check(rshown() && document.activeElement === secret(), 'focus is not back on the password field');
+ type(secret(), '42');
+ await send(harness({ state: 'open', method: 'login', terminal: ['Email: ***', 'Code:'] }));
+ check($('.lrq-signin-term', rsheet()).textContent === 'Email: ***\nCode:' && secret().value === '42' && document.activeElement === secret(), 'a changed form lost the field, its text or its focus');
+ key(secret(), 'Enter');
+ await answered({ id: 'a2', authorize: {} }, 'Enter in the password field');
+ check(JSON.stringify(last().authorize) === JSON.stringify({ action: 'input', text: '42' }) && secret().value === '', 'Enter posted ' + JSON.stringify(last()));
+ await idle('the second input');
+ click(named(rsheet(), 'Skip it'));
+ await answered({ id: 'a2', authorize: {} }, 'Skip it');
+ check(JSON.stringify(last().authorize) === JSON.stringify({ action: 'skip' }), 'Skip it posted ' + JSON.stringify(last()));
+ await idle('the skip');
+ await send({ type: 'closed', id: 'a2' });
 
  // With the body full the foot stays in view, on a phone too.
  await send(question('q0', { ask: Array.from({ length: 60 }, (_, i) => 'line ' + i).join('\n') }));

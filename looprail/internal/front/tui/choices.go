@@ -16,10 +16,12 @@ import (
 
 // choice is one answer of a choice list. A text choice opens a line to
 // type on first, which Enter sends with it; prompt says what the line is
-// for. star marks the operator's recommendation.
+// for. star marks the operator's recommendation. A secret choice's line
+// shows stars for what is typed, and is cleared once it is sent.
 type choice struct {
 	label  string
 	text   bool
+	secret bool
 	prompt string
 	star   bool
 	// fill is the text a text choice's line starts with.
@@ -69,6 +71,9 @@ func (l *choiceList) revise(choices []choice) {
 		}
 	}
 	l.at, l.moved, l.typing, l.said = 0, false, false, ""
+	if was.secret {
+		l.input.Reset()
+	}
 	l.input.Blur()
 }
 
@@ -104,6 +109,9 @@ func (l *choiceList) key(k tea.KeyMsg) (listMove, tea.Cmd) {
 		switch k.Type {
 		case tea.KeyEsc:
 			l.typing, l.said = false, ""
+			if l.choices[l.at].secret {
+				l.input.Reset()
+			}
 			l.input.Blur()
 			return nothing, nil
 		case tea.KeyEnter:
@@ -111,6 +119,10 @@ func (l *choiceList) key(k tea.KeyMsg) (listMove, tea.Cmd) {
 			if text == "" {
 				l.said = "Type something first, or Esc to go back to the choices."
 				return nothing, nil
+			}
+			if l.choices[l.at].secret {
+				text = l.input.Value()
+				l.input.Reset()
 			}
 			l.typing, l.said = false, ""
 			l.input.Blur()
@@ -145,6 +157,10 @@ func (l *choiceList) confirm() (listMove, tea.Cmd) {
 	if l.choices[l.at].text {
 		l.typing, l.said = true, ""
 		l.input.Reset()
+		l.input.EchoMode = textinput.EchoNormal
+		if l.choices[l.at].secret {
+			l.input.EchoMode = textinput.EchoPassword
+		}
 		l.input.SetValue(l.choices[l.at].fill)
 		return nothing, l.input.Focus()
 	}

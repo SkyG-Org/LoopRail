@@ -143,6 +143,9 @@ func requestWords(r *model.Request) string {
 		what = "whether to proceed although its checkpoint no longer matches"
 	case model.KindAuthorize:
 		what = "a sign-in to its MCP servers"
+		if len(r.Authorize.Harnesses) > 0 {
+			what = "a sign-in to its agent harnesses"
+		}
 	default:
 		what = "question " + r.ID
 		if agent(r) {
