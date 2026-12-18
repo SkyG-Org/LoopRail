@@ -117,7 +117,7 @@ func TestConfirmEventResolvesInputsModelsAndLimits(t *testing.T) {
 	for _, l := range ev.Kinds {
 		kinds[l.Key] = l
 	}
-	if len(ev.Kinds) != 4 || kinds["shell"].Max != 7 || kinds["shell"].Source != events.LimitFlag || kinds["agent"].Source != events.LimitDefault {
+	if len(ev.Kinds) != 5 || kinds["shell"].Max != 7 || kinds["shell"].Source != events.LimitFlag || kinds["agent"].Source != events.LimitDefault {
 		t.Errorf("kinds %+v", ev.Kinds)
 	}
 }

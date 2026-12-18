@@ -67,7 +67,7 @@ The server answers these routes under the address, and any other is status 404:
 - The answer is taken once the form changes, so a paste goes on to the token exchange. The pasted address is handed to the run's redirect address and never kept in the run folder.
 - A control is `{"reply": "control", "action": "pause"}`, `"resume"` or `"kill"`, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes.
 - A signal to a [`wait` step](run-control.md#signalling-a-wait-step) is `{"reply": "signal", "signal": "<step>", "fail": true, "message": "..."}`, with `fail` false for a release. It answers `{"outcome": "taken", "said": "..."}`, `said` as `runs signal` words it. A signal the run refused is status 409, with `outcome` `refused` and the reason as `error`, and one that names no step is status 400.
-- `GET <address>content?of=output&step=<name>` answers a shell step's whole `output.log` as `{"output": "..."}`, and with `&item=<n>` an item's.
+- `GET <address>content?of=output&step=<name>` answers a shell or script step's whole `output.log` as `{"output": "..."}`, and with `&item=<n>` an item's.
 - `content?of=brief&path=<path>` answers a brief the design names as `{"brief": "..."}`.
 - `content?of=state&path=<start_state>` answers the `start-state.json` a step event named in `start_state` as `{"state": {...}}`. That is what that run of the step, or of an item, saw of the run state at its start.
 - `output`, `brief` and `state` are status 404 for a file the run does not name.

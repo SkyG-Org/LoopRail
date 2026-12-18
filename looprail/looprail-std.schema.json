@@ -334,7 +334,7 @@
             "properties": {
               "key": {
                 "type": "string",
-                "description": "The limit's key: shell, agent.<command> or decision-model.<provider>."
+                "description": "The limit's key: shell, script, agent.<command> or decision-model.<provider>."
               },
               "max": {
                 "type": "integer",
@@ -359,7 +359,7 @@
             "properties": {
               "key": {
                 "type": "string",
-                "description": "The kind: agent, shell, mcp or api."
+                "description": "The kind: agent, shell, mcp, api or script."
               },
               "max": {
                 "type": "integer",
@@ -801,6 +801,10 @@
               "max_loops": {
                 "type": "integer",
                 "description": "A gate's max_loops: how many times its on_fail may send the run back. Absent when the file sets none."
+              },
+              "runtime": {
+                "type": "string",
+                "description": "A script step's runtime, by name: a [runtimes.<name>] of its file, or a builtin runtime. Absent for any other kind."
               }
             },
             "required": [

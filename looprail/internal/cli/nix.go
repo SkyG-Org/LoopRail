@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/nixshell"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -35,6 +36,7 @@ func enterNixShell(opts *runOptions, args []string, stdin io.Reader) error {
 	if err != nil {
 		return nil
 	}
+	src.Continuing = opts.mode == flow.Continue
 	f, err := spec.Parse(data, src)
 	if err != nil || !f.Config.EnableNix {
 		return nil

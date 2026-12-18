@@ -29,6 +29,7 @@ namespace looprail.liveDesign {
     brief?: string;
     max_loops?: number;
     agents?: string[];
+    runtime?: string;
     state?: string[];
     state_file?: boolean;
     runs?: Runs;
@@ -270,10 +271,10 @@ namespace looprail.liveDesign {
       else h += '<p class="empty">The brief file is empty.</p>\n';
       h += '</section>\n';
     }
-    const agents = d.agents || [];
-    if (agents.length) {
-      h += '<section class="sec">\n<h3>Configuration</h3>\n' + dl(agents.map((a): [string, string] => ['agent', '<code>' + E(a) + '</code> <span class="note">a named agent</span>'])) + '\n</section>\n';
-    }
+    const conf: [string, string][] = [];
+    if (d.runtime) conf.push(['runtime', '<code>' + E(d.runtime) + '</code>']);
+    for (const a of d.agents || []) conf.push(['agent', '<code>' + E(a) + '</code> <span class="note">a named agent</span>']);
+    if (conf.length) h += '<section class="sec">\n<h3>Configuration</h3>\n' + dl(conf) + '\n</section>\n';
     return h + '</div>\n</article>';
   }
 

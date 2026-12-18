@@ -195,7 +195,7 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.logs)
 			}},
-		{"Report the output log of one of a run's shell steps past a byte offset, so a client follows it without reading it again.",
+		{"Report the output log of one of a run's shell or script steps past a byte offset, so a client follows it without reading it again.",
 			[]string{
 				"The answer gives from, next and the log's size: call again with next as from for only what was written since.",
 				"Each answer holds at most 64 KiB.",
@@ -302,7 +302,7 @@ func toolSpecs() []toolSpec {
 			}},
 		{"Show the active runs, the steps of each kind running in your home against their kind limits, and the limit slots the runs hold.",
 			[]string{
-				"The kinds are agent, shell, mcp and api.",
+				"The kinds are agent, shell, script, mcp and api.",
 				"Per limit key it gives the slots in use and waiting, summed and per run, with each run's own max_parallel.",
 			},
 			"", struct{}{},

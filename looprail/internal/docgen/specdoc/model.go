@@ -163,7 +163,7 @@ func (m *model) object(t reflect.Type, name, where string) map[string]any {
 			tab.Rows = append(tab.Rows, r)
 			continue
 		}
-		s, typ := m.value(sf.Type, f, join(where, key))
+		s, typ := m.value(spec.FieldType(sf), f, join(where, key))
 		maps.Copy(s, f.Schema)
 		r.Type = typ
 		if f.Type != "" {

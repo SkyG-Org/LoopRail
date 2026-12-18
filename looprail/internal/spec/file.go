@@ -38,9 +38,10 @@ const (
 	KindMCP           = "mcp"
 	KindLooprail      = "looprail"
 	KindWait          = "wait"
+	KindScript        = "script"
 )
 
-var Kinds = []string{KindAgent, KindShell, KindAgentGate, KindShellGate, KindDecisionModel, KindHuman, KindAPI, KindMCP, KindLooprail, KindWait}
+var Kinds = []string{KindAgent, KindShell, KindAgentGate, KindShellGate, KindDecisionModel, KindHuman, KindAPI, KindMCP, KindLooprail, KindWait, KindScript}
 
 // Methods are the HTTP methods an api step may use.
 var Methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
@@ -276,6 +277,17 @@ var OfferedProviders = slices.DeleteFunc(slices.Clone(ACPProviders), func(p stri
 // harness of that name or the row sets command.
 var RemovedProviders = []string{"ollama", "openai", "openrouter", "openai-compatible", "commandcode", "goinfer"}
 
+// Runtime is a [runtimes.<name>] table: an external runtime a script step
+// names, which runs the script with Command (LRP-0047).
+type Runtime struct {
+	// RawCommand is command as the file writes it, which loading checks is
+	// a list of strings and keeps in Command.
+	RawCommand any      `toml:"command"`
+	Command    []string `toml:"-"`
+
+	Name string `toml:"-"`
+}
+
 // DecisionModel is a [decision-models.<name>] table.
 type DecisionModel struct {
 	LLM []*DecisionLLM `toml:"llm"`
@@ -340,45 +352,50 @@ type Question struct {
 }
 
 type Step struct {
-	Kind          string                  `toml:"kind"`
-	Description   string                  `toml:"description"`
-	Needs         []string                `toml:"needs"`
-	When          string                  `toml:"when"`
-	Cwd           string                  `toml:"cwd"`
-	Failover      string                  `toml:"failover"`
-	OnFail        string                  `toml:"on_fail"`
-	MaxLoops      *Int                    `toml:"max_loops"`
-	MaxRetries    *Int                    `toml:"max_retries"`
-	ForEach       string                  `toml:"for_each"`
-	Run           []string                `toml:"run"`
-	AcceptExit    []Int                   `toml:"accept_exit"`
-	Timeout       string                  `toml:"timeout"`
-	AutoRetries   *Int                    `toml:"retries"`
-	RetryDelay    string                  `toml:"retry_delay"`
-	Agent         *Agent                  `toml:"agent"`
-	Env           map[string]string       `toml:"env"`
-	Brief         string                  `toml:"brief"`
-	Accept        string                  `toml:"accept"`
-	IdleLimit     string                  `toml:"idle_limit"`
-	DecisionModel *StepDecisionModel      `toml:"decision-model"`
-	State         string                  `toml:"state"`
-	Questions     map[string]*Question    `toml:"questions"`
-	Ask           string                  `toml:"ask"`
-	Choices       []string                `toml:"choices"`
-	Input         *HumanInput             `toml:"input"`
-	Method        string                  `toml:"method"`
-	URL           string                  `toml:"url"`
-	Headers       map[string]string       `toml:"headers"`
-	Body          any                     `toml:"body"`
-	Command       []string                `toml:"command"`
-	Server        string                  `toml:"server"`
-	Tool          string                  `toml:"tool"`
-	Arguments     map[string]any          `toml:"arguments"`
-	Outputs       map[string]*Declaration `toml:"outputs"`
-	StateUpdate   *StateUpdates           `toml:"state_update"`
-	Looprail      string                  `toml:"looprail"`
-	Override      []*Override             `toml:"override"`
-	Until         *WaitUntil              `toml:"until"`
+	Kind          string               `toml:"kind"`
+	Description   string               `toml:"description"`
+	Needs         []string             `toml:"needs"`
+	When          string               `toml:"when"`
+	Cwd           string               `toml:"cwd"`
+	Failover      string               `toml:"failover"`
+	OnFail        string               `toml:"on_fail"`
+	MaxLoops      *Int                 `toml:"max_loops"`
+	MaxRetries    *Int                 `toml:"max_retries"`
+	ForEach       string               `toml:"for_each"`
+	Run           []string             `toml:"run"`
+	AcceptExit    []Int                `toml:"accept_exit"`
+	Timeout       string               `toml:"timeout"`
+	AutoRetries   *Int                 `toml:"retries"`
+	RetryDelay    string               `toml:"retry_delay"`
+	Agent         *Agent               `toml:"agent"`
+	Env           map[string]string    `toml:"env"`
+	Brief         string               `toml:"brief"`
+	Accept        string               `toml:"accept"`
+	IdleLimit     string               `toml:"idle_limit"`
+	DecisionModel *StepDecisionModel   `toml:"decision-model"`
+	State         string               `toml:"state"`
+	Questions     map[string]*Question `toml:"questions"`
+	Ask           string               `toml:"ask"`
+	Choices       []string             `toml:"choices"`
+	// RawInput is input as the file writes it, which each kind decodes on
+	// its own: a script step's into ScriptInput, any other's into Input.
+	RawInput    toml.Primitive          `toml:"input"`
+	Method      string                  `toml:"method"`
+	URL         string                  `toml:"url"`
+	Headers     map[string]string       `toml:"headers"`
+	Body        any                     `toml:"body"`
+	Command     []string                `toml:"command"`
+	Server      string                  `toml:"server"`
+	Tool        string                  `toml:"tool"`
+	Arguments   map[string]any          `toml:"arguments"`
+	Outputs     map[string]*Declaration `toml:"outputs"`
+	StateUpdate *StateUpdates           `toml:"state_update"`
+	Looprail    string                  `toml:"looprail"`
+	Override    []*Override             `toml:"override"`
+	Until       *WaitUntil              `toml:"until"`
+	Runtime     string                  `toml:"runtime"`
+	Script      string                  `toml:"script"`
+	ScriptFile  string                  `toml:"file"`
 	// OldProvider is decoded only so that loading can say where a step's
 	// provider went.
 	OldProvider *string `toml:"provider"`
@@ -386,6 +403,24 @@ type Step struct {
 	// Child is the looprail a looprail step runs, once LoadRuns has loaded
 	// it.
 	Child *File `toml:"-"`
+
+	// Input is a human step's input, and that of any other kind but script,
+	// which then fails to load. ScriptInput is a script step's: any value,
+	// whose strings are templates (LRP-0047).
+	Input       *HumanInput `toml:"-"`
+	ScriptInput any         `toml:"-"`
+	// ScriptText is the text a script step runs: its script, or the text of
+	// its file as the file loaded. ScriptPath is that file's path, resolved,
+	// or "" for an inline script. ExternalRuntime is the [runtimes.<name>]
+	// its runtime names, or nil for a builtin runtime.
+	ScriptText      string   `toml:"-"`
+	ScriptPath      string   `toml:"-"`
+	ExternalRuntime *Runtime `toml:"-"`
+	hasInput        bool
+	// unreadScript is why the file a script step names could not be read,
+	// when the file loaded to continue a run, whose saved text stands for
+	// it; "" otherwise.
+	unreadScript string
 
 	Name string `toml:"-"`
 	// Field is how errors name the step: step.code.
@@ -486,7 +521,10 @@ type File struct {
 	// MCPServers holds the MCP servers the file names, which its mcp steps
 	// reach by name (LRP-0046).
 	MCPServers map[string]*MCPServer
-	// Limits maps a limit key (shell, agent.<command>,
+	// Runtimes holds the external runtimes the file's script steps name
+	// (LRP-0047). They are the file's own: a looprail it runs sees none.
+	Runtimes map[string]*Runtime
+	// Limits maps a limit key (shell, script, agent.<command>,
 	// decision-model.<provider>) to its max_parallel.
 	Limits map[string]int
 	Config Config
@@ -496,6 +534,9 @@ type File struct {
 	Dir      string
 	Hash     string
 	briefs   map[string]string
+	// scripts holds the text of each script file the steps read, by its
+	// resolved path.
+	scripts map[string]string
 	// inherited holds what the looprails that run this one define, which its
 	// steps may name too.
 	inherited inheritedNames
@@ -510,10 +551,13 @@ type File struct {
 }
 
 // inheritedNames are the named agents and decision models a looprail passes to
-// the looprails it runs.
+// the looprails it runs, and whether it loaded to continue a run.
 type inheritedNames struct {
 	agents map[string]*NamedAgent
 	models map[string]*DecisionModel
+	// continuing is the Source.Continuing of the looprail that runs this
+	// one.
+	continuing bool
 }
 
 // NamedAgent finds the named agent a step may use by name: the file's own, or
@@ -593,6 +637,7 @@ type rawFile struct {
 	DecisionModels    map[string]*DecisionModel    `toml:"decision-models"`
 	DecisionProviders map[string]*DecisionProvider `toml:"decision-providers"`
 	MCPServers        map[string]*MCPServer        `toml:"mcp-servers"`
+	Runtimes          map[string]*Runtime          `toml:"runtimes"`
 	Step              map[string][]*Step           `toml:"step"`
 	Outputs           map[string]*rawOutput        `toml:"outputs"`
 	State             map[string]*Declaration      `toml:"state"`
@@ -636,6 +681,11 @@ type Source struct {
 	Path string
 	Dir  string
 	JSON bool
+	// Continuing loads the file to continue a run, which runs each script
+	// file as the run first loaded it (LRP-0047): a script file that cannot
+	// be read now does not fail the load, and File.UnreadScripts reports it
+	// unless the run's saved text stands for it.
+	Continuing bool
 }
 
 // Load reads and validates a looprail file. A .json file is JSON, anything
@@ -668,7 +718,7 @@ type order struct {
 }
 
 func Parse(data []byte, src Source) (*File, error) {
-	return parseWith(data, src, inheritedNames{})
+	return parseWith(data, src, inheritedNames{continuing: src.Continuing})
 }
 
 func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error) {
@@ -692,11 +742,18 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 	if !src.JSON {
 		ord = tomlOrder(md)
 	}
+	if err := decodeInputs(md, &raw); err != nil {
+		if errs := unreadable(text); errs != nil {
+			return nil, errs
+		}
+		return nil, decodeError(err, src.JSON)
+	}
 	f := &File{
 		Path:           src.Path,
 		Dir:            src.Dir,
 		Hash:           hex.EncodeToString(sum[:]),
 		briefs:         map[string]string{},
+		scripts:        map[string]string{},
 		Harnesses:      raw.Harnesses,
 		Config:         raw.Config,
 		Operator:       raw.Operator,
@@ -709,7 +766,7 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 	if !ok {
 		return nil, errs
 	}
-	errs = append(errs, undecoded(md)...)
+	errs = append(errs, undecoded(md, scriptSteps(&raw))...)
 	errs = append(errs, f.build(&raw, ord)...)
 	f.fields = fieldUses(md.Keys())
 	if len(errs) == 0 {
@@ -818,13 +875,57 @@ func decodeError(err error, fromJSON bool) error {
 	return Errors{at(key, ruleTOMLType, "line "+m[1]+": "+plainTOML(m[3]))}
 }
 
-func undecoded(md toml.MetaData) Errors {
+// decodeInputs decodes each step's input by its kind: a script step's as
+// any value, and any other's as a human step's input, so that one keeps the
+// decoder's own errors and unknown keys.
+func decodeInputs(md toml.MetaData, raw *rawFile) error {
+	for _, name := range sortedKeys(raw.Step) {
+		for _, s := range raw.Step[name] {
+			if s == nil || reflect.ValueOf(s.RawInput).IsZero() {
+				continue
+			}
+			s.hasInput = true
+			if s.Kind == KindScript {
+				if err := md.PrimitiveDecode(s.RawInput, &s.ScriptInput); err != nil {
+					return err
+				}
+				continue
+			}
+			in := &HumanInput{}
+			if err := md.PrimitiveDecode(s.RawInput, in); err != nil {
+				return err
+			}
+			s.Input = in
+		}
+	}
+	return nil
+}
+
+// scriptSteps names the script steps of the file, whose input holds any
+// value.
+func scriptSteps(raw *rawFile) map[string]bool {
+	out := map[string]bool{}
+	for name, elems := range raw.Step {
+		for _, s := range elems {
+			if s != nil && s.Kind == KindScript {
+				out[name] = true
+			}
+		}
+	}
+	return out
+}
+
+func undecoded(md toml.MetaData, scripts map[string]bool) Errors {
 	var errs Errors
 	var reported []string
 	for _, k := range md.Undecoded() {
 		// body and arguments hold any value, whose keys the decoder does
-		// not mark as decoded.
-		if len(k) > 3 && k[0] == "step" && (k[2] == "body" || k[2] == "arguments") {
+		// not mark as decoded, and so do a script step's input and a
+		// runtime's command.
+		if len(k) > 3 && k[0] == "step" && (k[2] == "body" || k[2] == "arguments" || k[2] == "input" && scripts[k[1]]) {
+			continue
+		}
+		if len(k) > 3 && k[0] == "runtimes" && k[2] == "command" {
 			continue
 		}
 		if len(k) > 4 && k[0] == "agents" && k[2] == "llm" && k[3] == "config" {
@@ -867,6 +968,10 @@ func undecoded(md toml.MetaData) Errors {
 			k = k[:4]
 			rule = ruleDecisionModelOnlyName
 			args = []any{stepDecisionModelField(k[3])}
+		case len(k) >= 3 && k[0] == "runtimes":
+			k = k[:3]
+			rule = ruleRuntimesTable
+			args = []any{fmt.Sprintf("%q is not a field of a runtime; use command", k[2])}
 		case len(k) >= 2 && k[0] == "metadata":
 			k = k[:2]
 			rule = ruleMetadataKey
@@ -964,6 +1069,14 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 		}
 		s.Name = name
 		f.MCPServers[name] = s
+	}
+	f.Runtimes = map[string]*Runtime{}
+	for name, r := range raw.Runtimes {
+		if r == nil {
+			r = &Runtime{}
+		}
+		r.Name = name
+		f.Runtimes[name] = r
 	}
 	for _, name := range ordered(ord.steps, raw.Step) {
 		field := "step." + tmpl.QuoteName(name)

@@ -35,6 +35,27 @@ func stopsOf(v View) []Stop {
 	return out
 }
 
+// The detail of a script step, pinned once the recorded run script of
+// front/parity/testdata ended, names its runtime and links its log, as a
+// shell step's its command; scriptDetail keeps it.
+const scriptDetail = "testdata/script_detail.html"
+
+func TestTheDetailOfAScriptStepKeepsItsGolden(t *testing.T) {
+	got := part(t, replayParity(t, "script", nil).view(Input{Pin: "count"}), "detail")
+	if *update {
+		if err := os.WriteFile(scriptDetail, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(scriptDetail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("the detail of count differs from %s; run with -update and check the diff:\n%s", scriptDetail, got)
+	}
+}
+
 // Every stop and every item the page draws is a link that pins it: one
 // that passed, failed, was skipped or has not started, a ghost item, and
 // an item that runs no looprail.

@@ -1,0 +1,16 @@
+passed  count  0s
+Runtime     jq
+
+Outputs
+total=2                                                                                                                 
+total = 2
+
+Files
+Ran · 1
+  jq -c -f /w/001/tally/steps/count/1/script
+
+Inputs
+runtime jq: an inline script [needs list]                                                                               
+
+Output
+$ jq -c -f /w/001/tally/steps/count/1/script                                                                            

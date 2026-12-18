@@ -36,7 +36,7 @@ type reportShow struct {
 
 type reportPlace struct {
 	Label string      `json:"label" jsonschema:"The stage in your own words, at most 40 characters: not the name or description of one of its own steps, no digit."`
-	Icon  string      `json:"icon,omitempty" jsonschema:"scene only: shell, agent, shell-gate, agent-gate, decision-model, human, api, mcp, looprail or wait; the kind of its first step when left out."`
+	Icon  string      `json:"icon,omitempty" jsonschema:"scene only: shell, agent, shell-gate, agent-gate, decision-model, human, api, mcp, looprail, wait or script; the kind of its first step when left out."`
 	Refs  []string    `json:"refs" jsonschema:"The steps of the stage, copied from run.outline."`
 	Show  *reportShow `json:"show,omitempty" jsonschema:"scene only: one live fact the place draws."`
 }

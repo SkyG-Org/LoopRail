@@ -104,7 +104,7 @@ func RunResources() []RunResource {
 		r("/"+partTurns+"/{turn}", "looprail-run-operator-turn", "One turn of the operator, by the number of its folder operator/turns/<n> or by its id: the turn and its transcript.", jsonMIME),
 		r("/"+partTrail, "looprail-run-trail", fmt.Sprintf("The newest %d records of the run's trail, oldest first. When the trail holds older ones, more names the get_looprail_trail call that pages through them. Its resources/updated comes when a step changes: tail it in between with get_looprail_trail after the last record it gave.", trailRecords), jsonMIME),
 		r("/"+partLogs+"/{+step}", "looprail-run-step-logs", fmt.Sprintf("The newest %d records of a step's latest log folder, or a for_each item's, as rollout[1], oldest first. When it holds older ones, more names the call that gives them. Its resources/updated comes when its step changes: tail it in between with get_looprail_logs after the last record it gave.", logRecords), jsonMIME),
-		r("/"+partOutput+"/{+step}", "looprail-run-step-output", fmt.Sprintf("The output log of a shell step's latest run, or a for_each item's, as rollout[1]: its last %d KiB. When it is longer, a first line says so, and get_looprail_output with from gives any part of it. Its resources/updated comes when its step changes: tail it in between with get_looprail_output from the next of its last answer.", outputBytes>>10), textMIME),
+		r("/"+partOutput+"/{+step}", "looprail-run-step-output", fmt.Sprintf("The output log of a shell or script step's latest run, or a for_each item's, as rollout[1]: its last %d KiB. When it is longer, a first line says so, and get_looprail_output with from gives any part of it. Its resources/updated comes when its step changes: tail it in between with get_looprail_output from the next of its last answer.", outputBytes>>10), textMIME),
 		r("/"+partEvents, "looprail-run-events", fmt.Sprintf("The run as a brief status gives it, with its last events, oldest first: at most %d events and %d KiB. The same JSON as get_looprail_events with only its run_id.", pageRecords, maxPage>>10), jsonMIME),
 		r("/"+partLimits, "looprail-run-limits", "The limit slots the run holds and waits for, by limit key, while it is live.", jsonMIME),
 		r("/"+partInputs, "looprail-run-inputs", "The index of the inputs of the run and of each looprail step's run: each prefix, as checks[1]/, with its inputs' names and the size of each value.", jsonMIME),
@@ -740,7 +740,7 @@ func logsOutput(rv runView, path string, n int) (LogsOutput, error) {
 	return out, nil
 }
 
-// OutputOutput is a part of a shell step's output log.
+// OutputOutput is a part of a shell or script step's output log.
 type OutputOutput struct {
 	RunID string `json:"run_id"`
 	Step  string `json:"step" std:"step.step"`
@@ -752,7 +752,7 @@ type OutputOutput struct {
 	Text      string `json:"text"`
 }
 
-// outputPart is a part of the latest output log of the shell step, or the
+// outputPart is a part of the latest output log of the shell or script step, or the
 // item, path names: with from, at most outputBytes past that byte offset;
 // else its last outputBytes, from a line's start.
 func outputPart(rv runView, path string, from *int64) (OutputOutput, error) {
@@ -809,7 +809,7 @@ func wholeRunes(b []byte) []byte {
 	return b
 }
 
-// outputText is the end of the latest output log of the shell step, or
+// outputText is the end of the latest output log of the shell or script step, or
 // the item, path names, as outputPart gives it, after a line that says
 // what it left out when the log is longer.
 func outputText(rv runView, path string) (string, error) {

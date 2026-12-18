@@ -82,12 +82,13 @@ func TestStepKindLimits(t *testing.T) {
 	for kind, want := range map[string]string{
 		spec.KindAgent: "agent", spec.KindAgentGate: "agent", spec.KindShell: "shell", spec.KindShellGate: "shell",
 		spec.KindMCP: "mcp", spec.KindAPI: "api", spec.KindDecisionModel: "api", spec.KindHuman: "", spec.KindLooprail: "",
+		spec.KindScript: "script",
 	} {
 		if got := (&spec.Step{Kind: kind}).KindLimit(); got != want {
 			t.Errorf("%s counts against %q, not %q", kind, got, want)
 		}
 	}
-	if d := spec.DefaultKindLimits(4); d["agent"] != 30 || d["shell"] != 40 || d["mcp"] != 50 || d["api"] != 50 {
+	if d := spec.DefaultKindLimits(4); d["agent"] != 30 || d["shell"] != 40 || d["mcp"] != 50 || d["api"] != 50 || d["script"] != 16 {
 		t.Errorf("defaults %v", d)
 	}
 }

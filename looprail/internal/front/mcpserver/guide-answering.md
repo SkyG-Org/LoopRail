@@ -126,7 +126,7 @@ When the client closes the server, every run it owns is cancelled the same way, 
 
 ## Capacity
 
-Runs are not capped by count, so a start or resume is never refused for how many runs are active. Instead every step takes a slot of its kind, shared by every run in your home, whichever server or terminal started it. At most 30 agent steps (`agent` and `agent-gate`), 10 shell steps per CPU (`shell` and `shell-gate`), 50 `mcp` steps and 50 API calls (`api` and `decision-model`) run at once.
+Runs are not capped by count, so a start or resume is never refused for how many runs are active. Instead every step takes a slot of its kind, shared by every run in your home, whichever server or terminal started it. At most 30 agent steps (`agent` and `agent-gate`), 10 shell steps per CPU (`shell` and `shell-gate`), 4 `script` steps per CPU, 50 `mcp` steps and 50 API calls (`api` and `decision-model`) run at once.
 
 A step whose kind is full waits for a free slot, and the run says so in its output. The server passes its `--kind-limit kind=N` flags on to its runs.
 

@@ -57,10 +57,11 @@ Flags
                                  brief or the inputs changed
   --fresh                        start over, moving the old checkpoint to
                                  previous/
-  --kind-limit kind=N            cap the steps of a kind (agent, shell, mcp or
-                                 api) running at once across every run in your
-                                 home; merges kind by kind over [global_limits]
-                                 in ~/.looprail/config.toml (repeatable)
+  --kind-limit kind=N            cap the steps of a kind (agent, shell, mcp, api
+                                 or script) running at once across every run in
+                                 your home; merges kind by kind over
+                                 [global_limits] in ~/.looprail/config.toml
+                                 (repeatable)
   --limit key=N                  override a limit (repeatable)
   --migrate                      update a looprail of an older spec major, and
                                  the looprails it runs, without asking, and

@@ -1,0 +1,2 @@
+{"v":1,"seq":3,"at":"2026-12-18T03:06:16.408490263Z","session":1,"source":"shell","kind":"call","step":"list","loop":1,"item":null,"block":"3","text":"grep -rnI TODO src | jq -R -s '{comments: [split(\"\\n\")[] | select(length \u003e 0)]}' \u003e\u003e\"$LOOPRAIL_OUTPUTS\"","data":{"index":0}}
+{"v":1,"seq":5,"at":"2026-12-18T03:06:16.422060536Z","session":1,"source":"shell","kind":"result","step":"list","loop":1,"item":null,"block":"3","text":"exit 0","data":{"index":0,"exit":0}}

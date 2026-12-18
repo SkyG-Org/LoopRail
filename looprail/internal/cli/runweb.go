@@ -208,7 +208,9 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 // runner loads it only to say what is wrong with it before a page opens;
 // the page draws the looprail from the run's design event.
 func webPage(opts runOptions) (web.Page, error) {
-	f, err := loadRuns(opts.loaded)
+	l := *opts.loaded
+	l.Src.Continuing = opts.mode == flow.Continue
+	f, err := loadRuns(&l)
 	if err != nil {
 		return web.Page{}, err
 	}

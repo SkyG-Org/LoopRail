@@ -474,6 +474,9 @@ func (p *detailPane) facts(st *State, sh shown, f facet, width int) []string {
 		out = append(out, "", titleStyle.Render(title))
 		out = append(out, body...)
 	}
+	if d := designStep(st.Run, sh.step.Path); d != nil && d.Runtime != "" {
+		out = append(out, "Runtime     "+d.Runtime)
+	}
 	out = append(out, p.waitLines(st, sh, f, width)...)
 	if f.decision != "" {
 		out = append(out, "", faint.Render(f.decision))

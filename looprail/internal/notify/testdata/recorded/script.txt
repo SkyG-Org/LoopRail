@@ -1,0 +1,7 @@
+# default
+done.passed  Looprail: tally passed
+# all
+run.started  Looprail: tally started
+step.passed  Looprail: tally has a step that passed
+step.passed  Looprail: tally has a step that passed
+done.passed  Looprail: tally passed

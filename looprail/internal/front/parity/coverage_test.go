@@ -56,7 +56,7 @@ var modelConsumer = Consumer{
 		"design.steps.wait.retry_delay", "design.steps.wait.path", "design.steps.wait.delete_file", "design.steps.wait.command",
 		"design.steps.wait.api", "design.steps.wait.api.url", "design.steps.wait.api.method", "design.steps.wait.api.poll",
 		"design.steps.wait.api.wait_status", "design.steps.wait.api.fail_status", "design.steps.wait.api.max_unanswered",
-		"design.steps.max_loops",
+		"design.steps.max_loops", "design.steps.runtime",
 
 		"migrate", "migrate.event", "migrate.file", "migrate.from_version", "migrate.to_version",
 		"migrate.files", "migrate.files.path", "migrate.files.version", "migrate.files.step",

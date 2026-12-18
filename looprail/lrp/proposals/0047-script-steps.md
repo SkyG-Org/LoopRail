@@ -2,9 +2,9 @@
 lrp: 47
 title: Script steps
 author: Ariel Sosnovsky
-status: draft
+status: implemented
 type: feature
-since:
+since: 1.2.7
 supersedes:
 migration:
 ---

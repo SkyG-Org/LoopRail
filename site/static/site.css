@@ -37,6 +37,7 @@
     --k-looprail: light-dark(#3b7d2a, #93cf7a);
     --k-wait: light-dark(#2b6f8a, #8ac6dc);
     --k-inputs: light-dark(#8a5a2b, #dba56b);
+    --k-script: light-dark(#343e9e, #aeb6ff);
     --f-shell: #f5b82e;
     --f-shell-gate: #f7a875;
     --f-agent: #f2742b;
@@ -48,6 +49,7 @@
     --f-looprail: #7cc05f;
     --f-inputs: #cf9153;
     --f-wait: #6fb3cc;
+    --f-script: #6d78e0;
     --f-cap: #a9a7ab;
     --f-knob: #f5b82e;
     --f-eye: #fffdf7;
@@ -81,9 +83,11 @@
   --k-api: light-dark(#546d27, #a9c67e); --k-mcp: light-dark(#007076, #6ccbd0); --k-looprail: light-dark(#107349, #77ce9e);
   --k-wait: light-dark(#1b6c8d, #7bc6ea);
   --k-inputs: light-dark(#855d23, #e1b57c);
+  --k-script: light-dark(#343e9e, #aeb6ff);
   --f-shell: #f6b022; --f-shell-gate: #e8deaf; --f-agent: #f77b0f; --f-agent-gate: #e0bfa1; --f-decision-model: #9581dd;
   --f-human: #dc98f8; --f-api: #9bb770; --f-mcp: #82d4d9; --f-looprail: #4fa678; --f-inputs: #a27942;
   --f-wait: #74abc6;
+  --f-script: #6d78e0;
   --f-cap: #aca6a3; --f-knob: #f6b022; --f-eye: #fffcf4; --f-pupil: #1f1007;
   --st-pending: light-dark(#5c5451, #a49d97); --st-running: light-dark(#00783c, #7de694);
   --st-asking: light-dark(#a35000, #fac446); --st-passed: light-dark(#3d4538, #a5c1b4);
@@ -107,9 +111,11 @@
   --k-api: light-dark(#5f6a20, #becc82); --k-mcp: light-dark(#14715b, #82d5ba); --k-looprail: light-dark(#327049, #94d4a8);
   --k-wait: light-dark(#146c8a, #81d0f0);
   --k-inputs: light-dark(#845d22, #eabe84);
+  --k-script: light-dark(#343e9e, #aeb6ff);
   --f-shell: #eec16a; --f-shell-gate: #eedc9e; --f-agent: #d57c40; --f-agent-gate: #e0c8b1; --f-decision-model: #b2bbe4;
   --f-human: #c190d5; --f-api: #a7b46b; --f-mcp: #8cb7a8; --f-looprail: #70a781; --f-inputs: #8f7e68;
   --f-wait: #6394a9;
+  --f-script: #6d78e0;
   --f-cap: #aca6a3; --f-knob: #eec16a; --f-eye: #fdfbf7; --f-pupil: #1b110b;
   --st-pending: light-dark(#5a564f, #a49f98); --st-running: light-dark(#2e773a, #8ae38f);
   --st-asking: light-dark(#a55100, #eab633); --st-passed: light-dark(#35483a, #92c7aa);
@@ -133,9 +139,11 @@
   --k-api: light-dark(#3e5400, #9db76d); --k-mcp: light-dark(#00583e, #6ebc9c); --k-looprail: light-dark(#005a00, #6dc062);
   --k-wait: light-dark(#154d89, #78b1f4);
   --k-inputs: light-dark(#724013, #daa175);
+  --k-script: light-dark(#343e9e, #aeb6ff);
   --f-shell: #ffbf1b; --f-shell-gate: #f0e089; --f-agent: #f87a03; --f-agent-gate: #efc7ad; --f-decision-model: #9280e5;
   --f-human: #bd8fd0; --f-api: #a7c277; --f-mcp: #85b39f; --f-looprail: #5db053; --f-inputs: #9e7b61;
   --f-wait: #82bbff;
+  --f-script: #6d78e0;
   --f-cap: #aca6a3; --f-knob: #ffbf1b; --f-eye: #fffefb; --f-pupil: #1b110c;
   --st-pending: light-dark(#5f5953, #a09a94); --st-running: light-dark(#008039, #a3dd96);
   --st-asking: light-dark(#ab5800, #f9af3e); --st-passed: light-dark(#35473f, #aabba6);
@@ -159,9 +167,11 @@
   --k-api: light-dark(#6a6700, #c3c262); --k-mcp: light-dark(#05715e, #76cdb7); --k-looprail: light-dark(#3e702c, #95cb84);
   --k-wait: light-dark(#006c8e, #6ec8ed);
   --k-inputs: light-dark(#7b601d, #d7ba79);
+  --k-script: light-dark(#343e9e, #aeb6ff);
   --f-shell: #ecc42b; --f-shell-gate: #e3df91; --f-agent: #db8020; --f-agent-gate: #d5ba98; --f-decision-model: #9187cc;
   --f-human: #fc8cc5; --f-api: #b7b656; --f-mcp: #57ae99; --f-looprail: #71a560; --f-inputs: #8b7f65;
   --f-wait: #64bee3;
+  --f-script: #6d78e0;
   --f-cap: #aca6a4; --f-knob: #ecc42b; --f-eye: #fffbf7; --f-pupil: #1f0f0a;
   --st-pending: light-dark(#635b59, #a39c96); --st-running: light-dark(#007f3c, #6eca7e);
   --st-asking: light-dark(#a15900, #f6cf67); --st-passed: light-dark(#3f4f34, #a0c9b6);
@@ -185,9 +195,11 @@
   --k-api: light-dark(#786400, #dbbc33); --k-mcp: light-dark(#007177, #6eccd2); --k-looprail: light-dark(#007454, #4bd4a8);
   --k-wait: light-dark(#38679f, #8ec1ff);
   --k-inputs: light-dark(#8f5832, #eeb189);
+  --k-script: light-dark(#343e9e, #aeb6ff);
   --f-shell: #efa810; --f-shell-gate: #f1dbb1; --f-agent: #e47f38; --f-agent-gate: #edb39f; --f-decision-model: #bd9af5;
   --f-human: #dc8cab; --f-api: #edce4a; --f-mcp: #80d1d6; --f-looprail: #00ae84; --f-inputs: #ad744e;
   --f-wait: #5f90cb;
+  --f-script: #6d78e0;
   --f-cap: #a8a8a2; --f-knob: #efa810; --f-eye: #fcfdf6; --f-pupil: #151505;
   --st-pending: light-dark(#55564f, #adada5); --st-running: light-dark(#007647, #65ddc9);
   --st-asking: light-dark(#985d00, #ffcc6f); --st-passed: light-dark(#39463c, #8aa176);
@@ -211,9 +223,11 @@
   --k-api: light-dark(#586c0e, #aec670); --k-mcp: light-dark(#006f74, #6dccd0); --k-looprail: light-dark(#007426, #70d17f);
   --k-wait: light-dark(#2b6991, #86c4f1);
   --k-inputs: light-dark(#905635, #efae8c);
+  --k-script: light-dark(#343e9e, #aeb6ff);
   --f-shell: #e6ae02; --f-shell-gate: #f8da99; --f-agent: #ea6f00; --f-agent-gate: #f0c1b1; --f-decision-model: #a0b1ff;
   --f-human: #f97f83; --f-api: #b3cb75; --f-mcp: #81b0b2; --f-looprail: #4dae5e; --f-inputs: #9b7967;
   --f-wait: #5693bd;
+  --f-script: #6d78e0;
   --f-cap: #aca6a9; --f-knob: #e6ae02; --f-eye: #fffbfa; --f-pupil: #1f0d17;
   --st-pending: light-dark(#585154, #a5999a); --st-running: light-dark(#00783e, #7fe595);
   --st-asking: light-dark(#a25000, #f3c03f); --st-passed: light-dark(#3a4b28, #9cc2af);
@@ -237,9 +251,11 @@
   --k-api: light-dark(#556c2c, #aec986); --k-mcp: light-dark(#007266, #76d0c2); --k-looprail: light-dark(#347140, #90cf99);
   --k-wait: light-dark(#007074, #70cfd3);
   --k-inputs: light-dark(#855d23, #e5b87f);
+  --k-script: light-dark(#343e9e, #aeb6ff);
   --f-shell: #e6ac30; --f-shell-gate: #fcda8e; --f-agent: #e77427; --f-agent-gate: #f1c092; --f-decision-model: #ad88d6;
   --f-human: #c870a4; --f-api: #9db775; --f-mcp: #80cfc2; --f-looprail: #68a672; --f-inputs: #977c5a;
   --f-wait: #6eb9bc;
+  --f-script: #6d78e0;
   --f-cap: #a5a8ad; --f-knob: #e6ac30; --f-eye: #fafdff; --f-pupil: #0c1421;
   --st-pending: light-dark(#474e53, #8d9bb4); --st-running: light-dark(#147e41, #74dd8e);
   --st-asking: light-dark(#a35a0b, #e6bf39); --st-passed: light-dark(#556053, #84b797);
@@ -263,9 +279,11 @@
   --k-api: light-dark(#5f6b26, #b6c57f); --k-mcp: light-dark(#3b6897, #91c2f5); --k-looprail: light-dark(#29741c, #84d078);
   --k-wait: light-dark(#4d639c, #a3bdfc);
   --k-inputs: light-dark(#915736, #f1b08d);
+  --k-script: light-dark(#343e9e, #aeb6ff);
   --f-shell: #ddb222; --f-shell-gate: #eede93; --f-agent: #ef7b1e; --f-agent-gate: #edc3b5; --f-decision-model: #d4a4fe;
   --f-human: #e58597; --f-api: #b2c17b; --f-mcp: #90aac6; --f-looprail: #61ac55; --f-inputs: #9b7b6a;
   --f-wait: #728ac6;
+  --f-script: #6d78e0;
   --f-cap: #a2a9aa; --f-knob: #ddb222; --f-eye: #f9fefc; --f-pupil: #02181a;
   --st-pending: light-dark(#5d6061, #7a9da2); --st-running: light-dark(#007c2f, #82e499);
   --st-asking: light-dark(#9b5b00, #edb85a); --st-passed: light-dark(#3e4533, #91a077);
@@ -289,9 +307,11 @@
   --k-api: light-dark(#566e00, #acc968); --k-mcp: light-dark(#17725a, #7cceb2); --k-looprail: light-dark(#007629, #6fd381);
   --k-wait: light-dark(#615da3, #b8b7ff);
   --k-inputs: light-dark(#8f5832, #efb189);
+  --k-script: light-dark(#343e9e, #aeb6ff);
   --f-shell: #efa810; --f-shell-gate: #f2dda0; --f-agent: #e57929; --f-agent-gate: #eec2b3; --f-decision-model: #b47fc0;
   --f-human: #c47791; --f-api: #b5d271; --f-mcp: #8bb4a5; --f-looprail: #5fc372; --f-inputs: #a4775a;
   --f-wait: #afaefb;
+  --f-script: #6d78e0;
   --f-cap: #aca6a3; --f-knob: #efa810; --f-eye: #fffdf7; --f-pupil: #1e1007;
   --st-pending: light-dark(#5e5551, #a49c97); --st-running: light-dark(#087a39, #9ddf93);
   --st-asking: light-dark(#a45200, #f9c044); --st-passed: light-dark(#404638, #a7ba89);
@@ -315,9 +335,11 @@
   --k-api: light-dark(#6f6500, #cbbf47); --k-mcp: light-dark(#00706e, #6ccbc8); --k-looprail: light-dark(#3c702d, #92ca83);
   --k-wait: light-dark(#006e86, #56cbe4);
   --k-inputs: light-dark(#8c582c, #eab083);
+  --k-script: light-dark(#343e9e, #aeb6ff);
   --f-shell: #f3c530; --f-shell-gate: #e5dca4; --f-agent: #e66e00; --f-agent-gate: #f6a98f; --f-decision-model: #a77bd2;
   --f-human: #c4799f; --f-api: #beb237; --f-mcp: #78d6d3; --f-looprail: #72a863; --f-inputs: #997b64;
   --f-wait: #43bbd4;
+  --f-script: #6d78e0;
   --f-cap: #aba7a2; --f-knob: #f3c530; --f-eye: #fefdfc; --f-pupil: #17130f;
   --st-pending: light-dark(#5d5852, #a39e97); --st-running: light-dark(#007d39, #87e492);
   --st-asking: light-dark(#a95500, #f4b13a); --st-passed: light-dark(#3a473c, #8fc8af);
@@ -333,20 +355,20 @@
 /* The colour-vision corrections, after the styles: over any style they
    set only the kind and state colours, and alias the rest to them. */
 :root[data-vision="protanopia"] {
-  --k-shell: light-dark(#28361a, #a8ae00); --k-shell-gate: light-dark(#951950, #ffdbdd); --k-agent: light-dark(#5d0000, #f06607); --k-agent-gate: light-dark(#4c0452, #ad75f8); --k-decision-model: light-dark(#7554d2, #a09acf); --k-human: light-dark(#b7348c, #ee5b9c); --k-api: light-dark(#387a07, #b2ff98); --k-mcp: light-dark(#915242, #bf937e); --k-looprail: light-dark(#00796e, #14cd97); --k-wait: light-dark(#002d8a, #00caff); --k-inputs: light-dark(#784000, #ffcd35);
-  --f-shell: #b2cd00; --f-shell-gate: #ff768b; --f-agent: #d15b00; --f-agent-gate: #d194f1; --f-decision-model: #9968ea; --f-human: #d34c93; --f-api: #bdff70; --f-mcp: #e3b59f; --f-looprail: #a7fce3; --f-wait: #7ed4ff; --f-inputs: #ff8900;
+  --k-shell: light-dark(#28361a, #a8ae00); --k-shell-gate: light-dark(#951950, #ffdbdd); --k-agent: light-dark(#5d0000, #f06607); --k-agent-gate: light-dark(#4c0452, #ad75f8); --k-decision-model: light-dark(#7554d2, #a09acf); --k-human: light-dark(#b7348c, #ee5b9c); --k-api: light-dark(#387a07, #b2ff98); --k-mcp: light-dark(#915242, #bf937e); --k-looprail: light-dark(#00796e, #14cd97); --k-wait: light-dark(#002d8a, #00caff); --k-inputs: light-dark(#784000, #ffcd35); --k-script: light-dark(#2211ff, #6644ff);
+  --f-shell: #b2cd00; --f-shell-gate: #ff768b; --f-agent: #d15b00; --f-agent-gate: #d194f1; --f-decision-model: #9968ea; --f-human: #d34c93; --f-api: #bdff70; --f-mcp: #e3b59f; --f-looprail: #a7fce3; --f-wait: #7ed4ff; --f-inputs: #ff8900; --f-script: #0000e8;
   --st-running: light-dark(#0f61eb, #8482ff); --st-asking: light-dark(#6f6f00, #f1f200); --st-failed: light-dark(#5a011d, #ff5713);
   --fail: var(--st-failed); --end-passed: var(--st-running); --st-waiting: var(--k-wait); --f-knob: var(--f-shell); --sat: var(--st-asking);
 }
 :root[data-vision="deuteranopia"] {
-  --k-shell: light-dark(#6b3400, #ffb965); --k-shell-gate: light-dark(#662949, #e068a6); --k-agent: light-dark(#8c4000, #f58800); --k-agent-gate: light-dark(#4e1531, #ffa1e3); --k-decision-model: light-dark(#0051b0, #6abbff); --k-human: light-dark(#8a457c, #ffdaff); --k-api: light-dark(#435c44, #d0f7ae); --k-mcp: light-dark(#a35800, #bfb18e); --k-looprail: light-dark(#686d4c, #ffec22); --k-wait: light-dark(#004774, #009fda); --k-inputs: light-dark(#620000, #b88752);
-  --f-shell: #ffb45b; --f-shell-gate: #9c747e; --f-agent: #af7200; --f-agent-gate: #ffa3b6; --f-decision-model: #5b8cff; --f-human: #f476d7; --f-api: #91a981; --f-mcp: #f8e7b5; --f-looprail: #ffec22; --f-wait: #b4ecff; --f-inputs: #f27e00;
+  --k-shell: light-dark(#6b3400, #ffb965); --k-shell-gate: light-dark(#662949, #e068a6); --k-agent: light-dark(#8c4000, #f58800); --k-agent-gate: light-dark(#4e1531, #ffa1e3); --k-decision-model: light-dark(#0051b0, #6abbff); --k-human: light-dark(#8a457c, #ffdaff); --k-api: light-dark(#435c44, #d0f7ae); --k-mcp: light-dark(#a35800, #bfb18e); --k-looprail: light-dark(#686d4c, #ffec22); --k-wait: light-dark(#004774, #009fda); --k-inputs: light-dark(#620000, #b88752); --k-script: light-dark(#f800f8, #0000f8);
+  --f-shell: #ffb45b; --f-shell-gate: #9c747e; --f-agent: #af7200; --f-agent-gate: #ffa3b6; --f-decision-model: #5b8cff; --f-human: #f476d7; --f-api: #91a981; --f-mcp: #f8e7b5; --f-looprail: #ffec22; --f-wait: #b4ecff; --f-inputs: #f27e00; --f-script: #0000f8;
   --st-running: light-dark(#375ded, #0093ff); --st-asking: light-dark(#402a00, #fdef00); --st-failed: light-dark(#d22000, #cc7d58);
   --fail: var(--st-failed); --end-passed: var(--st-running); --st-waiting: var(--k-wait); --f-knob: var(--f-shell); --sat: var(--st-asking);
 }
 :root[data-vision="tritanopia"] {
-  --k-shell: light-dark(#736e00, #93af00); --k-shell-gate: light-dark(#79463c, #f5603b); --k-agent: light-dark(#6b004d, #ffc9ff); --k-agent-gate: light-dark(#c83321, #d7aea4); --k-decision-model: light-dark(#2466d7, #72b3ff); --k-human: light-dark(#ab3da7, #f876d2); --k-api: light-dark(#495123, #a7d394); --k-mcp: light-dark(#9a0400, #b7866a); --k-looprail: light-dark(#006e1e, #3da274); --k-wait: light-dark(#004400, #42ffed); --k-inputs: light-dark(#3d2c00, #c8fe62);
-  --f-shell: #ada800; --f-shell-gate: #ffb494; --f-agent: #ffdbe9; --f-agent-gate: #e14844; --f-decision-model: #6b81fe; --f-human: #b95fa4; --f-api: #afd28d; --f-mcp: #ff8c00; --f-looprail: #a2fedc; --f-wait: #00c69d; --f-inputs: #7f8460;
+  --k-shell: light-dark(#736e00, #93af00); --k-shell-gate: light-dark(#79463c, #f5603b); --k-agent: light-dark(#6b004d, #ffc9ff); --k-agent-gate: light-dark(#c83321, #d7aea4); --k-decision-model: light-dark(#2466d7, #72b3ff); --k-human: light-dark(#ab3da7, #f876d2); --k-api: light-dark(#495123, #a7d394); --k-mcp: light-dark(#9a0400, #b7866a); --k-looprail: light-dark(#006e1e, #3da274); --k-wait: light-dark(#004400, #42ffed); --k-inputs: light-dark(#3d2c00, #c8fe62); --k-script: light-dark(#f800f8, #0000f8);
+  --f-shell: #ada800; --f-shell-gate: #ffb494; --f-agent: #ffdbe9; --f-agent-gate: #e14844; --f-decision-model: #6b81fe; --f-human: #b95fa4; --f-api: #afd28d; --f-mcp: #ff8c00; --f-looprail: #a2fedc; --f-wait: #00c69d; --f-inputs: #7f8460; --f-script: #0000f8;
   --st-running: light-dark(#007d0f, #27a700); --st-asking: light-dark(#531600, #ffe4a0); --st-failed: light-dark(#d10c67, #ff4b88);
   --fail: var(--st-failed); --end-passed: var(--st-running); --st-waiting: var(--k-wait); --f-knob: var(--f-shell); --sat: var(--st-asking);
 }

@@ -213,7 +213,7 @@ func (b *builder) steps() *StepDetail {
 	r := recordOf(at)
 	d.Pending = (r == nil || r.status == model.Pending) && !progress.Live(d.State)
 	if !d.Pending && r != nil {
-		shell := n.D.Kind == spec.KindShell || n.D.Kind == spec.KindShellGate
+		shell := n.D.Kind == spec.KindShell || n.D.Kind == spec.KindShellGate || n.D.Kind == spec.KindScript
 		b.ran(d, at, *r, shell && (at.Item != nil || n.D.ForEach == ""))
 	}
 	if w := waitOf(at); w != nil {
@@ -270,6 +270,7 @@ func config(n *progress.Node) []Fact {
 	add("takes", strings.Join(takes, ", "))
 	add("for_each", n.D.ForEach)
 	add("on_fail", n.D.OnFail)
+	add("runtime", n.D.Runtime)
 	for _, row := range model.WaitSettings(n.D.Wait) {
 		add(row[0], row[1])
 	}
@@ -277,7 +278,7 @@ func config(n *progress.Node) []Fact {
 }
 
 // ran fills in what the events say of the run r of the spot at; log says
-// it is a shell or shell-gate step, or its item, the only runs that write
+// it is a shell, shell-gate or script step, or its item, the only runs that write
 // an output.log, so that one missing reads as lost.
 func (b *builder) ran(d *StepDetail, at *progress.Spot, r record, log bool) {
 	n := at.Node

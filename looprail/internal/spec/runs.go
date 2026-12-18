@@ -49,7 +49,7 @@ func (f *File) loadRuns(base string, chain []string) Errors {
 			errs = append(errs, at(field, ruleRunSelf, s.Looprail, through))
 			continue
 		}
-		child, err := loadWith(path, inheritedNames{agents: f.passedAgents(), models: f.passedDecisionModels()})
+		child, err := loadWith(path, inheritedNames{agents: f.passedAgents(), models: f.passedDecisionModels(), continuing: f.inherited.continuing})
 		if err != nil {
 			fe := at(field, ruleRunInvalid, s.Looprail, err)
 			fe.Looprail = s.Looprail

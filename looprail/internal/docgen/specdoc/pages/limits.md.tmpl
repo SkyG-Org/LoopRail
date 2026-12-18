@@ -3,6 +3,7 @@ A limit caps how many steps run at once. Each step that takes a slot counts agai
 | Step | Key |
 |---|---|
 | shell, shell-gate | `shell` |
+| script | `script` |
 | agent, agent-gate | `agent.<command[0]>`, from the first `llm` row of its named agent, or the row `--set @<agent> llm=<index>` pins |
 | decision-model | `decision-model.<provider>`, for each call, from the `llm` row that makes it |
 | human, looprail, wait | none |
@@ -33,4 +34,4 @@ The whole run has one pool of slots per key.
 
 {% rulesOf "limits" %}
 
-{% lrps 23 %}
+{% lrps 23 47 %}

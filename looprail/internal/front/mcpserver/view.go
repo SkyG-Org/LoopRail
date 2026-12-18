@@ -412,7 +412,7 @@ type StepOutput struct {
 	Session      string          `json:"session,omitempty" std:"step.session" jsonschema:"why the step's named agent got a new session"`
 	Tools        int             `json:"tools,omitempty" std:"step.tools" jsonschema:"how many tool calls the step's agents started"`
 	Log          string          `json:"log,omitempty" std:"step.log" jsonschema:"the folder of the log records of the step's latest run, relative to the run folder"`
-	OutputLog    string          `json:"output_log,omitempty" std:"step.output_log" jsonschema:"the output.log of a shell step's latest run, relative to the run folder"`
+	OutputLog    string          `json:"output_log,omitempty" std:"step.output_log" jsonschema:"the output.log of a shell or script step's latest run, relative to the run folder"`
 	StartState   string          `json:"start_state,omitempty" std:"step.start_state" jsonschema:"the run's state as the step's latest run saw it at its start, as a file relative to the run folder"`
 	OperatorNote string          `json:"operator_note,omitempty" std:"step.note"`
 	Files        *events.Files   `json:"files,omitempty" std:"step.files" jsonschema:"what the step named by step read, edited and ran"`

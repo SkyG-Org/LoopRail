@@ -30,11 +30,18 @@ const detailFolder = "testdata/detail"
 // until, then leaves with Ctrl-C.
 func replayFolder(t *testing.T, until string, keys ...string) replayed {
 	t.Helper()
+	return replayRunFolder(t, detailFolder, "fix", until, keys...)
+}
+
+// replayRunFolder is replayFolder of the recorded run folder of the
+// looprail named looprail.
+func replayRunFolder(t *testing.T, folder, looprail, until string, keys ...string) replayed {
+	t.Helper()
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(detailFolder)); err != nil {
+	if err := os.CopyFS(dir, os.DirFS(folder)); err != nil {
 		t.Fatal(err)
 	}
-	state, err := json.Marshal(map[string]any{"looprail": "fix", "project": dir})
+	state, err := json.Marshal(map[string]any{"looprail": looprail, "project": dir})
 	if err != nil {
 		t.Fatal(err)
 	}

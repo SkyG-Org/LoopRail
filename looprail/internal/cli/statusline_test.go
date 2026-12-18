@@ -93,6 +93,42 @@ func TestStatusLine(t *testing.T) {
 	}
 }
 
+// scriptRun is the state.json of a recorded run, read while its script
+// step count ran on its runtime jq, and statusGolden the status line it
+// keeps.
+const (
+	scriptRun    = "testdata/statusline/script/state.json"
+	statusGolden = "testdata/statusline/script.txt"
+)
+
+// The status line of a run whose script step runs names the step's
+// runtime, as it names an agent step's model.
+func TestStatusLineOfAScriptStepKeepsItsGolden(t *testing.T) {
+	b, err := os.ReadFile(scriptRun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st rundir.State
+	if err := json.Unmarshal(b, &st); err != nil {
+		t.Fatal(err)
+	}
+	project, home := t.TempDir(), t.TempDir()
+	writeLiveRun(t, project, "tally-1", st, true)
+	var out bytes.Buffer
+	writeStatusLine(strings.NewReader(sessionJSON(project)), &out, home, st.Started.Add(10*time.Second))
+	got := out.String()
+	if *updateHelp {
+		writeFile(t, statusGolden, got)
+	}
+	want, err := os.ReadFile(statusGolden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("the status line differs from %s; run with -update and check the diff:\n got %q\nwant %q", statusGolden, got, want)
+	}
+}
+
 func TestStatusLineCountsGlobalRunsOfTheProject(t *testing.T) {
 	t.Setenv(rundir.RunDirEnv, t.TempDir())
 	project, home, other := t.TempDir(), t.TempDir(), t.TempDir()

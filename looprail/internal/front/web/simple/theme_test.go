@@ -48,7 +48,7 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
       if (Math.abs(d.width - 21.5 * 16) > 2 || d.top < b.bottom || Math.abs(d.right - b.right) > 2) fail('the dialog is not under the button, right-aligned to it: ' + JSON.stringify(d) + ' under ' + JSON.stringify(b));
     }
     if (document.documentElement.scrollWidth > w) fail('the page is ' + document.documentElement.scrollWidth + 'px wide in ' + w);
-    if ($$('.thm-sw i').length !== 16) fail('the swatches are ' + $$('.thm-sw i').length);
+    if ($$('.thm-sw i').length !== 17) fail('the swatches are ' + $$('.thm-sw i').length);
 
     var pick = function (choice, value) { var s = $('#thm-' + choice); s.value = value; s.dispatchEvent(new Event('change', { bubbles: true })); };
     pick('mode', 'dark');

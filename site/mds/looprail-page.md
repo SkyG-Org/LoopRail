@@ -6,7 +6,7 @@ This page covers the page [`looprail render`](../../docs/reference/cli/render.md
 
 The Line view shows how the steps run. The Setup view shows their configuration.
 
-- **Picking a step.** It shows what the step reads and writes, its [`needs`](glossary.md#needs), [`when`](glossary.md#when), [`for_each`](glossary.md#for_each) and [`on_fail`](glossary.md#on_fail), and its [brief](glossary.md#brief) with `{{ }}` references as written. The address names the step, so you can link to it.
+- **Picking a step.** It shows what the step reads and writes, its [`needs`](glossary.md#needs), [`when`](glossary.md#when), [`for_each`](glossary.md#for_each) and [`on_fail`](glossary.md#on_fail), a script step's runtime, and its [brief](glossary.md#brief) with `{{ }}` references as written. The address names the step, so you can link to it.
 - **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail. An address of the old Graph view, `#<looprail>~graph` or `#<looprail>~steps`, opens the Line.
   - Steps that each need only one step, or that start a looprail and need no step, run at once, the next step joining them again if there is one. A step with an `on_fail` path stays on the main line, so its path has the gutter.
   - Steps that run at once stack top to bottom as lanes beside the rail, each a card the full width of the line on a spur off the rail. A caption above them says how many run, as `5 at once`, and `all 5 join` under them says the next step joins them. A lane of several steps holds them in order in its card.
@@ -33,8 +33,8 @@ The Line view shows how the steps run. The Setup view shows their configuration.
 
 `run --web` and `runs status --web` draw the Line, the step list, the step details and Setup from the run's [`design`](../../docs/reference/protocol/events/design.md) event, not the file, so a file changed or deleted since the run started changes nothing.
 
-- The design holds each step's kind, needs, `on_fail`, `for_each`, brief and named agents, the [run state](glossary.md#run-state) entries a step references and the outputs it takes, each looprail's `[state]` and the outputs it hands back from it, the named agents and the limits.
-- So the live pages show which state entries a step reads and writes, and nothing else of it: the inputs and outputs a step reads and writes, its scripts, decision models and a looprail's inputs show on `render`'s page only.
+- The design holds each step's kind, needs, `on_fail`, `for_each`, brief, named agents and, on a script step, its runtime, the [run state](glossary.md#run-state) entries a step references and the outputs it takes, each looprail's `[state]` and the outputs it hands back from it, the named agents and the limits.
+- So the live pages show which state entries a step reads and writes, and a script step's runtime. Nothing else of its work is there: the inputs and outputs a step reads and writes, its script text, decision models and a looprail's inputs show on `render`'s page only.
 - **Title, live.** While the run goes or once it ended, a click on the header's title, or on the pencil beside it, sets the [run's title](operator.md#the-runs-title), as [The header, live](#the-header-live) says.
 - **Operator, live.** For a run with an [operator](glossary.md#operator), the Ask Operator view, which the header's Ask Operator control opens, shows its latest [status update](glossary.md#status-update), with its estimate and confidence, and the earlier updates folded under it. [In a browser](running.md#in-a-browser) says what the view holds, and [The operator](simple-page.md#the-operator) where the Simple page shows the update.
 - **State, live.** The run's values and changes fill in the state chips, the State view and Its state, and the small nodes of a looprail step's item rows get pips. [The State view](state-view.md) says what each shows.

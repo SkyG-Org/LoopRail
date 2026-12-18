@@ -82,3 +82,25 @@ looprail run docs/examples/triage/triage.toml '{"target": "looprail/internal"}'
 
 - **When it passes.** `list` and `sort` pass, `pick` waits for you, and `fix[0]`, `fix[1]` and so on each fix one comment you picked. The changes are left uncommitted for you.
 - **When there is nothing to pick.** A folder with no comment gives `sort` an empty list. `pick` then asks nobody and sets `answer = []`, and `fix` is skipped. Picking none does the same.
+
+## tally
+
+[`tally`](../../docs/examples/tally/tally.toml) lists the TODO and FIXME comments of a folder, then counts them by file with a Python script. It is the use case of a [script step](../../docs/LRPS/kinds/script.md): a short computation over JSON, with a typed input and a checked result, where a shell step would give only an exit status and a text file.
+
+<div data-file="../../docs/examples/tally/tally.toml"></div>
+
+<div data-file="../../docs/examples/tally/tally.py"></div>
+
+- **The runtime.** `[runtimes.python]` runs the script with `python3 -I`, adding the saved script's path as the last argument, as [Runtimes](../../docs/LRPS/runtimes.md) says.
+- **The input.** `input` is one JSON value on the script's standard input. `"{{ steps.list.outputs.comments }}"` is one reference alone, so the script gets the list, not its text.
+- **The result.** The script prints one JSON object holding exactly the outputs `count` declares, each checked by its schema. `state_update` then sets `total` in the run's state.
+- **The file.** `tally.py` is read when the looprail loads. A run continued with `--continue` runs the text it first loaded, even after the file changed.
+
+Run it from the top folder of this repository, with `python3` on `PATH`:
+
+```
+looprail run docs/examples/tally/tally.toml '{"target": "looprail/internal"}'
+```
+
+- **When it passes.** `list` and `count` pass, and `count`'s outputs hold the total and the count for each file.
+- **When it fails.** Without `python3` on `PATH`, `count` fails, naming the runtime's command. A script that prints anything besides its one JSON object fails `count` too, and the error says which.

@@ -220,7 +220,7 @@ func (h *handlers) logs(_ context.Context, _ *mcp.CallToolRequest, in logsIn) (*
 
 type outputIn struct {
 	RunID string `json:"run_id" jsonschema:"the run's id, as start_looprail or get_looprail_status gave it"`
-	Step  string `json:"step,omitempty" jsonschema:"the shell step whose latest output log to read; the step that started last of those with one when left out"`
+	Step  string `json:"step,omitempty" jsonschema:"the shell or script step whose latest output log to read; the step that started last of those with one when left out"`
 	Item  *int   `json:"item,omitempty" jsonschema:"with step, the item of the for_each step whose output log to read"`
 	From  *int64 `json:"from,omitempty" jsonschema:"a byte offset, such as next of an earlier answer: up to 64 KiB of the log from it; the log's last 64 KiB when left out"`
 }

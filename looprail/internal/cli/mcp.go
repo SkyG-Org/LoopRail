@@ -59,7 +59,7 @@ func mcpFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&o.dir, "project", ".", "`path` the project, where runs work")
 	oldDirFlag(fs, &o.dir, &o.oldDir)
 	fs.BoolVar(&o.global, "global", false, "use your home as the scope instead of the project")
-	fs.Func("kind-limit", "`kind=N` cap the steps of a kind (agent, shell, mcp or api) running at once across every run in your home; merges kind by kind over [global_limits] in ~/.looprail/config.toml (repeatable)", func(s string) error {
+	fs.Func("kind-limit", "`kind=N` cap the steps of a kind (agent, shell, mcp, api or script) running at once across every run in your home; merges kind by kind over [global_limits] in ~/.looprail/config.toml (repeatable)", func(s string) error {
 		kind, n, err := spec.ParseKindLimit(s)
 		o.kinds[kind] = n
 		return err

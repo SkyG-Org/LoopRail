@@ -94,7 +94,7 @@ var keys = []string{"v", "matters", "now", "because", "focus", "agent", "attenti
 var oldKeys = []string{"title", "why", "scene", "marks"}
 
 // Icons are the step kinds whose icon a place of a scene may carry.
-var Icons = []string{"shell", "agent", "shell-gate", "agent-gate", "decision-model", "human", "api", "mcp", "looprail", "wait"}
+var Icons = []string{"shell", "agent", "shell-gate", "agent-gate", "decision-model", "human", "api", "mcp", "looprail", "wait", "script"}
 
 // Report is a progress report: what the operator wrote, with what
 // report.post kept of the reports before it, and when.

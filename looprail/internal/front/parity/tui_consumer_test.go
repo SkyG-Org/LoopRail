@@ -10,7 +10,7 @@ var tuiConsumer = Consumer{
 	Consumes: []string{
 		"design", "design.event", "design.looprail", "design.limits",
 		"design.steps", "design.steps.step", "design.steps.kind", "design.steps.description", "design.steps.on_fail",
-		"design.steps.for_each", "design.steps.takes", "design.steps.takes.step", "design.steps.takes.output",
+		"design.steps.for_each", "design.steps.runtime", "design.steps.takes", "design.steps.takes.step", "design.steps.takes.output",
 		"design.steps.wait", "design.steps.wait.until", "design.steps.wait.timeout", "design.steps.wait.retries",
 		"design.steps.wait.retry_delay", "design.steps.wait.path", "design.steps.wait.delete_file", "design.steps.wait.command",
 		"design.steps.wait.api", "design.steps.wait.api.url", "design.steps.wait.api.method", "design.steps.wait.api.poll",

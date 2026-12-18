@@ -17,6 +17,7 @@ type rawLimit struct {
 type rawLimits struct {
 	Agent         map[string]rawLimit `toml:"agent"`
 	Shell         *rawLimit           `toml:"shell"`
+	Script        *rawLimit           `toml:"script"`
 	DecisionModel map[string]rawLimit `toml:"decision-model"`
 }
 
@@ -38,6 +39,9 @@ func (l rawLimits) resolve(errs Errors, custom map[string]*DecisionProvider) (ma
 	}
 	if l.Shell != nil {
 		add("shell", *l.Shell)
+	}
+	if l.Script != nil {
+		add("script", *l.Script)
 	}
 	for _, p := range sortedKeys(l.DecisionModel) {
 		if !slices.Contains(Providers, p) && custom[p] == nil {
@@ -68,6 +72,8 @@ func (s *Step) LimitKey() string {
 	switch s.Kind {
 	case KindShell, KindShellGate:
 		return "shell"
+	case KindScript:
+		return "script"
 	}
 	return ""
 }
@@ -125,7 +131,7 @@ func ParseLimit(arg string) (string, int, error) {
 func checkLimitKey(key string) error {
 	kind, rest, _ := strings.Cut(key, ".")
 	switch {
-	case key == "shell":
+	case key == "shell" || key == "script":
 		return nil
 	case kind == "agent" && rest != "":
 		return nil
@@ -134,7 +140,7 @@ func checkLimitKey(key string) error {
 	case kind == "decision-model":
 		return errors.New(providerProblem(rest))
 	}
-	return fmt.Errorf("%q is not a limit key; use shell, agent.<command> or decision-model.<provider>", key)
+	return fmt.Errorf("%q is not a limit key; use shell, script, agent.<command> or decision-model.<provider>", key)
 }
 
 // ResolveLimits works out the limits per key. A key the parent sets wins, a

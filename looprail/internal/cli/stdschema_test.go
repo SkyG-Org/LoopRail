@@ -25,7 +25,7 @@ import (
 // provider's endpoint; the named agents follow it.
 const everyKindLooprail = `
 [metadata]
-spec_version = "1.2.2"
+spec_version = "1.2.7"
 name = "kinds"
 
 [[step.sh]]
@@ -110,6 +110,15 @@ model = "jev-latest"
 format = "system-one"
 endpoint = %[4]q
 auth_env = "LOCAL_KEY"
+
+[[step.count]]
+kind = "script"
+description = "Runs count."
+runtime = "sh"
+script = "echo '{\"ok\":true}'"
+
+[runtimes.sh]
+command = ["sh"]
 `
 
 // The lines of a run of a step of each kind match the --std protocol's

@@ -378,6 +378,16 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	if err != nil {
 		return 2, err
 	}
+	if resume != nil {
+		// A continued run runs the script files as it first loaded them
+		// (LRP-0047).
+		f.UseScripts(resume.Scripts)
+	}
+	// A script file the file could not read as it loaded to continue the
+	// run fails it now, unless the checkpoint holds its text.
+	if err := f.UnreadScripts(); err != nil {
+		return setup("%s is not valid:\n%w", f.Path, err)
+	}
 	grants, err := signIn(ctx, cfg, inputs)
 	if err != nil {
 		return 2, err

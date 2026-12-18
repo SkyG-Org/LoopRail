@@ -430,6 +430,7 @@ class DesignEventStepsItem:
     needs: list[str] | Unset = UNSET
     on_fail: str | Unset = UNSET
     runs: DesignEventStepsItemRuns | Unset = UNSET
+    runtime: str | Unset = UNSET
     state: list[str] | Unset = UNSET
     state_file: bool | Unset = UNSET
     takes: list[DesignEventStepsItemTakesItem] | Unset = UNSET
@@ -449,6 +450,7 @@ class DesignEventStepsItem:
             needs=_opt(obj, "needs", _lists(_str)),
             on_fail=_opt(obj, "on_fail", _str),
             runs=_opt(obj, "runs", DesignEventStepsItemRuns.from_json),
+            runtime=_opt(obj, "runtime", _str),
             state=_opt(obj, "state", _lists(_str)),
             state_file=_opt(obj, "state_file", _bool),
             takes=_opt(obj, "takes", _lists(DesignEventStepsItemTakesItem.from_json)),
@@ -467,6 +469,7 @@ class DesignEventStepsItem:
         _assign(out, "needs", self.needs)
         _assign(out, "on_fail", self.on_fail)
         _assign(out, "runs", self.runs)
+        _assign(out, "runtime", self.runtime)
         _assign(out, "state", self.state)
         _assign(out, "state_file", self.state_file)
         _assign(out, "takes", self.takes)
