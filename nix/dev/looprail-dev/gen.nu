@@ -41,7 +41,7 @@ def run-generate [steps: list, check: bool] {
 }
 
 # Regenerate every file of nix/dev/generated-files.toml, which lists each with
-# its source: the two JSON Schemas.
+# its source: the two JSON Schemas and python/src/looprail/protocol.py.
 export def "main gen" [
   --check # fail if generating changes any file
 ] {
