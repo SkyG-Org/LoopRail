@@ -450,7 +450,7 @@ type RequestOutput struct {
 	Command      *events.CommandAsk  `json:"command,omitempty" std:"question.command" jsonschema:"for a question about the operator's command, the command it asks to run and where"`
 	Confirm      *events.Confirm     `json:"confirm,omitempty" std:"confirm" jsonschema:"for the confirm request, the run's inputs, agents and limits to review"`
 	Migrate      *events.Migrate     `json:"migrate,omitempty" std:"migrate" jsonschema:"for the migrate request, the files it would update, each with its diff and the places it leaves by hand"`
-	Authorize    *events.Authorize   `json:"authorize,omitempty" std:"authorize" jsonschema:"for the authorize request, the MCP servers to sign in to, where each stands, the link to open in a browser while one is open, and the redirect address the browser comes back to"`
+	Authorize    *events.Authorize   `json:"authorize,omitempty" std:"authorize" jsonschema:"for the authorize request, the MCP servers or agent harnesses to sign in to, where each stands and the link to open; a harness also has its methods, terminal lines, hint and error"`
 	Schema       any                 `json:"schema,omitempty" std:"inputs.fields,inputs.fields.name,inputs.fields.description,inputs.fields.default,inputs.fields.schema,question.schema" jsonschema:"the input form's fields, or an agent's form question's schema"`
 	Errors       []events.Error      `json:"errors,omitempty" std:"error" jsonschema:"what is still wrong with the inputs or the last answer, one per field"`
 	Choices      []string            `json:"choices,omitempty" std:"question.choices"`
@@ -906,8 +906,12 @@ func readableOutput(lines []string) []string {
 }
 
 // authorizeAsk is what the authorize request a asks, in words: the server
-// open, with its link, or the one that failed, with why.
+// open, with its link, or the one that failed, with why; on a form of
+// harnesses, harnessAsk's.
 func authorizeAsk(a *events.Authorize) string {
+	if len(a.Harnesses) > 0 {
+		return harnessAsk(a)
+	}
 	for _, s := range a.Servers {
 		switch s.State {
 		case events.AuthorizeOpen:
@@ -919,4 +923,47 @@ func authorizeAsk(a *events.Authorize) string {
 		}
 	}
 	return "Sign in to the run's MCP servers before its steps start."
+}
+
+// harnessAsk is what the sign-in to agent harnesses a asks, in words, of
+// the harness a person acts on: the method to pick, the link to open and
+// the terminal to answer, why it failed, or what it waits for.
+func harnessAsk(a *events.Authorize) string {
+	h, i := a.ActingHarness()
+	if i < 0 {
+		return "Every agent harness of the run is signed in or skipped."
+	}
+	name := "agent harness " + h.Name + " (" + strings.Join(h.Command, " ") + ")"
+	var ask string
+	switch h.State {
+	case events.AuthorizeChoose:
+		ask = "Sign in to " + name + ": pick one of its methods."
+	case events.AuthorizeOpen:
+		ask = "Sign in to " + name + "."
+		if h.Link != "" {
+			ask += " Open " + h.Link + " in a browser and sign in."
+		}
+		if h.Redirect != "" {
+			ask += " On this machine the run takes the sign-in itself; elsewhere, paste the address the browser ended on."
+		}
+		if len(h.Terminal) > 0 {
+			ask += " Its sign-in printed: " + strings.Join(h.Terminal, " / ")
+			if !strings.HasSuffix(ask, ".") {
+				ask += "."
+			}
+		}
+		if slices.Contains(events.HarnessActions(h), events.AuthorizeInput) {
+			ask += " Type what it asks for with input, only as the user gives it."
+		}
+	case events.AuthorizeFailed:
+		ask = "The sign-in to " + name + " failed: " + h.Error + ". Try again, or cancel."
+	case events.AuthorizeWaiting:
+		ask = name + ": " + h.Error + "."
+	default:
+		ask = "Sign in to " + name + " before the run's steps start."
+	}
+	if h.Skippable && h.State != events.AuthorizeWaiting {
+		ask += " Its agents have another llm row, so skip leaves it out."
+	}
+	return ask
 }

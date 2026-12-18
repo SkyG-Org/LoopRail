@@ -352,6 +352,9 @@ func (p *requestsPane) Update(msg tea.Msg, st *State) tea.Cmd {
 		p.opened(m)
 		return nil
 	}
+	if m, ok := msg.(authorizeReturned); ok {
+		return p.returned(m)
+	}
 	if m, ok := msg.(requestSentMsg); ok {
 		if m.err != nil && p.sent[m.req] == m.id {
 			p.said[m.req] = "The reply was not sent: " + m.err.Error()

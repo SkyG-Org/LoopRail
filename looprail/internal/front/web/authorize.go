@@ -9,10 +9,14 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
-// authorizePost is what the page posts to answer the sign-in form.
+// authorizePost is what the page posts to answer the sign-in form: with
+// method, the id of the harness's method picked; with input, the text
+// typed into its terminal sign-in.
 type authorizePost struct {
 	Action string `json:"action"`
 	URL    string `json:"url"`
+	Method string `json:"method"`
+	Text   string `json:"text"`
 }
 
 // authorizeWait is how long an answer to the sign-in form waits for the
@@ -21,14 +25,15 @@ type authorizePost struct {
 const authorizeWait = 10 * time.Second
 
 // answerAuthorize answers the sign-in form req with p's action. A paste's
-// address goes to the run's redirect address as it is appended, and never
-// into the run folder; one nobody waits for is refused with why.
+// address goes to the run's redirect address as it is appended, or with an
+// input's text to the intake of a form of harnesses, and never into the
+// run folder; one nobody waits for is refused with why.
 func (w *Web) answerAuthorize(rw http.ResponseWriter, r *http.Request, req *request, p post) {
 	if p.Authorize == nil {
 		respond(rw, http.StatusBadRequest, reply{Error: takesAuthorize})
 		return
 	}
-	choice := &events.AuthorizeChoice{Form: req.ID, Action: p.Authorize.Action, URL: p.Authorize.URL}
+	choice := &events.AuthorizeChoice{Form: req.ID, Action: p.Authorize.Action, URL: p.Authorize.URL, Method: p.Authorize.Method, Text: p.Authorize.Text}
 	if r := choice.Check(); r != nil {
 		msg := r.Reason
 		if r.Field == "authorize.action" {

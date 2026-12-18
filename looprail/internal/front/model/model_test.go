@@ -430,6 +430,28 @@ func TestTheRunsOwnRequests(t *testing.T) {
 	}
 }
 
+// A form of harnesses is one request, shown anew under its id as each
+// harness changes, with its entries as the latest event has them, until
+// the closed event of its id.
+func TestAFormOfHarnessesIsOneRequestUntilItCloses(t *testing.T) {
+	form := func(state, extra string) string {
+		return `{"event":"authorize","id":"authorize-harness-1","servers":[],"redirect":"","intake":"http://127.0.0.1:9/intake","harnesses":[{"name":"pi","command":["pi","--acp"],"state":"` + state + `"` + extra + `}]}`
+	}
+	m, _ := replay(t, `{"event":"run","state":"starting"}`, form("pending", ""),
+		form("open", `,"method":"login","methods":[{"id":"login","name":"Log in","type":"terminal","args":["login"]}],"terminal":["Code: ***"]`))
+	if len(m.Requests) != 1 || m.Requests[0].Kind != KindAuthorize {
+		t.Fatalf("requests %v, want the one form", ids(m.Requests))
+	}
+	h := m.Requests[0].Authorize.Harnesses
+	if len(h) != 1 || h[0].State != "open" || h[0].Terminal[0] != "Code: ***" || m.Requests[0].Authorize.Intake == "" {
+		t.Errorf("the form holds %+v, want its latest revision", m.Requests[0].Authorize)
+	}
+	m, _ = replay(t, `{"event":"run","state":"starting"}`, form("signed-in", ""), `{"event":"closed","id":"authorize-harness-1"}`)
+	if len(m.Requests) != 0 {
+		t.Errorf("the closed form stays: %v", ids(m.Requests))
+	}
+}
+
 func TestCheckpointClosesConfirmation(t *testing.T) {
 	m, _ := replay(t,
 		`{"event":"run","state":"starting"}`,

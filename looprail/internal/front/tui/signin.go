@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/harnessauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/mcpauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
@@ -101,10 +102,12 @@ type signInForm struct {
 type signInEnded struct{}
 
 // signInPasted is what came of handing a pasted address to the redirect
-// address of the form req.
+// address of the form req, or a paste or an input to the intake of a form
+// of harnesses; typed says it was an input.
 type signInPasted struct {
-	req string
-	err error
+	req   string
+	err   error
+	typed bool
 }
 
 func (m *signIn) Init() tea.Cmd { return nil }
@@ -121,14 +124,20 @@ func (m *signIn) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case authorizeOpened:
 		m.pane.opened(msg)
+	case authorizeReturned:
+		return m, m.pane.returned(msg)
 	case signInPasted:
+		what, took := "The address was not taken: ", "Looprail has the address."
+		if msg.typed {
+			what, took = "What you typed was not taken: ", "Looprail typed it into the sign-in."
+		}
 		if msg.err != nil {
 			delete(m.pane.noted, msg.req)
-			m.pane.said[msg.req] = "The address was not taken: " + msg.err.Error()
+			m.pane.said[msg.req] = what + msg.err.Error()
 			break
 		}
 		delete(m.pane.said, msg.req)
-		m.pane.noted[msg.req] = "Looprail has the address."
+		m.pane.noted[msg.req] = took
 	case tea.KeyMsg:
 		if m.leaves(msg) {
 			m.left = true
@@ -156,10 +165,19 @@ func (m *signIn) leaves(k tea.KeyMsg) bool {
 }
 
 // choose hands c to the form that waits, and a pasted address to the
-// form's redirect address, as the browser would have.
+// form's redirect address, as the browser would have; on a form of
+// harnesses, a paste or an input goes to the form's intake, never to the
+// form's answers.
 func (m *signIn) choose(c events.AuthorizeChoice) tea.Cmd {
 	if m.req == nil {
 		return nil
+	}
+	c.Form = m.req.ID
+	if harnessForm(m.req.Authorize) && c.Secret() {
+		id, intake := m.req.ID, m.req.Authorize.Intake
+		return func() tea.Msg {
+			return signInPasted{req: id, typed: c.Action == events.AuthorizeInput, err: harnessauth.Deliver(context.Background(), intake, c)}
+		}
 	}
 	if c.Action == events.AuthorizePaste {
 		id, redirect, pasted := m.req.ID, m.req.Authorize.Redirect, c.URL
@@ -167,7 +185,6 @@ func (m *signIn) choose(c events.AuthorizeChoice) tea.Cmd {
 			return signInPasted{req: id, err: mcpauth.Deliver(context.Background(), redirect, pasted)}
 		}
 	}
-	c.Form = m.req.ID
 	select {
 	case m.answers <- c:
 	default:
@@ -182,7 +199,7 @@ func (m *signIn) View() string {
 			faint.Render("Looking for the servers that need a sign-in…"), "", faint.Render("esc cancels")}
 		return strings.Join(lines, "\n")
 	}
-	lines := []string{askStyle.Render(m.title) + faint.Render(" · no step runs"+serversDone(m.req.Authorize)), ""}
+	lines := []string{askStyle.Render(m.title) + faint.Render(" · no step runs"+formDone(m.req.Authorize)), ""}
 	body := m.pane.body(&State{Focus: "requests"}, m.req, width, max(m.height-4, 10))
 	lines = append(append(lines, body...), "", faint.Render("↑/↓ choose · enter confirms · esc cancels"))
 	return strings.Join(lines, "\n")

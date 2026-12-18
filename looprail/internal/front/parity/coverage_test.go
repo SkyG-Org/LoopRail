@@ -93,7 +93,12 @@ var modelConsumer = Consumer{
 		"proceed", "proceed.event", "proceed.dir", "proceed.why",
 		"authorize", "authorize.event", "authorize.id", "authorize.file", "authorize.step", "authorize.redirect", "authorize.servers",
 		"authorize.servers.name", "authorize.servers.url", "authorize.servers.issuer", "authorize.servers.scopes", "authorize.servers.state",
-		"authorize.servers.link", "authorize.servers.error",
+		"authorize.servers.link", "authorize.servers.error", "authorize.intake",
+		"authorize.harnesses", "authorize.harnesses.name", "authorize.harnesses.command", "authorize.harnesses.agents",
+		"authorize.harnesses.state", "authorize.harnesses.methods", "authorize.harnesses.methods.id", "authorize.harnesses.methods.name",
+		"authorize.harnesses.methods.description", "authorize.harnesses.methods.type", "authorize.harnesses.methods.args",
+		"authorize.harnesses.method", "authorize.harnesses.link", "authorize.harnesses.redirect", "authorize.harnesses.terminal",
+		"authorize.harnesses.hint", "authorize.harnesses.skippable", "authorize.harnesses.error",
 
 		"step", "step.event", "step.step", "step.loop_path", "step.item", "step.status", "step.loops", "step.accepted", "step.error",
 		"step.outcome", "step.started_at", "step.finished_at", "step.model", "step.brief", "step.input", "step.output",

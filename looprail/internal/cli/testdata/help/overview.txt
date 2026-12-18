@@ -25,6 +25,7 @@ Looprails
 
 Setup
   install             Add looprail to your agents, and its schema to your editor
+  login               Sign in to the agent harnesses of a looprail or a provider
   mcp                 Serve the MCP tools on stdin and stdout
   statusline          Print the active runs for Claude Code's status line
   hook post-tool-use  Show a run's progress after a looprail tool call in Claude

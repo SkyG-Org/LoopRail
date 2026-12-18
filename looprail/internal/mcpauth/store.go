@@ -109,6 +109,9 @@ type Store struct {
 
 func (s Store) path(key string) string { return filepath.Join(s.Dir, key+".json") }
 
+// File is the file the grant key is kept in.
+func (s Store) File(key string) string { return s.path(key) }
+
 // Load reads the grant key, nil when there is none.
 func (s Store) Load(key string) (*Grant, error) {
 	b, err := os.ReadFile(s.path(key))

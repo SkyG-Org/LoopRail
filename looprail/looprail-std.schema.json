@@ -123,9 +123,120 @@
           },
           "description": "One entry per server to sign in to, or per servers that share a url and client."
         },
+        "harnesses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The harness as a person knows it: the provider, or the first word of its command."
+              },
+              "command": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The command that starts the harness."
+              },
+              "agents": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The named agents that run on it."
+              },
+              "state": {
+                "type": "string",
+                "description": "Where the harness stands: pending, waiting (another looprail process signs in to it), choose (a method is to be picked), open (its sign-in runs), failed, signed-in or skipped."
+              },
+              "methods": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "The method's id, which a reply with method names."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The method's name."
+                    },
+                    "description": {
+                      "type": "string",
+                      "description": "What the method does, as the harness says it."
+                    },
+                    "type": {
+                      "type": "string",
+                      "description": "agent, where the harness signs in itself, or terminal, where looprail runs its login command."
+                    },
+                    "args": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "What a terminal method runs after the first word of command, as a front end may run it in a terminal of its own."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "type"
+                  ]
+                },
+                "description": "The ways the harness offers to sign in."
+              },
+              "method": {
+                "type": "string",
+                "description": "The id of the method being signed in with."
+              },
+              "link": {
+                "type": "string",
+                "description": "The address to open in a browser, once the harness gave one."
+              },
+              "redirect": {
+                "type": "string",
+                "description": "The address on this machine the link's browser comes back to, when it is one: paste the address the browser ended on."
+              },
+              "terminal": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The last lines a terminal method printed. What an input typed never shows."
+              },
+              "hint": {
+                "type": "string",
+                "description": "How to sign in to the harness outside looprail."
+              },
+              "skippable": {
+                "type": "boolean",
+                "description": "Set when the agents have another llm row, so skip may leave this harness out."
+              },
+              "error": {
+                "type": "string",
+                "description": "Why the sign-in failed, while state is failed, or what the run waits for, while it is waiting."
+              }
+            },
+            "required": [
+              "name",
+              "command",
+              "state"
+            ]
+          },
+          "description": "On a form of harnesses, one entry per agent harness to sign in to. Absent on a form of servers."
+        },
         "redirect": {
           "type": "string",
           "description": "The address on this machine the browser comes back to."
+        },
+        "intake": {
+          "type": "string",
+          "description": "On a form of harnesses, the address on this machine that takes a paste or an input, as a front end hands it over."
         }
       },
       "description": "Before a file's steps start, when a server with auth one of them names has no grant that covers its scopes, and when a grant stops working mid-run.",
@@ -170,11 +281,19 @@
             },
             "action": {
               "type": "string",
-              "description": "paste, retry or cancel."
+              "description": "paste, retry or cancel; on a form of harnesses also method, input or skip."
             },
             "url": {
               "type": "string",
               "description": "The address the browser ended on. Required with paste."
+            },
+            "method": {
+              "type": "string",
+              "description": "The id of the method picked. Required with method."
+            },
+            "text": {
+              "type": "string",
+              "description": "The line to type into the harness's terminal sign-in. Required with input."
             }
           },
           "description": "The answer.",
@@ -184,7 +303,7 @@
           ]
         }
       },
-      "description": "Answers an authorize event: hands over the address the browser ended on, signs in again with a new link, or cancels.",
+      "description": "Answers an authorize event: hands over the address the browser ended on, signs in again, or cancels; for a harness, picks a method, types a line or skips it.",
       "required": [
         "authorize"
       ]

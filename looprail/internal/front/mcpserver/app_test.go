@@ -55,3 +55,16 @@ func TestRunAppShowsAStepsTypedQuestion(t *testing.T) {
 		}
 	}
 }
+
+// A sign-in takes a card of its own: each server or harness with where it
+// stands, the methods, link and terminal lines of the harness acted on,
+// and its input a password field emptied once sent.
+func TestRunAppShowsASignIn(t *testing.T) {
+	page := AppHTML(RunAppURI)
+	for _, want := range []string{`p.kind === "authorize"`, "function harnessActions", "function actingHarness", `{ action: "method", method: m.id }`,
+		`type: "password", autocomplete: "off"`, `text.value = ""; d.raw.input = ""`, `{ action: "skip" }`, `h.terminal.join(`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page holds no %q", want)
+		}
+	}
+}

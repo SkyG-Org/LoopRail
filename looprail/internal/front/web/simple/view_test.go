@@ -948,3 +948,16 @@ func TestAskingStartup(t *testing.T) {
 		}
 	}
 }
+
+// The Now strip names what a sign-in signs in to: the run's MCP servers,
+// or its agent harnesses.
+func TestTheSignInSaysWhatItSignsInTo(t *testing.T) {
+	servers := &model.Request{Kind: model.KindAuthorize, Authorize: &events.Authorize{Servers: []events.AuthorizeServer{{Name: "tracker"}}}}
+	harnesses := &model.Request{Kind: model.KindAuthorize, Authorize: &events.Authorize{Servers: []events.AuthorizeServer{}, Harnesses: []events.AuthorizeHarness{{Name: "pi"}}}}
+	if got := startWords(servers); got != "Sign in to the run's MCP servers" {
+		t.Errorf("a form of servers says %q", got)
+	}
+	if got := startWords(harnesses); got != "Sign in to the run's agent harnesses" {
+		t.Errorf("a form of harnesses says %q", got)
+	}
+}

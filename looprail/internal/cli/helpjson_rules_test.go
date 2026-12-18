@@ -127,6 +127,21 @@ func flagRuleBases(t *testing.T) map[string]flagRuleBase {
 			},
 			messages: map[string]string{"*": "looprail: usage: looprail runs status"},
 		},
+		"login": {
+			// No harness has the command, so a login that takes the flags
+			// fails, past them, on a harness that does not start.
+			refuse: func(t *testing.T, flags []string) (int, string) {
+				code, _, errOut := runCLI(t, append(append([]string{"login"}, flags...), "--", "flag-rule-no-such-harness")...)
+				return code, errOut
+			},
+			allow: func(t *testing.T, flags []string) (string, string) {
+				if code, _, errOut := runCLI(t, append(append([]string{"login"}, flags...), "--", "flag-rule-no-such-harness")...); code != 1 {
+					return fmt.Sprintf("exit %d: %s", code, errOut), ""
+				}
+				return "", ""
+			},
+			messages: map[string]string{"*": "looprail: login takes --status or --logout, not both"},
+		},
 		"render": {
 			values: map[string]string{"out": page},
 			refuse: func(t *testing.T, flags []string) (int, string) {

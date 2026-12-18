@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/harnessauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/mcpauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
@@ -74,4 +75,10 @@ func (e environ) lookup(key string) (string, bool) {
 // signs in to (LRP-0046), beside the runs folder.
 func (e environ) grants() mcpauth.Store {
 	return mcpauth.Store{Dir: mcpauth.Dir(e.runsDir())}
+}
+
+// harnessRecords is the folder that keeps what looprail found of each
+// agent harness's sign-in, in the same auth folder as the grants.
+func (e environ) harnessRecords() harnessauth.Store {
+	return harnessauth.StoreIn(mcpauth.Dir(e.runsDir()))
 }

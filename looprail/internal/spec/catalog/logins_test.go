@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/harnessauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/mcpauth"
 )
 
@@ -41,7 +42,7 @@ func TestTheListMarksTheLooprailsThatNeedALogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Logins(store, func(string) (string, bool) { return "", false })
+	res.Logins(store, harnessauth.Store{Dir: t.TempDir()}, func(string) (string, bool) { return "", false })
 	if len(res.Looprails) != len(files) {
 		t.Fatalf("listed %d looprails, want %d", len(res.Looprails), len(files))
 	}
@@ -64,10 +65,64 @@ func TestTheListMarksTheLooprailsThatNeedALogin(t *testing.T) {
 	if err := store.Save(given.Key(), &mcpauth.Grant{URL: given.URL, Token: mcpauth.Token{Access: "g", Expiry: time.Now().Add(time.Hour)}}); err != nil {
 		t.Fatal(err)
 	}
-	res.Logins(store, func(string) (string, bool) { return "", false })
+	res.Logins(store, harnessauth.Store{Dir: t.TempDir()}, func(string) (string, bool) { return "", false })
 	for _, l := range res.Looprails {
 		if l.Name == "inputs" && l.Login != LoginMayNeed {
 			t.Errorf("with a grant for an address the inputs give, inputs is %q", l.Login)
+		}
+	}
+}
+
+// A looprail needs a login when the record of a harness its agents, or
+// those of a looprail it runs, run on says so, read from the records only;
+// a harness with no record is unknown and marks nothing.
+func TestTheListMarksTheLooprailsWhoseHarnessNeedsALogin(t *testing.T) {
+	project := t.TempDir()
+	dir := LooprailsDir(project)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	agent := func(name, command string) string {
+		return "[metadata]\nspec_version = \"1.2.6\"\nname = \"" + name + "\"\n\n[agents.coder]\nlifetime = \"step\"\n\n[[agents.coder.llm]]\ncommand = [\"" + command + "\", \"acp\"]\n\n[[step.code]]\nkind = \"agent\"\ndescription = \"Codes.\"\nagent = { name = \"coder\" }\nbrief = \"brief.md\"\n"
+	}
+	files := map[string]string{
+		"needed.toml":  agent("needed", "needed-acp"),
+		"signed.toml":  agent("signed", "signed-acp"),
+		"unknown.toml": agent("unknown", "unknown-acp"),
+		"brief.md":     "Code.",
+		"parent.toml":  "[metadata]\nspec_version = \"1.2.6\"\nname = \"parent\"\n\n[[step.child]]\nkind = \"looprail\"\ndescription = \"Runs it.\"\nlooprail = \".agents/looprails/needed.toml\"\n",
+	}
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	records := harnessauth.Store{Dir: t.TempDir()}
+	if err := records.Note([]string{"needed-acp", "acp"}, harnessauth.StateNeeded, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := records.Note([]string{"signed-acp", "acp"}, harnessauth.StateSignedIn, "fake", "1"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := List(project, t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Logins(mcpauth.Store{Dir: t.TempDir()}, records, func(string) (string, bool) { return "", false })
+	want := map[string][2]string{"needed": {LoginNeeded, LoginNeeded}, "signed": {"", LoginSignedIn}, "unknown": {"", LoginUnknown}, "parent": {LoginNeeded, LoginNeeded}}
+	for _, l := range res.Looprails {
+		if l.Errors != nil {
+			t.Fatalf("%s: %v", l.File, l.Errors)
+		}
+		w := want[l.Name]
+		if l.Login != w[0] || len(l.Harnesses) != 1 || l.Harnesses[0].Login != w[1] || l.Harnesses[0].Name != l.Harnesses[0].Command[0] || l.Harnesses[0].Agents[0] != "coder" {
+			t.Errorf("%s: login %q, harnesses %+v; want %q and %q", l.Name, l.Login, l.Harnesses, w[0], w[1])
+		}
+		if l.Name == "parent" && l.Harnesses[0].Step != "child" || l.Name != "parent" && l.Harnesses[0].Step != "" {
+			t.Errorf("%s: step %q", l.Name, l.Harnesses[0].Step)
+		}
+		if l.Name == "signed" && l.Harnesses[0].Checked.IsZero() {
+			t.Errorf("signed: no time of the check")
 		}
 	}
 }

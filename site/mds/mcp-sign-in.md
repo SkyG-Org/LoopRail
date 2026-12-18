@@ -1,6 +1,6 @@
 # Signing in to MCP servers
 
-A looprail that names an MCP server with `auth` in its [`[mcp-servers]`](../../docs/LRPS/mcp-servers.md) has a person sign in to it with OAuth before any step of the file starts. This page says where that form shows, how to answer it, and where the [grant](glossary.md#grant) is kept.
+A looprail that names an MCP server with `auth` in its [`[mcp-servers]`](../../docs/LRPS/mcp-servers.md) has a person sign in to it with OAuth before any step of the file starts. This page says where that form shows, how to answer it, and where the [grant](glossary.md#grant) is kept. The same form signs in to the [agent harnesses](harness-sign-in.md) a file's agents run on.
 
 ## When a run asks
 

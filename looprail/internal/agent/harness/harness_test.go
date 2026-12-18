@@ -280,11 +280,9 @@ func TestACancelledPromptHasUnknownUsage(t *testing.T) {
 		{When: "replies-zero", Context: 4321, Cancelled: "zero"},
 		{When: "ends", Context: 4321, Reply: "done"},
 	}})
-	heard := make(chan struct{}, 8)
-	s, _, err := startSpec(t, Spec{OnContext: func(int, int) { heard <- struct{}{} }}, "-play", play)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Each case has a session of its own: a harness may read the
+	// session/cancel of one prompt after the next one came, and cancel that
+	// one instead, as stopDropped says.
 	for _, c := range []struct {
 		prompt  string
 		cancel  bool
@@ -296,10 +294,18 @@ func TestACancelledPromptHasUnknownUsage(t *testing.T) {
 		{"replies-zero", false, true},
 		{"ends", false, false},
 	} {
+		heard := make(chan struct{}, 8)
+		s, _, err := startSpec(t, Spec{OnContext: func(int, int) { heard <- struct{}{} }}, "-play", play)
+		if err != nil {
+			t.Fatal(err)
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		if c.cancel {
 			go func() {
-				<-heard
+				select {
+				case <-heard:
+				case <-ctx.Done():
+				}
 				cancel()
 			}()
 		}

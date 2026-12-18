@@ -115,6 +115,9 @@ namespace looprail.requests {
     sig?: string;
     box?: HTMLTextAreaElement | null;
     lead?: HTMLButtonElement | null;
+    // secret is the password field of a harness's terminal sign-in, whose
+    // value is never kept but in the field, which sending clears.
+    secret?: HTMLInputElement | null;
     // What live-ask.js keeps: a form's fields, Yes and No, and the names
     // of the files the answer gives.
     fields?: looprail.ask.Field[] | null;
@@ -128,7 +131,7 @@ namespace looprail.requests {
   // Answer is what this script posts: a continue for a checkpoint or a
   // mismatch, the text of a question with no choices, or a choice with a
   // note.
-  type Answer = { continue: boolean } | { text: string } | { action: string; text?: string } | { authorize: { action: string; url?: string } };
+  type Answer = { continue: boolean } | { text: string } | { action: string; text?: string } | { authorize: { action: string; url?: string; method?: string; text?: string } };
 
   const live = looprail.live;
   // reqs holds each open request that is no failure, by id; rows the
@@ -294,6 +297,11 @@ namespace looprail.requests {
     if (r.kind === 'inputs') return { who: ['The run needs its inputs'], ask: (r.fields || []).map((f) => f.name).join(', ') };
     if (r.kind === 'checkpoint') return { who: ['A checkpoint to continue from'], ask: r.dir };
     if (r.kind === 'proceed') return { who: ['The checkpoint does not match the looprail'], ask: r.why };
+    if (r.kind === 'authorize' && harnessForm(r.authorize)) {
+      const h = signInHarness(r.authorize).harness;
+      const word = h && h.command && h.command.length ? h.command[0] : '';
+      return { who: ['The run waits for a sign-in'], ask: h ? h.name + (word && word !== h.name ? ' (' + word + ')' : '') : '' };
+    }
     if (r.kind === 'authorize') {
       const s = signIn(r.authorize).server;
       return { who: ['The run waits for a sign-in'], ask: s ? s.name + ' (' + s.url + ')' : '' };
@@ -350,6 +358,28 @@ namespace looprail.requests {
     lab.htmlFor = id;
     holder.append(lab, ta);
     return ta;
+  }
+
+  // secretField is a password field under label, in holder: what a
+  // harness's terminal sign-in asks for. Busy disables it as it does the
+  // buttons.
+  function secretField(label: string, holder: HTMLElement): HTMLInputElement {
+    const id = 'lrq-secret-' + ++seq;
+    const lab = el('label', 'lrq-label', label);
+    const f = el('input', 'lrq-input lrq-secret');
+    f.type = 'password';
+    f.autocomplete = 'off';
+    f.spellcheck = false;
+    f.id = id;
+    f.dataset.answer = '';
+    lab.htmlFor = id;
+    holder.append(lab, f);
+    return f;
+  }
+
+  // harnessForm says form signs in to agent harnesses, not MCP servers.
+  function harnessForm(form: LooprailAuthorize | undefined): boolean {
+    return !!form && !!form.harnesses && form.harnesses.length > 0;
   }
 
   // sigOf is what the parts of a request this script draws show.
@@ -410,6 +440,82 @@ namespace looprail.requests {
     return { title: ['Sign in to ', el('code', '', s.name)], sub };
   }
 
+  // harnessParts draws a form of harnesses in body and acts: one harness
+  // at a time, with its command, agents and method. While a method is to
+  // be picked, a button for each; while its sign-in runs, the link to open
+  // once it gave one, the last lines its terminal printed, a box for the
+  // address the browser ended on when the link comes back to this machine,
+  // and a password field for what a terminal sign-in asks, which sending
+  // clears. A failed harness says why and offers to try again, one that
+  // waits says for what; skip leaves out a harness whose agents have
+  // another llm row. It returns the modal's title and subtitle, which says
+  // which harness of how many this is.
+  function harnessParts(c: Asked, form: LooprailAuthorize, body: HTMLElement, acts: HTMLElement): { title: Part[]; sub: Part[] } {
+    const pick = signInHarness(form);
+    const h = pick.harness;
+    if (!h) return { title: ['Signing in'], sub: ['Every harness is signed in or skipped.'] };
+    const at = 'Harness ' + (pick.index + 1) + ' of ' + pick.total;
+    const sub: Part[] = form.file ? [at + ' for ', el('code', '', form.file), '. '] : [at + '. '];
+    sub.push(form.step ? 'Step ' + form.step + ' goes on once you have signed in to each.' : 'Nothing runs until you have signed in to each.');
+    const about = el('dl', 'lrq-signin-about');
+    const fact = (k: string, v: string) => about.append(el('dt', '', k), el('dd', '', v));
+    const methods = h.methods || [];
+    const method = methods.find((m) => m.id === h.method);
+    fact('Command', (h.command || []).join(' '));
+    if (h.agents && h.agents.length) fact('Agents', h.agents.join(', '));
+    if (method) fact('Method', method.name);
+    body.append(about);
+    const can = harnessActions(h);
+    if (h.state === 'failed') body.append(el('p', 'lrq-signin-error', 'The sign-in failed: ' + (h.error || 'no reason was given') + '.'));
+    else if (h.state === 'waiting') body.append(el('p', 'lrq-text', 'Waiting: ' + (h.error || 'another sign-in goes first') + '.'));
+    else if (h.state === 'pending') body.append(el('p', 'lrq-text', 'Looprail is finding how it signs in.'));
+    if (can.includes('method')) {
+      body.append(el('p', 'lrq-text', h.state === 'failed' ? 'Try again, or pick another way to sign in.' : 'Pick how to sign in.'));
+      const list = el('div', 'lrq-signin-methods');
+      methods.forEach((m, i) => {
+        const b = button(m.name, i === 0 && h.state === 'choose' ? 'primary' : '', 'authorize', 'method');
+        b.dataset.method = m.id;
+        b.dataset.answer = '';
+        if (m.description) b.title = m.description;
+        if (i === 0 && h.state === 'choose') c.lead = b;
+        list.append(b);
+      });
+      body.append(list);
+    }
+    if (h.state === 'open') {
+      if (h.link) {
+        const open = el('a', 'btn primary lrq-signin-open', 'Open the sign-in');
+        open.href = h.link;
+        open.target = '_blank';
+        open.rel = 'noopener noreferrer';
+        body.append(el('p', 'lrq-text', 'Open the sign-in, in a new tab, and sign in there.'), open);
+      }
+      if (h.terminal && h.terminal.length) body.append(el('pre', 'lrq-signin-term', h.terminal.join('\n')));
+      if (!h.link && !(h.terminal && h.terminal.length)) body.append(el('p', 'lrq-text', 'The harness starts its sign-in.'));
+      if (can.includes('paste')) {
+        const holder = el('div', 'lrq-signin-paste');
+        holder.append(el('p', 'lrq-text', 'On this machine the harness takes the sign-in by itself. Elsewhere, paste the address the browser ended on, which starts with ' + h.redirect + '.'));
+        body.append(holder);
+        c.box = textBox('The address the browser ended on', holder);
+        c.box.value = drafts[c.r.id] || '';
+        c.lead = button('Send the address', 'primary', 'authorize', 'paste');
+        acts.append(c.lead);
+      }
+      if (can.includes('input')) {
+        c.secret = secretField('What the sign-in asks for', body);
+        const send = button('Send', c.lead ? '' : 'primary', 'authorize', 'input');
+        if (!c.lead) c.lead = send;
+        acts.append(send);
+      }
+    }
+    if (h.hint) body.append(el('p', 'lrq-text lrq-signin-hint', 'Outside looprail: ' + h.hint));
+    if (can.includes('skip')) acts.append(button('Skip it', '', 'authorize', 'skip'));
+    const again = button(h.state === 'failed' ? 'Try again' : 'Start again', h.state === 'failed' ? 'primary' : '', 'authorize', 'retry');
+    if (h.state === 'failed' && !c.lead) c.lead = again;
+    acts.append(again, button(form.step ? 'Cancel the sign-in' : 'Cancel the run', '', 'authorize', 'cancel'));
+    return { title: ['Sign in to ', el('code', '', h.name)], sub };
+  }
+
   // fill draws the parts of a request this script answers, in c.view: a
   // step's question, the operator queue, a checkpoint, a mismatch, or any
   // request marked elsewhere, read-only.
@@ -427,6 +533,7 @@ namespace looprail.requests {
     c.sig = sigOf(r);
     c.box = null;
     c.lead = null;
+    c.secret = null;
     if (isOperatorQueue(r)) {
       title = ['The operator asks'];
       sub = ['The run ended, and its operator still has turns queued.'];
@@ -474,6 +581,8 @@ namespace looprail.requests {
       v.body.append(el('pre', 'lrq-ask', r.why || ''), el('p', 'lrq-text', 'Finished steps are not run again, even if they changed.'));
       c.lead = button('Stop', '', 'continue', false);
       acts.append(button('Proceed', 'primary', 'continue', true), c.lead);
+    } else if (r.kind === 'authorize' && harnessForm(r.authorize)) {
+      ({ title, sub } = harnessParts(c, r.authorize as LooprailAuthorize, v.body, acts));
     } else if (r.kind === 'authorize' && r.authorize) {
       ({ title, sub } = signInParts(c, r.authorize, v.body, acts));
     } else {
@@ -496,23 +605,49 @@ namespace looprail.requests {
   }
 
   // update takes the request again: the text in the box stays, and the
-  // parts are drawn again only when what they show changed.
+  // parts are drawn again only when what they show changed. What is typed
+  // in the password field stays too, and the field or box that had focus
+  // keeps it, as a harness's sign-in changes its form while one types.
   function update(c: Asked, r: LooprailRequestView): void {
     c.r = r;
     if (sigOf(r) === c.sig) return;
+    const had = document.activeElement;
+    const secret = c.secret;
+    const focusedBox = !!c.box && had === c.box;
     fill(c);
+    if (secret && c.secret) c.secret.value = secret.value;
     if (c.busy && c.shows() && modal) modal.busy(true);
+    const again = secret && had === secret ? c.secret : focusedBox ? c.box : null;
+    if (again && !again.disabled && c.shows()) {
+      again.focus({ preventScroll: true });
+      again.setSelectionRange(again.value.length, again.value.length);
+    }
   }
 
-  // first is where focus lands: the text box, else the button that leads.
+  // first is where focus lands: the password field, else the text box,
+  // else the button that leads.
   function first(c: Asked): HTMLElement | null {
-    const f = c.box || c.lead;
+    const f = c.secret || c.box || c.lead;
     return f && !f.disabled ? f : null;
+  }
+
+  // sendInput sends what the password field holds, as the input of a
+  // harness's terminal sign-in, and clears the field at once, whatever
+  // comes of it.
+  function sendInput(c: Asked): void {
+    const text = c.secret ? c.secret.value : '';
+    if (c.secret) c.secret.value = '';
+    post(c, { authorize: { action: 'input', text } }, 'your input');
   }
 
   // key sends a step's question with no choices on Ctrl or Cmd with Enter
   // in its box.
   function key(c: Asked, e: KeyboardEvent): boolean {
+    if (e.key === 'Enter' && !e.isComposing && c.secret && e.target === c.secret) {
+      e.preventDefault();
+      sendInput(c);
+      return true;
+    }
     if (e.key !== 'Enter' || e.isComposing || !(e.ctrlKey || e.metaKey) || !c.box || e.target !== c.box) return false;
     if (c.r.kind === 'authorize') {
       e.preventDefault();
@@ -649,6 +784,14 @@ namespace looprail.requests {
       },
       sent: (what) => {
         looprail.modal.toast('Sent: ' + what + '.');
+        // A form of harnesses stays as it changes under the same id: the
+        // next step of the sign-in is answered in the same modal.
+        if (c.alive() && c.r.kind === 'authorize' && harnessForm(c.r.authorize)) {
+          c.posting = false;
+          setBusy(c, false);
+          if (c.shows() && modal) refocus(modal.sheet, first(c));
+          return;
+        }
         if (modal && modal.isOpen() && openId === r.id) moveOn(r.id);
       },
     };
@@ -780,6 +923,8 @@ namespace looprail.requests {
     else if (how === 'continue') post(c, { continue: v === 'true' }, b.textContent || '');
     else if (how === 'authorize') {
       if (v === 'paste') post(c, { authorize: { action: 'paste', url: c.box ? c.box.value.trim() : '' } }, 'the address the browser ended on');
+      else if (v === 'input') sendInput(c);
+      else if (v === 'method') post(c, { authorize: { action: 'method', method: b.dataset.method ?? '' } }, b.textContent || '');
       else post(c, { authorize: { action: v ?? '' } }, b.textContent || '');
     }
     else if (how === 'send') post(c, { text: c.box ? c.box.value : '' }, 'your answer');

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -358,27 +359,33 @@ accept = "ok"
 
 func TestExplainError(t *testing.T) {
 	again := "looprail doctor --verbose wf.toml"
+	auth := func(raw string) error {
+		return fmt.Errorf("session/new: %w", &harness.AuthRequiredError{Err: errors.New(raw)})
+	}
 	for _, tt := range []struct {
-		name, bin, raw, msg, fix string
+		name string
+		cmd  []string
+		err  error
+		msg  string
+		fix  string
 	}{
-		{"not signed in", "codex-acp", `session/new: {"code":-32000,"message":"Authentication required"}`, "not signed in", "codex login"},
-		{"not signed in, by message", "grok", `session/new: {"code":-32603,"message":"Authentication required"}`, "not signed in", "grok login"},
-		{"not signed in, bare text", "pi-acp", "pi-acp: session/new: Authentication required", "not signed in", "run pi, then /login"},
-		{"not signed in, unknown harness", "/opt/bin/my-acp", `my-acp: session/new: {"code":-32000,"message":"Auth required"}`, "not signed in", "sign in to my-acp"},
-		{"goose with no provider", "goose", `session/new: {"code":-32603,"message":"Internal error","data":"Failed to resolve provider and model: Configuration value not found: GOOSE_PROVIDER"}`, "no provider set (GOOSE_PROVIDER is unset)", "goose configure"},
-		{"another harness with no provider", "x-acp", "Configuration value not found: X_PROVIDER", "no provider set (X_PROVIDER is unset)", "set X_PROVIDER"},
-		{"not on PATH", "pi-acp", "pi-acp is not on PATH", "not installed", ""},
-		{"no executable", "nope", `nope: starting nope: exec: "nope": executable file not found in $PATH`, "not installed", ""},
-		{"no answer", "codex-acp", "codex-acp: initialize: context deadline exceeded", "no answer within 2m0s", again},
-		{"another JSON-RPC error", "claude-agent-acp", `config x=y: {"code":-32602,"message":"Invalid Params"}`, "invalid params", again},
-		{"message before code", "claude-agent-acp", `config x=y: {"message":"Invalid Params","code":-32602}`, "invalid params", again},
-		{"message before code, not signed in", "codex-acp", `session/new: {"message":"Auth required","code":-32000}`, "not signed in", "codex login"},
-		{"nested JSON-RPC error", "x-acp", `x-acp: {"jsonrpc":"2.0","id":3,"error":{"data":null,"code":-32601,"message":"Method not found"}}`, "method not found", again},
-		{"other JSON", "x-acp", `x-acp: session/new: {"reason":"boom"}`, "x-acp: session/new", again},
-		{"no JSON-RPC error", "codex-acp", "codex-acp: model huge is not offered; the harness offers small, big", "codex-acp: model huge is not offered; the harness offers small, big", ""},
+		{"not signed in", []string{"codex-acp"}, auth(`{"code":-32000,"message":"Authentication required"}`), "not signed in", "looprail login codex"},
+		{"not signed in, a provider", []string{"grok", "agent", "stdio"}, auth("Authentication required"), "not signed in", "looprail login grok"},
+		{"not signed in, another command", []string{"/opt/bin/my acp", "--flag"}, auth(`{"code":-32000,"message":"Auth required"}`), "not signed in", "looprail login -- '/opt/bin/my acp' --flag"},
+		{"the text alone is no sign-in", []string{"x-acp"}, errors.New(`session/new: {"code":-32603,"message":"Authentication required"}`), "authentication required", again},
+		{"goose with no provider", []string{"goose"}, errors.New(`session/new: {"code":-32603,"message":"Internal error","data":"Failed to resolve provider and model: Configuration value not found: GOOSE_PROVIDER"}`), "no provider set (GOOSE_PROVIDER is unset)", "goose configure"},
+		{"another harness with no provider", []string{"x-acp"}, errors.New("Configuration value not found: X_PROVIDER"), "no provider set (X_PROVIDER is unset)", "set X_PROVIDER"},
+		{"not on PATH", []string{"pi-acp"}, errors.New("pi-acp is not on PATH"), "not installed", ""},
+		{"no executable", []string{"nope"}, errors.New(`nope: starting nope: exec: "nope": executable file not found in $PATH`), "not installed", ""},
+		{"no answer", []string{"codex-acp"}, errors.New("codex-acp: initialize: context deadline exceeded"), "no answer within 2m0s", again},
+		{"another JSON-RPC error", []string{"claude-agent-acp"}, errors.New(`config x=y: {"code":-32602,"message":"Invalid Params"}`), "invalid params", again},
+		{"message before code", []string{"claude-agent-acp"}, errors.New(`config x=y: {"message":"Invalid Params","code":-32602}`), "invalid params", again},
+		{"nested JSON-RPC error", []string{"x-acp"}, errors.New(`x-acp: {"jsonrpc":"2.0","id":3,"error":{"data":null,"code":-32601,"message":"Method not found"}}`), "method not found", again},
+		{"other JSON", []string{"x-acp"}, errors.New(`x-acp: session/new: {"reason":"boom"}`), "x-acp: session/new", again},
+		{"no JSON-RPC error", []string{"codex-acp"}, errors.New("codex-acp: model huge is not offered; the harness offers small, big"), "codex-acp: model huge is not offered; the harness offers small, big", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if msg, fix := explainError(tt.bin, tt.raw, again); msg != tt.msg || fix != tt.fix {
+			if msg, fix := explainError(tt.cmd, tt.err, again); msg != tt.msg || fix != tt.fix {
 				t.Errorf("got %q, %q; want %q, %q", msg, fix, tt.msg, tt.fix)
 			}
 		})
@@ -409,7 +416,7 @@ name = "d"
 	}
 
 	code, out, errOut := run()
-	if code != 1 || !hasCheck(out, "FAIL", "llm[0] cli.test", "not signed in\n") || !regexp.MustCompile(`\n-> sign in to cli.test +for agent code llm\[0\] cli.test\n`).MatchString(out) {
+	if code != 1 || !hasCheck(out, "FAIL", "llm[0] cli.test", "not signed in\n") || !regexp.MustCompile(`\n-> looprail login -- \S+cli\.test .*-auth-required +for agent code llm\[0\] cli.test\n`).MatchString(out) {
 		t.Errorf("exit %d\n%s", code, out)
 	}
 	for _, not := range []string{`{"code"`, "fake agent: started", "\x1b"} {

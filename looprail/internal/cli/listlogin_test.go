@@ -67,6 +67,24 @@ func TestTheListMarksALooprailThatNeedsALogin(t *testing.T) {
 	if !v.done || v.next != listLogin || v.signing.entry.Name != "tracker" {
 		t.Errorf("l on tracker: done %v, next %v, signing %q", v.done, v.next, v.signing.entry.Name)
 	}
+
+	// A harness whose record says it needs a sign-in marks its looprail,
+	// which l signs in to too.
+	v = newTestListView(t, f)
+	for i := range v.all {
+		if v.all[i].Name == "team" {
+			v.all[i].Login, v.all[i].Harnesses = catalog.LoginNeeded, []catalog.HarnessLogin{{Name: "claude", Command: []string{"claude-agent-acp"}, Agents: []string{"coder"}, Login: catalog.LoginNeeded}}
+		}
+	}
+	v = selectRow(t, v, "team.toml")
+	v = typeKeys(v, "space")
+	if s := screen(v); !strings.Contains(lineWith(s, "team ◆"), "needs login") || !strings.Contains(s, "! login harness claude (agent coder) needs login") {
+		t.Errorf("the opened row of team:\n%s", s)
+	}
+	v = typeKeys(v, "l")
+	if !v.done || v.next != listLogin || v.signing.entry.Name != "team" {
+		t.Errorf("l on team: done %v, next %v, signing %q", v.done, v.next, v.signing.entry.Name)
+	}
 }
 
 // The list's sign-in resolves the servers of a looprail it runs with the

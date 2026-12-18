@@ -18,6 +18,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/bgtask"
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/harnessauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -101,7 +102,10 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 	}
 	s.SetIdleLimit(t.Step.IdleWait())
 	res := turns(turnCtx, t, s.conversation, prompt, u.asker)
-	for switches := 1; res.Limited && s.agent != nil && turnCtx.Err() == nil; switches++ {
+	if harness.IsAuthRequired(res.Err) && s.agent != nil && turnCtx.Err() == nil {
+		s, own, res = a.refusedPrompt(ctx, turnCtx, u, s, own, prompt, res)
+	}
+	for switches := 1; res.Limited && s != nil && s.agent != nil && turnCtx.Err() == nil; switches++ {
 		u.exhausted.Exhaust(engine.AgentScope(s.agent.Name, t.Within), s.row, s.agent.Row(s.row))
 		if s.agent.Pinned() {
 			break
@@ -501,6 +505,15 @@ func (a Agent) startNamed(ctx context.Context, u unit, named *spec.NamedAgent, a
 		}
 		tried = true
 		s, err := a.startRow(ctx, u, row, "")
+		if harness.IsAuthRequired(err) {
+			signed, serr := a.signIn(ctx, u, named, row)
+			if serr != nil {
+				return nil, serr
+			}
+			if signed {
+				s, err = a.startRow(ctx, u, row, "")
+			}
+		}
 		if err == nil {
 			s.agent, s.row = named, i
 			liveModel(u.t, s)
@@ -515,6 +528,115 @@ func (a Agent) startNamed(ctx context.Context, u unit, named *spec.NamedAgent, a
 		return nil, &harness.LimitedError{Msg: fmt.Sprintf("agent %s has no llm row left: %s", named.Name, strings.Join(errs, "; "))}
 	}
 	return nil, fmt.Errorf("agent %s: no llm row started: %s", named.Name, strings.Join(errs, "; "))
+}
+
+// signIn has a person sign in to the harness row runs on, which refused
+// for want of a sign-in, under the step: it says whether the row may start
+// again. A harness a person skipped, or nobody can sign in to, may not,
+// and the agent moves to its next row; one a person declined to sign in to
+// fails the step.
+func (a Agent) signIn(ctx context.Context, u unit, named *spec.NamedAgent, row spec.LLM) (bool, error) {
+	t := u.t
+	if t.HarnessAuth == nil {
+		return false, nil
+	}
+	command, err := harness.ResolveCommand(row.Provider, row.Command, harnessCommands(t.File))
+	if err != nil {
+		return false, nil
+	}
+	h := engine.Harness{Name: harnessName(row, command), Command: command, Agent: named.Name, Skippable: otherHarness(t, named, command)}
+	fmt.Fprintf(u.log, "looprail: %s refused for want of a sign-in; asking for one\n", h.Name)
+	err = t.HarnessAuth.SignIn(ctx, h, t.Step.Name)
+	switch {
+	case errors.Is(err, harnessauth.ErrDeclined):
+		return false, fmt.Errorf("the sign-in to %s was cancelled", h.Name)
+	case err != nil:
+		fmt.Fprintf(u.log, "looprail: not signed in to %s: %v\n", h.Name, err)
+		return false, nil
+	case t.HarnessAuth.Skipped(command):
+		fmt.Fprintf(u.log, "looprail: %s was skipped\n", h.Name)
+		return false, nil
+	}
+	return true, nil
+}
+
+func harnessName(row spec.LLM, command []string) string {
+	if row.Provider != "" && len(row.Command) == 0 {
+		return row.Provider
+	}
+	return filepath.Base(command[0])
+}
+
+// otherHarness says named has a row, besides those command starts, it may
+// run on.
+func otherHarness(t *engine.Task, named *spec.NamedAgent, command []string) bool {
+	if named.Pinned() {
+		return false
+	}
+	for _, i := range named.Rows() {
+		if i < 0 || i >= len(named.LLM) {
+			continue
+		}
+		row := named.Row(i)
+		argv, err := harness.ResolveCommand(row.Provider, row.Command, harnessCommands(t.File))
+		if err == nil && !slices.Equal(argv, command) {
+			return true
+		}
+	}
+	return false
+}
+
+// refusedPrompt answers a prompt the harness refused for want of a sign-in:
+// once a person signed in, the row starts again and takes the prompt once
+// more; else the agent moves to its next row when it has one, as after a
+// usage limit, and the row is not tried again in the run.
+func (a Agent) refusedPrompt(ctx, turnCtx context.Context, u unit, s *live, own bool, prompt string, res engine.Result) (*live, bool, engine.Result) {
+	t, named, row := u.t, s.agent, s.row
+	signed, err := a.signIn(ctx, u, named, named.Row(row))
+	if err != nil {
+		res.Err = err
+		return s, own, res
+	}
+	if !signed {
+		command, _ := harness.ResolveCommand(named.Row(row).Provider, named.Row(row).Command, harnessCommands(t.File))
+		if !otherHarness(t, named, command) {
+			return s, own, res
+		}
+	}
+	if !signed {
+		u.exhausted.Exhaust(engine.AgentScope(named.Name, t.Within), row, named.Row(row))
+	}
+	if own {
+		s.end(ctx)
+	} else {
+		s.b.bind(nil)
+		t.Session.Drop()
+	}
+	var next *live
+	if signed {
+		next, err = a.startRow(ctx, u, named.Row(row), "")
+		if err == nil {
+			next.agent, next.row = named, row
+			liveModel(t, next)
+		}
+	} else {
+		next, err = a.startNamed(ctx, u, named, -1)
+	}
+	if err != nil {
+		res.Err = fmt.Errorf("%w; and no session started after: %v", res.Err, err)
+		return nil, own, res
+	}
+	why := fmt.Sprintf("a new %s session on llm[%d] (%s), after its harness refused the prompt for want of a sign-in", named.Name, next.row, t.File.RowModelAt(named.Name, next.row, t.Step.Env))
+	u.log.Write([]byte("looprail: " + why + "\n"))
+	if !own {
+		t.Session.Keep(sessionSpec(u), next)
+		t.Session.Renewed(why)
+	}
+	next.SetIdleLimit(t.Step.IdleWait())
+	before := res.Usage
+	res = turns(turnCtx, t, next.conversation, prompt, u.asker)
+	res.Usage = addUsage(before, res.Usage)
+	return next, own, res
 }
 
 // liveModel tells the engine which row a named agent's session runs on.

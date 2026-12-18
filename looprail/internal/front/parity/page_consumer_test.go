@@ -105,6 +105,11 @@ var pageConsumer = Consumer{
 		"authorize", "authorize.event", "authorize.id", "authorize.file", "authorize.step", "authorize.redirect",
 		"authorize.servers", "authorize.servers.name", "authorize.servers.url", "authorize.servers.issuer", "authorize.servers.scopes",
 		"authorize.servers.state", "authorize.servers.link", "authorize.servers.error",
+		"authorize.harnesses", "authorize.harnesses.name", "authorize.harnesses.command", "authorize.harnesses.agents",
+		"authorize.harnesses.state", "authorize.harnesses.methods", "authorize.harnesses.methods.id", "authorize.harnesses.methods.name",
+		"authorize.harnesses.methods.description", "authorize.harnesses.methods.type", "authorize.harnesses.method",
+		"authorize.harnesses.link", "authorize.harnesses.redirect", "authorize.harnesses.terminal", "authorize.harnesses.hint",
+		"authorize.harnesses.skippable", "authorize.harnesses.error",
 
 		"step", "step.event", "step.step", "step.loop_path", "step.item", "step.status", "step.loops", "step.accepted", "step.error",
 		"step.outcome", "step.started_at", "step.finished_at", "step.model", "step.output",
@@ -171,6 +176,9 @@ var pageConsumer = Consumer{
 	Ignores: map[string]string{
 		"run.title_by": "the page shows the run's title, not who set it",
 		"run.logs":     "the page reads the run's records through the server, which finds them in the run folder",
+
+		"authorize.intake":                 "the page posts a harness's paste or input to the server, whose reply hands it to the intake; the page never reaches the intake itself",
+		"authorize.harnesses.methods.args": "a terminal method's args run in a terminal, which the TUI hands over; the page runs no command",
 
 		"design.event":                  "the server's message names the design by its type",
 		"design.steps.runs.description": "the card of a looprail step names the looprail it runs and its file, and the Line shows its own steps",

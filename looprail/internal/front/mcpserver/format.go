@@ -95,6 +95,9 @@ func answerCall(runID string, req *model.Request) string {
 	case model.KindMigrate:
 		return fmt.Sprintf(`{"run_id":%q,"id":%q,"action":"<%s|%s>"}`, runID, req.ID, migrateUpdate, migrateCancel)
 	case model.KindAuthorize:
+		if len(req.Authorize.Harnesses) > 0 {
+			return harnessCall(runID, req)
+		}
 		return fmt.Sprintf(`{"run_id":%q,"id":%q,"authorize":{"action":"<%s|%s|%s>","url":"<with paste only: the address the browser ended on>"}}`, runID, req.ID, events.AuthorizePaste, events.AuthorizeRetry, events.AuthorizeCancel)
 	case model.KindConfirm:
 		// An input, model or limit left out keeps what the request shows.
@@ -280,4 +283,27 @@ func statusUpdateOutput(u *events.Operator, ended bool, posted, now time.Time) *
 	}
 	out.Estimate = model.ETAWords(*u, ended, now)
 	return out
+}
+
+// harnessCall is the call that answers the sign-in to agent harnesses req:
+// the actions its acting harness takes, as events.HarnessActions says,
+// with the field each that carries one needs.
+func harnessCall(runID string, req *model.Request) string {
+	h, _ := req.Authorize.ActingHarness()
+	actions := events.HarnessActions(h)
+	call := fmt.Sprintf(`{"run_id":%q,"id":%q,"authorize":{"action":"<%s>"`, runID, req.ID, strings.Join(actions, "|"))
+	if slices.Contains(actions, events.AuthorizeMethodPick) {
+		ids := make([]string, len(h.Methods))
+		for i, m := range h.Methods {
+			ids[i] = m.ID
+		}
+		call += `,"method":"<with method only: ` + strings.Join(ids, "|") + `>"`
+	}
+	if slices.Contains(actions, events.AuthorizePaste) {
+		call += `,"url":"<with paste only: the address the browser ended on>"`
+	}
+	if slices.Contains(actions, events.AuthorizeInput) {
+		call += `,"text":"<with input only: the line the user types into the sign-in>"`
+	}
+	return call + "}}"
 }

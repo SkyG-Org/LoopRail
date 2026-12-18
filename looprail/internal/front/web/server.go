@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/SkyG-Org/Looprail/looprail/internal/httpx"
 	"io"
 	"mime"
 	"net"
@@ -75,13 +76,7 @@ func Token() (string, error) {
 }
 
 // Loopback reports whether host, an IP or a name, stays on this machine.
-func Loopback(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
-}
+func Loopback(host string) bool { return httpx.Loopback(host) }
 
 func allowedHosts(addr string) []string {
 	host, port, err := net.SplitHostPort(addr)
@@ -337,7 +332,8 @@ type post struct {
 	Confirm *confirmPost    `json:"confirm"`
 	Migrate *migratePost    `json:"migrate"`
 	// Authorize answers the sign-in form: paste with the address the
-	// browser ended on, retry or cancel.
+	// browser ended on, retry or cancel; on a form of harnesses also method
+	// with a method's id, input with the text typed, or skip.
 	Authorize *authorizePost `json:"authorize"`
 	// Cancel declines the inputs form, and is refused on any other request.
 	Cancel bool `json:"cancel"`
@@ -354,7 +350,7 @@ const (
 	takesStepTyped  = `a human step's question with input is answered with {"id": "...", "values": ...}`
 	takesCheckpoint = `a checkpoint is answered with {"id": "...", "continue": true or false}`
 	takesProceed    = `a proceed question is answered with {"id": "...", "continue": true or false}`
-	takesAuthorize  = `the sign-in posts {"id": "...", "authorize": {"action": "paste", "url": "<the address the browser ended on>"}}, or the action retry or cancel`
+	takesAuthorize  = `the sign-in posts {"id": "...", "authorize": {"action": "paste", "url": "<the address the browser ended on>"}}, or the action retry or cancel; a sign-in to harnesses also takes {"action": "method", "method": "<id>"}, {"action": "input", "text": "..."} or {"action": "skip"}`
 )
 
 // takes is what req is answered with.

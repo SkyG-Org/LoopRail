@@ -141,10 +141,13 @@ func requestLine(r *runmodel.Request) string {
 }
 
 // authorizeLine says what the sign-in form waits for: the link of the
-// server open, or why one failed.
+// server or harness open, or why one failed.
 func authorizeLine(a *events.Authorize) string {
 	s, i := a.Acting()
 	who := cmp.Or(a.Step, "run")
+	if len(a.Harnesses) > 0 {
+		return harnessLine(a, who)
+	}
 	switch {
 	case i < 0:
 		return who + "  waits for a sign-in to its MCP servers"
@@ -154,4 +157,20 @@ func authorizeLine(a *events.Authorize) string {
 		return who + "  sign-in to " + s.Name + " failed: " + text.FirstLine(s.Error)
 	}
 	return who + "  waits for a sign-in to " + s.Name
+}
+
+// harnessLine says what a form of harnesses waits for, said by who.
+func harnessLine(a *events.Authorize, who string) string {
+	h, i := a.ActingHarness()
+	switch {
+	case i < 0:
+		return who + "  waits for a sign-in to its agent harnesses"
+	case h.State == events.AuthorizeOpen && h.Link != "":
+		return who + "  waits for a sign-in to " + h.Name + ": open " + h.Link
+	case h.State == events.AuthorizeChoose:
+		return who + "  waits for a pick of how to sign in to " + h.Name
+	case h.State == events.AuthorizeFailed:
+		return who + "  sign-in to " + h.Name + " failed: " + text.FirstLine(h.Error)
+	}
+	return who + "  waits for a sign-in to " + h.Name
 }

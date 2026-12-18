@@ -89,6 +89,19 @@ A contract test checks that an outside tool still behaves as looprail expects. `
 - `LOOPRAIL_BLOCKING_TOOL_WAIT`, a Go duration, sets how long the blocking tool waits. A run longer than `go test`'s `-timeout` needs that flag raised, with `go test` from `looprail/`.
 - No CI job runs them, and the `acp` check leaves them out, because they run the tools on your PATH.
 
+**The sign-in contract.** `TestACPContractAuth`, in `internal/agent/harness`, starts each built-in harness to sign in, with an empty `HOME` and a browser stand-in first on `PATH`. It checks what [Signing in to agent harnesses](../../site/mds/harness-sign-in.md) relies on, against `authContracts`, and logs each harness's row of this table:
+
+| Harness | Methods it advertises | `auth_required` from `session/new` | `authenticate` | Link the stand-in catches |
+| ------- | --------------------- | ---------------------------------- | -------------- | ------------------------- |
+| claude-agent-acp 0.112.0 | `claude-login`, `console-login`, both `terminal` | No: it takes a session, so a run finds out at the prompt | Not called: no `agent` method | None: the terminal method prints its own |
+| codex-acp 2.9.0 | `api-key`, `chat-gpt`, both `agent` | Yes | `chat-gpt` blocks until the browser comes back | Yes, its `redirect_uri` on `127.0.0.1:1455` |
+| grok | `grok.com`, `agent` | Yes | Blocks while the device code waits | Yes, a device-code link, which needs the network |
+| goose 1.60.2 | `goose-provider`, `agent` | No: a missing provider is an internal error | Returns at once and signs nothing in | None |
+| pi-acp 0.0.35 | `pi_terminal_login`, `terminal` | Yes | Not called: no `agent` method | None: pi draws its own login screen |
+
+- Whether `authenticate` returns once the sign-in completes needs a person, so no test proves it. The fake of `internal/agent/acptest` stands in for each shape, and `internal/harnessauth`'s tests drive the form through it.
+- A harness that is not on `PATH` skips its case, as above.
+
 ### pi extension and page module tests
 
 `looprail/internal/install/pi` tests the pi extension that `looprail install` writes, with the `node`, `tsc` and `pi` of `nix develop`. `TestPageModulesInNode` runs `node --test` on every `*.test.js` under `looprail/internal/front/ts/`, so a new module's test needs no change to it. A missing tool skips either, or fails it when `CI` is set.

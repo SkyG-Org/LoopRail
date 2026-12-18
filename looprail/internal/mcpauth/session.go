@@ -66,12 +66,12 @@ var ErrDeclined = errors.New("a person cancelled the sign-in")
 // errRetry is a new link a person asked for while one was out.
 var errRetry = errors.New("a new link was asked for")
 
-// askError is an Asker that could not ask: nobody answers the form, as
+// AskError is an Asker that could not ask: nobody answers the form, as
 // when the front end went away.
-type askError struct{ err error }
+type AskError struct{ Err error }
 
-func (e *askError) Error() string { return "nobody can answer the sign-in: " + e.err.Error() }
-func (e *askError) Unwrap() error { return e.err }
+func (e *AskError) Error() string { return "nobody can answer the sign-in: " + e.Err.Error() }
+func (e *AskError) Unwrap() error { return e.Err }
 
 // Session is the sign-ins of one run of a file: the grant of each server
 // with auth its steps name, which the steps' calls are authorized with.
@@ -253,7 +253,7 @@ func (s *Session) signIn(ctx context.Context, need []*entry, step string) error 
 				form.Servers[i] = settled(form.Servers[i], events.AuthorizeSignedIn, "")
 				break
 			}
-			var cannot *askError
+			var cannot *AskError
 			if errors.Is(err, ErrDeclined) || ctx.Err() != nil || errors.As(err, &cannot) {
 				return err
 			}
@@ -263,7 +263,7 @@ func (s *Session) signIn(ctx context.Context, need []*entry, step string) error 
 			form.Servers[i] = settled(form.Servers[i], events.AuthorizeFailed, s.say(e, err))
 			c, err := s.opts.Ask.Authorize(ctx, clone(form))
 			if err != nil && ctx.Err() == nil {
-				return &askError{err}
+				return &AskError{err}
 			}
 			if err != nil {
 				return err
@@ -351,7 +351,7 @@ func (s *Session) waitFor(ctx context.Context, form *events.Authorize, i int, wh
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var declined atomic.Bool
-	var cannot atomic.Pointer[askError]
+	var cannot atomic.Pointer[AskError]
 	var once sync.Once
 	busy := func() {
 		once.Do(func() {
@@ -362,7 +362,7 @@ func (s *Session) waitFor(ctx context.Context, form *events.Authorize, i int, wh
 					c, err := s.opts.Ask.Authorize(ctx, f)
 					if err != nil {
 						if ctx.Err() == nil {
-							cannot.Store(&askError{err})
+							cannot.Store(&AskError{err})
 							cancel()
 						}
 						return
@@ -635,7 +635,7 @@ func (s *Session) fetcher(form *events.Authorize, i int, ln *listener, check fun
 				c, err := s.opts.Ask.Authorize(ctx, f)
 				if err != nil {
 					if ctx.Err() == nil {
-						cannot <- &askError{err}
+						cannot <- &AskError{err}
 					}
 					return
 				}

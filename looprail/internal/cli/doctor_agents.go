@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/harnessauth"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -114,7 +115,13 @@ type rowChecker struct {
 	probe func(context.Context, *namedUse, spec.LLM, *doctorProbe) rowResult
 }
 
-func newRowChecker() rowChecker { return rowChecker{probe: doctorRow} }
+// newRowChecker checks each row as a run starts it, noting what it found
+// of the harness's sign-in in records.
+func newRowChecker(records harnessauth.Store) rowChecker {
+	return rowChecker{probe: func(ctx context.Context, u *namedUse, row spec.LLM, p *doctorProbe) rowResult {
+		return doctorRow(ctx, u, row, p, records)
+	}}
+}
 
 // named checks the rows of every named agent f's steps use, all at once.
 func (rc rowChecker) named(ctx context.Context, f *spec.File) []*namedUse {
@@ -197,9 +204,9 @@ func harnessMap(f *spec.File) map[string][]string {
 }
 
 // doctorRow starts an llm row's harness with its model, config and env, as
-// a run does, with its output in the probe's log, and returns the command
-// it started.
-func doctorRow(ctx context.Context, u *namedUse, row spec.LLM, p *doctorProbe) rowResult {
+// a run does, with its output in the probe's log, notes in records whether
+// it took a session, and returns the command it started.
+func doctorRow(ctx context.Context, u *namedUse, row spec.LLM, p *doctorProbe, records harnessauth.Store) rowResult {
 	command, err := harness.ResolveCommand(row.Provider, row.Command, harnessMap(u.file))
 	if err != nil {
 		return rowResult{err: err}
@@ -222,6 +229,7 @@ func doctorRow(ctx context.Context, u *namedUse, row spec.LLM, p *doctorProbe) r
 		Command: command, Model: model, Config: config, Stderr: &p.log,
 		Env: harness.MergeEnv(harness.MergeEnv(os.Environ(), env), u.env),
 	})
+	noteSignIn(records, command, s, err)
 	if err != nil {
 		return rowResult{command: command, err: fmt.Errorf("%s: %w", command[0], err)}
 	}
@@ -419,14 +427,11 @@ func rowLine(group []*namedUse, i int, again string, verbose bool) *doctorLine {
 		var r *doctorResult
 		var more [][2]string
 		for _, rp := range rps {
-			bin, raw := "", ""
-			if len(rp.command) > 0 {
-				bin = rp.command[0]
-			}
+			raw := ""
 			if rp.result.err != nil {
 				raw = rp.result.err.Error()
 				if r == nil || r.state != doctorFailed {
-					f := failure(bin, raw, again)
+					f := failure(rp.command, rp.result.err, again)
 					r = &f
 				}
 			} else if r == nil {

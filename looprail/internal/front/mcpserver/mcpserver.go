@@ -56,7 +56,7 @@ Tools:
 - start_looprail starts a run and answers with its run_id and status once it first changes. It never waits for the run to finish.
 - get_looprail_status reports a run, or lists the runs. While a run goes, call it often with a short wait_seconds, 5 to 15, and since the last cursor or wait_for step, so each change reaches the user soon. get_looprail_events gives a run's events after a cursor.
 - A status answer is data: the run's state, its steps with their times, models, tokens and summaries, what it waits for a person to answer under pending, the wait steps waiting on their condition under waiting, which no answer ends, and next, the one call to make next; follow it. Show the user that data in the way that suits them and their question. After each call say what changed; show the steps once more when the run ends; on a failure name the failed step and its last output; after a limited step say when to resume. Report only what the data says, and never guess a step's result.
-- A run in the state awaiting_inputs or needs_input does not move on until provide_looprail_input answers its pending request, of any kind: the offer to update its files, the confirmation, the inputs, a question, a checkpoint, a proceed or a sign-in to its MCP servers. It answers any run, one another process runs too. Only a person decides to give the operator's proposal.
+- A run in the state awaiting_inputs or needs_input does not move on until provide_looprail_input answers its pending request, of any kind: the offer to update its files, the confirmation, the inputs, a question, a checkpoint, a proceed or a sign-in to its MCP servers or agent harnesses. It answers any run, one another process runs too. Only a person decides to give the operator's proposal.
 - get_looprail_design, get_looprail_steps, get_looprail_requests, get_looprail_state, get_looprail_operator, get_looprail_trail, get_looprail_logs, get_looprail_output, get_looprail_limits and get_looprail_inputs each read one part of a run as JSON.
 - A status stays short: it gives the run's own inputs, and get_looprail_inputs those of its looprail steps' runs; a brief or since status lists a for_each step's running and failed items, and get_looprail_steps with step pages through every one; a since status gives the newest changes, and get_looprail_steps with since pages through every step that changed. A get_looprail_steps or get_looprail_events answer is one page: follow its next_page or after until none comes.
 - control_looprail_run pauses, resumes or kills a live run, set_looprail_title gives it a person's title, and stop_operator_turn stops one of its operator's turns; each answers with the run's status.
@@ -451,7 +451,7 @@ type provideIn struct {
 	Files     []string              `json:"files,omitempty" jsonschema:"the paths of files the answer gives an agent's question, absolute or relative to the project folder; each is copied into the run folder for the agent"`
 	Continue  *bool                 `json:"continue,omitempty" jsonschema:"answers a checkpoint request: to checkpoint, true continues from it and false starts over; to proceed, named by id, true continues from a checkpoint that no longer matches and false ends the run"`
 	Confirm   *events.ConfirmChoice `json:"confirm,omitempty" jsonschema:"answers the confirm request: start true starts the run and false cancels it; inputs, models, limits and kinds change what it showed, and one left out keeps it"`
-	Authorize *authorizeIn          `json:"authorize,omitempty" jsonschema:"answers an authorize request, a sign-in to MCP servers: action paste with url, the address the browser ended on, retry after a failure for a new link, or cancel"`
+	Authorize *authorizeIn          `json:"authorize,omitempty" jsonschema:"answers an authorize request, a sign-in: paste with url, the address the browser ended on, retry for a new link, or cancel; for agent harnesses also method with method, input with text, or skip"`
 	Detail    string                `json:"detail,omitempty" jsonschema:"how much data: brief (state, counts, steps that run or failed, pending, next), normal (all steps, tokens, changes, outputs, operator) or full, adding the last output; default brief if live, else full"`
 }
 
@@ -583,15 +583,18 @@ func (h *handlers) guideResource(_ context.Context, req *mcp.ReadResourceRequest
 }
 
 // authorizeIn is the authorize argument of provide_looprail_input: the
-// answer to a sign-in, whose form is the request's id.
+// answer to a sign-in, whose form is the request's id. A paste's url and
+// an input's text go to the run's sign-in, and never into its replies.
 type authorizeIn struct {
-	Action string `json:"action" jsonschema:"paste, retry or cancel"`
+	Action string `json:"action" jsonschema:"paste, retry or cancel; on a sign-in to agent harnesses also method, input or skip"`
 	URL    string `json:"url,omitempty" jsonschema:"with paste, the address the browser ended on"`
+	Method string `json:"method,omitempty" jsonschema:"with method, the id of one of the acting harness's methods"`
+	Text   string `json:"text,omitempty" jsonschema:"with input, the one line to type into the harness's terminal sign-in, as the user gave it"`
 }
 
 func (a *authorizeIn) choice() *events.AuthorizeChoice {
 	if a == nil {
 		return nil
 	}
-	return &events.AuthorizeChoice{Action: a.Action, URL: a.URL}
+	return &events.AuthorizeChoice{Action: a.Action, URL: a.URL, Method: a.Method, Text: a.Text}
 }

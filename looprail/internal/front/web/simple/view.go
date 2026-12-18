@@ -507,6 +507,9 @@ func startWords(r *model.Request) string {
 	case model.KindCheckpoint:
 		return "Continue from the checkpoint?"
 	case model.KindAuthorize:
+		if r.Authorize != nil && len(r.Authorize.Harnesses) > 0 {
+			return "Sign in to the run's agent harnesses"
+		}
 		return "Sign in to the run's MCP servers"
 	}
 	return "Proceed although it changed?"

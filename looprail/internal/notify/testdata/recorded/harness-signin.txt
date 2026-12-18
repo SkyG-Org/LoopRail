@@ -1,0 +1,11 @@
+# default
+authorize  Looprail: code needs an answer
+close:authorize-harness-1
+done.passed  Looprail: code passed
+# all
+authorize  Looprail: code needs an answer
+close:authorize-harness-1
+run.started  Looprail: code started
+step.passed  Looprail: code has a step that passed
+step.passed  Looprail: code has a step that passed
+done.passed  Looprail: code passed

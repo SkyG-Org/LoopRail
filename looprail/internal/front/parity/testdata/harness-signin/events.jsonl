@@ -1,0 +1,15 @@
+{"event":"design","looprail":"code","description":"Writes a change with an agent.","path":"/w/002/code.toml","steps":[{"step":"code","kind":"agent","description":"Writes the change.","agents":["coder"]},{"step":"ship","kind":"shell","description":"Ships it.","needs":["code"]}],"agents":[{"name":"coder","lifetime":"step","llm":[{"command":["pi-acp"]}],"files":[]}]}
+{"event":"run","state":"starting"}
+{"event":"authorize","id":"authorize-harness-1","file":"code.toml","servers":[],"harnesses":[{"name":"pi","command":["pi-acp"],"agents":["coder"],"state":"pending","hint":"run pi, then /login"}],"redirect":"","intake":"http://127.0.0.1:41733/5f0c2a9e4b7d1c3a8e6f0b2d4c6a8e0f"}
+{"event":"authorize","id":"authorize-harness-1","file":"code.toml","servers":[],"harnesses":[{"name":"pi","command":["pi-acp"],"agents":["coder"],"state":"open","methods":[{"id":"pi-login","name":"Log in with pi","description":"Runs pi's own login.","type":"terminal","args":["login"]}],"method":"pi-login","link":"https://auth.example.com/device","terminal":["Open https://auth.example.com/device and enter the code WXYZ-1234","Waiting for the sign-in…"],"hint":"run pi, then /login"}],"redirect":"","intake":"http://127.0.0.1:41733/5f0c2a9e4b7d1c3a8e6f0b2d4c6a8e0f"}
+{"event":"authorize","id":"authorize-harness-1","file":"code.toml","servers":[],"harnesses":[{"name":"pi","command":["pi-acp"],"agents":["coder"],"state":"signed-in","methods":[{"id":"pi-login","name":"Log in with pi","description":"Runs pi's own login.","type":"terminal","args":["login"]}],"method":"pi-login","hint":"run pi, then /login"}],"redirect":"","intake":"http://127.0.0.1:41733/5f0c2a9e4b7d1c3a8e6f0b2d4c6a8e0f"}
+{"event":"closed","id":"authorize-harness-1"}
+{"event":"run","state":"starting","dir":"/w/001/code-1","logs":"logs","checkpoint":"checkpoint.json"}
+{"event":"run","state":"running","dir":"/w/001/code-1","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}}}
+{"event":"step","step":"code","status":"running","loops":1,"started_at":"2026-11-24T23:42:26.007663777Z","input":"Writes the change."}
+{"event":"step","step":"ship","status":"pending","loops":0,"input":"Ships it. [needs code]"}
+{"event":"step","step":"code","status":"passed","loops":1,"started_at":"2026-11-24T23:42:26.007663777Z","finished_at":"2026-11-24T23:42:30.032903523Z","input":"Writes the change."}
+{"event":"step","step":"ship","status":"running","loops":1,"started_at":"2026-11-24T23:42:30.039199288Z","input":"Ships it. [needs code]"}
+{"event":"step","step":"ship","status":"passed","loops":1,"started_at":"2026-11-24T23:42:30.039199288Z","finished_at":"2026-11-24T23:42:30.054908309Z","input":"Ships it. [needs code]"}
+{"event":"run","state":"done","dir":"/w/001/code-1","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}}}
+{"event":"done","exit":0,"end":"passed"}

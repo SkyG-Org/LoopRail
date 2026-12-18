@@ -1,0 +1,51 @@
+looprail login - Sign in to the agent harnesses of a looprail or a provider
+
+A looprail, by name or path: the harnesses its agents, its operator's and its
+looprails' run on. A provider, as claude or codex: its harness. After --, that
+command. None: each provider's on PATH.
+
+Checks each harness, then signs in to each that needs it, the way it offers over
+ACP, runs no step, and says where each stands. Each harness keeps its own
+tokens: looprail keeps only what it found.
+
+--status checks each harness and says where it stands, and signs in to none.
+--logout signs out through ACP's logout where offered, forgets what looprail
+found, and says when it is not offered.
+
+At a terminal the sign-in is a form. Off one it prints each change as lines, and
+reads an answer a line: a method's number, skip, retry, cancel, an http(s)
+address to paste, or text to type.
+
+A pasted address and typed text go only to the sign-in, never to the output or a
+log. looprail list marks a looprail needs login while what looprail found says a
+harness of it needs one.
+
+Usage
+  looprail login [flags] [looprail | provider] [-- command...]
+
+Example
+  looprail login claude
+
+Arguments
+  looprail | provider  optional  A looprail's name or path, as run takes it, or
+                                 a provider: claude, codex, grok, goose or pi. A
+                                 provider's name is the provider. Each
+                                 provider's harness on PATH when left out.
+  command...           optional  After --, the command that starts the harness,
+                                 as a [harnesses] row or an llm row's command
+                                 gives it.
+
+Flags
+  --logout        sign out of each harness through ACP's logout where it offers
+                  one, and forget what looprail found of it
+  --project path  the project, whose looprails a name is looked up in (default
+                  .)
+  --status        check each harness and say where it stands, with when it was
+                  signed in and checked, and sign in to nothing
+
+Exit codes
+  0  Every harness is signed in, or was skipped; with --logout, each was signed
+     out or forgotten.
+  1  A harness is not signed in, could not be checked, or its sign-in failed or
+     was cancelled; with --logout, a harness could not be signed out.
+  2  The invocation was wrong, or the looprail was not found or does not load.
