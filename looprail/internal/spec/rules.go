@@ -170,7 +170,7 @@ var (
 	ruleAheadLoops  = rules.New(rules.Loops, "ahead-max-loops", "A gate sends its rejection ahead without `max_loops`.", "must be set, because on_fail sends this gate's rejection ahead to %q")
 	ruleBrief       = rules.New(rules.Briefs, "brief-read", "A brief cannot be read.", "%v")
 
-	ruleScriptSource   = rules.New(rules.Scripts, "script-source", "A script step sets neither or both of `script` and `file`, sets a blank `script`, or names a `file` that cannot be read.", "%s")
+	ruleScriptSource   = rules.New(rules.Scripts, "script-source", "A script step sets neither or both of `script` and `file`, sets a blank `script`, names a `file` that cannot be read, or its builtin runtime rejects its script.", "%s")
 	ruleScriptRuntime  = rules.New(rules.Scripts, "script-runtime", "A script step's `runtime` names neither a `[runtimes.<name>]` of the file nor a builtin runtime looprail provides.", "%q is neither a [runtimes.<name>] of this file nor a builtin runtime; %s")
 	ruleScriptInput    = rules.New(rules.Scripts, "script-input", "A script step's `input` references `env`, an unknown name, or a step it does not need.", "%s")
 	ruleRuntimesName   = rules.New(rules.Scripts, "runtimes-name", "A runtime's name is empty or holds `\"`, `{` or `}`, or is the name of a builtin runtime.", "%s")

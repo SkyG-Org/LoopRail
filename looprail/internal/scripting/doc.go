@@ -1,5 +1,6 @@
-// Package scripting validates and runs the operator's Starlark scripts,
-// in-process and under limits.
+// Package scripting validates and runs Starlark scripts, the operator's and
+// those of script steps on the builtin runtime starlark, in-process and under
+// limits.
 //
 // A script defines def main(input): and returns a JSON-safe value. It sees only
 // the language's built-ins: no module is registered and load is refused, so a

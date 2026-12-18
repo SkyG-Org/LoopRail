@@ -141,3 +141,87 @@ func TestScriptLimitKeysParse(t *testing.T) {
 		t.Errorf("default script kind limits %v", DefaultKindLimits(3))
 	}
 }
+
+// starlarkStep is a script step on the builtin runtime starlark.
+const starlarkStep = "\n[[step.count]]\nkind = \"script\"\ndescription = \"Counts.\"\nruntime = \"starlark\"\n"
+
+// A script step on the builtin runtime starlark loads with no table of the
+// file, starts no process, and keeps to the script limits.
+func TestAStarlarkScriptLoads(t *testing.T) {
+	f, err := parse(t, scriptTop+starlarkStep+"script = '''\ndef main(input):\n    return {\"total\": len(input[\"issues\"])}\n'''\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := f.Steps[0]
+	if !BuiltinRuntime(RuntimeStarlark) || s.ExternalRuntime != nil || s.StartsProcess() {
+		t.Errorf("step %+v: want it on the builtin runtime, starting no process", s)
+	}
+	if s.LimitKey() != "script" || s.KindLimit() != KindLimitScript {
+		t.Errorf("limit key %q, kind limit %q; want script for both", s.LimitKey(), s.KindLimit())
+	}
+}
+
+// The starlark runtime rejects at load a script with a syntax error, no
+// main, or a load, with script-source at its script or file, naming the
+// line and the column; a table cannot take its name.
+func TestStarlarkLoadRules(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "bad.star"), []byte("def main(input):\n    return (\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, text, rule, field, want string
+	}{
+		{"syntax", starlarkStep + "script = '''\ndef main(input)\n    return 1\n'''\n", "script-source", "step.count.script", "the starlark runtime rejects the script: line 2, column 1: got newline, want ':'"},
+		{"no main", starlarkStep + "script = \"def other(input):\\n    return 1\\n\"\n", "script-source", "step.count.script", "script must define def main(input)"},
+		{"load", starlarkStep + "script = '''\nload(\"x.star\", \"y\")\ndef main(input):\n    return 1\n'''\n", "script-source", "step.count.script", "line 1, column 1: load is not allowed"},
+		{"file", starlarkStep + "file = \"bad.star\"\n", "script-source", "step.count.file", "line 3, column 1: "},
+		{"table", starlarkStep + "script = \"def main(input):\\n    return 1\\n\"\n\n[runtimes.starlark]\ncommand = [\"python3\"]\n", "runtimes-name", "runtimes.starlark", `"starlark" is the name of a builtin runtime`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Parse([]byte(scriptTop+c.text), Source{Path: "x.toml", Dir: dir})
+			var errs Errors
+			if !errors.As(err, &errs) || len(errs) == 0 {
+				t.Fatalf("got %v, want it to fail %s", err, c.rule)
+			}
+			for _, fe := range errs {
+				if fe.Rule != c.rule || fe.Field != c.field || !strings.Contains(fe.Error(), c.want) {
+					t.Errorf("error %s (%s), want only %s at %s holding %q", fe.Error(), fe.Rule, c.rule, c.field, c.want)
+				}
+			}
+		})
+	}
+}
+
+// A file loaded to continue a run checks a starlark script file's text only
+// once the run's saved text stands for it: a file changed since that no
+// longer compiles never fails the load, and the text the run keeps is
+// checked.
+func TestStarlarkContinuedFileChecksTheSavedText(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "count.star")
+	if err := os.WriteFile(path, []byte("def main(input)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	text := []byte(scriptTop + starlarkStep + "file = \"count.star\"\n")
+	load := func() *File {
+		t.Helper()
+		f, err := Parse(text, Source{Path: "x.toml", Dir: dir, Continuing: true})
+		if err != nil {
+			t.Fatalf("continued load: %v", err)
+		}
+		return f
+	}
+	f := load()
+	f.UseScripts(map[string]string{f.Steps[0].ScriptPath: "def main(input):\n    return 1\n"})
+	if err := f.ContinuedScripts(); err != nil {
+		t.Errorf("with valid saved text: %v", err)
+	}
+	f = load()
+	f.UseScripts(map[string]string{})
+	err := f.ContinuedScripts()
+	var errs Errors
+	if !errors.As(err, &errs) || len(errs) != 1 || errs[0].Rule != "script-source" || errs[0].Field != "step.count.file" {
+		t.Errorf("with no saved text: got %v, want script-source at step.count.file", err)
+	}
+}
