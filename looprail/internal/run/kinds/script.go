@@ -22,12 +22,12 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-// Script runs script steps (LRP-0047). A step on the builtin runtime
-// starlark runs in-process, as starlarkRun says. For a step whose runtime
-// is a [runtimes.<name>] of the file, Script saves the script in the step's
-// folder, runs the runtime's command with the script's path as its last
-// argument and the rendered input as one JSON value on its stdin, and reads
-// its stdout as one JSON value, the result. The command's stderr goes to the
+// Script runs script steps (LRP-0047). A step on a builtin runtime runs
+// in-process, as builtinRun says, with its runner in builtinRuntimes. For
+// a step whose runtime is a [runtimes.<name>] of the file, Script saves the
+// script in the step's folder, runs the runtime's command with the script's
+// path as its last argument and the rendered input as one JSON value on its
+// stdin, and reads its stdout as one JSON value, the result. The command's stderr goes to the
 // step's output.log. Each attempt runs the command again, as a shell step's
 // retry runs its commands.
 type Script struct {
@@ -48,8 +48,11 @@ const ScriptFile = "script"
 
 func (sc Script) Run(ctx context.Context, t *engine.Task) engine.Result {
 	s := t.Step
-	builtin := s.ExternalRuntime == nil && s.Runtime == spec.RuntimeStarlark
-	if !builtin && (s.ExternalRuntime == nil || len(s.ExternalRuntime.Command) == 0) {
+	var compile func(Script, *spec.Step, string, []byte) (builtinScript, error)
+	if s.ExternalRuntime == nil {
+		compile = builtinRuntimes[s.Runtime]
+	}
+	if compile == nil && (s.ExternalRuntime == nil || len(s.ExternalRuntime.Command) == 0) {
 		return engine.Result{Err: fmt.Errorf("runtime %q: looprail provides no builtin runtime of that name", s.Runtime)}
 	}
 	input, err := spec.RenderValue(s.ScriptInputValue(), t.Scope)
@@ -78,8 +81,8 @@ func (sc Script) Run(ctx context.Context, t *engine.Task) engine.Result {
 		return engine.Result{Err: err}
 	}
 	defer log.Close()
-	if builtin {
-		return sc.starlarkRun(ctx, t, stdin, log)
+	if compile != nil {
+		return sc.builtinRun(ctx, t, stdin, log, compile)
 	}
 	runDir, err := filepath.Abs(t.RunDir)
 	if err != nil {
@@ -93,11 +96,15 @@ func (sc Script) Run(ctx context.Context, t *engine.Task) engine.Result {
 		t: t, argv: append(append([]string{}, s.ExternalRuntime.Command...), path), stdin: stdin,
 		env: harness.MergeEnv(RunEnv(runDir), t.Tmpdirs.Env()), log: log, grace: grace,
 	}
-	within := sc.within
-	if within == nil {
-		within = withTimeLimit
+	return attempts(ctx, t, sc.timeLimit(), r.attempt)
+}
+
+// timeLimit is how an attempt is put under the step's timeout.
+func (sc Script) timeLimit() timeLimit {
+	if sc.within == nil {
+		return withTimeLimit
 	}
-	return attempts(ctx, t, within, r.attempt)
+	return sc.within
 }
 
 // scriptRun is what every attempt of a script step shares.

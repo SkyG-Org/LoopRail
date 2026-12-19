@@ -6,10 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/scripting"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -28,97 +25,45 @@ const (
 	StarlarkMaxOutputBytes = scripting.DefaultMaxOutputBytes
 )
 
-// starlarkRun runs a script step on the builtin runtime starlark, inside
-// looprail and with no process: each attempt calls the script's main with
-// the rendered input, under the step's timeout, the run's cancellation and
-// the budgets, and its return value is the result. What it prints goes to
-// the step's output.log.
-func (sc Script) starlarkRun(ctx context.Context, t *engine.Task, input []byte, log *os.File) engine.Result {
-	s := t.Step
-	name := ScriptFile
-	if s.ScriptFile != "" {
-		name = s.ScriptFile
-	}
+// starlarkScript compiles a script step's script for the builtin runtime
+// starlark: each attempt calls the script's main with the rendered input,
+// under the budgets, and its return value is the result. What it prints
+// goes to the step's output.log.
+func (sc Script) starlarkScript(s *spec.Step, name string, input []byte) (builtinScript, error) {
 	script, err := scripting.Compile(name, []byte(s.ScriptText))
 	if err != nil {
-		return engine.Result{Err: fmt.Errorf("the starlark runtime rejects the script: %w", err)}
+		return builtinScript{}, fmt.Errorf("the starlark runtime rejects the script: %w", err)
 	}
 	steps := sc.maxSteps
 	if steps == 0 {
 		steps = StarlarkMaxSteps
 	}
-	r := &scriptRun{t: t, log: log}
-	within := sc.within
-	if within == nil {
-		within = withTimeLimit
-	}
-	return attempts(ctx, t, within, func(ctx context.Context, a attempt) (engine.Result, bool) {
-		return r.starlarkAttempt(ctx, a, script, input, steps)
-	})
+	return builtinScript{
+		what: "the starlark script",
+		line: spec.RuntimeStarlark + " " + script.Name(),
+		gave: "returned",
+		run: func(ctx context.Context, printed io.Writer) ([]byte, error) {
+			res, err := script.RunJSON(ctx, json.RawMessage(input),
+				scripting.WithTimeout(0), // the step's timeout and the run's context stop it
+				scripting.WithMaxSteps(steps),
+				scripting.WithMaxPrintBytes(StarlarkMaxPrintBytes),
+				scripting.WithMaxOutputBytes(StarlarkMaxOutputBytes),
+				scripting.WithPrints(func(msg string) { fmt.Fprintln(printed, msg) }),
+			)
+			if err != nil {
+				return nil, err
+			}
+			return res.JSON()
+		},
+		failure: func(err error) (string, string) { return starlarkFailure(err, steps) },
+	}, nil
 }
 
-// starlarkAttempt runs the script once. Any way it fails may pass next
-// time, as an external runtime's may, so each is retried.
-func (r *scriptRun) starlarkAttempt(ctx context.Context, a attempt, script *scripting.Script, input []byte, steps uint64) (engine.Result, bool) {
-	t := r.t
-	if a.of > 1 {
-		fmt.Fprintf(r.log, "looprail: attempt %d of %d\n", a.n, a.of)
-	}
-	line := spec.RuntimeStarlark + " " + script.Name()
-	call := logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: line, Data: logs.ShellCallData{Attempt: a.logged()}}
-	block := t.Log.Start(call)
-	t.Hear(call)
-	start, err := r.log.Seek(0, io.SeekEnd)
-	if err != nil {
-		return engine.Result{Err: err}, false
-	}
-	end := &tail{}
-	printed := io.MultiWriter(r.log, t.Output, end)
-	res, err := script.RunJSON(ctx, json.RawMessage(input),
-		scripting.WithTimeout(0), // the step's timeout and the run's context stop it
-		scripting.WithMaxSteps(steps),
-		scripting.WithMaxPrintBytes(StarlarkMaxPrintBytes),
-		scripting.WithMaxOutputBytes(StarlarkMaxOutputBytes),
-		scripting.WithPrints(func(msg string) { fmt.Fprintln(printed, msg) }),
-	)
-	var value any
-	if err == nil {
-		var out []byte
-		if out, err = res.JSON(); err == nil {
-			value, err = scriptResult(out)
-		}
-	}
-	var outputs map[string]any
-	if err == nil {
-		outputs, err = scriptOutputs(t.Step, value, "returned")
-	}
-	failure, text := starlarkFailure(ctx, a, err, steps)
-	exit := 0
-	if failure != "" {
-		exit = -1
-	}
-	t.Log.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindResult, Block: block, Text: text, Data: logs.ShellResultData{Exit: exit, Attempt: a.logged()}})
-	if failure == "" {
-		return engine.Result{Outputs: outputs}, false
-	}
-	fmt.Fprintf(r.log, "looprail: %s\n", failure)
-	r.keepOutput(start, a)
-	return engine.Result{Err: &engine.CommandError{Msg: "the starlark script " + failure, Output: end.String(), Log: t.Log.Dir()}}, true
-}
-
-// starlarkFailure says why an attempt failed, "" when it passed, and the
-// text of its result record. A timeout and a stop are read from ctx, as
-// the scripting package cannot tell the step's timeout from the run's.
-func starlarkFailure(ctx context.Context, a attempt, err error, steps uint64) (string, string) {
+// starlarkFailure says why the script failed, and the text of its result
+// record.
+func starlarkFailure(err error, steps uint64) (string, string) {
 	var se *scripting.Error
 	switch {
-	case err == nil:
-		return "", "ok"
-	case timedOut(ctx):
-		text := "timed out after " + a.timeout
-		return text, text
-	case ctx.Err() != nil:
-		return fmt.Sprintf("was stopped: %v", ctx.Err()), "killed"
 	case !errors.As(err, &se):
 		return err.Error(), "failed"
 	case se.Kind == scripting.KindLimit && se.Limit == scripting.LimitSteps:

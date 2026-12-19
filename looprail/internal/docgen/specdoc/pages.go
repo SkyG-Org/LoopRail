@@ -59,6 +59,7 @@ var subjectsAfterKinds = []Page{
 	{Name: "mcp-servers", Title: "MCP servers", Summary: "The top-level `[mcp-servers]` table: the servers mcp steps name, and signing in to one with OAuth before the steps start."},
 	{Name: "runtimes", Title: "Runtimes", Summary: "The top-level `[runtimes]` table: the external runtimes script steps name, and how one runs a script."},
 	{Name: "starlark", Title: "The starlark runtime", Summary: "The builtin runtime `starlark`: the contract of its scripts, when looprail checks them, and the budgets that bound them."},
+	{Name: "jq", Title: "The jq runtime", Summary: "The builtin runtime `jq`: the contract of its filters, when looprail checks them, what they cannot reach, and where gojq differs from jq."},
 	{Name: "agents", Title: "Agents", Summary: "Named agents, their llm rows and sessions."},
 	{Name: "providers", Title: "Providers", Summary: "Who runs an agent's model: the built-in and extra ACP harnesses, and the providers removed in 1.0.0."},
 	{Name: "briefs", Title: "Briefs", Summary: "The file an agent step's prompt comes from, and how a changed brief stops a run from continuing."},
