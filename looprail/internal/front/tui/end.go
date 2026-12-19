@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/muesli/termenv"
+
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
@@ -16,18 +18,27 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
-// robot is what the banner draws, and message what the box beside it says, a
-// letter apart so it reads large.
+// robot is what the banner draws, the LoopRail logo: an orange head under a
+// grey cap, with one big eye. parts marks what each of its columns is, for
+// robotCodes to paint: c the cap, h the head, e the eye's ring and p its
+// pupil. message is what the box beside it says, a letter apart so it reads
+// large.
 var (
 	robot = []string{
-		"    _[_]_    ",
-		"   |     |   ",
-		"   | o o |   ",
-		"  =|  _  |=  ",
-		"   |_____|   ",
-		"    |###|    ",
-		"    |___|    ",
-		"    /   \\    ",
+		".----------.",
+		"|''---...__|",
+		"|    .--.  |",
+		"|   (o   ) |",
+		"|    '--'  |",
+		"'----------'",
+	}
+	parts = []string{
+		"cccccccccccc",
+		"hccccccccccc",
+		"h    eeee  h",
+		"h   ep   e h",
+		"h    eeee  h",
+		"hhhhhhhhhhhh",
 	}
 	message = []string{"S U C C E S S F U L L Y", "F I N I S H E D"}
 )
@@ -106,7 +117,7 @@ func End(out io.Writer, run *runmodel.Run, exit int, color bool) {
 		}
 	}
 	if exit == 0 {
-		b.WriteString("\n" + strings.Join(banner(paint), "\n") + "\n")
+		b.WriteString("\n" + strings.Join(banner(paint, robotCodes(termenv.NewOutput(out).Profile)), "\n") + "\n")
 	}
 	io.WriteString(out, b.String())
 }
@@ -170,9 +181,9 @@ func runError(e events.Error) string {
 	return text
 }
 
-// banner is the robot with the message boxed beside it, the message in bold
-// and all of it green.
-func banner(paint func(code, text string) string) []string {
+// banner is the robot, painted by its parts with codes, with the message
+// boxed beside it, green and the message bold.
+func banner(paint func(code, text string) string, codes map[byte]string) []string {
 	wide := 0
 	for _, m := range message {
 		wide = max(wide, len([]rune(m)))
@@ -186,12 +197,52 @@ func banner(paint func(code, text string) string) []string {
 	out := make([]string, 0, len(robot))
 	for i, l := range robot {
 		if i >= len(box) {
-			out = append(out, paint(term.Green, strings.TrimRight(l, " ")))
+			out = append(out, paintRobot(strings.TrimRight(l, " "), parts[i], paint, codes))
 			continue
 		}
-		out = append(out, paint(term.Green, l)+" "+box[i])
+		out = append(out, paintRobot(l, parts[i], paint, codes)+" "+box[i])
 	}
 	return out
+}
+
+// paintRobot paints each run of line's columns that mask marks as one part
+// with that part's code, and leaves the spaces between them plain.
+func paintRobot(line, mask string, paint func(code, text string) string, codes map[byte]string) string {
+	var b strings.Builder
+	for i := 0; i < len(line); {
+		j := i + 1
+		for j < len(line) && mask[j] == mask[i] {
+			j++
+		}
+		b.WriteString(paint(codes[mask[i]], line[i:j]))
+		i = j
+	}
+	return b.String()
+}
+
+// The logo's colours, grey #a9a7ab and orange #f2742b, in each tier.
+const (
+	greyTrue   = "\x1b[38;2;169;167;171m"
+	orangeTrue = "\x1b[38;2;242;116;43m"
+	grey256    = "\x1b[38;5;248m"
+	orange256  = "\x1b[38;5;208m"
+	grey16     = "\x1b[37m"
+	orange16   = "\x1b[33m"
+)
+
+// robotCodes is the code each part of the robot is painted with, in the
+// colours the terminal's profile p can show. A profile without colour is
+// one the output package paints anyway, as FORCE_COLOR does off a terminal,
+// so it gets the ANSI-16 codes.
+func robotCodes(p termenv.Profile) map[byte]string {
+	grey, orange := grey16, orange16
+	switch p {
+	case termenv.TrueColor:
+		grey, orange = greyTrue, orangeTrue
+	case termenv.ANSI256:
+		grey, orange = grey256, orange256
+	}
+	return map[byte]string{'c': grey, 'h': orange, 'e': term.Bold, 'p': orange}
 }
 
 // outputRows is the outputs table: a row per output, and per item of a
