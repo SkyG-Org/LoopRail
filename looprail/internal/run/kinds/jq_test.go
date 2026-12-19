@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -45,11 +46,11 @@ titles = { description = "The titles of the open issues.", schema = { type = "ar
 
 // A step on the jq runtime runs its filter inside looprail, with no PATH to
 // find a jq on, inline or from a file: it sets state.titles to the titles
-// of the open issues.
+// of the open issues, and shows and logs its line as a command.
 func TestAJQFilterListsTheOpenTitles(t *testing.T) {
-	for _, c := range []struct{ name, source string }{
-		{"inline", "script = '" + jqTitlesFilter + "'"},
-		{"file", `file = "scripts/titles.jq"`},
+	for _, c := range []struct{ name, source, line string }{
+		{"inline", "script = '" + jqTitlesFilter + "'", "jq script"},
+		{"file", `file = "scripts/titles.jq"`, "jq scripts/titles.jq"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -73,6 +74,7 @@ func TestAJQFilterListsTheOpenTitles(t *testing.T) {
 			if !slices.Equal(got, []any{"a", "c"}) {
 				t.Errorf("state.titles %#v, want a and c", st.last()["titles"])
 			}
+			builtinShowsItsLine(t, &st.states, st.dir, "list_titles", c.line)
 		})
 	}
 }
@@ -118,5 +120,22 @@ func TestAJQFilterFailsSayingWhy(t *testing.T) {
 				t.Errorf("it took %s to stop", took)
 			}
 		})
+	}
+}
+
+// builtinShowsItsLine checks that step, which passed on a builtin runtime,
+// showed line as its command, started its output.log with it, and wrote one
+// result record, ok, as a step on an external runtime does.
+func builtinShowsItsLine(t *testing.T, st *states, dir, step, line string) {
+	t.Helper()
+	if f := st.get(step).Files; f == nil || !slices.Equal(f.Commands, []string{line}) {
+		t.Errorf("the step's commands %+v, want %q", f, line)
+	}
+	if log := outputLog(t, dir, step); !strings.HasPrefix(log, "$ "+line+"\n") {
+		t.Errorf("output.log %q, want it to start with $ %s", log, line)
+	}
+	results := stepRecords(t, dir, step, logs.KindResult)
+	if len(results) != 1 || results[0].Text != "ok" {
+		t.Errorf("result records %+v, want one, ok", results)
 	}
 }

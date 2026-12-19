@@ -22,14 +22,16 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-// Script runs script steps (LRP-0047). A step on a builtin runtime runs
+// Script runs script steps (LRP-0047). Script saves the script under
+// ScriptDir of the step's folder. A step on a builtin runtime runs
 // in-process, as builtinRun says, with its runner in builtinRuntimes. For
-// a step whose runtime is a [runtimes.<name>] of the file, Script saves the
-// script in the step's folder, runs the runtime's command with the script's
-// path as its last argument and the rendered input as one JSON value on its
-// stdin, and reads its stdout as one JSON value, the result. The command's stderr goes to the
-// step's output.log. Each attempt runs the command again, as a shell step's
-// retry runs its commands.
+// a step whose runtime is a [runtimes.<name>] of the file, Script runs the
+// runtime's command with the saved script's path as its last argument and
+// the rendered input as one JSON value on its stdin, and reads its stdout,
+// up to maxStdout, as one JSON value, the result. The command's stderr goes
+// to the step's output.log, and so does the start of its stdout when the
+// result is rejected. Each attempt runs the command again, as a shell
+// step's retry runs its commands.
 type Script struct {
 	// grace is how long a timed-out command's process group has between
 	// SIGTERM and SIGKILL. Zero is termGrace.
@@ -42,9 +44,21 @@ type Script struct {
 	maxSteps uint64
 }
 
-// ScriptFile is the name of the file in a script step's folder that holds
-// the script it runs, when the script is written inline.
-const ScriptFile = "script"
+// ScriptDir is the folder of a script step's folder that holds the script
+// it runs, so that no name of a script file meets a file of the step's
+// folder, and ScriptFile the script's name there when it is written inline.
+const (
+	ScriptDir  = "script"
+	ScriptFile = "script"
+)
+
+// maxStdout is how much of an external runtime's standard output an attempt
+// reads, and shownStdout how much of it output.log keeps when the result is
+// rejected.
+const (
+	maxStdout   = 16 << 20
+	shownStdout = 64 << 10
+)
 
 func (sc Script) Run(ctx context.Context, t *engine.Task) engine.Result {
 	s := t.Step
@@ -64,13 +78,16 @@ func (sc Script) Run(ctx context.Context, t *engine.Task) engine.Result {
 		return engine.Result{Err: fmt.Errorf("input: %w", err)}
 	}
 	name := ScriptFile
-	if base := filepath.Base(s.ScriptPath); s.ScriptPath != "" && base != OutputLog {
+	if s.ScriptPath != "" {
 		// The file keeps its name, so a runtime that goes by its extension
 		// still knows it.
-		name = base
+		name = filepath.Base(s.ScriptPath)
 	}
-	path, err := filepath.Abs(filepath.Join(t.Dir, name))
+	path, err := filepath.Abs(filepath.Join(t.Dir, ScriptDir, name))
 	if err != nil {
+		return engine.Result{Err: err}
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return engine.Result{Err: err}
 	}
 	if err := os.WriteFile(path, []byte(s.ScriptText), 0o644); err != nil {
@@ -142,10 +159,10 @@ func (r *scriptRun) attempt(ctx context.Context, a attempt) (engine.Result, bool
 		return engine.Result{Err: err}, false
 	}
 	end := &tail{}
-	var stdout bytes.Buffer
+	stdout := &capped{max: maxStdout}
 	cmd := exec.CommandContext(ctx, r.argv[0], r.argv[1:]...)
 	cmd.Dir, cmd.Env = t.Cwd, r.env
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(r.stdin), &stdout, io.MultiWriter(r.log, t.Output, end)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(r.stdin), stdout, io.MultiWriter(r.log, t.Output, end)
 	group.Join(cmd)
 	var grace time.Duration
 	if a.timeout != "" {
@@ -161,13 +178,16 @@ func (r *scriptRun) attempt(ctx context.Context, a attempt) (engine.Result, bool
 		r.keepOutput(start, a)
 		return engine.Result{Err: &engine.CommandError{Msg: failure, Output: end.String(), Log: t.Log.Dir()}}, true
 	}
-	value, err := scriptResult(stdout.Bytes())
-	if err == nil {
+	var value any
+	if stdout.over {
+		err = fmt.Errorf("printed more than %d MiB; a script prints one JSON value, its result", maxStdout>>20)
+	} else if value, err = scriptResult(stdout.buf.Bytes()); err == nil {
 		var outputs map[string]any
 		if outputs, err = scriptOutputs(t.Step, value, "printed"); err == nil {
 			return engine.Result{Outputs: outputs}, false
 		}
 	}
+	r.showStdout(stdout.buf.Bytes())
 	fmt.Fprintf(r.log, "looprail: %v\n", err)
 	r.keepOutput(start, a)
 	return engine.Result{Err: &engine.CommandError{Msg: fmt.Sprintf("the runtime's command (%s) %v", line, err), Output: end.String(), Log: t.Log.Dir()}}, true
@@ -213,6 +233,41 @@ func (r *scriptRun) keepOutput(start int64, a attempt) {
 	}
 	if err := t.Log.Output(logs.Entry{Source: logs.SourceShell, Data: logs.ShellOutputData{Attempt: a.logged()}}, io.NewSectionReader(r.log, start, finish-start)); err != nil {
 		fmt.Fprintf(t.Output, "looprail: %v\n", err)
+	}
+}
+
+// capped keeps what is written to it up to max bytes, and notes when more
+// came. It takes the rest and drops it, so the command never blocks on its
+// output.
+type capped struct {
+	buf  bytes.Buffer
+	max  int
+	over bool
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	if room := c.max - c.buf.Len(); len(p) > room {
+		c.over = true
+		c.buf.Write(p[:max(room, 0)])
+		return len(p), nil
+	}
+	return c.buf.Write(p)
+}
+
+// showStdout writes the start of what the command printed to output.log,
+// up to shownStdout, so an author sees what the runtime rejected.
+func (r *scriptRun) showStdout(out []byte) {
+	if len(out) == 0 {
+		return
+	}
+	fmt.Fprintln(r.log, "looprail: the command printed:")
+	shown := out[:min(len(out), shownStdout)]
+	r.log.Write(shown)
+	if !bytes.HasSuffix(shown, []byte("\n")) {
+		fmt.Fprintln(r.log)
+	}
+	if len(shown) < len(out) {
+		fmt.Fprintf(r.log, "looprail: the rest of what it printed is cut, after %d KiB\n", shownStdout>>10)
 	}
 }
 

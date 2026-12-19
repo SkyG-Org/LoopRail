@@ -67,9 +67,12 @@ cwd = { description = "Where it ran.", schema = { type = "string" } }
 	if real, _ := filepath.EvalSymlinks(work); st.Outputs["cwd"] != work && st.Outputs["cwd"] != real {
 		t.Errorf("cwd %v, want %s", st.Outputs["cwd"], work)
 	}
-	saved := readFile(t, filepath.Join(r.runDir, "steps", "s", "1", ScriptFile))
+	saved := readFile(t, filepath.Join(r.runDir, "steps", "s", "1", ScriptDir, ScriptFile))
 	if saved != text {
 		t.Errorf("the saved script %q, want %q as written", saved, text)
+	}
+	if st.Runtime != "sh" {
+		t.Errorf("the step's runtime %q, want sh", st.Runtime)
 	}
 	if log := outputLog(t, r.runDir, "s"); !strings.Contains(log, "to-stderr") {
 		t.Errorf("output.log %q, want the script's stderr", log)
@@ -116,6 +119,30 @@ func TestAScriptStepFailsSayingWhy(t *testing.T) {
 			}
 			if got := st.get("s").Error; !strings.Contains(got, c.want) || !strings.Contains(got, "the runtime's command (sh -eu ") {
 				t.Errorf("error %q, want one naming the command and holding %q", got, c.want)
+			}
+		})
+	}
+}
+
+// When an external runtime's result is rejected, output.log keeps the start
+// of what its command printed, and a command that prints past the cap fails
+// saying so.
+func TestAScriptsRejectedOutputIsInItsLog(t *testing.T) {
+	for _, c := range []struct{ name, script, want, log string }{
+		{"not JSON", "echo hello world", "printed text that is not JSON", "looprail: the command printed:\nhello world\nlooprail: "},
+		{"too much", "yes a | head -c 17825792", "printed more than 16 MiB", "looprail: the rest of what it printed is cut, after 64 KiB\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := runLooprail(t, shRuntime+"\n[[step.s]]\nkind = \"script\"\ndescription = \"Runs s.\"\nruntime = \"sh\"\nscript = \""+c.script+"\"\n", nil)
+			if r.code != 1 || !strings.Contains(r.st.get("s").Error, c.want) {
+				t.Fatalf("exit %d, error %q; want it to fail holding %q", r.code, r.st.get("s").Error, c.want)
+			}
+			log := outputLog(t, r.runDir, "s")
+			if !strings.Contains(log, c.log) {
+				t.Errorf("output.log %.300q, want it to hold %q", log, c.log)
+			}
+			if len(log) > shownStdout+1024 {
+				t.Errorf("output.log holds %d bytes, want at most the first %d of what the command printed", len(log), shownStdout)
 			}
 		})
 	}
@@ -230,8 +257,53 @@ n = { description = "A number.", schema = { type = "integer" } }
 	if code := e.Run(context.Background()); code != 0 || st.get("s").Outputs["n"] != int64(1) {
 		t.Fatalf("exit %d, outputs %v", code, st.get("s").Outputs)
 	}
-	if got := readFile(t, filepath.Join(runDir, "steps", "s", "1", "count.sh")); got != "echo '{\"n\": 1}'\n" {
+	if got := readFile(t, filepath.Join(runDir, "steps", "s", "1", ScriptDir, "count.sh")); got != "echo '{\"n\": 1}'\n" {
 		t.Errorf("the saved script %q", got)
+	}
+}
+
+// A script file named as a file of the step's folder, start-state.json, is
+// saved in its own folder, so the step's start-state.json still holds the
+// start state.
+func TestAScriptFileNamedAsAFileOfTheStepsFolderMeetsNone(t *testing.T) {
+	dir := t.TempDir()
+	script := "echo '{}'\n"
+	if err := os.MkdirAll(filepath.Join(dir, "scripts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "scripts", "start-state.json"), []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := spec.Parse([]byte(`[metadata]
+spec_version = "`+spec.Version+`"
+name = "t"
+`+shRuntime+`
+[state.n]
+description = "A number."
+schema = { type = "integer" }
+default = 7
+
+[[step.s]]
+kind = "script"
+description = "Runs s."
+runtime = "sh"
+file = "scripts/start-state.json"
+`), spec.Source{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &stateStates{dir: t.TempDir()}
+	e := &engine.Engine{File: f, Inputs: map[string]any{}, Runners: Runners(), Observer: st, RunDir: st.dir, Output: io.Discard}
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("exit %d: %+v", code, st.get("s"))
+	}
+	step := filepath.Join(st.dir, "steps", "s", "1")
+	var start map[string]any
+	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(step, "start-state.json"))), &start); err != nil || start["n"] != float64(7) {
+		t.Errorf("start-state.json %v, %v; want the start state", start, err)
+	}
+	if got := readFile(t, filepath.Join(step, ScriptDir, "start-state.json")); got != script {
+		t.Errorf("the saved script %q, want %q", got, script)
 	}
 }
 

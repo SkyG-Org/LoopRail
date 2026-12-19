@@ -36,6 +36,7 @@
       "accepted": false,
       "started": "2026-12-18T03:08:10.091787582Z",
       "input": "runtime jq: an inline script [needs list]",
+      "runtime": "jq",
       "files": {
         "commands": [
           "sh -c sleep 4; exec jq -c -f \"$0\" /w/001/tally/steps/count/1/script"

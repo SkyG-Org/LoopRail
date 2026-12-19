@@ -96,3 +96,12 @@ func scriptInput(s *spec.Step) string {
 	}
 	return "runtime " + s.Runtime + ": " + what
 }
+
+// runtimeOf is the runtime a script step runs on, by name, "" for a step of
+// any other kind.
+func runtimeOf(s *spec.Step) string {
+	if s.Kind != spec.KindScript {
+		return ""
+	}
+	return s.Runtime
+}

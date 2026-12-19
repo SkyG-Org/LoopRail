@@ -2,10 +2,14 @@ package tui
 
 import (
 	"bytes"
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/muesli/termenv"
+
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/protocol/events"
 )
 
@@ -90,6 +94,61 @@ func TestTheOutputPackageDecidesTheEndsColour(t *testing.T) {
 		End(&out, m, 0, tc.color)
 		if got := strings.Contains(out.String(), "\x1b["); got != tc.painted {
 			t.Errorf("under %v with color %v the end is painted: %v, want %v:\n%q", tc.env, tc.color, got, tc.painted, out.String())
+		}
+	}
+}
+
+// bigEye is the banner of a passed run, plain: the Big Eye robot with the
+// box beside its first four lines, a space apart.
+var bigEye = []string{
+	".----------. +---------------------------+",
+	"|''---...__| |  S U C C E S S F U L L Y  |",
+	"|    .--.  | |  F I N I S H E D          |",
+	"|   (o   ) | +---------------------------+",
+	"|    '--'  |",
+	"'----------'",
+}
+
+var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+func TestThePlainBannerIsTheBigEyeRobotBesideTheBox(t *testing.T) {
+	got := banner(term.Painter(false), robotCodes(termenv.TrueColor))
+	if strings.Join(got, "\n") != strings.Join(bigEye, "\n") {
+		t.Errorf("the plain banner is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(bigEye, "\n"))
+	}
+	if shown := endOf(t, 0, nil); !strings.Contains(shown, strings.Join(bigEye, "\n")) || strings.Contains(shown, "\x1b[") {
+		t.Errorf("a passed run without colour does not end with the plain banner:\n%s", shown)
+	}
+}
+
+// Painted, the banner reads as the plain one with its escapes taken out,
+// each span ends in a reset so none leaks into the box, and the parts are
+// the logo's colours.
+func TestThePaintedBannerIsTheLogosColours(t *testing.T) {
+	for _, tc := range []struct {
+		profile      termenv.Profile
+		grey, orange string
+	}{
+		{termenv.TrueColor, "\x1b[38;2;169;167;171m", "\x1b[38;2;242;116;43m"},
+		{termenv.ANSI256, "\x1b[38;5;248m", "\x1b[38;5;208m"},
+		{termenv.ANSI, "\x1b[37m", "\x1b[33m"},
+		{termenv.Ascii, "\x1b[37m", "\x1b[33m"},
+	} {
+		got := banner(term.Painter(true), robotCodes(tc.profile))
+		if plain := sgr.ReplaceAllString(strings.Join(got, "\n"), ""); plain != strings.Join(bigEye, "\n") {
+			t.Errorf("profile %v: the painted banner strips to\n%s", tc.profile, plain)
+		}
+		reset := "\x1b[0m"
+		for _, want := range []string{
+			tc.grey + ".----------." + reset,
+			tc.orange + "|" + reset + tc.grey + "''---...__|" + reset + " " + term.Green + "|  " + reset,
+			tc.orange + "|" + reset + "    " + term.Bold + ".--." + reset + "  " + tc.orange + "|" + reset,
+			term.Bold + "(" + reset + tc.orange + "o" + reset + "   " + term.Bold + ")" + reset,
+			tc.orange + "'----------'" + reset,
+		} {
+			if !strings.Contains(strings.Join(got, "\n"), want) {
+				t.Errorf("profile %v: the painted banner has no %q:\n%q", tc.profile, want, got)
+			}
 		}
 	}
 }
