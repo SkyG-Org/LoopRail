@@ -1,11 +1,12 @@
 [project]
 name = "looprail"
-description = "Python types for the looprail standard protocol."
+description = "Run looprails from Python: the looprail CLI, the standard protocol's types and a model of a looprail file."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = []
+# pydantic is for the Looprail model only. protocol.py uses the standard library.
+dependencies = ["pydantic>=2.11,<3"]
 dynamic = ["version"]
 
 [project.urls]

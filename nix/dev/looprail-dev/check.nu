@@ -644,19 +644,34 @@ def python-unit [c: record] {
   cd $back
 }
 
-# Builds the wheel and sdist from a stamped copy, then checks them, with the
+# Builds the wheels and sdist from a stamped copy, then checks them, with the
 # same python-archive.py build the Nix package runs. The fixture is a release
-# of its own day, so a dev stamp left in the copy fails the check.
+# of its own day, so a dev stamp left in the copy fails the check. The CLI of
+# each target of release-targets.json is built from the checkout, stamped
+# with that day's CLI version, so the platform wheels are checked too, and the
+# host's is installed and runs a looprail through cli_path().
 def python-dist [c: record] {
   let py = python-tool python3
   let version = "2026.12.17"
+  let cli_version = $"($version)+c0ffee0"
   let work = python-work dist
   let src = $work | path join src
-  mkdir $src
+  let cli = $work | path join cli
+  mkdir $src $cli
   ^cp -a $"($c.root | path join python)/." $src
   ^cp -a ($c.root | path join LICENSE) ($src | path join LICENSE)
+  let targets = open ($c.root | path join nix/packages/release-targets.json)
+  go-generate-in $c
+  cd ($c.root | path join looprail)
+  for t in $targets {
+    let out = $cli | path join $"looprail-($t.os)-($t.arch)"
+    with-env { GOOS: $t.os, GOARCH: $t.arch, CGO_ENABLED: "0" } {
+      logged $c go build -trimpath $"-ldflags=-s -w -X main.version=($cli_version)" -o $out ./cmd/looprail | ignore
+    }
+  }
+  let flags = $targets | each {|t| [--target $"($t.os)/($t.arch)"] } | flatten
   with-env (python-env $work | merge { HOME: $work }) {
-    logged $c $py -P $python_archive_script build $src $version $version | ignore
+    logged $c $py -P $python_archive_script build $src $version $version --cli $cli --cli-version $cli_version ...$flags | ignore
   }
 }
 

@@ -26,9 +26,11 @@
             version = versions.python;
             inherit pythonSrc;
           };
+          # The platform wheels carry the dev CLI of each release target.
           looprail-python-dist = import ./nix/packages/looprail-python-dist.nix {
             inherit pkgs pythonSrc;
             version = versions.python;
+            cli = import ./nix/packages/looprail-release.nix { package = looprail system; version = versions.dev; };
           };
           default = looprail system;
           looprail-dev = looprailDev system;

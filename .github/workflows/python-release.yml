@@ -1,9 +1,10 @@
 name: python-release
 
 # Publishes the Python package. A protected tag python-vYYYY.M.D, or
-# python-vYYYY.M.D.postN, builds the wheel and sdist and attaches them to a
+# python-vYYYY.M.D.postN, builds the wheels and sdist and attaches them to a
 # GitHub release that is not marked latest, so the latest release stays the
-# CLI. workflow_dispatch rehearses the same publish for a version you type.
+# CLI. Each target of nix/packages/release-targets.json gets a platform wheel
+# that carries the stable CLI of the same commit, beside the pure wheel. workflow_dispatch rehearses the same publish for a version you type.
 # Either way the commit must be on main, so no other branch's code is released.
 # The PyPI job stays disabled until the organization's account is unlocked.
 on:
@@ -78,7 +79,10 @@ jobs:
           for name in python-lint python-format python-types python-unit python-dist; do
             looprail-dev check "$name"
           done'
-      # The release derivation refuses a version that is not the day or a post of it.
+      # The release derivation refuses a version that is not the day or a post
+      # of it, and a platform wheel whose CLI is not the commit's stable one.
+      # It builds the CLI of every target, and runs a looprail through the
+      # host's wheel.
       - name: Build the release archives
         env:
           LOOPRAIL_PYTHON_VERSION: ${{ steps.version.outputs.version }}
@@ -96,12 +100,43 @@ jobs:
             in
             import ./nix/packages/looprail-python-dist.nix {
               inherit pkgs pythonSrc version day;
+              cli = flake.packages.${system}.looprail-release;
               release = true;
             }
           ')
           mkdir -p dist
           cp "$out"/*.whl "$out"/*.tar.gz dist/
           (cd dist && sha256sum ./*.whl ./*.tar.gz > SHA256SUMS && sha256sum -c SHA256SUMS)
+      # The bytes the upload takes, checked again: one wheel per target with
+      # its CLI, the pure wheel and the sdist, all in SHA256SUMS, and the
+      # runner's CLI run from its unpacked wheel, which must report the
+      # commit's stable version.
+      - name: Check the wheels
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          export CLI_VERSION="$(nix eval --raw --impure --expr '(builtins.getFlake (toString ./.)).packages.${builtins.currentSystem}.looprail-release.version')"
+          nix develop --command bash -c 'set -euo pipefail
+          targets=()
+          while read -r target; do targets+=(--target "$target"); done \
+            < <(jq -r ".[] | \"\(.os)/\(.arch)\"" nix/packages/release-targets.json)
+          python3 -P nix/dev/python-archive.py dist dist "$VERSION" --cli-version "$CLI_VERSION" "${targets[@]}"
+          want=$(( $(jq length nix/packages/release-targets.json) + 2 ))
+          got=$(grep -c . dist/SHA256SUMS)
+          if [ "$got" != "$want" ]; then
+            echo "SHA256SUMS lists $got files, want $want"
+            exit 1
+          fi
+          wheel=$(ls dist/*-py3-none-manylinux_*_"$(uname -m)".*.whl)
+          unpacked="$(mktemp -d)"
+          python3 -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$wheel" "$unpacked"
+          chmod +x "$unpacked/looprail/_bin/looprail"
+          said="$(DO_NOT_TRACK=1 "$unpacked/looprail/_bin/looprail" version | cut -d" " -f1)"
+          if [ "$said" != "$CLI_VERSION" ]; then
+            echo "the CLI of $wheel says $said, want $CLI_VERSION"
+            exit 1
+          fi'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: python-dist
@@ -147,14 +182,14 @@ jobs:
             --title "looprail Python $VERSION" \
             --latest=false \
             --target "$GITHUB_SHA" \
-            --notes "Python package ${VERSION}. The wheel has no runtime dependency. Check SHA256SUMS, then install the wheel from this release." \
+            --notes "Python package ${VERSION}. Each platform wheel carries the looprail CLI of the same commit; the py3-none-any wheel carries none. The one runtime dependency is pydantic. Check SHA256SUMS, then install the wheel for your platform from this release." \
             dist/*
           gh release view "$tag" --json isLatest,tagName --jq 'if .isLatest then "marked latest" else "not latest" end'
 
   # Disabled until the organization's PyPI account is unlocked. Delete `if: false`
   # once a Trusted Publisher is pending for SkyG-Org/LoopRail, this workflow
   # file and the protected pypi environment. The job stores no PyPI token.
-  # It publishes the same wheel and sdist the GitHub release attached.
+  # It publishes the same wheels and sdist the GitHub release attached.
   pypi:
     name: PyPI
     if: false
