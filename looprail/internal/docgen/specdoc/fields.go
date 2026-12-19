@@ -890,7 +890,7 @@ var groupDescs = map[string]string{
 	"mcp-servers":       "The `[mcp-servers.<name>]` tables of a file, their `auth`, and the mcp steps that name them in `server`.",
 	"script-steps":      "A script step's `script` or `file`, its `runtime` and its `input`, and the `[runtimes.<name>]` tables of a file.",
 	"state-update":      "What a step's `state_update` names: the state, the one reference it puts, `for_each` and `append`.",
-	"state-types":       "Whether what a `state_update` puts fits the state: its type, the fields of its items and its enum values.",
+	"state-types":       "Whether what a `state_update` puts fits the state: its type and enum values, and those of its items and of their fields.",
 }
 
 var providerDescs = map[string]string{

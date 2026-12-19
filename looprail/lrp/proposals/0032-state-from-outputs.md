@@ -61,6 +61,7 @@ A step of any kind may set `state_update`, a table that holds `set`, `append` or
 - `append` needs the state to be a `list`. An output that is not a `list` fails when that state declares `items`, since no output is an object.
 - Where the state's list and the output's list both declare `items`, every field the state declares must be a field of the output with the same type. The output's items may hold other fields, which are kept.
 - Where an enum output and an enum state both declare `values`, every value of the output must be one of the state's.
+- Where the state's list and the output's list both declare `items`, each item of the output must fit each item of the state by the rules above, its type and its values, and so on into nested lists.
 - Bounds, and the items of a list that declares none, are checked when the update is applied.
 
 ## Examples

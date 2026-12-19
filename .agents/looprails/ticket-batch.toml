@@ -165,15 +165,20 @@ description = "Groups all ready tickets into a single wave for approval."
 needs = ["schedule"]
 when = '{{ steps.schedule.outputs.answer == "One parallel wave" }}'
 run = [
-  """jq -n --args '{tickets: ($ARGS.positional | map(tonumber)), summary: ("One parallel wave without overlap checks: #" + ($ARGS.positional | join(", #")))}' -- {{ inputs.tickets }} > "$LOOPRAIL_OUTPUTS" """
+  """jq -n --args '{waves: [$ARGS.positional | map(tonumber)], summary: ("One parallel wave without overlap checks: #" + ($ARGS.positional | join(", #")))}' -- {{ inputs.tickets }} > "$LOOPRAIL_OUTPUTS" """
 ]
 outputs = {
-  tickets = {
-    description = "All ready issue numbers.",
+  waves = {
+    description = "The one wave, which holds all ready issue numbers.",
     schema = {
       type = "array",
       minItems = 1,
-      items = { type = "integer", minimum = 1 }
+      maxItems = 1,
+      items = {
+        type = "array",
+        minItems = 1,
+        items = { type = "integer", minimum = 1 }
+      }
     }
   },
   summary = {
@@ -182,7 +187,7 @@ outputs = {
   }
 }
 state_update = {
-  append = [{ checked_waves = "{{ outputs.tickets }}" }],
+  append = [{ checked_waves = "{{ outputs.waves }}" }],
   set = { schedule_summary = "{{ outputs.summary }}" }
 }
 
