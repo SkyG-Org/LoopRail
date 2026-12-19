@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/jq"
 	"github.com/SkyG-Org/Looprail/looprail/internal/scripting"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
@@ -18,6 +19,11 @@ import (
 // and returns the step's result.
 const RuntimeStarlark = "starlark"
 
+// RuntimeJQ is the builtin runtime that runs a jq filter inside looprail,
+// through package jq: the filter takes the step's input and emits one value,
+// the step's result.
+const RuntimeJQ = "jq"
+
 // builtinRuntimes holds the runtimes looprail provides itself, by name,
 // which a script step may name besides a [runtimes.<name>] of its file
 // (LRP-0047), each with the check its script passes when the file loads.
@@ -25,6 +31,7 @@ const RuntimeStarlark = "starlark"
 // here, and its runner in package kinds.
 var builtinRuntimes = map[string]func(name, text string) []string{
 	RuntimeStarlark: checkStarlark,
+	RuntimeJQ:       checkJQ,
 }
 
 // BuiltinRuntime tells whether looprail provides the runtime name itself.
@@ -52,6 +59,16 @@ func checkStarlark(name, text string) []string {
 		}
 	}
 	return out
+}
+
+// checkJQ parses and compiles a jq filter without running it, and says what
+// is wrong with it: a syntax error with its line and column, a module, or a
+// refused function it calls.
+func checkJQ(_, text string) []string {
+	if _, err := jq.Compile(text); err != nil {
+		return []string{err.Error()}
+	}
+	return nil
 }
 
 // BuiltinRuntimes lists the names of the builtin runtimes, sorted.

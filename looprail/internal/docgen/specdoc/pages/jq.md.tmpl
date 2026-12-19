@@ -1,0 +1,33 @@
+`runtime = "jq"` runs a [script step](#script-steps)'s script, a [jq](https://jqlang.org/manual/) filter, inside looprail, with no process and no `jq` to install. It is a builtin runtime, so a [`[runtimes.<name>]`](#runtimes) table cannot take its name. Looprail runs the filter with [gojq](https://github.com/itchyny/gojq), a jq written in Go.
+
+## The filter's contract
+
+- **Filter.** The script is one jq filter. It may define functions of its own with `def`.
+- **Input.** The step's rendered `input` is the filter's one input value, `.`.
+- **Result.** The filter must emit exactly one value, which is the step's result and follows the [script step](#script-steps)'s rules on `outputs`. A filter that emits no value, such as `empty`, or more than one, such as `.issues[]` over two issues, fails the step, saying how many it gave. To return several values, collect them, as `[.issues[]]` does.
+- **Failure.** An error the filter raises, such as `error("no issues")` or `halt_error`, fails the step with its message. `halt` ends the filter, keeping what it emitted before.
+- **Nothing outside.** A filter is a function of its input alone. Looprail compiles it with no environment and no modules, so `env` and `$ENV`, `input` and `inputs`, and `import` and `include` are unavailable, and `input_filename`, `now`, `localtime`, `mktime` and `strflocaltime`, which read the clock, the machine's time zone or a file name, are refused. A function the filter defines itself under one of those names is its own. `debug` and `stderr` are not defined. The time functions that read only their input, such as `fromdate`, `todate`, `strftime` and `gmtime`, work.
+
+## When a filter is checked
+
+When the file loads, looprail parses and compiles each filter without running it. A syntax error fails the load with `script-source`, naming the step and the line and column, and so does a filter that imports a module, names a function that is not defined, or uses what the contract above makes unavailable. A refused function the filter reaches in a way the load cannot see, such as through a function of its own that is not in scope, fails the step when it is called. `looprail run --continue` checks the text the run keeps, not the file, so a filter file changed since never refuses it.
+
+## What bounds a filter
+
+- **Timeout.** The step's `timeout` stops an attempt, which fails as timed out, and stopping the run stops the filter. A filter that runs on, such as `[range(1e12)] | length`, has no other bound.
+- **Retries.** `retries` runs the filter again after any failed attempt, as [Timeouts and retries](#timeouts-and-retries) says. The filter gives the same result on the same input, so a retry passes only where the failure did not come from the filter, such as a timeout on a busy machine.
+- **Memory.** Nothing bounds the memory a filter takes. A filter that builds an endless value can take looprail's process down with it.
+- **Slots.** The step takes a slot of [`[limits.script]`](#limits) and of the `script` kind limit, as a step on an external runtime does. It starts no process, so it uses none of the run's [temp folders](#temp-folders).
+
+## Where gojq differs from jq
+
+- **Object keys.** gojq does not keep the order of an object's keys, and has no `keys_unsorted`.
+- **Large integers.** gojq adds, subtracts, multiplies, divides and takes the modulo of integers with no loss of precision, where jq rounds them to floating point. The math functions, such as `floor` and `round`, still convert to floating point.
+- **Numbers in the result.** A `NaN` in the result becomes `null`, and an infinity the largest finite number.
+- **Missing functions.** gojq leaves out `input_line_number`, `$__loc__`, `get_search_list`, `get_jq_origin` and `get_prog_origin`.
+- **Regular expressions.** `test`, `match`, `capture`, `sub` and the other regular expression functions use Go's engine, which has no backreferences or look-around.
+- **Other fixes.** gojq indexes strings, as `"abcde"[2]` does, and its `strftime`, `strptime` and `fromdate` read more formats and time zone offsets. Its [README](https://github.com/itchyny/gojq#difference-to-jq) lists every difference.
+
+{% examples "jq" %}
+
+{% lrps 47 %}

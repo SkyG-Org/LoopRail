@@ -225,3 +225,45 @@ func TestStarlarkContinuedFileChecksTheSavedText(t *testing.T) {
 		t.Errorf("with no saved text: got %v, want script-source at step.count.file", err)
 	}
 }
+
+// jqStep is a script step on the builtin runtime jq.
+const jqStep = "\n[[step.count]]\nkind = \"script\"\ndescription = \"Counts.\"\nruntime = \"jq\"\n"
+
+// A script step on the builtin runtime jq loads with no table of the file
+// and starts no process; it rejects at load a filter with a syntax error,
+// naming the line and the column, or one that calls a refused function,
+// with script-source at its script or file; a table cannot take its name.
+func TestJQLoadRules(t *testing.T) {
+	f, err := parse(t, scriptTop+jqStep+"script = '{ total: (.issues | length) }'\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := f.Steps[0]; s.ExternalRuntime != nil || s.StartsProcess() || s.LimitKey() != "script" {
+		t.Errorf("step %+v: want it on the builtin runtime, starting no process, under the script limit", s)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "bad.jq"), []byte(".a |\n  (\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, text, rule, field, want string
+	}{
+		{"syntax", jqStep + "script = '.issues[] | select(.state == \"open\" | .title'\n", "script-source", "step.count.script", `the jq runtime rejects the script: line 1, column 45: unexpected EOF`},
+		{"file", jqStep + "file = \"bad.jq\"\n", "script-source", "step.count.file", "line 3, column 1: unexpected EOF"},
+		{"now", jqStep + "script = 'now'\n", "script-source", "step.count.script", "now/0 is refused"},
+		{"table", jqStep + "script = '.'\n\n[runtimes.jq]\ncommand = [\"jq\"]\n", "runtimes-name", "runtimes.jq", `"jq" is the name of a builtin runtime`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Parse([]byte(scriptTop+c.text), Source{Path: "x.toml", Dir: dir})
+			var errs Errors
+			if !errors.As(err, &errs) || len(errs) == 0 {
+				t.Fatalf("got %v, want it to fail %s", err, c.rule)
+			}
+			for _, fe := range errs {
+				if fe.Rule != c.rule || fe.Field != c.field || !strings.Contains(fe.Error(), c.want) {
+					t.Errorf("error %s (%s), want only %s at %s holding %q", fe.Error(), fe.Rule, c.rule, c.field, c.want)
+				}
+			}
+		})
+	}
+}
