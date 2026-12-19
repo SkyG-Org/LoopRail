@@ -11,13 +11,16 @@ use python-tools.nu [python-tool]
 # time, the fixers of one group one after another. In the go group, tidy and
 # generated read the Go files go-format rewrites, and generated the go.mod
 # tidy rewrites. Tombi can rewrite pyproject.toml, so it runs before the
-# Python fixers. Those run before generated, which writes protocol.py.
-# Only what rewrites files belongs here, never what only reports.
+# Python fixers. Those run before generated, which writes protocol.py and
+# looprail_model.py. Only what rewrites files belongs here, never what only
+# reports.
+const python_generated = [python/src/looprail/protocol.py python/src/looprail/looprail_model.py]
+
 def python-handwritten [top: path] {
   [python nix/dev]
   | each {|d| glob ($top | path join $d "**" "*.py") }
   | flatten
-  | where {|p| ($p | path type) == file and not ($p | str ends-with "python/src/looprail/protocol.py") }
+  | where {|p| ($p | path type) == file and not ($python_generated | any {|g| $p | str ends-with $g }) }
   | sort
 }
 

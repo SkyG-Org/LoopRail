@@ -619,7 +619,7 @@ def "test a staged python check ignores an unstaged edit" [] {
   rm --recursive --force $top
 }
 
-def "test auto-fix rewrites handwritten python once and leaves protocol.py" [] {
+def "test auto-fix rewrites handwritten python once and leaves the generated modules" [] {
   let top = repo
   python-sample $top
   let hand = $top | path join python/src/looprail/clean.py
@@ -627,6 +627,8 @@ def "test auto-fix rewrites handwritten python once and leaves protocol.py" [] {
   let proto = $top | path join python/src/looprail/protocol.py
   let proto_text = "import os\n\n\ndef stay(value: int)->int:\n    return value\n"
   $proto_text | save --force $proto
+  let model = $top | path join python/src/looprail/looprail_model.py
+  $proto_text | save --force $model
   let script = $top | path join nix/dev/script.py
   "def ready(value: int)->int:\n    return value\n" | save --force $script
   let real = fixers
@@ -645,6 +647,7 @@ def "test auto-fix rewrites handwritten python once and leaves protocol.py" [] {
   assert not ($fixed | str contains "import os")
   assert ($fixed | str contains "-> ")
   assert equal (open --raw $proto) $proto_text
+  assert equal (open --raw $model) $proto_text
   assert ((open --raw $script) | str contains "-> ")
   let state = tree-state $top
   assert equal (run-fixers $top $names --registry $registry) []
@@ -666,7 +669,8 @@ def "test python-tool fails when the tool is not on PATH and starts no nix" [] {
   rm --recursive --force $bin
 }
 
-# A wheel tree the archive rules accept, then one wrong version and one extra file.
+# A wheel tree the archive rules accept, then one wrong version and a second
+# requirement, and one extra file.
 def "test python-dist rejects a version mismatch and an unexpected file" [] {
   let root = ^mktemp -d -t looprail-python-archive.XXXXXX | str trim
   let info = $root | path join "looprail-2026.12.17.dist-info"
@@ -676,12 +680,13 @@ def "test python-dist rejects a version mismatch and an unexpected file" [] {
   "__version__ = \"2026.12.17\"\n" | save ($root | path join looprail _version.py)
   "" | save ($root | path join looprail __init__.py)
   "License\n" | save ($info | path join LICENSE)
-  "Metadata-Version: 2.1\nName: looprail\nVersion: 2026.12.17\n" | save ($info | path join METADATA)
+  "Metadata-Version: 2.1\nName: looprail\nVersion: 2026.12.17\nRequires-Dist: pydantic<3,>=2.11\n" | save ($info | path join METADATA)
   assert equal (python-archive-problems wheel $root "2026.12.17") []
-  "Metadata-Version: 2.1\nName: looprail\nVersion: 0.dev0\n" | save --force ($info | path join METADATA)
+  "Metadata-Version: 2.1\nName: looprail\nVersion: 0.dev0\nRequires-Dist: pydantic<3,>=2.11\nRequires-Dist: requests\n" | save --force ($info | path join METADATA)
   let mismatch = python-archive-problems wheel $root "2026.12.17" | str join "\n"
   assert str contains $mismatch "version does not match"
-  "Metadata-Version: 2.1\nName: looprail\nVersion: 2026.12.17\n" | save --force ($info | path join METADATA)
+  assert str contains $mismatch "want only pydantic"
+  "Metadata-Version: 2.1\nName: looprail\nVersion: 2026.12.17\nRequires-Dist: pydantic<3,>=2.11\n" | save --force ($info | path join METADATA)
   mkdir ($root | path join docs)
   "x\n" | save ($root | path join docs readme.md)
   let extra = python-archive-problems wheel $root "2026.12.17" | str join "\n"
@@ -689,13 +694,28 @@ def "test python-dist rejects a version mismatch and an unexpected file" [] {
   rm --recursive --force $root
 }
 
-# The check itself builds a copy of python/ and the license, and fails when
-# the archives hold a file the rules do not name.
+# The archive rules refuse a bad platform wheel: a RECORD that omits the CLI,
+# a CLI that is missing, not executable, of another target or of another
+# version, and a CLI that says another version when python-archive.py said
+# runs it. python_archive_test.py holds the cases, on fake wheels.
+def "test the archive rules refuse a bad platform wheel" [] {
+  let py = python-tool python3
+  let tests = $looprail_dev | path join .. python_archive_test.py
+  let run = ^$py -P $tests | complete
+  assert equal $run.exit_code 0 $run.stderr
+}
+
+# The check itself builds a copy of python/ and the license, with the CLI of
+# each release target built from looprail/, and fails when the archives hold
+# a file the rules do not name.
 def "test the python-dist check builds the package and fails on an unexpected file" [] {
   let top = repo
   let checkout = $looprail_dev | path join .. .. .. | path expand
   ^cp -a ($checkout | path join python) ($top | path join python)
   ^cp -a ($checkout | path join LICENSE) ($top | path join LICENSE)
+  ^cp -a ($checkout | path join looprail) ($top | path join looprail)
+  mkdir ($top | path join nix/packages)
+  ^cp -a ($checkout | path join nix/packages/release-targets.json) ($top | path join nix/packages/release-targets.json)
   assert equal (run-checks $top [python-dist]) []
   "VALUE = 1\n" | save ($top | path join python/src/looprail/extra.py)
   assert equal (run-checks $top [python-dist]) [python-dist]
@@ -1823,9 +1843,10 @@ def main [] {
     { name: "python checks fail on a seeded violation of their own rule", run: { test python checks fail on a seeded violation of their own rule } }
     { name: "python-lint and its fixer sort looprail as first-party", run: { test python-lint and its fixer sort looprail as first-party } }
     { name: "a staged python check ignores an unstaged edit", run: { test a staged python check ignores an unstaged edit } }
-    { name: "auto-fix rewrites handwritten python once and leaves protocol.py", run: { test auto-fix rewrites handwritten python once and leaves protocol.py } }
+    { name: "auto-fix rewrites handwritten python once and leaves the generated modules", run: { test auto-fix rewrites handwritten python once and leaves the generated modules } }
     { name: "python-tool fails when the tool is not on PATH and starts no nix", run: { test python-tool fails when the tool is not on PATH and starts no nix } }
     { name: "python-dist rejects a version mismatch and an unexpected file", run: { test python-dist rejects a version mismatch and an unexpected file } }
+    { name: "the archive rules refuse a bad platform wheel", run: { test the archive rules refuse a bad platform wheel } }
     { name: "the python-dist check builds the package and fails on an unexpected file", run: { test the python-dist check builds the package and fails on an unexpected file } }
     { name: "nix-build skips a change that reaches no source and refuses an untracked source", run: { test nix-build skips a change that reaches no source and refuses an untracked source } }
     { name: "nix-files finds the files of a worktree and skips the folders inside it", run: { test nix-files finds the files of a worktree and skips the folders inside it } }

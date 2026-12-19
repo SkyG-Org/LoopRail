@@ -1,6 +1,6 @@
 // Command looprail-gen writes looprail.schema.json,
-// looprail-std.schema.json for the --std protocol's lines, and the Python
-// protocol module, from the code. The spec and reference pages are no files:
+// looprail-std.schema.json for the --std protocol's lines, the Python
+// protocol module and the Python Looprail model, from the code. The spec and reference pages are no files:
 // looprail spec serves the spec, and the site is built from both.
 // nix/dev/generated-files.toml lists what it writes, and a test
 // keeps the list in step.
@@ -23,7 +23,7 @@ import (
 
 const dir = "."
 
-const usage = `looprail-gen writes looprail's two JSON Schemas and the Python protocol module from its code.
+const usage = `looprail-gen writes looprail's two JSON Schemas, the Python protocol module and the Python Looprail model from its code.
 
 Usage:
   looprail-gen
@@ -94,10 +94,15 @@ func generate() (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	model, err := python.LooprailModel(schema)
+	if err != nil {
+		return nil, err
+	}
 	return map[string][]byte{
 		filepath.Join("looprail", specdoc.SchemaFile): schema,
 		filepath.Join("looprail", events.SchemaFile):  std,
-		python.File: py,
+		python.File:      py,
+		python.ModelFile: model,
 	}, nil
 }
 

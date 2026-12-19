@@ -20,3 +20,7 @@ source = "the types, field docs and summaries in looprail/internal/protocol/even
 [[generated]]
 path = "python/src/looprail/protocol.py"
 source = "looprail/looprail-std.schema.json, read by looprail/internal/docgen/python/"
+
+[[generated]]
+path = "python/src/looprail/looprail_model.py"
+source = "looprail/looprail.schema.json, read by looprail/internal/docgen/python/"

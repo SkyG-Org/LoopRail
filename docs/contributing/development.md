@@ -39,7 +39,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 ## Where code goes
 
 - `looprail/`: the Go code, and where `go` commands run. It is the repo's only Go module.
-- `looprail/cmd/`: the binaries, `looprail` and `looprail-gen`, which writes the two JSON Schemas and the Python protocol module.
+- `looprail/cmd/`: the binaries, `looprail` and `looprail-gen`, which writes the two JSON Schemas, the Python protocol module and the Python `Looprail` model.
 - `looprail/internal/spec`: the looprail file format.
 - `looprail/internal/agent/`: the agent harnesses and sessions.
 - `looprail/internal/run/`: running a looprail, which `internal/runner` starts.
@@ -94,7 +94,9 @@ A version is semver: `YYYY.M.D+<short commit>` for a stable release, such as `20
 
 ### The Python package
 
-`python/` is the `looprail` distribution, in a src layout, so a test cannot import an uninstalled checkout. `python/src/looprail/__init__.py` exports `__version__`. `protocol.py` is generated. `py.typed` marks the package typed. It has no runtime dependency. The installed `looprail` command is a prerequisite for running a looprail. The client that drives a run is a later change.
+`python/` is the `looprail` distribution, in a src layout, so a test cannot import an uninstalled checkout. `python/src/looprail/__init__.py` exports `__version__`, `Looprail`, `cli_path` and `CLINotFoundError`. `protocol.py`, the protocol's stdlib dataclasses, and `looprail_model.py`, the pydantic `Looprail` model of a looprail file, are generated. `py.typed` marks the package typed. pydantic v2 is the one runtime dependency, for the model only.
+
+`_cli.py` holds `cli_path()`, which finds the CLI to run: the path given, `LOOPRAIL_CLI`, the CLI a platform wheel carries at `looprail/_bin/looprail`, then `looprail` on `PATH`. A wrong path given or `LOOPRAIL_CLI` set raises at once, so a wrong choice never runs another CLI. The client that drives a run is a later change.
 
 `nix/packages/version.nix` adds `python` beside the CLI versions, which stay as they are. A local build is `YYYY.M.D.dev0+g<shortrev>`. A dirty rev replaces `-` with `.`, so the label stays a PEP 440 local version. With no rev it is `YYYY.M.D.dev0+dirty`.
 
@@ -102,7 +104,11 @@ A release is the commit's UTC date, `day`, as `YYYY.M.D`, then `.post1` and so o
 
 The release workflow allows only the next version of that commit's day, the bare day or `.postN` one higher than any Python release already published that day. The git copy of `_version.py` stays `0.dev0`. The stamp is written only in the temporary copy the archives are built from. The CLI's `+rev` is a local version a public upload rejects, so the Python release version omits it and the release keeps the commit.
 
-GitHub Releases is the channel. `.github/workflows/python-release.yml` runs on a protected `python-vYYYY.M.D` tag, and on a manual rehearsal. Either way the commit must be on main. It builds the wheel and sdist, checks `SHA256SUMS`, and publishes a release titled `looprail Python <version>` that is not marked latest, so the latest release stays the CLI. Install from the asset URL, as [the package page](../../python/README.md) says.
+So a platform wheel's version is its CLI's without the `+rev`: `looprail version` of the bundled CLI says `YYYY.M.D+rev` in the wheel `YYYY.M.D` or `YYYY.M.D.postN`, and `YYYY.M.D-dev+rev` in the local build `YYYY.M.D.dev0+g<rev>`. `cli_version_problem` in `nix/dev/python-archive.py` is that rule. The CLI has no `--version` flag. `nix/dev/python_archive_test.py` feeds the archive rules bad platform wheels, and the `tooling` check runs it.
+
+GitHub Releases is the channel. `.github/workflows/python-release.yml` runs on a protected `python-vYYYY.M.D` tag, and on a manual rehearsal. Either way the commit must be on main. It builds one platform wheel for each target of `nix/packages/release-targets.json`, carrying the CLI of the same commit, the pure `py3-none-any` wheel and the sdist.
+
+The release checks every archive's rules. Its `run-cli` job then runs, for each target, on a GitHub runner of that target: it runs `looprail version` of the CLI unpacked from the uploaded wheel and fails unless it says the commit's stable CLI version, which must be that wheel's version (`python-archive.py said`). The release publishes only when every target passes. It checks `SHA256SUMS` and publishes a release titled `looprail Python <version>` that is not marked latest, so the latest release stays the CLI. Install from the asset URL, as [the package page](../../python/README.md) says.
 
 The PyPI job in that workflow is disabled until the organization's account is unlocked. It uses Trusted Publishing and attestations in the protected `pypi` environment, and it stores no token. A publisher has to be pending for this repository, the workflow file and that environment.
 
@@ -187,14 +193,15 @@ Tests stay small and few. What costs time is what a test starts: each fake agent
 
 ## Generated files
 
-`looprail-gen` writes the generated files, and `looprail-dev gen` runs it. Run it after a change to a source, commit what it rewrites, and never edit a generated file by hand. The files are `looprail/looprail.schema.json`, `looprail/looprail-std.schema.json` and `python/src/looprail/protocol.py`.
+`looprail-gen` writes the generated files, and `looprail-dev gen` runs it. Run it after a change to a source, commit what it rewrites, and never edit a generated file by hand. The files are `looprail/looprail.schema.json`, `looprail/looprail-std.schema.json`, `python/src/looprail/protocol.py` and `python/src/looprail/looprail_model.py`.
 
 [`nix/dev/generated-files.toml`](../../nix/dev/generated-files.toml) lists each with the source it is generated from. `looprail-dev scope` reads it to refuse a plan that names a generated file, and `looprail-dev gen --help` points to it.
 
 - `TestTheManifestListsWhatTheGeneratorWrites`, in `looprail/cmd/looprail-gen/`, fails when the manifest and what the generator writes differ, or when it writes a page. A change that makes the generator write a new file adds its entry there.
-- `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one. [The generated check](checks.md#the-generated-check) holds each schema to what `looprail spec` prints, and `protocol.py` to a fresh generation.
+- `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one. [The generated check](checks.md#the-generated-check) holds each schema to what `looprail spec` prints, and `protocol.py` and `looprail_model.py` to a fresh generation.
 - `looprail/looprail-std.schema.json`, which `looprail spec --std` prints, is the JSON Schema of the protocol's lines, from the files of `internal/protocol/events` through its `schema.go`. Each line's type is reflected, and each field's doc becomes its description. A field with no doc, or a doc of no field, fails the generator.
-- `looprail/internal/docgen/python` reads those bytes and writes `protocol.py`: one frozen dataclass for each event and reply. Its tests fail when the module drifts, when generation is not repeatable, or when a shaped field is typed as open JSON. An unsupported schema shape fails with the schema path.
+- `looprail/internal/docgen/python` reads those bytes and writes `protocol.py`: one frozen dataclass for each event and reply. It also reads `looprail/looprail.schema.json` and writes `looprail_model.py`: a pydantic v2 `Looprail` model, one class for each schema definition, with the schema's descriptions as field docs and `extra="forbid"`, so an unknown field fails at construction.
+  Each scalar is a pydantic strict type, such as `StrictInt`, so a value of another type fails and is never coerced, and the containers stay lax. Its tests fail when the module drifts, when generation is not repeatable, or when a shaped field is typed as open JSON. An unsupported schema shape fails with the schema path.
 
 The spec and the reference are no files. `looprail spec` serves the spec's pages from memory, and the site's build makes both into its Spec page, as [The spec page](site.md#the-spec-page) says. Link either by its address on the site, such as `https://looprails.skyg.ca/guide/#cli`.
 
