@@ -14,6 +14,9 @@ import (
 // methods, with their arguments; and a sign-in then a logout change what
 // session/new says.
 func TestAHarnessThatIsNotSignedIn(t *testing.T) {
+	// The fake's device sign-in opens its link with $BROWSER, else
+	// xdg-open; a host's own $BROWSER can wait on a display it lacks.
+	t.Setenv("BROWSER", "true")
 	ctx := context.Background()
 	authFile := filepath.Join(t.TempDir(), "signed-in")
 	methods := "-auth-methods=" + acptest.AuthBrowser + "," + acptest.AuthTerminal

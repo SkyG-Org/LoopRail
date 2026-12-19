@@ -487,6 +487,59 @@ func TestStateUpdateRules(t *testing.T) {
 	}
 }
 
+func TestStateUpdateAppendItemTypes(t *testing.T) {
+	file := func(state, out string) string {
+		return `[metadata]
+spec_version = "1.0.0"
+name = "waves"
+
+[state.checked]
+description = "What the step checked."
+schema = ` + state + `
+
+[[step.check]]
+kind = "shell"
+description = "Checks a wave."
+run = ["./check.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { append = [{ checked = "{{ outputs.tickets }}" }] }
+
+[step.check.outputs]
+tickets = { description = "What it checked.", schema = ` + out + ` }
+`
+	}
+	const (
+		waves = `{ type = "array", items = { type = "array", items = { type = "integer" } } }`
+		modes = `{ type = "array", items = { type = "string", enum = ["a", "b"] } }`
+		whole = `{ type = "array", items = { type = "integer" } }`
+	)
+	for _, c := range []struct{ name, state, out, rule, want string }{
+		{"integers into a list of arrays", waves, whole, "state-update-type", "each item of outputs.tickets is a whole number, and each item of state checked is an array; they need the same type"},
+		{"plain strings into a list of enum strings", modes, `{ type = "array", items = { type = "string" } }`, "state-update-type", "each item of outputs.tickets is a string, and each item of state checked is one of a, b; they need the same type"},
+		{"numbers into a list of whole numbers", whole, `{ type = "array", items = { type = "number" } }`, "state-update-type", "each item of outputs.tickets is a number, and each item of state checked is a whole number; they need the same type"},
+		{"an enum value the state's items lack", modes, `{ type = "array", items = { type = "string", enum = ["a", "c"] } }`, "state-update-enum", `each item of outputs.tickets may be "c", which is not one of the values of each item of state checked (a, b)`},
+		{"arrays of integers", waves, `{ type = "array", items = { type = "array", items = { type = "integer" } } }`, "", ""},
+		{"no item type", waves, `{ type = "array" }`, "", ""},
+		{"enum strings into enum strings", modes, `{ type = "array", items = { type = "string", enum = ["b"] } }`, "", ""},
+		{"integers into a list of numbers", `{ type = "array", items = { type = "number" } }`, whole, "", ""},
+	} {
+		_, err := parse(t, file(c.state, c.out))
+		if c.rule == "" {
+			if err != nil {
+				t.Errorf("%s: %v", c.name, err)
+			}
+			continue
+		}
+		var errs Errors
+		if !errors.As(err, &errs) || !hasError(errs, "step.check.state_update.append[0].checked", c.rule) {
+			t.Errorf("%s: %v, want %s", c.name, err, c.rule)
+			continue
+		}
+		if !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want %q", c.name, err, c.want)
+		}
+	}
+}
+
 func TestStateUpdateOnALooprailStep(t *testing.T) {
 	child := `[metadata]
 spec_version = "1.0.0"
