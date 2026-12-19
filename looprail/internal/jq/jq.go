@@ -4,9 +4,11 @@
 // A filter is a function of its input alone. It compiles with no environment
 // and no module loader, so env, $ENV, input, inputs, import and include are
 // unavailable, and the functions that read the clock, the machine's time zone
-// or the input's file name are refused: Refused lists them. Compile refuses
-// what it can see in the filter; a refused function the filter reaches anyway
-// fails when it runs.
+// or the input's file name are refused: Refused lists them. So is strptime
+// with %Z, or %+, which holds it, in its format, as %Z reads a zone's name by
+// the machine's time zone. Compile refuses what it can see in the filter; a
+// refused function the filter reaches anyway, or a format it computes, fails
+// when it runs.
 //
 // It imports nothing of looprail.
 package jq
@@ -29,10 +31,15 @@ import (
 
 // Refused lists the functions a filter may not call, as name/arity, beside
 // the variable $ENV, which it may not use.
-var Refused = []string{"env/0", "input_filename/0", "now/0", "localtime/0", "mktime/0", "strflocaltime/1"}
+var Refused = []string{"env/0", "input_filename/0", "now/0", "localtime/0", "strflocaltime/1"}
+
+// builtinStrptime is the name refusedDefs gives the builtin strptime/1, for
+// its own strptime to call once the format passed. A filter may not name it.
+const builtinStrptime = "_looprail_builtin_strptime"
 
 // refusedDefs shadows each refused function, in the scope of the filter's own
-// functions, with one that fails, so a call Compile cannot see still fails.
+// functions, with one that fails, so a call Compile cannot see still fails,
+// and strptime/1 with one that fails on a format that reads a zone's name.
 // The builtins that call them, such as fromdate, keep their own.
 var refusedDefs = func() string {
 	var b strings.Builder
@@ -44,11 +51,55 @@ var refusedDefs = func() string {
 		}
 		fmt.Fprintf(&b, ": error(%q); ", refusal(f))
 	}
+	// gsub drops each %%, a literal %, so a % left starts a directive.
+	fmt.Fprintf(&b, "def %s(f): strptime(f); ", builtinStrptime)
+	fmt.Fprintf(&b, `def strptime(f): f as $f | if ($f | type) != "string" then %s($f) `, builtinStrptime)
+	fmt.Fprintf(&b, `else ($f | gsub("%%%%"; "")) as $d | if ($d | test("%%Z")) then error(%q) elif ($d | test("%%\\+")) then error(%q) else %s($f) end end; `,
+		zoneRefusal("%Z"), zoneRefusal("%+"), builtinStrptime)
 	return b.String() + "."
 }()
 
 func refusal(f string) string {
 	return f + " is refused: a filter is a function of its input alone"
+}
+
+// zoneRefusal is the refusal of strptime with the directive d in its format.
+func zoneRefusal(d string) string {
+	if d == "%+" {
+		d = "%+, which holds %Z,"
+	}
+	return "strptime with " + d + " is refused: a filter is a function of its input alone"
+}
+
+// zoneDirective is the directive of a strptime format that reads a zone's
+// name, %Z or %+, "" when it has none.
+func zoneDirective(format string) string {
+	for i := 0; i < len(format)-1; i++ {
+		if format[i] != '%' {
+			continue
+		}
+		i++
+		switch format[i] {
+		case 'Z':
+			return "%Z"
+		case '+':
+			return "%+"
+		}
+	}
+	return ""
+}
+
+// literal is the string q is when it is a string literal alone, and whether
+// it is.
+func literal(q *gojq.Query) (string, bool) {
+	if q == nil || q.Left != nil || q.Right != nil || len(q.FuncDefs) > 0 || q.Term == nil {
+		return "", false
+	}
+	t := q.Term
+	if t.Type != gojq.TermTypeString || t.Str == nil || t.Str.Queries != nil || t.Format != "" || len(t.SuffixList) > 0 {
+		return "", false
+	}
+	return t.Str.Str, true
 }
 
 // Filter is a compiled filter.
@@ -112,12 +163,13 @@ func parseError(text string, err error) error {
 	return &Error{Line: line, Col: col, Msg: pe.Error()}
 }
 
-// refused says which refused function or variable the filter uses, "" when
-// it uses none. A function the filter defines itself, by the same name and
+// refused says which refused function or variable the filter uses, or the
+// format of strptime it gives that reads a zone's name, "" when it uses
+// none. A function the filter defines itself, by the same name and
 // arity anywhere in it, is its own.
 func refused(q *gojq.Query) string {
 	defined := map[string]bool{}
-	var used []string
+	var used, formats []string
 	walk(reflect.ValueOf(q), func(v any) {
 		switch n := v.(type) {
 		case *gojq.FuncDef:
@@ -131,6 +183,11 @@ func refused(q *gojq.Query) string {
 			} else {
 				used = append(used, n.Name+"/"+strconv.Itoa(len(n.Args)))
 			}
+			if format, ok := "", n.Name == "strptime" && len(n.Args) == 1; ok {
+				if format, ok = literal(n.Args[0]); ok {
+					formats = append(formats, format)
+				}
+			}
 		case *gojq.ObjectKeyVal:
 			if n.Key == "$ENV" { // {$ENV}
 				used = append(used, n.Key)
@@ -143,6 +200,17 @@ func refused(q *gojq.Query) string {
 		}
 		if !defined[f] && slices.Contains(Refused, f) {
 			return refusal(f)
+		}
+		if !defined[f] && f == builtinStrptime+"/1" {
+			return "function not defined: " + builtinStrptime + "/1"
+		}
+	}
+	if defined["strptime/1"] {
+		return ""
+	}
+	for _, format := range formats {
+		if d := zoneDirective(format); d != "" {
+			return zoneRefusal(d)
 		}
 	}
 	return ""

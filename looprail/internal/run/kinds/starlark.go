@@ -14,9 +14,9 @@ import (
 // The budgets of one attempt of a script step on the starlark runtime, which
 // its docs page states: how many Starlark steps it may take, how many bytes
 // it may print, and how many bytes its result may hold as JSON. The step
-// budget is 1000 times the operator's scripting.DefaultMaxSteps, about 20
-// seconds of the simplest loop, so a step's timeout stops a runaway script
-// first, and the budget stops one with no timeout. A person chose this
+// budget is 1000 times the operator's scripting.DefaultMaxSteps, minutes of
+// the simplest loop, so a step's timeout stops a runaway script first, and
+// the budget stops one with no timeout. A person chose this
 // figure over the operator's (#1712), which stops any endless loop in about
 // 20 ms, before any timeout could.
 const (

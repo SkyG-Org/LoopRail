@@ -191,10 +191,10 @@ func runSummary(r activeRun, now time.Time) string {
 		step := s.Name
 		if s.Model != "" {
 			step += " (" + s.Model + ")"
-		} else if runtime, _, ok := strings.Cut(s.Input, ":"); s.Kind == spec.KindScript && ok && strings.HasPrefix(runtime, "runtime ") {
+		} else if s.Runtime != "" {
 			// A script step shows the runtime it runs on, as an agent step
-			// its model: its input starts with "runtime <name>:".
-			step += " (" + runtime + ")"
+			// its model.
+			step += " (runtime " + s.Runtime + ")"
 		}
 		step += " " + text.Elapsed(s.Started, s.Finished, now)
 		if len(running) > 1 {

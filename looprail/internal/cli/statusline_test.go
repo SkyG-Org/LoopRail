@@ -93,39 +93,44 @@ func TestStatusLine(t *testing.T) {
 	}
 }
 
-// scriptRun is the state.json of a recorded run, read while its script
-// step count ran on its runtime jq, and statusGolden the status line it
-// keeps.
-const (
-	scriptRun    = "testdata/statusline/script/state.json"
-	statusGolden = "testdata/statusline/script.txt"
-)
+// scriptRuns are the state.json of a run, read while its script step count
+// ran on its runtime, each with the golden status line it keeps: a recorded
+// run on the runtime jq, and the same run on a runtime named a:b, whose
+// name holds a colon.
+var scriptRuns = []struct{ state, golden string }{
+	{"testdata/statusline/script/state.json", "testdata/statusline/script.txt"},
+	{"testdata/statusline/script-colon/state.json", "testdata/statusline/script-colon.txt"},
+}
 
 // The status line of a run whose script step runs names the step's
 // runtime, as it names an agent step's model.
 func TestStatusLineOfAScriptStepKeepsItsGolden(t *testing.T) {
-	b, err := os.ReadFile(scriptRun)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var st rundir.State
-	if err := json.Unmarshal(b, &st); err != nil {
-		t.Fatal(err)
-	}
-	project, home := t.TempDir(), t.TempDir()
-	writeLiveRun(t, project, "tally-1", st, true)
-	var out bytes.Buffer
-	writeStatusLine(strings.NewReader(sessionJSON(project)), &out, home, st.Started.Add(10*time.Second))
-	got := out.String()
-	if *updateHelp {
-		writeFile(t, statusGolden, got)
-	}
-	want, err := os.ReadFile(statusGolden)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != string(want) {
-		t.Errorf("the status line differs from %s; run with -update and check the diff:\n got %q\nwant %q", statusGolden, got, want)
+	for _, c := range scriptRuns {
+		t.Run(filepath.Base(c.golden), func(t *testing.T) {
+			b, err := os.ReadFile(c.state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var st rundir.State
+			if err := json.Unmarshal(b, &st); err != nil {
+				t.Fatal(err)
+			}
+			project, home := t.TempDir(), t.TempDir()
+			writeLiveRun(t, project, "tally-1", st, true)
+			var out bytes.Buffer
+			writeStatusLine(strings.NewReader(sessionJSON(project)), &out, home, st.Started.Add(10*time.Second))
+			got := out.String()
+			if *updateHelp {
+				writeFile(t, c.golden, got)
+			}
+			want, err := os.ReadFile(c.golden)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != string(want) {
+				t.Errorf("the status line differs from %s; run with -update and check the diff:\n got %q\nwant %q", c.golden, got, want)
+			}
+		})
 	}
 }
 

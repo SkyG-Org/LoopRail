@@ -45,12 +45,12 @@ const starlarkCountScript = "def main(input):\n    print(\"counting\")\n    retu
 
 // A step on the starlark runtime runs its script inside looprail, with no
 // PATH to find a command on, inline or from a file: it sets state.total to
-// the number of issues, and what the script prints goes to output.log, not
-// to its result.
+// the number of issues, and what the script prints goes to output.log,
+// after its line, not to its result.
 func TestAStarlarkScriptCountsTheIssues(t *testing.T) {
-	for _, c := range []struct{ name, source string }{
-		{"inline", "script = '''\n" + starlarkCountScript + "'''"},
-		{"file", `file = "scripts/count.star"`},
+	for _, c := range []struct{ name, source, line string }{
+		{"inline", "script = '''\n" + starlarkCountScript + "'''", "starlark script"},
+		{"file", `file = "scripts/count.star"`, "starlark scripts/count.star"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -76,9 +76,10 @@ func TestAStarlarkScriptCountsTheIssues(t *testing.T) {
 			if out := st.get("count").Outputs; len(out) != 1 {
 				t.Errorf("outputs %v, want total alone", out)
 			}
-			if log := outputLog(t, st.dir, "count"); log != "counting\n" {
-				t.Errorf("output.log %q, want what the script printed", log)
+			if log := outputLog(t, st.dir, "count"); log != "$ "+c.line+"\ncounting\n" {
+				t.Errorf("output.log %q, want its line and what the script printed", log)
 			}
+			builtinShowsItsLine(t, &st.states, st.dir, "count", c.line)
 		})
 	}
 }

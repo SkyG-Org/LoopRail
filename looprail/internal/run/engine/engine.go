@@ -102,6 +102,10 @@ type StepState struct {
 	Brief  string `json:"brief,omitempty"`
 	Input  string `json:"input,omitempty"`
 	Output string `json:"output,omitempty"`
+	// Runtime is the runtime a script step runs on, by name, as its file
+	// names it, such as "jq" or "helper" (LRP-0047), and empty for any
+	// other kind.
+	Runtime string `json:"runtime,omitempty"`
 	// Tokens is what the step's agents spent, over all its loops.
 	Tokens *Tokens `json:"tokens,omitempty"`
 	// Changes is what the step's agents changed and read, over all its
