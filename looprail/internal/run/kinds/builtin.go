@@ -42,7 +42,11 @@ type builtinScript struct {
 // with no process: compile makes the step's script into b, and each attempt
 // runs b over the rendered input, under the step's timeout and the run's
 // cancellation. Any way an attempt fails is retried, as an external
-// runtime's is.
+// runtime's is, even a failure the same input repeats, such as a script
+// error or a result that fails the outputs. That is on purpose: LRP-0047
+// says retries work on a script step as on a shell step, whatever its
+// runtime, so a builtin runtime's retries stay uniform with the rest
+// (#1741, finding 6).
 func (sc Script) builtinRun(ctx context.Context, t *engine.Task, input []byte, log *os.File, compile func(Script, *spec.Step, string, []byte) (builtinScript, error)) engine.Result {
 	name := ScriptFile
 	if t.Step.ScriptFile != "" {
@@ -58,9 +62,10 @@ func (sc Script) builtinRun(ctx context.Context, t *engine.Task, input []byte, l
 	})
 }
 
-// builtinAttempt runs b once: it logs the attempt, runs the script, checks
-// its result against the step's outputs, records the result and, when the
-// attempt fails, says why.
+// builtinAttempt runs b once: it logs the attempt and shows its line as
+// the step's command, as an external runtime's attempt does, runs the
+// script, checks its result against the step's outputs, records the result,
+// "ok" when it passes, and, when the attempt fails, says why.
 func (r *scriptRun) builtinAttempt(ctx context.Context, a attempt, b builtinScript) (engine.Result, bool) {
 	t := r.t
 	if a.of > 1 {
@@ -69,13 +74,17 @@ func (r *scriptRun) builtinAttempt(ctx context.Context, a attempt, b builtinScri
 	call := logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: b.line, Data: logs.ShellCallData{Attempt: a.logged()}}
 	block := t.Log.Start(call)
 	t.Hear(call)
+	if t.Changed != nil {
+		t.Changed(engine.Change{Commands: []string{b.line}})
+	}
+	fmt.Fprintf(r.log, "$ %s\n", b.line)
 	start, err := r.log.Seek(0, io.SeekEnd)
 	if err != nil {
 		return engine.Result{Err: err}, false
 	}
 	end := &tail{}
 	out, err := b.run(ctx, io.MultiWriter(r.log, t.Output, end))
-	var failure, text string
+	failure, text := "", "ok"
 	var outputs map[string]any
 	switch {
 	case err == nil:

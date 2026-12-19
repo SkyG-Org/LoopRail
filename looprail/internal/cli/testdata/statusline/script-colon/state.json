@@ -1,0 +1,58 @@
+{
+  "loop": "tally",
+  "file": "tally.toml",
+  "project": "/w",
+  "hash": "2f6e6bca4c324d6fd4400085b6bee7b63f606b12a63e7f3e8a53df6c7966015b",
+  "inputs": {},
+  "started": "2026-12-18T03:08:10.070946878Z",
+  "steps": [
+    {
+      "name": "list",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "outputs": {
+        "comments": [
+          "src/a.go:1:// TODO one",
+          "src/a.go:2:// TODO two"
+        ]
+      },
+      "started": "2026-12-18T03:08:10.07579579Z",
+      "finished": "2026-12-18T03:08:10.087569014Z",
+      "input": "Lists each TODO comment of the folder.",
+      "output": "comments=[src/a.go:1:// TODO one src/a.go:2:// TODO two]",
+      "files": {
+        "commands": [
+          "grep -rnI TODO src | jq -R -s '{comments: [split(\"\\n\")[] | select(length \u003e 0)]}' \u003e\u003e\"$LOOPRAIL_OUTPUTS\""
+        ]
+      }
+    },
+    {
+      "name": "count",
+      "kind": "script",
+      "status": "running",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-12-18T03:08:10.091787582Z",
+      "input": "runtime a:b: an inline script [needs list]",
+      "runtime": "a:b",
+      "files": {
+        "commands": [
+          "sh -c sleep 4; exec jq -c -f \"$0\" /w/001/tally/steps/count/1/script/script"
+        ]
+      }
+    }
+  ],
+  "limits": {
+    "script": {
+      "in_use": 1
+    },
+    "shell": {
+      "in_use": 0
+    }
+  },
+  "state": {
+    "total": 0
+  }
+}

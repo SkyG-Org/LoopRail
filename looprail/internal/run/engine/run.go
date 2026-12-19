@@ -180,7 +180,7 @@ func (e *Engine) Run(ctx context.Context) int {
 		}()
 	}
 	for _, s := range e.File.Steps {
-		n := &node{step: s, st: StepState{Name: s.Name, Kind: s.Kind, Status: Pending}}
+		n := &node{step: s, st: StepState{Name: s.Name, Kind: s.Kind, Status: Pending, Runtime: runtimeOf(s)}}
 		n.st.Model, n.st.Brief, n.st.Input = describe(e.File, s)
 		n.st = restore(n.st, e.Resume)
 		r.nodes = append(r.nodes, n)
@@ -827,7 +827,7 @@ func (r *run) reset(target *node) {
 			n.cancel()
 		}
 		n.st = StepState{Name: n.st.Name, Kind: n.st.Kind, Status: Pending, Loops: n.st.Loops, Returns: n.st.Returns, Rejections: n.st.Rejections,
-			Model: n.st.Model, Brief: n.st.Brief, Input: n.st.Input, Changes: n.st.Changes, Files: n.st.Files}
+			Model: n.st.Model, Brief: n.st.Brief, Input: n.st.Input, Runtime: n.st.Runtime, Changes: n.st.Changes, Files: n.st.Files}
 		n.fc = nil
 		r.emit(n, nil)
 	}

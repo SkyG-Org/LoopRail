@@ -23,7 +23,7 @@ Set it to an absolute path and every project shares the folder, and `runs` and `
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `state.json`           | The run's record, which the runner replaces after every change. The list under this table says what it holds, and [Watching a run](#watching-a-run) which commands still read it. |
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
-| `steps/<step>/<loop>/` | That run of the step: its outputs, its `start-state.json` for a looprail with `[state]`, and the run folder of a looprail step. |
+| `steps/<step>/<loop>/` | That run of the step: its outputs, its `start-state.json` for a looprail with `[state]`, the run folder of a looprail step, and a script step's script, as `script/<file name>` or `script/script`. |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
 | `sessions.json`        | The ACP session id of each `run` and `item` agent, which a resumed run loads again, as [A step that was running](run-control.md#a-step-that-was-running) says. |
 | `events.jsonl`         | The run's [`--std` events](../../docs/reference/protocol/README.md), one per line, every session's in order. The [runner](#the-runner) appends them and every front end reads them. At 100,000 lines or 10 MiB a file closes and the events go on in `events-0002.jsonl`, and on. |
@@ -39,7 +39,7 @@ Set it to an absolute path and every project shares the folder, and `runs` and `
 `state.json` holds:
 
 - the looprail, the folder it started in, its hash, the inputs, and `sets`: the run's [`--set @<agent>`](run-control.md) sets as given, which `runs ask` and `runs reflect` apply again once the run ended. A continue records only the sets it ran with, its own, and none of the previous record's; a continue given no `--set` records none, so the record names no model the run did not use. No step's `env.*` set is kept, but a secret put in a `command=` or `config.*` value is;
-- every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, and `wait_ms`: how long the session's [`wait` steps](../../docs/LRPS/kinds/wait.md) waited on their condition, in milliseconds, summed over the steps, as of the last wait that ended;
+- every step's status, with a script step's `runtime` by name, such as `"runtime": "jq"`, the lists [`for_each`](glossary.md#for_each) steps run over, and `wait_ms`: how long the session's [`wait` steps](../../docs/LRPS/kinds/wait.md) waited on their condition, in milliseconds, summed over the steps, as of the last wait that ended;
 - the [limits](glossary.md#limits) in use;
 - `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause);
 - [`operator`](#the-operator-folder), for a run with an operator;
@@ -66,7 +66,7 @@ Each run of a step of a looprail with a `[state]` table, and each item's run of 
 - The step's event names it in `start_state`, and a front end reads a step's start state by that pointer, as [The runner](#the-runner) says of every pointer.
 - The [`state` event](../../docs/reference/protocol/events/state.md) carries the run's whole state at its start and after each change. It is how a front end learns each run's state, so [the page's State view](state-view.md) is drawn from events and these files.
 
-Each run of a shell or shell-gate step also writes `output.log`, the whole output of its commands, stdout and stderr. A script step writes one too, holding its runtime command's stderr, and saves its script beside it, under the script file's name or as `script`. The log is appended as they write, so a front end can follow it while the step runs. The step's event names it, and a front end reads it by that name.
+Each run of a shell or shell-gate step also writes `output.log`, the whole output of its commands, stdout and stderr. A script step writes one too, with each attempt's `$ <command>` line, such as `$ starlark script` on a builtin runtime. It holds an external runtime's stderr, and the first 64 KiB of what it printed, under `looprail: the command printed:`, when its result is rejected, or what a builtin runtime's script prints. The log is appended as they write, so a front end can follow it while the step runs. The step's event names it, and a front end reads it by that name.
 
 - A line `$ <command>` comes before each command's output. A step with `retries` has a line `looprail: attempt <n> of <m>` before each [attempt](glossary.md#attempt), so the file holds every attempt's output in order.
 - The run's secrets are hidden in it as in the logs.
