@@ -120,7 +120,7 @@ These areas are accepted as untested. A change of mind means adding the job or t
 
 | Area                  | Not tested                                                              | What covers part of it                                         |
 | --------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Platforms             | linux arm64 and darwin arm64: every CI job runs on linux amd64          | `nix-build` cross-compiles every release target, but runs none |
+| Platforms             | linux arm64 and darwin arm64: every check and test runs on linux amd64  | `nix-build` cross-compiles every release target, but runs none. The Python release's `run-cli` job runs each target's bundled CLI on a runner of that target |
 | System One live calls | No CI job has an API key, so none calls a real provider                 | The fake backend and the offline tests                         |
 | The page's scripts    | Nothing measures which lines of the page's scripts the tests reach      | Headless Chromium tests and the build's strict `tsc`           |
 | Smaller               | No test runs `nix/packages/install.sh`, and the spec loader has no fuzz target | The `format` check's tests of the loader                |
