@@ -57,7 +57,7 @@ These rules the check does not enforce:
 | A reference page: the command line, the MCP server, the stdio protocol or telemetry | Its template in `looprail/sitegen/guide/pages/` for its prose, and the code for its facts, as [Generated files](development.md#generated-files) lists |
 | Home, Docs' recipes or the cheat sheet | `site/templates/<page>/body.html`, and its `site/static/<page>/` |
 | An example a page shows | The file of `docs/examples/` that a `<div data-file="path"></div>` line or an `{{example}}` names |
-| A JSON Schema or `python/src/looprail/protocol.py` | Never the file: the source its entry of [`nix/dev/generated-files.toml`](../../nix/dev/generated-files.toml) names. The two schemas and `protocol.py` are the only three generated files |
+| A JSON Schema, `python/src/looprail/protocol.py` or `python/src/looprail/looprail_model.py` | Never the file: the source its entry of [`nix/dev/generated-files.toml`](../../nix/dev/generated-files.toml) names. The two schemas, `protocol.py` and `looprail_model.py` are the only four generated files |
 | Anything else | The file itself |
 
 - `site/mds/quickstart.md` and `site/mds/install.md` are on Docs. Every other guide is a section of Spec.

@@ -11,13 +11,21 @@ from __future__ import annotations
 
 from typing import Literal, TypeAlias
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+)
 
 
 class _Model(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
-        strict=True,
         validate_by_alias=True,
         validate_by_name=True,
         serialize_by_alias=True,
@@ -189,21 +197,21 @@ class NamedAgent(_Model):
 
 
 class Llm(_Model):
-    command: list[str] | None = None
+    command: list[StrictStr] | None = None
     """The ACP harness and its arguments, in place of the provider's own."""
 
-    config: dict[str, str | int | float | bool] | None = None
+    config: dict[str, StrictStr | StrictInt | StrictFloat | StrictBool] | None = None
     """Options of the session, such as `effort = "high"`, applied when it starts. A harness that
     does not offer one fails the session, naming it.
     """
 
-    model: str | None = None
+    model: StrictStr | None = None
     """The model, as the harness names it. A claude-agent-acp row takes an alias it offers
     (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id of the family `opus`,
     `sonnet` or `haiku`, such as `claude-opus-5-5`, which pins it. See [LLM rows](#llm-rows).
     """
 
-    provider: str | None = None
+    provider: StrictStr | None = None
     """Who runs the model: a built-in ACP harness (such as `claude` (`claude-agent-acp`), `codex`
     (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`)) or a `[harnesses.<name>]` of
     the file. With `command`, any name is a label. See [Removed providers](#removed-providers).
@@ -213,7 +221,7 @@ class Llm(_Model):
 class LooprailConfig(_Model):
     """Settings for the whole file. See [Config](#config)."""
 
-    enable_nix: bool | None = None
+    enable_nix: StrictBool | None = None
     """Runs the whole run inside the Nix dev shell of the directory it was started in, from its
     `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on
     as it is. Outside one, the looprail must come from a file, not stdin.
@@ -228,7 +236,7 @@ class LooprailConfig(_Model):
 class Tmpdir(_Model):
     """One temp folder of the run, named by an environment variable."""
 
-    max_size: str | None = None
+    max_size: StrictStr | None = None
     """The most the folder may hold, such as `500MB` or `1.5GiB`. Unset, the folder has no limit.
     See [The size limit](#the-size-limit).
     """
@@ -239,7 +247,7 @@ class Tmpdir(_Model):
     `max_size`. See [The size limit](#the-size-limit).
     """
 
-    share: bool | None = None
+    share: StrictBool | None = None
     """Whether the steps of the looprails this run runs see the folder. Unset, it is true. See
     [Child looprails](#temp-folders-and-child-looprails).
     """
@@ -251,17 +259,17 @@ class DecisionModel(_Model):
 
 
 class DecisionLlm(_Model):
-    endpoint: str | None = None
+    endpoint: StrictStr | None = None
     """The URL the row's requests go to, in place of its provider's. The provider's key and wire
     format still apply.
     """
 
-    model: str
+    model: StrictStr
     """The model, as the provider names it, such as `jev-1.14.0` on `typesafe`. It has no
     default.
     """
 
-    provider: str
+    provider: StrictStr
     """Who serves the model: a preset, `typesafe`, `commandcode`, `opencode`, `openrouter`,
     `openai` or `google`, or a `[decision-providers.<name>]` of the file. See [Decision-model
     providers](#decision-model-providers).
@@ -273,12 +281,12 @@ class DecisionProvider(_Model):
     model names by its name.
     """
 
-    auth_env: str | None = None
+    auth_env: StrictStr | None = None
     """The environment variable that holds the key, sent as `Authorization: Bearer <key>`. Unset,
     no key is sent.
     """
 
-    endpoint: str
+    endpoint: StrictStr
     """The URL a request is sent to."""
 
     format: DecisionProviderFormat
@@ -288,14 +296,14 @@ class DecisionProvider(_Model):
 
 
 class Harness(_Model):
-    command: list[str]
+    command: list[StrictStr]
     """The harness and its arguments. `command[0]` is found on `PATH`."""
 
 
 class LooprailInputs(_Model):
     """The inputs the looprail takes."""
 
-    derived: dict[str, str] | None = None
+    derived: dict[str, StrictStr] | None = None
     """Inputs worked out from the static ones before any step runs: a template that may reference
     only static inputs, rendered as plain text. A derived input is a string, and may not share a
     name with a static one.
@@ -313,10 +321,10 @@ class Input(_Model):
     is required.
     """
 
-    description: str
+    description: StrictStr
     """One sentence on what the input means. It is shown to whoever passes the input."""
 
-    schema_: Schema | bool = Field(alias="schema")
+    schema_: Schema | StrictBool = Field(alias="schema")
     """A JSON Schema for the value: a table, or in JSON an object. See [Types](#types)."""
 
 
@@ -325,97 +333,97 @@ class Schema(_Model):
     holds a schema holds one that follows these same rules, or `true` or `false`.
     """
 
-    comment: str | None = Field(default=None, alias="$comment")
+    comment: StrictStr | None = Field(default=None, alias="$comment")
 
     schema_: Literal["https://json-schema.org/draft/2020-12/schema"] | None = Field(
         default=None, alias="$schema"
     )
 
-    additionalProperties: Schema | bool | None = None
+    additionalProperties: Schema | StrictBool | None = None
 
-    allOf: list[Schema | bool] | None = None
+    allOf: list[Schema | StrictBool] | None = None
 
-    anyOf: list[Schema | bool] | None = None
+    anyOf: list[Schema | StrictBool] | None = None
 
     const: JsonValue = None
 
-    contains: Schema | bool | None = None
+    contains: Schema | StrictBool | None = None
 
-    dependentRequired: dict[str, list[str]] | None = None
+    dependentRequired: dict[str, list[StrictStr]] | None = None
 
-    dependentSchemas: dict[str, Schema | bool] | None = None
+    dependentSchemas: dict[str, Schema | StrictBool] | None = None
 
-    deprecated: bool | None = None
+    deprecated: StrictBool | None = None
 
-    description: str | None = None
+    description: StrictStr | None = None
 
-    else_: Schema | bool | None = Field(default=None, alias="else")
+    else_: Schema | StrictBool | None = Field(default=None, alias="else")
 
     enum: list[JsonValue] | None = None
 
     examples: list[JsonValue] | None = None
 
-    exclusiveMaximum: int | float | None = None
+    exclusiveMaximum: StrictInt | StrictFloat | None = None
 
-    exclusiveMinimum: int | float | None = None
+    exclusiveMinimum: StrictInt | StrictFloat | None = None
 
-    if_: Schema | bool | None = Field(default=None, alias="if")
+    if_: Schema | StrictBool | None = Field(default=None, alias="if")
 
-    items: Schema | bool | None = None
+    items: Schema | StrictBool | None = None
 
-    maxContains: int | None = None
+    maxContains: StrictInt | None = None
 
-    maxItems: int | None = None
+    maxItems: StrictInt | None = None
 
-    maxLength: int | None = None
+    maxLength: StrictInt | None = None
 
-    maxProperties: int | None = None
+    maxProperties: StrictInt | None = None
 
-    maximum: int | float | None = None
+    maximum: StrictInt | StrictFloat | None = None
 
-    minContains: int | None = None
+    minContains: StrictInt | None = None
 
-    minItems: int | None = None
+    minItems: StrictInt | None = None
 
-    minLength: int | None = None
+    minLength: StrictInt | None = None
 
-    minProperties: int | None = None
+    minProperties: StrictInt | None = None
 
-    minimum: int | float | None = None
+    minimum: StrictInt | StrictFloat | None = None
 
-    multipleOf: int | float | None = None
+    multipleOf: StrictInt | StrictFloat | None = None
 
-    not_: Schema | bool | None = Field(default=None, alias="not")
+    not_: Schema | StrictBool | None = Field(default=None, alias="not")
 
-    oneOf: list[Schema | bool] | None = None
+    oneOf: list[Schema | StrictBool] | None = None
 
-    pattern: str | None = None
+    pattern: StrictStr | None = None
 
-    patternProperties: dict[str, Schema | bool] | None = None
+    patternProperties: dict[str, Schema | StrictBool] | None = None
 
-    prefixItems: list[Schema | bool] | None = None
+    prefixItems: list[Schema | StrictBool] | None = None
 
-    properties: dict[str, Schema | bool] | None = None
+    properties: dict[str, Schema | StrictBool] | None = None
 
-    propertyNames: Schema | bool | None = None
+    propertyNames: Schema | StrictBool | None = None
 
-    readOnly: bool | None = None
+    readOnly: StrictBool | None = None
 
-    required: list[str] | None = None
+    required: list[StrictStr] | None = None
 
-    then: Schema | bool | None = None
+    then: Schema | StrictBool | None = None
 
-    title: str | None = None
+    title: StrictStr | None = None
 
     type: SchemaType | list[SchemaType] | None = None
 
-    unevaluatedItems: Schema | bool | None = None
+    unevaluatedItems: Schema | StrictBool | None = None
 
-    unevaluatedProperties: Schema | bool | None = None
+    unevaluatedProperties: Schema | StrictBool | None = None
 
-    uniqueItems: bool | None = None
+    uniqueItems: StrictBool | None = None
 
-    writeOnly: bool | None = None
+    writeOnly: StrictBool | None = None
 
 
 class LooprailLimits(_Model):
@@ -445,7 +453,7 @@ class LooprailLimits(_Model):
 
 
 class Limit(_Model):
-    max_parallel: int
+    max_parallel: StrictInt
     """How many such steps, or for_each items, of this run run at once. Every step may also count
     against a limit of its kind that runs share, set outside the file.
     """
@@ -461,12 +469,12 @@ class McpServer(_Model):
     [MCP servers](#mcp-servers).
     """
 
-    headers: dict[str, str] | None = None
+    headers: dict[str, StrictStr] | None = None
     """HTTP headers for every request to the server, as on an mcp step. Each value is a template
     with the same limits as `url`. A server with `auth` sets no `Authorization` header.
     """
 
-    url: str
+    url: StrictStr
     """The server's address. A template rendered as plain text, which may reference `env` and
     `inputs`, static or derived, and nothing else. Looprail follows no redirect from it.
     """
@@ -482,7 +490,7 @@ class McpAuth(_Model):
     itself once, and the server must allow clients to register themselves.
     """
 
-    scopes: list[str] | None = None
+    scopes: list[StrictStr] | None = None
     """The scopes asked for. Unset, those the server asks for."""
 
     type: Literal["oauth"]
@@ -494,15 +502,15 @@ class McpAuth(_Model):
 class McpClient(_Model):
     """A client registered with the authorization server ahead of time."""
 
-    id: str
+    id: StrictStr
     """The client's id: a template that may reference `env`."""
 
-    issuer: str | None = None
+    issuer: StrictStr | None = None
     """The issuer the server's authorization server must have, compared exactly, a trailing slash
     included. Unset, any.
     """
 
-    secret: str | None = None
+    secret: StrictStr | None = None
     """The client's secret: a template that may reference `env`, hidden from all a step writes.
     Unset, the client has none.
     """
@@ -511,13 +519,13 @@ class McpClient(_Model):
 class LooprailMetadata(_Model):
     """What the file is: the spec version it is written to, its name and its description."""
 
-    description: str | None = None
+    description: StrictStr | None = None
     """One sentence on what the looprail does."""
 
-    name: str
+    name: StrictStr
     """The looprail's name."""
 
-    spec_version: str
+    spec_version: StrictStr
     """The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a
     file of its own major whose version is no higher than its own. See [Versions](#versions).
     """
@@ -534,7 +542,7 @@ class LooprailOperator(_Model):
     "<name>" }`, a named agent, which then counts as used. One agent runs every turn.
     """
 
-    brief: str | None = None
+    brief: StrictStr | None = None
     """The path of a brief, relative to the looprail file. It is read at load, and its text,
     taken as written with no references, is added to the default brief that ships with looprail; it
     does not replace it. Its hash is part of the checkpoint, as a step's brief is.
@@ -543,17 +551,17 @@ class LooprailOperator(_Model):
     budget: OperatorBudget | None = None
     """Caps on one turn of the operator. See [Operator budget fields](#operator-budget-fields)."""
 
-    enabled: bool | None = None
+    enabled: StrictBool | None = None
     """`false` turns the operator off for this file, with the rest of the table still checked. On
     when the table is present and the field is left out.
     """
 
-    status_every: str | None = None
+    status_every: StrictStr | None = None
     """How often the operator posts a status update without being asked. `"off"` turns these
     updates off. Unset, it is `10m`. See [Status updates](#status-updates).
     """
 
-    stuck_after: str | None = None
+    stuck_after: StrictStr | None = None
     """How long a running step may go without an event before the operator checks on it: a
     duration such as `30m` or `2h`, more than zero. Unset, it is `30m`.
     """
@@ -562,17 +570,17 @@ class LooprailOperator(_Model):
 class Agent(_Model):
     """An agent sets `name`, the named agent it runs on, and nothing else."""
 
-    name: str
+    name: StrictStr
     """The named agent, an `[agents.<name>]` of this file or of a looprail that runs it."""
 
 
 class OperatorBudget(_Model):
     """Caps on one turn of the operator."""
 
-    max_tokens_per_investigation: int | None = None
+    max_tokens_per_investigation: StrictInt | None = None
     """The tokens one investigation or proposal may spend. Unset, it is 200000."""
 
-    max_turn_seconds: int | None = None
+    max_turn_seconds: StrictInt | None = None
     """The wall time, in seconds, of one investigation, answer, proposal or reflection. Unset, it
     is 300.
     """
@@ -583,10 +591,10 @@ class LooprailOutput(_Model):
     steps.
     """
 
-    description: str
+    description: StrictStr
     """One sentence on what the output holds. The calling step shows it as one of its outputs."""
 
-    from_: str = Field(alias="from")
+    from_: StrictStr = Field(alias="from")
     """The step output the value is taken from: one reference, `{{ steps.<name>.outputs.<output>
     }}`, or a for_each step's `{{ steps.<name>.outputs }}`, or an entry of the state, `{{
     state.<name> }}`. It needs no `needs`, since the looprail ends only once every step has settled.
@@ -598,7 +606,7 @@ class Runtime(_Model):
     step's script with its `command`.
     """
 
-    command: list[str]
+    command: list[StrictStr]
     """The command and its arguments. `command[0]` is found on `PATH`. The script is saved as a
     file, and its path is added as the last argument.
     """
@@ -614,24 +622,24 @@ class StateValue(_Model):
     `minLength` of 1.
     """
 
-    description: str
+    description: StrictStr
     """One sentence on what the value holds. An agent step's prompt lists it beside the value's
     name and schema, without the value.
     """
 
-    schema_: Schema | bool = Field(alias="schema")
+    schema_: Schema | StrictBool = Field(alias="schema")
     """A JSON Schema for the value: a table, or in JSON an object. See [Types](#types)."""
 
 
 class Step(_Model):
     """One step. Which fields it needs and may set depends on its kind."""
 
-    accept: str | None = None
+    accept: StrictStr | None = None
     """The verdict that passes the gate. The agent's JSON holds `verdict`, and any other value
     rejects the gate.
     """
 
-    accept_exit: list[int] | None = None
+    accept_exit: list[StrictInt] | None = None
     """The exit codes that pass the gate. A command that exits with another code rejects it."""
 
     agent: Agent | None = None
@@ -643,7 +651,7 @@ class Step(_Model):
     in `body`. They may reference `env`.
     """
 
-    ask: str | None = None
+    ask: StrictStr | None = None
     """What a person is asked: a template, rendered as plain text. The reply is the step's output
     `answer`, and `stop` ends the run.
     """
@@ -654,25 +662,25 @@ class Step(_Model):
     unless `headers` sets one. Either may reference `env`. See [api steps](#api-steps).
     """
 
-    brief: str | None = None
+    brief: StrictStr | None = None
     """The path of the brief, relative to the looprail file. It is read at load, its references
     are checked, and its text, rendered as plain text, is the prompt. Its hash is part of the
     checkpoint: see [Briefs](#briefs).
     """
 
-    choices: list[str] | None = None
+    choices: list[StrictStr] | None = None
     """The answers the step offers, which the `question` event carries as `choices` so a front
     end can show them as buttons. An answer that names one with `action` sets `answer` to it. A
     person may still answer with text.
     """
 
-    command: list[str] | None = None
+    command: list[StrictStr] | None = None
     """The MCP server the step starts and calls over stdio: the program, found on `PATH`, and its
     arguments. Each is a template rendered as plain text that may reference `env`. It runs in the
     step's `cwd`.
     """
 
-    cwd: str | None = None
+    cwd: StrictStr | None = None
     """The directory the step's commands or agent run in: a template, rendered as plain text.
     Unset, it is the directory looprail was started in, and a relative path is relative to that.
     """
@@ -682,12 +690,12 @@ class Step(_Model):
     or of a looprail that runs it.
     """
 
-    description: str
+    description: StrictStr
     """One sentence on what the step does. A wait step is shown as waiting for it, so it names
     what the step waits for.
     """
 
-    env: dict[str, str] | None = None
+    env: dict[str, StrictStr] | None = None
     """Environment variables for the harness or MCP server. See [Environment](#environment)."""
 
     failover: StepFailover | None = None
@@ -696,25 +704,25 @@ class Step(_Model):
     the agent. See [Failure](#failure).
     """
 
-    file: str | None = None
+    file: StrictStr | None = None
     """The path of a file holding a script step's script, relative to the looprail file, as a
     `brief` is. It is read at load, taken as written, and a continued run runs the text the run
     first loaded.
     """
 
-    for_each: str | None = None
+    for_each: StrictStr | None = None
     """One reference to a list: an `array` output, or another for_each step's
     `steps.<name>.outputs`. The step runs once per item, the items at the same time, and `{{ each
     }}` is the item. See [for_each](#for_each).
     """
 
-    headers: dict[str, str] | None = None
+    headers: dict[str, StrictStr] | None = None
     """HTTP headers for an api step's request, or for every request an mcp step sends to the
     server at its `url`. Each value is a template, rendered as plain text, that may reference `env`,
     as in `Authorization = "Bearer {{ env.API_TOKEN }}"`.
     """
 
-    idle_limit: str | None = None
+    idle_limit: StrictStr | None = None
     """How long the step may wait for its background tasks with no update from the harness: a
     duration such as `30m`, or `unlimited`. Unset, it is `1h`. When the wait runs out, a step whose
     last message ends with its JSON stops the tasks and goes on to its outputs, and one whose last
@@ -732,18 +740,18 @@ class Step(_Model):
     kind: StepKind
     """What the step does. See [Kinds](#kinds)."""
 
-    looprail: str | None = None
+    looprail: StrictStr | None = None
     """The looprail the step runs: a path relative to the directory looprail was started in, not
     to this file. It, and every file it runs, is loaded and validated before anything runs, and a
     file may not run itself, directly or through others. See [Looprail steps](#looprail-steps).
     """
 
-    max_loops: int | None = None
+    max_loops: StrictInt | None = None
     """How many times `on_fail` may send the run back. Needs `on_fail`. Unset, the loop has no
     cap, except on a gate that sends its rejection ahead, which must set it.
     """
 
-    max_retries: int | None = None
+    max_retries: StrictInt | None = None
     """How many times a person may answer the step's failure with `retry`, counted afresh each
     time `on_fail` runs the step again. Unset, it is 3; 0 offers only `skip` and `stop`. These
     retries count toward neither `loops` nor `max_loops`. See [Failure](#failure).
@@ -752,13 +760,13 @@ class Step(_Model):
     method: StepMethod | None = None
     """The HTTP method of an api step. Unset, it is `GET`."""
 
-    needs: list[str] | None = None
+    needs: list[StrictStr] | None = None
     """The steps that must settle before this one starts. A step may reference only the steps it
     needs, directly or through others. Each name must exist, appear once, not be the step itself,
     and the needs may not form a cycle.
     """
 
-    on_fail: str | None = None
+    on_fail: StrictStr | None = None
     """The step a failure sends the run back to: this step, or one upstream of it through
     `needs`. A gate without for_each may instead name a step downstream of it, to send its rejection
     ahead. See [Failure](#failure).
@@ -780,40 +788,40 @@ class Step(_Model):
     step of the same name, and a `choice` or a `score` sets more. See [Questions](#questions).
     """
 
-    retries: int | None = None
+    retries: StrictInt | None = None
     """How many more times the step runs when an attempt fails, before the step fails, from 0 to
     100. Unset, it is 0, one attempt. A shell-gate's rejection is retried too. See [Timeouts and
     retries](#timeouts-and-retries).
     """
 
-    retry_delay: str | None = None
+    retry_delay: StrictStr | None = None
     """The pause before each retry, such as `2s` or `1m`, the same each time. Unset, a retry
     starts at once. It needs `retries` of 1 or more.
     """
 
-    run: list[str] | None = None
+    run: list[StrictStr] | None = None
     """Shell commands, each run through `sh -c` in order, with stdin closed. The step stops at
     the first that fails. Each is a template under the [shell quoting rules](#shell-quoting).
     """
 
-    runtime: str | None = None
+    runtime: StrictStr | None = None
     """The runtime a script step runs its script with: a `[runtimes.<name>]` of the file, or a
     builtin runtime looprail provides: `starlark`, which runs a Starlark script inside looprail, or
     `jq`, which runs a jq filter inside looprail.
     """
 
-    script: str | None = None
+    script: StrictStr | None = None
     """A script step's script, as text, taken as written: a template in it is not rendered. A
     step sets `script` or `file`, not both.
     """
 
-    server: str | None = None
+    server: StrictStr | None = None
     """The `[mcp-servers.<name>]` of the file an mcp step calls, in place of `url` or `command`.
     The step reaches the server's `url` with its `headers`, and signs in where it sets `auth`. A
     step that names a server sets no `headers` and no `env` of its own.
     """
 
-    state: str | None = None
+    state: StrictStr | None = None
     """What the decision model judges: a template, rendered as plain text."""
 
     state_update: StateUpdate | None = None
@@ -822,12 +830,12 @@ class Step(_Model):
     outputs](#state-from-outputs).
     """
 
-    timeout: str | None = None
+    timeout: StrictStr | None = None
     """How long one attempt of the step may take. Unset, an attempt has no time limit. See
     [Timeouts and retries](#timeouts-and-retries).
     """
 
-    tool: str | None = None
+    tool: StrictStr | None = None
     """The tool an mcp step calls, by the name the server lists it under."""
 
     until: WaitUntil | None = None
@@ -836,13 +844,13 @@ class Step(_Model):
     steps](#wait-steps).
     """
 
-    url: str | None = None
+    url: StrictStr | None = None
     """The address an api step requests, or that of the MCP server an mcp step calls over
     streamable HTTP: a template, rendered as plain text, that may reference `env`. Neither kind
     follows a redirect from it. An mcp step sets `url` or `command`, not both.
     """
 
-    when: str | None = None
+    when: StrictStr | None = None
     """One `{{ }}` holding a true or false expression. The step is skipped when it is false. On a
     for_each step it is evaluated per item. See [when](#when).
     """
@@ -853,20 +861,20 @@ class StepDecisionModel(_Model):
     model's `llm` rows.
     """
 
-    name: str
+    name: StrictStr
     """The decision model, a `[decision-models.<name>]` of this file or of a looprail that runs
     it. It is the only field: `provider` and `model` go on `[[decision-models.<name>.llm]]`.
     """
 
 
 class Output(_Model):
-    description: str
+    description: StrictStr
     """One sentence on what the output holds. An agent step's prompt shows it beside the output's
     schema. The outputs a kind sets itself, such as `answer` or `verdict`, are never declared, so
     they have none.
     """
 
-    schema_: Schema | bool = Field(alias="schema")
+    schema_: Schema | StrictBool = Field(alias="schema")
     """A JSON Schema for the value: a table, or in JSON an object. See [Types](#types)."""
 
 
@@ -876,7 +884,7 @@ class Override(_Model):
     the items `match` holds for. When several overrides match an item, the last one wins.
     """
 
-    match_: dict[str, str | int | float | bool] = Field(alias="match")
+    match_: dict[str, StrictStr | StrictInt | StrictFloat | StrictBool] = Field(alias="match")
     """The fields of the `for_each` item the override applies to: every key must equal the item's
     field of that name, numbers by value and strings and booleans exactly. See
     [Overrides](#overrides).
@@ -884,18 +892,18 @@ class Override(_Model):
 
 
 class Question(_Model):
-    criteria: dict[str, str] | None = None
+    criteria: dict[str, StrictStr] | None = None
     """A choice's values, each with what it means. A choice needs criteria, and only a choice has
     them.
     """
 
-    instructions: str | None = None
+    instructions: StrictStr | None = None
     """What the decision model is told about the question."""
 
-    levels: list[str] | None = None
+    levels: list[StrictStr] | None = None
     """A score's levels, lowest first. A score needs them, and only a score has them."""
 
-    probabilities: bool | None = None
+    probabilities: StrictBool | None = None
     """Also sets `<question>_probabilities`, how likely each answer is. Only a `choice` or a
     `score` may set it, to true or to false.
     """
@@ -911,13 +919,13 @@ class StateUpdate(_Model):
     or both.
     """
 
-    append: list[dict[str, str]] | None = None
+    append: list[dict[str, StrictStr]] | None = None
     """Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`.
     Each adds its output to an `array` state: an `array` output adds each of its items, in order,
     and an output of another type adds one entry.
     """
 
-    set: dict[str, str] | None = None
+    set: dict[str, StrictStr] | None = None
     """A state's name to one reference to an output of the step, `{{ outputs.<output> }}`, with
     nothing around it. The output's value replaces the state's, so both have the same type. A step
     with `for_each` may not set it, since each item would replace the last.
@@ -932,13 +940,13 @@ class WaitUntil(_Model):
     JSON body or both. See [Waiting for an API](#waiting-for-an-api).
     """
 
-    command: list[str] | None = None
+    command: list[StrictStr] | None = None
     """Shell commands that block until what the step waits for has happened, run in order each
     attempt as a shell step's `run` is, under the [shell quoting rules](#shell-quoting). See
     [Waiting for a command](#waiting-for-a-command).
     """
 
-    file: str | WaitFile | None = None
+    file: StrictStr | WaitFile | None = None
     """Waits for a file or a folder to exist at a path. A string is the path, the same as `{ path
     = "<string>" }`, and a table may also set `delete_file`. See [Waiting for a
     file](#waiting-for-a-file).
@@ -966,15 +974,15 @@ class WaitApi(_Model):
     fail: WaitApiTest | None = None
     """A test that fails the step at once. Unset, no answer fails it by its body."""
 
-    fail_status: list[int]
+    fail_status: list[StrictInt]
     """The status codes that fail the step at once. May be empty, as `[]`."""
 
-    headers: dict[str, str] | None = None
+    headers: dict[str, StrictStr] | None = None
     """HTTP headers for each request, as on an api step. Each value is a template, rendered as
     plain text, that may reference `env`, as in `Authorization = "Bearer {{ env.CI_TOKEN }}"`.
     """
 
-    max_unanswered: int | None = None
+    max_unanswered: StrictInt | None = None
     """How many requests in a row may get no answer before the step fails. Unset, it is 5. Any
     answer sets the count back to zero.
     """
@@ -982,15 +990,15 @@ class WaitApi(_Model):
     method: StepMethod | None = None
     """The HTTP method, as on an api step. Unset, it is `GET`."""
 
-    poll: str | None = None
+    poll: StrictStr | None = None
     """The pause from the end of one request to the start of the next. Unset, it is `30s`."""
 
-    url: str
+    url: StrictStr
     """The address asked: a template, rendered as plain text once, when the step starts, that may
     reference `env`. A redirect from it is not followed.
     """
 
-    wait_status: list[int]
+    wait_status: list[StrictInt]
     """The status codes that mean "not yet": the step asks again after `poll`. May be empty, as
     `[]`.
     """
@@ -999,18 +1007,20 @@ class WaitApi(_Model):
 class WaitApiTest(_Model):
     """A test on an answer. It holds when every part it sets holds."""
 
-    in_: list[str | int | float | bool] | None = Field(default=None, alias="in")
+    in_: list[StrictStr | StrictInt | StrictFloat | StrictBool] | None = Field(
+        default=None, alias="in"
+    )
     """The values `json` may lead to. A value equals an entry when both have the same type and
     the same value, so `"1"` does not equal `1`.
     """
 
-    json_: str | None = Field(default=None, alias="json")
+    json_: StrictStr | None = Field(default=None, alias="json")
     """With `in`, holds when the answer's body is JSON, this path leads to a value in it, and
     that value equals one of `in`. The path is keys joined by dots, as in `build.state`, and a whole
     number picks an entry of a list, from 0, as in `checks.0.status`.
     """
 
-    status: list[int] | None = None
+    status: list[StrictInt] | None = None
     """Holds when the answer's status code is one of these."""
 
 
@@ -1022,7 +1032,7 @@ class WaitFile(_Model):
     file](#removing-the-file).
     """
 
-    path: str
+    path: StrictStr
     """The path waited for: a template, rendered as plain text once, when the step starts. A
     relative path is from the step's `cwd`.
     """

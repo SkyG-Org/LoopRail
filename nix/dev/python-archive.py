@@ -22,10 +22,19 @@ check both run this file, so the rules live in one place.
         looprail through cli_path() with no looprail on PATH. With DAY, a
         release, VERSION must be DAY or DAY.postN.
 
-A platform wheel's version is the CLI's for the same commit: V is
-YYYY.M.D+REV for the release VERSION YYYY.M.D or YYYY.M.D.postN, and
-YYYY.M.D-dev+REV for the local build YYYY.M.D.dev0+gREV, as
-nix/packages/version.nix makes them.
+    python-archive.py said DIST --target OS/ARCH --cli-version V
+        OS/ARCH is the host's. Runs `looprail version` of the CLI unpacked
+        from DIST's wheel of that target, and checks it says V, and that V is
+        the CLI version of the wheel's own Version, as below. Prints one
+        problem per line.
+
+A platform wheel's version is the CLI's for the same commit, without the
+CLI's local +REV part, which PyPI refuses: the CLI says YYYY.M.D+REV for the
+release VERSION YYYY.M.D or YYYY.M.D.postN, and YYYY.M.D-dev+REV for the
+local build YYYY.M.D.dev0+gREV, as nix/packages/version.nix makes them. The
+CLI has no --version flag; `looprail version` prints it. dist and build can
+run only the host's CLI, so they check the CLI of another target only to
+carry V; the release runs said for each target on a runner of that target.
 """
 
 import argparse
@@ -338,6 +347,54 @@ def binary_problems(zipped: zipfile.ZipFile, target: str, cli_version: str) -> l
     return found
 
 
+def said_problems(
+    dist: str | Path, target: str, cli_version: str, host: str | None = None
+) -> list[str]:
+    """Runs `looprail version` of the CLI unpacked from DIST's wheel for
+    TARGET, which must be HOST, by default the host's. It must say
+    CLI_VERSION, which must be the CLI version of the wheel's own Version."""
+    host = host_target() if host is None else host
+    if target not in TARGETS:
+        return [f"no wheel tags for the target {target}"]
+    if host != target:
+        return [f"the host is {host}, so it cannot run the CLI of {target}"]
+    folder = Path(dist)
+    pures = list(folder.glob("*-py3-none-any.whl"))
+    if len(pures) != 1:
+        return [f"want one pure wheel in {folder}, got {len(pures)}"]
+    path = folder / wheel_name(pures[0].name, target)
+    if not path.is_file():
+        return [f"{folder} has no {path.name}"]
+    with zipfile.ZipFile(path) as zipped:
+        if BINARY not in zipped.namelist():
+            return [f"{path.name}: no {BINARY}"]
+        metas = [n for n in zipped.namelist() if n.endswith(".dist-info/METADATA")]
+        lines = zipped.read(metas[0]).decode().splitlines() if len(metas) == 1 else []
+        versions = [
+            line.removeprefix("Version: ") for line in lines if line.startswith("Version: ")
+        ]
+        if len(versions) != 1:
+            return [f"{path.name}: METADATA has no one Version"]
+        with tempfile.TemporaryDirectory() as away:
+            binary = Path(away) / "looprail"
+            binary.write_bytes(zipped.read(BINARY))
+            binary.chmod(0o755)
+            env = os.environ | {"HOME": away, "DO_NOT_TRACK": "1", "LOOPRAIL_TELEMETRY": "off"}
+            said = subprocess.run(
+                [str(binary), "version"], capture_output=True, text=True, env=env, cwd=away
+            )
+    words = said.stdout.split()
+    if said.returncode != 0 or not words:
+        return [f"{path.name}: looprail version exited {said.returncode}: {said.stderr.strip()}"]
+    found = []
+    if words[0] != cli_version:
+        found.append(f"{path.name}: its CLI says {words[0]}, want {cli_version}")
+    problem = cli_version_problem(words[0], versions[0])
+    if problem:
+        found.append(f"{path.name}: {problem}")
+    return found
+
+
 def shared_problems(zipped: zipfile.ZipFile, pure: zipfile.ZipFile) -> list[str]:
     """A platform wheel holds the pure wheel's files, byte for byte."""
     found = []
@@ -525,13 +582,16 @@ def build(
     install_and_import(pure, version)
     host = host_target()
     if host in targets:
+        found = said_problems(dist, host, cli_version)
+        if found:
+            return found
         install_and_import(dist / wheel_name(pure.name, host), version, cli_version)
     return []
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument("command", choices=["files", "dist", "build"])
+    parser.add_argument("command", choices=["files", "dist", "build", "said"])
     parser.add_argument("args", nargs="*")
     parser.add_argument("--cli")
     parser.add_argument("--cli-version", default="")
@@ -549,6 +609,14 @@ def main(argv: list[str]) -> int:
         found = build(args[0], args[1], day, opts.cli, opts.cli_version, opts.target)
     elif opts.command == "dist" and len(args) == 2 and opts.cli is None:
         found = dist_problems(args[0], args[1], opts.target, opts.cli_version)
+    elif (
+        opts.command == "said"
+        and len(args) == 1
+        and opts.cli is None
+        and len(opts.target) == 1
+        and opts.cli_version
+    ):
+        found = said_problems(args[0], opts.target[0], opts.cli_version)
     else:
         print(__doc__, file=sys.stderr)
         return 2

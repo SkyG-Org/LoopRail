@@ -11,7 +11,7 @@ The Python package for running looprails. It carries the `looprail` CLI, the typ
 | `macosx_11_0_arm64` | The package and the CLI | macOS 11 or later on Apple silicon |
 | `py3-none-any`, the pure wheel | The package without a CLI | Any other platform |
 
-The CLI is static, so one Linux wheel serves glibc and musl alike. There is no Windows wheel, since there is no Windows CLI. The bundled CLI's version is the CLI version of the commit the wheel was built from, so it always speaks the protocol `protocol.py` describes.
+The CLI is static, so one Linux wheel serves glibc and musl alike. There is no Windows wheel, since there is no Windows CLI. The bundled CLI is the one built from the wheel's commit, so it always speaks the protocol `protocol.py` describes. `looprail version` of it says the wheel's version with the commit's `+rev` added, such as `2026.12.19+c0ffee0` in the wheel `2026.12.19`. A `.postN` release carries the CLI of its day.
 
 pydantic v2 is the one runtime dependency, for `Looprail` only. `protocol.py` uses the standard library.
 
@@ -44,9 +44,9 @@ PyPI will use Trusted Publishing from `.github/workflows/python-release.yml` onc
 3. the CLI the platform wheel carries, at `looprail/_bin/looprail`;
 4. `looprail` on `PATH`.
 
-When none is one, it raises `looprail.CLINotFoundError`, which names every place it looked.
+A path you pass, or a `LOOPRAIL_CLI` you set, that is not an executable file raises `looprail.CLINotFoundError` at once, so a wrong choice never runs another CLI. When none of the four holds a CLI, it raises the same error, which names every place it looked.
 
-`looprail.Looprail` is a pydantic model of a looprail file. A field the schema does not name, or a value of the wrong type, fails at construction, with the field's path. The rules across fields, such as which fields a step kind takes, are `looprail validate`'s. `Looprail.model_dump_json(exclude_unset=True)` writes a JSON looprail file the CLI reads:
+`looprail.Looprail` is a pydantic model of a looprail file. A field the schema does not name, or a value of the wrong type, fails at construction, with the field's path. A string, number or boolean is never coerced from another type, while an array takes any Python sequence, such as a tuple. The rules across fields, such as which fields a step kind takes, are `looprail validate`'s. `Looprail.model_dump_json(exclude_unset=True)` writes a JSON looprail file the CLI reads:
 
 ```python
 from pathlib import Path

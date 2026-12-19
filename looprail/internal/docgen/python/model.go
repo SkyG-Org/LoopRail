@@ -251,15 +251,8 @@ func (m *modelCompiler) compileBranches(obj map[string]any, path, name string) (
 
 func (m *modelCompiler) compileOne(obj map[string]any, typ, path, name string) (string, error) {
 	switch typ {
-	case "string":
-		return "str", nil
-	case "integer":
-		return "int", nil
-	case "number":
-		// A JSON integer stays an int, so the file the model writes keeps it.
-		return "int | float", nil
-	case "boolean":
-		return "bool", nil
+	case "string", "integer", "number", "boolean":
+		return m.scalar(typ), nil
 	case "array":
 		items, ok := obj["items"]
 		if !ok {
@@ -354,7 +347,7 @@ func (m *modelCompiler) compileRef(name string) (string, error) {
 	// The name is set before the body compiles, so a def that refers to
 	// itself, as a schema does, ends there.
 	if obj, ok := object(node); ok && hasAny(obj, "properties") {
-		m.refs[name] = refType(obj, className)
+		m.refs[name] = m.refType(obj, className)
 	}
 	typ, err := m.compileType(node, path, className)
 	if err != nil {
@@ -366,7 +359,7 @@ func (m *modelCompiler) compileRef(name string) (string, error) {
 
 // refType is the type a def with properties compiles to, from its type
 // alone: the class, or the class beside the other types it allows.
-func refType(obj map[string]any, className string) string {
+func (m *modelCompiler) refType(obj map[string]any, className string) string {
 	list, ok := obj["type"].([]any)
 	if !ok {
 		return className
@@ -376,17 +369,29 @@ func refType(obj map[string]any, className string) string {
 		switch item {
 		case "object":
 			parts = append(parts, className)
-		case "boolean":
-			parts = append(parts, "bool")
-		case "string":
-			parts = append(parts, "str")
-		case "integer":
-			parts = append(parts, "int")
-		case "number":
-			parts = append(parts, "int | float")
+		case "boolean", "string", "integer", "number":
+			parts = append(parts, m.scalar(item.(string)))
 		}
 	}
 	return union(parts)
+}
+
+// scalar is the pydantic type of a JSON scalar type. Each is strict, so a
+// value of another type fails and is never coerced, such as "3" for an
+// integer, while the model's containers stay lax, so a Python caller may pass
+// a tuple for an array. A JSON integer stays an int for a number, so the file
+// the model writes keeps it.
+func (m *modelCompiler) scalar(typ string) string {
+	switch typ {
+	case "string":
+		return m.use("StrictStr")
+	case "integer":
+		return m.use("StrictInt")
+	case "number":
+		return m.use("StrictInt") + " | " + m.use("StrictFloat")
+	default:
+		return m.use("StrictBool")
+	}
 }
 
 // literalType is one Literal, under an alias named once per set of values.
@@ -447,10 +452,18 @@ func (m *modelCompiler) write() []byte {
 	if m.uses["Field"] {
 		pydantic = append(pydantic, "Field")
 	}
-	if m.uses["JsonValue"] {
-		pydantic = append(pydantic, "JsonValue")
+	for _, name := range []string{"JsonValue", "StrictBool", "StrictFloat", "StrictInt", "StrictStr"} {
+		if m.uses[name] {
+			pydantic = append(pydantic, name)
+		}
 	}
-	b.WriteString("from pydantic import " + strings.Join(pydantic, ", ") + "\n")
+	line := "from pydantic import " + strings.Join(pydantic, ", ")
+	if len(line) > lineLimit {
+		// Ruff format puts each name of an import too long for one line on
+		// its own line.
+		line = "from pydantic import (\n    " + strings.Join(pydantic, ",\n    ") + ",\n)"
+	}
+	b.WriteString(line + "\n")
 	b.WriteString(modelBase)
 	for i, alias := range m.aliases {
 		if i == 0 {
@@ -688,7 +701,6 @@ const modelBase = `
 class _Model(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
-        strict=True,
         validate_by_alias=True,
         validate_by_name=True,
         serialize_by_alias=True,

@@ -34,7 +34,7 @@ The registry in `nix/dev/looprail-dev/check.nu` is the only list of checks, and 
 | The tree              | `conflicts`, `docs`, `naming`, `security`                                       | No merge markers, the four [docs rules](updating-docs.md#the-rules-every-doc-follows), each repo looprail's title, known vulnerabilities and secrets |
 | Formatting            | `go-format`, `nix-format`, `toml-format`, `toml-lint`                           | Formatted Go, Nix and TOML, and TOML that lints with no warning                                                                         |
 | Go                    | `vet`, `staticcheck`, `tidy`                                                    | `go vet`, `staticcheck` and a tidy `go.mod`                                                                                             |
-| Python                | `python-lint`, `python-format`, `python-types`, `python-unit`, `python-dist`    | Every Python file under `python/` and `nix/dev/` linted, formatted and typed by the package's rules, its unit tests, and a wheel and sdist that build and import |
+| Python                | `python-lint`, `python-format`, `python-types`, `python-unit`, `python-dist`    | Every Python file under `python/` and `nix/dev/` linted, formatted and typed by the package's rules, its unit tests, and the sdist, the pure wheel and one platform wheel per release target. Each must build and pass the archive rules. The host's wheel runs a looprail through its CLI |
 | The file format       | `lrp`, `format`, `generated`, `looprails`                                       | A format change has its LRP, the schema matches the loader, generated files match their sources, and every repo looprail loads         |
 | The protocols         | `std`, `mcp`, `acp`, `shell`                                                    | The `--std` wire, the MCP tools, the harness argv passed unchanged, and a shell step's environment                                      |
 | The front ends        | `parity`, `web`                                                                 | The page, the TUI and MCP show the same run, and the pages and the site work in headless Chromium                                       |
@@ -56,7 +56,7 @@ It compares the checkout with its merge-base with origin/main, and passes on mai
 
 ### The generated check
 
-- `looprail-gen` writes the two JSON Schemas and `python/src/looprail/protocol.py`. The check fails when a committed one differs from a fresh generation.
+- `looprail-gen` writes the two JSON Schemas, `python/src/looprail/protocol.py` and `python/src/looprail/looprail_model.py`. The check fails when a committed one differs from a fresh generation.
 - The spec's pages and the reference are built in memory and written nowhere. The check builds them from the checkout, so each failure [The spec page](site.md#the-spec-page) lists fails it.
 - It also holds the docs' relative links to files that exist and the glossary's terms to their links, and fails on a retired name of the project or of a command.
 

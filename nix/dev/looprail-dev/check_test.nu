@@ -694,6 +694,17 @@ def "test python-dist rejects a version mismatch and an unexpected file" [] {
   rm --recursive --force $root
 }
 
+# The archive rules refuse a bad platform wheel: a RECORD that omits the CLI,
+# a CLI that is missing, not executable, of another target or of another
+# version, and a CLI that says another version when python-archive.py said
+# runs it. python_archive_test.py holds the cases, on fake wheels.
+def "test the archive rules refuse a bad platform wheel" [] {
+  let py = python-tool python3
+  let tests = $looprail_dev | path join .. python_archive_test.py
+  let run = ^$py -P $tests | complete
+  assert equal $run.exit_code 0 $run.stderr
+}
+
 # The check itself builds a copy of python/ and the license, with the CLI of
 # each release target built from looprail/, and fails when the archives hold
 # a file the rules do not name.
@@ -1835,6 +1846,7 @@ def main [] {
     { name: "auto-fix rewrites handwritten python once and leaves the generated modules", run: { test auto-fix rewrites handwritten python once and leaves the generated modules } }
     { name: "python-tool fails when the tool is not on PATH and starts no nix", run: { test python-tool fails when the tool is not on PATH and starts no nix } }
     { name: "python-dist rejects a version mismatch and an unexpected file", run: { test python-dist rejects a version mismatch and an unexpected file } }
+    { name: "the archive rules refuse a bad platform wheel", run: { test the archive rules refuse a bad platform wheel } }
     { name: "the python-dist check builds the package and fails on an unexpected file", run: { test the python-dist check builds the package and fails on an unexpected file } }
     { name: "nix-build skips a change that reaches no source and refuses an untracked source", run: { test nix-build skips a change that reaches no source and refuses an untracked source } }
     { name: "nix-files finds the files of a worktree and skips the folders inside it", run: { test nix-files finds the files of a worktree and skips the folders inside it } }

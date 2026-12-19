@@ -42,7 +42,7 @@ func TestTheCommittedModelMatchesTheSchema(t *testing.T) {
 
 // The model holds what the schema names: a class per object, a docstring
 // per description, an alias for a field the schema names with a hyphen or a
-// Python keyword, and a Literal for an enum.
+// Python keyword, a Literal for an enum and a strict type for a scalar.
 func TestTheModelFollowsTheSchemaShapes(t *testing.T) {
 	schema := `{
 	  "description": "A file.",
@@ -90,21 +90,27 @@ func TestTheModelFollowsTheSchemaShapes(t *testing.T) {
 	text := string(got)
 	for _, want := range []string{
 		"class Looprail(_Model):\n    \"\"\"A file.\"\"\"\n\n    config: LooprailConfig | None = None\n\n    step: dict[str, Step | list[Step]]\n",
-		"class LooprailConfig(_Model):\n    enable_nix: bool | None = None\n    \"\"\"Nix.\"\"\"\n",
+		"class LooprailConfig(_Model):\n    enable_nix: StrictBool | None = None\n    \"\"\"Nix.\"\"\"\n",
 		"StepKind: TypeAlias = Literal[\n    \"agent\",\n    \"shell\",\n]\n",
-		"    decision_model: str | None = Field(default=None, alias=\"decision-model\")\n    \"\"\"Hyphenated.\"\"\"\n",
-		"    from_: str | None = Field(default=None, alias=\"from\")\n",
+		"    decision_model: StrictStr | None = Field(default=None, alias=\"decision-model\")\n    \"\"\"Hyphenated.\"\"\"\n",
+		"    from_: StrictStr | None = Field(default=None, alias=\"from\")\n",
 		"    kind: StepKind\n",
-		"    schema_: Schema | bool | None = Field(default=None, alias=\"schema\")\n",
-		"    retries: int | None = None\n",
-		"    ratio: int | float | None = None\n",
-		"    timeout: str | None = None\n",
+		"    schema_: Schema | StrictBool | None = Field(default=None, alias=\"schema\")\n",
+		"    retries: StrictInt | None = None\n",
+		"    ratio: StrictInt | StrictFloat | None = None\n",
+		"    timeout: StrictStr | None = None\n",
 		"    body: JsonValue = None\n",
-		"class Schema(_Model):\n    items: Schema | bool | None = None\n",
+		"class Schema(_Model):\n    items: Schema | StrictBool | None = None\n",
+		"from pydantic import (\n    BaseModel,\n    ConfigDict,\n    Field,\n    JsonValue,\n    StrictBool,\n    StrictFloat,\n    StrictInt,\n    StrictStr,\n)\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the model lacks\n%s\nin\n%s", want, text)
 		}
+	}
+	// Only the scalars are strict, so a Python caller may pass a tuple for an
+	// array.
+	if strings.Contains(text, "strict=True") {
+		t.Errorf("the model is strict as a whole:\n%s", text)
 	}
 }
 

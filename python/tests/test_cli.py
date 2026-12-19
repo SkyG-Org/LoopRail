@@ -47,32 +47,37 @@ class TestCLIPath(unittest.TestCase):
         self.assertEqual(self.find(no_env, self.bundled), self.bundled)
         self.assertEqual(self.find(no_env, self.dir / "absent"), self.path)
 
-    def test_a_missing_place_falls_through_to_the_next(self) -> None:
-        environ = {**self.environ, cli.ENV: str(self.dir / "gone")}
-        self.assertEqual(self.find(environ, self.bundled, self.dir / "nothing"), self.bundled)
-
     def test_a_bare_name_is_looked_up_on_path(self) -> None:
         self.assertEqual(self.find({**self.environ, cli.ENV: "looprail"}, self.bundled), self.path)
 
-    def test_nothing_found_names_every_place(self) -> None:
-        environ = {"PATH": str(self.dir / "empty"), cli.ENV: str(self.dir / "gone")}
+    def test_a_wrong_path_argument_raises_and_runs_no_other_cli(self) -> None:
         with self.assertRaises(CLINotFoundError) as caught:
-            self.find(environ, self.dir / "absent", self.dir / "nothing")
+            self.find(self.environ, self.bundled, self.dir / "nothing")
+        text = str(caught.exception)
+        self.assertIn(f"the path argument {self.dir / 'nothing'}", text)
+        self.assertNotIn(cli.ENV, text)
+
+    def test_a_wrong_env_raises_and_runs_no_other_cli(self) -> None:
+        environ = {**self.environ, cli.ENV: str(self.dir / "gone")}
+        with self.assertRaises(CLINotFoundError) as caught:
+            self.find(environ, self.bundled)
+        text = str(caught.exception)
+        self.assertIn("the path argument: none given", text)
+        self.assertIn(f"{cli.ENV}={self.dir / 'gone'}", text)
+        self.assertNotIn("the bundled CLI", text)
+
+    def test_nothing_found_names_every_place(self) -> None:
+        with self.assertRaises(CLINotFoundError) as caught:
+            self.find({"PATH": str(self.dir / "empty")}, self.dir / "absent")
         text = str(caught.exception)
         for place in (
-            f"the path argument {self.dir / 'nothing'}",
-            f"{cli.ENV}={self.dir / 'gone'}",
+            "the path argument: none given",
+            f"{cli.ENV}: unset",
             f"the bundled CLI {self.dir / 'absent'}",
             f"looprail on PATH {str(self.dir / 'empty')!r}",
         ):
             self.assertIn(place, text)
         self.assertIsInstance(caught.exception, FileNotFoundError)
-
-    def test_an_unset_place_is_named_too(self) -> None:
-        with self.assertRaises(CLINotFoundError) as caught:
-            self.find({"PATH": str(self.dir / "empty")}, self.dir / "absent")
-        self.assertIn("the path argument: none given", str(caught.exception))
-        self.assertIn(f"{cli.ENV}: unset", str(caught.exception))
 
 
 if __name__ == "__main__":

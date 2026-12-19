@@ -63,6 +63,14 @@ class TestLooprailModel(unittest.TestCase):
                 Looprail.model_validate(bad)
             self.assertIn(where, str(caught.exception))
 
+    def test_an_array_takes_a_python_sequence_but_a_scalar_is_never_coerced(self) -> None:
+        step = Step(kind="shell", description="Says hello.", run=("echo", "hello"))
+        body = json.loads(step.model_dump_json(exclude_unset=True))
+        self.assertEqual(body["run"], ["echo", "hello"])
+        with self.assertRaises(ValidationError) as caught:
+            Step.model_validate({"kind": "shell", "run": ("echo", 1)})
+        self.assertIn("run.1", str(caught.exception))
+
     def test_a_field_carries_the_schema_description(self) -> None:
         doc = LooprailMetadata.model_fields["spec_version"].description
         self.assertIsNotNone(doc)
